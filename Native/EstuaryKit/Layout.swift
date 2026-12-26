@@ -153,6 +153,10 @@ struct DistrictPlan {
         var points = [Point(shift,0)]
         switch s.family {
         case "station_chain": points += [Point(-984,0),Point(984,0)]
+        case "lane_grid":
+            // The original market and the newer centre sit on different
+            // collector streets. Neither grew around the regional road.
+            points = [Point(-339,81),Point(372,-196),Point(684,141)]
         case "basin_corridors": points += [Point(-960,0),Point(915,0)]
         case "high_streets": points += [Point(-1020,0),Point(1020,0)]
         case "terraced_towers": points += [Point(-650,78),Point(635,-45)]
@@ -185,7 +189,8 @@ struct DistrictPlan {
         let x = run/halfWidth
         let z = u.y/halfDepth
         let edge = 0.055*sin(u.x*0.011+phase)+0.075*cos(u.y*0.008-2*phase)
-        let reach = hypot(x,z)+edge
+        let marsh = site.family=="lane_grid"
+        let reach = hypot(x,z)+edge+(marsh ? 0.11*sin(u.x/214+u.y/131+phase):0)
         let corridor = exp(-pow(u.y/140,2))
         let size = profile.mass, compact = profile.density.index
         let inner = 0.19+0.38*size
@@ -195,10 +200,11 @@ struct DistrictPlan {
         var activity = 0.0, distance = Double.infinity
         for (i,hub) in hubs.enumerated() {
             let q = u-hub
-            let range = hypot(q.x,q.y*(hubs.count>1 ? 1.4:1.05))
+            let range = hypot(q.x,q.y*(marsh ? 1.12:hubs.count>1 ? 1.4:1.05))
             let weight = i==0 ? 1.0:0.62+0.27*size
             let falloff = (154+523*size)*(1.14-0.29*compact)
-            let peak = weight*exp(-pow(range/falloff,1.52))
+            let radius = marsh ? falloff*(i==0 ? 0.86:i==1 ? 0.69:0.42):falloff
+            let peak = weight*exp(-pow(range/radius,1.52))
             activity = max(activity,peak)
             distance = min(distance,range)
         }

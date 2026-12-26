@@ -20,8 +20,23 @@ float2 turn(float2 p,float a) {
     return p*cos(a)+float2(-p.y,p.x)*sin(a);
 }
 float3 place(float3 p,Instance obj) {
+    if(obj.size.w==39.) {
+        // Local corners are A = origin, B = size.xz, C = skew.yz, D = skew.xw.
+        float2 top=obj.size.xz*(p.x+.5);
+        float2 bottom=mix(obj.skew.xw,obj.skew.yz,p.x+.5);
+        float2 pt=mix(top,bottom,p.z+.5);
+        return obj.origin.xyz+float3(pt.x,0.,pt.y);
+    }
     float3 v=p*obj.size.xyz;
     v.x+=mix(obj.skew.x,obj.skew.y,p.x+.5)*(p.z+.5);
+    // The old port kit supplied a full rectangular floodplain, material
+    // 20. Keep its surveyed river edge and a short apron to cover the cut
+    // in the 48 m terrain mesh. Both the sun and colour passes use this.
+    if(obj.size.w==20.) {
+        float bank=sign(obj.origin.x);
+        float shift=bank>0. ? obj.skew.x : obj.skew.y;
+        v.x=-bank*obj.size.x*.5+shift*(p.z+.5)+bank*164.*(.5+p.x*bank);
+    }
     v.y+=obj.skew.z*(p.z+.5)+obj.skew.w*p.x;
     v.xz=turn(v.xz,obj.origin.w);
     return v+obj.origin.xyz;
@@ -47,7 +62,7 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     n.x-=n.y*obj.skew.w/max(.001,o.size.x);
     n.z-=n.y*obj.skew.z/max(.001,o.size.z);
     n.xz=turn(n.xz,obj.origin.w);
-    o.n=normalize(n);
+    o.n=obj.size.w==39. ? float3(0,1,0):normalize(n);
     uint slot=uint(v.slot),kind=uint(obj.size.w);
     if(kind==27) {
         o.color=float3((slot>>16)&255,(slot>>8)&255,slot&255)/255.;
@@ -111,7 +126,16 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float strip=smoothstep(.475,.499,max(border.x,border.y));
         float3 crop=mix(float3(.36,.45,.234),float3(.79,.683,.392),random2(floor(farm)))*(1.-.24*strip);
         float field=(1.-smoothstep(.006,.051,1.-n.y))*(1.-smoothstep(.49,.59,lush));
-        field*=smoothstep(8.,27.,p.y)*(1.-smoothstep(350.,580.,p.y));
+        // The cultivated floodplain straddles sea level. Mix the same
+        // parcels into its meadows, independent of the port asset bounds.
+        float reach=length(p.xz*float2(1.,1.1));
+        float valley=(1.-smoothstep(4370.,6030.,reach))*smoothstep(420.,1060.,abs(p.x));
+        float tilled=smoothstep(8.,27.,p.y)*(1.-smoothstep(350.,580.,p.y));
+        field*=max(tilled,valley);
+        float group=noise2(p.xz/528.)+.24*coarse;
+        field=max(field,valley*(1.-smoothstep(.29,.71,group))*.88*(1.-smoothstep(.009,.059,1.-n.y)));
+        float furrows=.038*sin(v.local.x*1.7+v.local.z*.32)*(1.-smoothstep(410.,1210.,dist));
+        crop*=1.+furrows;
         float3 meadow=mix(float3(.595,.597,.34),float3(.16,.32,.175),smoothstep(.28,.62,lush));
         float rock=smoothstep(.045,.34,1.-n.y+.139*coarse);
         c=mix(mix(meadow,crop,field),float3(.48,.447,.399)+.21*coarse+.10*grain,rock);
@@ -149,8 +173,12 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     } else if(k==9) {
         ao=.63+.61*saturate(v.local.y/v.size.y);
         c*=1.+.36*grain;
-    } else if(k==4||k==8||k==20) {
+    } else if(k==4||k==20||k==39) {
         c*=1.+.24*coarse+.18*grain;
+    } else if(k==8) {
+        float edge=min(v.size.x*.5-abs(v.local.x),v.size.z*.5-abs(v.local.z));
+        float furrows=.079*sin(v.local.x*1.72)*(1.-smoothstep(420.,1730.,dist));
+        c*=(1.+.2*coarse+.14*grain+furrows)*mix(.67,1.,smoothstep(3.,8.,edge));
     } else if(k==34) {
         float furrow=sin(v.local.x*2.12);
         float edge=min(v.size.x*.5-abs(v.local.x),v.size.z*.5-abs(v.local.z));
@@ -167,10 +195,18 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         if((k==30||k==31) && x<.13)c=mix(c,float3(.95,.77,.35),fade);
         if(k>30 && abs(x-(k==31?3.5:k==32?5.2:6.3))<.115 && wear<.39)c=mix(c,float3(.94),fade);
         if(k>=32 && abs(x-(k==32?1.48:2.38))<.1)c=mix(c,float3(.92,.77,.35),fade);
+    // The legacy county lane has a 6 m carriageway plus two 2.4 m
+    // shoulders. These concrete strips sit 0.127 m above the port datum.
+    } else if(k==6 && v.size.x>10.7 && v.size.x<10.9 && abs(p.y-.127)<.002) {
+        c=mix(c,float3(.49,.50,.34)+.12*coarse,smoothstep(1440.,2240.,length(p.xz)));
     } else if(k==5) {
         float x=abs(v.local.x);
+        if(v.size.x<6.1) {
+            float lane=smoothstep(1410.,2240.,length(p.xz));
+            c=mix(c,float3(.54,.486,.373)+.11*grain+.09*coarse,lane);
+        }
         if(x<.105 && v.size.x>7.)c=float3(.96,.78,.43);
-        if(abs(x-v.size.x*.44)<.113)c=float3(.91,.903,.84);
+        if(v.size.x>6.1 && abs(x-v.size.x*.44)<.113)c=float3(.91,.903,.84);
     } else if(k==7) {
         if(fract(v.local.z*1.26)<.39)c*=.54;
         if(abs(abs(v.local.x)-.82)<.109)c=float3(.85,.82,.74);

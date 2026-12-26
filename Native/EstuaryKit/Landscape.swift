@@ -56,6 +56,9 @@ final class Landscape {
             }
         }
         shapeChannels()
+    }
+
+    private func normals() {
         for j in 0..<side {
             for i in 0..<side {
                 let k = (j*side+i)*7
@@ -92,6 +95,37 @@ final class Landscape {
                     let moisture = max(col>>16,Int(194*fade(154,14,d)))
                     grid[k+6] = Float((moisture<<16) | (col & 65535))
                 }
+            }
+        }
+    }
+
+    // The embankments occupy only part of the flat survey. Reopen tidal
+    // inlets on the remaining low ground before grading regional highways.
+    // Protect a full grid diagonal around the built parcels and approaches.
+    func restoreMarsh(_ site: Directory.Stop,_ reserve: Clearing) {
+        let cx = Int((site.x+half)/step), cz = Int((site.z+half)/step)
+        let r = Int(ceil(1840/step))
+        for j in max(0,cz-r)...min(side-1,cz+r) {
+            for i in max(0,cx-r)...min(side-1,cx+r) {
+                let k = (j*side+i)*7
+                let p = Point(Double(grid[k]),Double(grid[k+2]))
+                let v = p-site.center
+                let weight = fade(1590,1100,abs(v.x))*fade(1620,1140,abs(v.y))
+                if weight==0 || reserve.contains(p) { continue }
+                let n = noise(p.x/320,p.y/320)+0.32*noise(p.x/88,p.y/88)
+                let side = v.y>0 ? 1.0:-1.0
+                let feeder = v.x-(side*380+112*sin(v.y/151+phase))
+                let bay = abs(v.y)-700+187*sin(v.x/259+phase)+155*n
+                let inlet = 103-abs(feeder)+49*n
+                let water = max(bay,inlet*fade(256,515,abs(v.y)))
+                let tidal = min(1,max(0,(water+83)/191))
+                let bed = 4.6-14.5*tidal+6*n
+                let original = Double(grid[k+1])
+                let h = blend(original,min(original,bed),weight)
+                grid[k+1] = Float(h)
+                let ink = Int(grid[k+6])
+                let lush = min(251,max(0,Int(151+45*n+78*fade(3.5,-3,h))))
+                grid[k+6] = Float((Int(blend(Double(ink>>16),Double(lush),weight))<<16) | (ink & 65535))
             }
         }
     }
@@ -145,10 +179,17 @@ final class Landscape {
         let width = 124+28*sin(z/335+phase)+120*min(1,max(0,z/1300))
         let bank = abs(x-channel)-width-min(2500,max(0,z-2580))*0.48-fade(6300,10500,z)*1260
         y = blend(y,min(y,max(-42,bank*(0.17+0.08*n))),fade(-16300,-10320,z))
-        let rim = max(abs(x)-3300,abs(z)-2960)
-        if rim<1600 {
-            y = blend(-0.28-10*fade(75,-30,bank)+max(0,rim)*0.012,y,fade(60,1600,rim))
-            if rim<0 { y = blend(y,-10,fade(-5,-160,rim)) }
+        // A low terrace protects the port survey. Round the unoccupied
+        // corners and let the surrounding relief climb out at uneven rates.
+        // Only the navigable channel needs a recessed bed. The native mesh
+        // now continues under the *land* all the way to the quay.
+        let dx = abs(x)-2390, dz = abs(z)-2050
+        let rim = hypot(max(0,dx),max(0,dz))+min(0,max(dx,dz))-910
+        if rim<2000 {
+            let ramp = fade(30,1670+290*q,rim)
+            let cut = fade(105,5,bank)
+            let terrace = -0.095-10*cut+max(0,rim)*0.009
+            y = blend(terrace,y,ramp)
         }
         if s.i>0 && d<3930 {
             let wiggle = 128*q+74*f+38*fine
@@ -221,6 +262,7 @@ final class Landscape {
     }
 
     func write(to bytes: inout Data,directory d: inout Directory) {
+        normals()
         d.vertices = bytes.store(grid)
         d.vertexCount = grid.count/7
         var indices = [UInt32]()

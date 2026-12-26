@@ -121,13 +121,14 @@ public final class EstuaryScene {
         var bytes = data.subdata(in:offset..<data.count)
         bytes.reserveCapacity(84_000_000)
         let map = Landscape(directory:dir)
-        map.write(to:&bytes,directory:&dir)
         profiles = Dictionary(uniqueKeysWithValues:dir.stops.map { site in
             let defaults = SettlementProfile.defaults(site,seed:seed)
             return (site.name,site.i==0 ? defaults:overrides[site.name] ?? defaults)
         })
-        let builder = Settlements(map:map,profiles:profiles)
+        let port = try PortGround(directory:dir,data:bytes)
+        let builder = Settlements(map:map,profiles:profiles,port:port)
         try builder.generate(to:&bytes,directory:&dir)
+        map.write(to:&bytes,directory:&dir)
         forestTreeCount = builder.forestCount
         creeks = map.creeks
         roads = builder.roads

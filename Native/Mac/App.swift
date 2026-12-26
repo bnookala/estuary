@@ -191,7 +191,7 @@ enum Main {
         let scene = try EstuaryScene(device:device,url:folder.appendingPathComponent("Port.esk"),seed:seed)
         let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
         let arguments = CommandLine.arguments
-        if arguments.count == 3 && ["--check","--flight","--creek"].contains(arguments[1]) {
+        if arguments.count == 3 && ["--check","--flight","--creek","--approaches"].contains(arguments[1]) {
             try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),mode:arguments[1])
             return
         }
@@ -235,6 +235,22 @@ enum Main {
         shots.append(("City",renderer.scene.camera(seconds:21,city:true),21))
         for t: Float in [0,8,16,25,36] {
             shots.append(("Creek-\(Int(t))",renderer.scene.creekCamera(seconds:t),t))
+        }
+        // Fixed flight positions for comparing both port fringes and Reedbank.
+        for index in [32,36,853,861,1401] {
+            let t = Float(index)*renderer.scene.duration/1440
+            shots.append(("Approach-\(index)",renderer.scene.camera(seconds:t),t+16))
+        }
+        if mode=="--approaches" {
+            shots.removeAll()
+            // Two twelve-second windows at the normal viewer speed.
+            for (name,index) in [("Port",34),("Reedbank",853)] {
+                let center = Float(index)*renderer.scene.duration/1440
+                for i in 0..<288 {
+                    let t = center-6+Float(i)/24
+                    shots.append((String(format:"%@-%04d",name,i),renderer.scene.camera(seconds:t),t+16))
+                }
+            }
         }
         if mode=="--creek" {
             shots.removeAll()

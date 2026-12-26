@@ -41,7 +41,7 @@ The original port and twelve additional settlements coexist on a single 55.3 km 
 | Col du Lys | Mountains | Curved lanes branch from a winding main road in a forested valley |
 | Alder Fell | Uplands | Neighbourhoods join a chain of high streets at staggered junctions |
 | Belrive | Valley | Broad avenues cross older blocks and meet at monuments |
-| Reedbank | Wetland | Long blocks on dry ground contain lanes and smaller workshops |
+| Reedbank | Wetland | Separate market streets occupy raised ground between tidal inlets |
 | Linden Sound | Tidal estuary | Apartments and schools share parkland |
 | Dunehaven | Beach | Two street grids meet behind a coastal promenade |
 | Far Lanterns | Islands | Two winding streets converge on opposite ferry landings |
@@ -59,9 +59,13 @@ The original port and twelve additional settlements coexist on a single 55.3 km 
 
 The **Destinations** menu shows the fictional catchment population, size class and density for each town. Fields and farm lanes reach into Wheatland. In Northglass, stations concentrate jobs and housing at three separate centres. In the uplands, shops line a main road and lanes branch off at different points on either side. Read the [layout notes and map references](research/SettlementLayouts.md) for the population bands, road hierarchy and land uses.
 
+| Port outskirts | Reedbank |
+| --- | --- |
+| [![Shelterbelts and farmland beyond the old street survey](previews/Floodplain.jpg)](previews/Floodplain.jpg) | [![Market districts separated by a planted road](previews/Reedbank.jpg)](previews/Reedbank.jpg) |
+
 ![Forested creek and hillside town](previews/Creek.jpg)
 
-At seed 1847 the native generator produces 12,148 regional building volumes, 4,348 town and fringe street segments, 12 streams and 581,153 forest conifers in addition to the central port. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
+At seed 1847 the native generator produces 11,027 generated building volumes, 4,355 town and fringe street segments, 12 streams and 581,153 forest conifers beyond the original port asset. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
 
 ## Water crossings
 
@@ -104,10 +108,11 @@ bash tools/check-apple.sh
 .native/Estuary.app/Contents/MacOS/Estuary --check .native/frames
 ```
 
-The tests need a Metal device. The last command writes 21 inspection frames. Use `--creek .native/film` to capture 1,008 frames along the north fork. Use `--flight .native/film` to capture 1,440 world frames and 432 crossing frames at 24 fps. The one-minute world preview accelerates the complete route.
+The tests need a Metal device. The last command writes 26 inspection frames, including matched approach views of the port and Reedbank. Use `--approaches .native/film` for two 12-second clips of those locations at 24 fps. Use `--creek .native/film` to capture 1,008 frames along the north fork. Use `--flight .native/film` to capture 1,440 world frames and 432 crossing frames at 24 fps. The one-minute world preview accelerates the complete route.
 
 - [Layout.swift](Native/EstuaryKit/Layout.swift) defines population bands, density, job centres, road cross sections and frontage rules.
 - [Woodlands.swift](Native/EstuaryKit/Woodlands.swift) places trees with a shared clearance mask. [Creeks.swift](Native/EstuaryKit/Creeks.swift) defines the courses, widths, pools and grades of the streams.
+- [PortGround.swift](Native/EstuaryKit/PortGround.swift) reads the port’s surveyed lots and roads so the native floodplain can grow around them.
 - [Landscape.swift](Native/EstuaryKit/Landscape.swift) generates relief, moisture, aridity and snow fields, the indexed mesh and the terrain-aware camera path.
 - [Settlements.swift](Native/EstuaryKit/Settlements.swift) grows connected street networks, tests lot fit, assembles the building kit, grades county roads and schedules local transport.
 - [Scene.swift](Native/EstuaryKit/Scene.swift) combines the Swift world with the [port and mesh kit](Native/Assets/Port.esk). [Renderer.swift](Native/EstuaryKit/Renderer.swift) submits instanced geometry, shadow and colour passes using [World.metal](Native/Assets/World.metal).

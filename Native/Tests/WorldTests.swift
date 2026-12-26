@@ -182,3 +182,55 @@ extension WorldTests {
         XCTAssertTrue(crossings.isEmpty,"\(crossings.count) unsplit road crossings. \(crossings.prefix(3))")
     }
 }
+
+extension WorldTests {
+    func testPortTerrainContinuesThroughSurveyBoundary() throws {
+        let scene = try make()
+        // An older mesh dropped ten metres inside a rectangular grass lid.
+        // Follow the actual terrain on each side of all four former seams.
+        for sign: Float in [-1,1] {
+            for d in stride(from: Float(-250),through:100,by:10) {
+                for offset: Float in [-1850,-910,910,1850] {
+                    let x = scene.ground(x:sign*(3300+d),z:offset)
+                    let z = scene.ground(x:offset,z:sign*(2960+d))
+                    XCTAssertGreaterThan(x,-0.3)
+                    XCTAssertGreaterThan(z,-0.3)
+                }
+            }
+        }
+        let fringe = scene.addresses.filter { $0.site==0 }
+        XCTAssertTrue(fringe.contains { $0.use == .farm })
+        XCTAssertTrue(fringe.contains { $0.use == .detached })
+        XCTAssertTrue(fringe.allSatisfy { $0.access == .local && simd_length($0.point)>1300 })
+        // The new land cannot close the deep shipping cut down the centre.
+        for z in stride(from:-2500.0,through:2450.0,by:48) {
+            let phase = scene.directory.phase
+            let x = 118*sin(z/505+phase*0.31)+64*sin(z/293+phase)
+            XCTAssertLessThan(scene.ground(x:Float(x),z:Float(z)),-5)
+        }
+    }
+
+    func testReedbankCentresAndDryLots() throws {
+        let scene = try make()
+        let site = try XCTUnwrap(scene.directory.stops.first { $0.family=="lane_grid" })
+        let lots = scene.addresses.filter { $0.site==site.i }
+        let types = Set(lots.map(\.use))
+        XCTAssertTrue(types.isSuperset(of:[.mixed,.office,.row,.detached,.apartment,.civic]))
+        let tall = lots.filter { $0.floors>=10 }
+        XCTAssertTrue(tall.contains { $0.point.x<site.x-200 })
+        XCTAssertTrue(tall.contains { $0.point.x>site.x+200 })
+        XCTAssertLessThan(tall.filter { abs($0.point.x-site.x)<145 }.count,tall.count/2)
+        XCTAssertGreaterThan(lots.filter { $0.floors<=3 }.count,lots.count/3)
+        for lot in lots {
+            let ground = scene.ground(x:Float(lot.point.x),z:Float(lot.point.y))
+            XCTAssertEqual(ground,Float(site.y),accuracy:0.02)
+        }
+        var pools = 0
+        for x in stride(from:-1100.0,through:1100,by:48) {
+            for z in stride(from:-755.0,through:755,by:48) {
+                if scene.ground(x:Float(site.x+x),z:Float(site.z+z)) < -3.18 { pools += 1 }
+            }
+        }
+        XCTAssertGreaterThan(pools,10)
+    }
+}
