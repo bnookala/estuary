@@ -15,9 +15,10 @@ scene.render.film_transparent=True
 scene.render.engine='BLENDER_EEVEE'
 rng = random.Random(3317)
 colors = ['#c69156','#323c43','#eee8d9','#5a6c74','#c1b7a4','#5e503b','#719147','#34492e','#c24f2d','#ffe4a1','#90938c']
+colors.extend(['#182d40','#f47230','#4175a2','#40bbae','#af8e67','#2d495d','#4f7584','#202c3a','#d6ccb7'])
 mats=[]
 for i,c in enumerate(colors):
-    mat=bpy.data.materials.new(['Tint','Rubber','Ivory','Glazing','Stone','Oak','Canopy','Evergreen','Signal','Lamp','Alloy'][i])
+    mat=bpy.data.materials.new(['Tint','Rubber','Ivory','Glazing','Stone','Oak','Canopy','Evergreen','Signal','Lamp','Alloy','Navy','Orange','Ocean','Lagoon','Teak','Cabin glass','Balcony','Portholes','Canvas'][i])
     mat.diffuse_color=tuple((int(c[j:j+2],16)/255)**2.2 for j in [1,3,5])+(1,)
     mats.append(mat)
 # Four octaves of tileable value noise. Separate coarse, grain and fine channels.
@@ -238,6 +239,17 @@ for x in [-.22,.22]:
     box(x,0,.764,.21,.055,.028,1)
 save('gantry')
 
+# Vessel meshes retain metre coordinates in the data. Scale only their workshop display.
+fleet_source=root/'fleet.py'
+marine={}
+exec(compile(fleet_source.read_text(),str(fleet_source),'exec'),marine)
+first=len(objlist)
+marine['vessels'](face,loft,rect,box,tube,save)
+for asset in objlist[first:]:
+    scale=1.46/max(asset.dimensions)
+    asset.scale=(scale,)*3
+    asset['units']='metres'
+    asset['waterline']=0.0
 # Serialize unit-space attributes. The viewer scales instances in metres.
 def export(objects):
     data={}
@@ -259,7 +271,7 @@ for screen in bpy.data.screens:
             view=area.spaces.active
             view.shading.color_type='MATERIAL'
             view.region_3d.view_location=(4.5,-3.3,.4)
-            view.region_3d.view_distance=13
+            view.region_3d.view_distance=15
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(root/'Estuary.blend'),compress=True)
 print(len(objlist),'parts exported')

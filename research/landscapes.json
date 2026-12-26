@@ -1,0 +1,896 @@
+{
+  "schemaVersion": 1,
+  "title": "Landscapes from the air",
+  "status": "Design reference. These rules describe a proposed generator for fictional flights.",
+  "sourceNotes": "NASA imagery and accompanying interpretation inform the observations. The placement, history, flight and transition rules are design choices. Labels do not prescribe real-world geographies.",
+  "globalReferences": [
+    {
+      "title": "Blue Marble",
+      "url": "https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/",
+      "credit": "NASA Earth Observatory",
+      "observation": "Long mountain fronts and gradients from grass to bare ground remain legible across hundreds of kilometres. Dense vegetation can trace a narrow irrigated river corridor through desert."
+    },
+    {
+      "title": "Earth at Night",
+      "url": "https://science.nasa.gov/image-article/apod-2022-february-13-earth-at-night/",
+      "credit": "NASA Black Marble",
+      "observation": "Coastal chains of bright centres alternate with sparsely lit interiors. The shape of a corridor survives the loss of street detail."
+    }
+  ],
+  "landscapes": {
+    "valley": {
+      "name": "River valleys",
+      "kind": "landform",
+      "signature": "A moving river leaves crescents in a patchwork of fields. Towns gather at the few reliable crossings.",
+      "terrain": "Carve a branching valley. Give steep reaches narrow floors and flatter reaches a broad floodplain between older terraces.",
+      "water": "Carry discharge downhill through junctions. In low gradients, shorten selected bends and retain abandoned loops as ponds, wet meadows or tree belts.",
+      "settlement": "Start a market where a dry terrace meets a ford or tributary. Route rail along the valley margin and meet a bridge at its two landings.",
+      "history": "Let a lane trace a bank the channel has left behind. A bridge bypasses the ferry road, which now ends at a boat ramp.",
+      "flight": {
+        "cruise": "Follow the main stem, side valleys and wooded floodplain.",
+        "approach": "Read a town on one bank, a downstream mill and old meanders dividing fields.",
+        "local": "Expose a levee path, flood marks, a slipway and tree-lined ditches."
+      },
+      "transitions": [
+        "mountains",
+        "hills",
+        "plains",
+        "basin",
+        "wetland",
+        "estuary"
+      ],
+      "avoid": [
+        "A constant-width river from source to sea",
+        "Street grids across the active floodway"
+      ],
+      "placement": {
+        "attract": [
+          "terrace",
+          "confluence",
+          "crossing"
+        ],
+        "exclude": [
+          "channel",
+          "floodway",
+          "oxbow"
+        ]
+      },
+      "retain": [
+        "river centreline",
+        "crossing nodes",
+        "oxbow boundaries",
+        "ferry road"
+      ],
+      "references": [
+        {
+          "title": "Meandering Mississippi River",
+          "url": "https://science.nasa.gov/earth/earth-observatory/meandering-mississippi-river-147001/",
+          "credit": "NASA Johnson Space Center, Expedition 62, ISS062-E-121160",
+          "observation": "Lake Chicot and other cutoffs lie among rectangular fields. The glint on the lake differs from the glint on the active channel.",
+          "date": "2020-04-02"
+        }
+      ]
+    },
+    "mountains": {
+      "name": "Mountain ranges",
+      "kind": "landform",
+      "signature": "Connected crests frame branching valleys. A string of settlements brightens the few usable floors.",
+      "terrain": "Draw divides and saddles first. Incise tributaries, widen selected glacial troughs and break exposed walls into ribs, scree and shelves.",
+      "water": "Start streams below divides. Impound a lake behind a sill with an outlet and a level waterline. Keep tributaries descending to it.",
+      "settlement": "Fit villages to benches and lake ends. A through route has to reach a pass, a tunnel or another valley. Price the two tunnel portals and the approach grades together.",
+      "history": "A pack trail leads to high pasture above a quarry village. A later tunnel cuts travel time while the old saddle road still serves farms.",
+      "flight": {
+        "cruise": "See a coherent ridge line with alternating lit and shaded flanks.",
+        "approach": "Resolve a lake chain, clearings in forest and a rail line bending around rock.",
+        "local": "Reveal retaining walls, switchbacks, sheds, culverts and the tunnel mouth."
+      },
+      "transitions": [
+        "hills",
+        "valley",
+        "basin",
+        "coast",
+        "islands",
+        "snow",
+        "desert"
+      ],
+      "avoid": [
+        "Unrelated cone peaks",
+        "Roofs on cliffs",
+        "A road vanishing into rock without a portal"
+      ],
+      "placement": {
+        "attract": [
+          "bench",
+          "pass_approach",
+          "lake_end"
+        ],
+        "exclude": [
+          "cliff",
+          "scree",
+          "channel",
+          "avalanche_path"
+        ]
+      },
+      "retain": [
+        "ridge skyline",
+        "pass",
+        "lake outlet",
+        "tunnel portals"
+      ],
+      "references": [
+        {
+          "title": "Salzkammergut Region, Eastern Alps",
+          "url": "https://science.nasa.gov/earth/earth-observatory/salzkammergut-region-eastern-alps-76705/",
+          "credit": "NASA GSFC, METI, ERSDAC, JAROS and the U.S./Japan ASTER Science Team",
+          "observation": "The perspective view combines ASTER imagery with elevation. Serpentine lakes and settlements occupy narrow green gaps between high ridges. Snow splits into fingers along the upper slopes.",
+          "date": "2003-06-22"
+        }
+      ]
+    },
+    "plains": {
+      "name": "Great Plains and prairie",
+      "kind": "landform",
+      "signature": "Wide horizons give way to slow changes in pasture, grain fields and irrigation. Rail towns punctuate long open stretches.",
+      "terrain": "Vary broad swells and shallow depressions beneath a regional survey. Carry one survey bearing across many farms. Change it at a survey boundary or valley.",
+      "water": "Incise shallow wooded creeks. Give each farm district a water budget. In irrigated districts fit some pivots inside lots and leave corners dry.",
+      "settlement": "Build a grain elevator, siding and service streets at selected rail crossings. Connect isolated farmsteads by drives. Leave grassland between districts.",
+      "history": "A rail town retains its short main street. Several small plots merge but keep old shelterbelts, an isolated barn and a bend in the county road.",
+      "flight": {
+        "cruise": "Read bands of pasture and harvest colour, a faint stream and a long rail axis.",
+        "approach": "Separate rectangular farms, partial pivots, dry corners and clustered storage yards.",
+        "local": "Resolve windrows, silos, a pivot arm, farm lanes and a cattle pond."
+      },
+      "transitions": [
+        "hills",
+        "valley",
+        "basin",
+        "wetland",
+        "coast",
+        "estuary",
+        "desert",
+        "snow"
+      ],
+      "avoid": [
+        "Every parcel is a green circle",
+        "A new grid bearing per tile",
+        "A town at every intersection"
+      ],
+      "placement": {
+        "attract": [
+          "rail_crossing",
+          "well",
+          "dry_rise"
+        ],
+        "exclude": [
+          "channel",
+          "seasonal_pond",
+          "floodway"
+        ]
+      },
+      "retain": [
+        "survey origin",
+        "field boundaries",
+        "rail siding",
+        "shelterbelt"
+      ],
+      "referenceScale": {
+        "pivotDiameterMetres": [
+          800,
+          1600
+        ]
+      },
+      "references": [
+        {
+          "title": "Crop Circles in Kansas",
+          "url": "https://science.nasa.gov/earth/earth-observatory/crop-circles-in-kansas-5772/",
+          "credit": "NASA GSFC, METI, ERSDAC, JAROS and the U.S./Japan ASTER Science Team",
+          "observation": "The Kansas example contains pivots about 800 and 1,600 metres across. Crops at different stages and resting fields create green, gold and brown patches.",
+          "date": "2001-06-24"
+        }
+      ]
+    },
+    "hills": {
+      "name": "Rolling uplands",
+      "kind": "landform",
+      "signature": "Interlocking rises and hollows bend crop strips, lanes and orchard rows inside older property lines.",
+      "terrain": "Build rounded interlocking shoulders with broad saddles. Keep a regional direction to the folds but vary the wavelength and orientation within each drainage.",
+      "water": "Collect runoff in shallow grass-lined hollows, then join streams. Use different cover on exposed shoulders and sheltered, damp toes.",
+      "settlement": "Cluster farmyards near saddles and small towns where two valley roads meet. Follow a grade along the slope and cross to the next hollow at a low point.",
+      "history": "Bend a hedged lane around older orchard walls. Let later farms combine parcels while retaining contour strips and boundary trees.",
+      "flight": {
+        "cruise": "Show rhythmic relief and alternating cultivated slopes.",
+        "approach": "Follow contour bands clipped cleanly at a field edge beside a valley village.",
+        "local": "Add hedgerows, rows of trees and a farm gate where a lane reaches its yard."
+      },
+      "transitions": [
+        "mountains",
+        "valley",
+        "plains",
+        "basin",
+        "coast",
+        "islands",
+        "desert",
+        "snow"
+      ],
+      "avoid": [
+        "Exactly parallel waves",
+        "Contour stripes wrapping across every landholding"
+      ],
+      "placement": {
+        "attract": [
+          "saddle",
+          "bench",
+          "valley_junction"
+        ],
+        "exclude": [
+          "gully",
+          "cliff",
+          "channel"
+        ]
+      },
+      "retain": [
+        "saddles",
+        "field boundaries",
+        "contour bands",
+        "hollow paths"
+      ],
+      "references": [
+        {
+          "title": "Contour Plowing in the Palouse",
+          "url": "https://science.nasa.gov/earth/earth-observatory/contour-plowing-in-the-palouse-84263/",
+          "credit": "NASA Earth Observatory, Jesse Allen, using ASTER data from NASA GSFC, METI, ERSDAC, JAROS and the U.S./Japan ASTER Science Team",
+          "observation": "In this false-colour view, curved crop bands follow the hills around LaCrosse. Straight property edges interrupt some bands.",
+          "date": "2008-07-24"
+        }
+      ]
+    },
+    "coast": {
+      "name": "Rocky coasts and bays",
+      "kind": "coastal form",
+      "signature": "Ridges run out to sea as headlands and islets. Sheltered bays punctuate stretches of bare rock.",
+      "terrain": "Cut sea level through the same ridges used inland. Extend bedrock direction onto the shelf and let waves smooth softer reaches between resistant capes.",
+      "water": "Derive wave exposure from open-water fetch. Concentrate surf on the outer rim, shelter behind points and sediment near river mouths.",
+      "settlement": "Put slips and fishing villages on usable ground inside coves. Bring the main road inland around cliffs and split off short lanes to quays.",
+      "history": "The first pier anchors a tight village. A later road passes above the roofs and returns to tidewater at a boatyard in the next bay.",
+      "flight": {
+        "cruise": "Read a repeated direction of bays and rocky spurs against open water.",
+        "approach": "Find a cove village behind a headland, a short beach and a road over a saddle.",
+        "local": "Resolve a rocky ledge, breakwater, working pier and sheltered moorings."
+      },
+      "transitions": [
+        "mountains",
+        "hills",
+        "plains",
+        "estuary",
+        "islands",
+        "beach",
+        "wetland",
+        "desert",
+        "snow"
+      ],
+      "avoid": [
+        "A continuous ribbon of sand around every cliff",
+        "Ports on the most exposed points"
+      ],
+      "placement": {
+        "attract": [
+          "sheltered_cove",
+          "landward_bench",
+          "quay"
+        ],
+        "exclude": [
+          "cliff",
+          "surf",
+          "tidal_flat"
+        ]
+      },
+      "retain": [
+        "headland outline",
+        "bay mouth",
+        "harbour entrance",
+        "cliff edge"
+      ],
+      "references": [
+        {
+          "title": "Why Maine’s Sandy Shorelines Turn Jagged",
+          "url": "https://science.nasa.gov/earth/earth-observatory/why-maines-sandy-shorelines-turn-jagged/",
+          "credit": "NASA Earth Observatory, Michala Garrison, USGS Landsat 9",
+          "observation": "Broad sandy arcs near Saco Bay give way to narrow rock peninsulas and islands around Casco Bay. The change follows sediment supply and bedrock.",
+          "date": "2025-08-31"
+        }
+      ]
+    },
+    "beach": {
+      "name": "Beaches and barrier spits",
+      "kind": "shoreline surface",
+      "signature": "A sand ribbon faces the swell. Behind the dune ridge a lagoon can turn to reed beds or salt marsh.",
+      "terrain": "Attach sand to gently sloping, sediment-fed reaches. Grow spits along the transport direction. Break barriers at inlets and preserve narrow, low overwash corridors.",
+      "water": "Band the cross-section from shallow bar through swash, damp sand, dry crest and sheltered backshore. Sample the same tide for wet sand, surf and lagoon openings.",
+      "settlement": "Keep ordinary lots behind the active dune. Situate a seasonal village on the wider stable reach. Use paths to the beach and put the marina on the lagoon.",
+      "history": "An old coast road turns inland at a former breach. Rebuild the crossing on higher ground and reuse its old approach for a beach car park.",
+      "flight": {
+        "cruise": "Trace a pale, thin barrier separating two different bodies of water.",
+        "approach": "See interrupted dunes, tidal mouths, back-barrier marsh and houses grouped on wider sand.",
+        "local": "Add wrack lines, dune grass, boardwalks, fences and a tide-darkened margin."
+      },
+      "transitions": [
+        "coast",
+        "islands",
+        "estuary",
+        "wetland"
+      ],
+      "avoid": [
+        "A constant-width outline painted onto all shores",
+        "Ordinary plots in the swash zone",
+        "A solid barrier blocking river discharge"
+      ],
+      "placement": {
+        "attract": [
+          "stable_backshore",
+          "lagoon_landing"
+        ],
+        "exclude": [
+          "surf",
+          "active_dune",
+          "overwash",
+          "inlet"
+        ]
+      },
+      "retain": [
+        "inlet gap",
+        "dune crest",
+        "backshore limit",
+        "lagoon landing"
+      ],
+      "references": [
+        {
+          "title": "Cape Hatteras National Seashore",
+          "url": "https://science.nasa.gov/earth/earth-observatory/cape-hatteras-national-seashore-88619/",
+          "credit": "NASA Earth Observatory, Jesse Allen, USGS Landsat 8",
+          "observation": "The narrow bright ocean beach around Hatteras Inlet contrasts with the irregular, sheltered sound side. Storms can open new paths through the barrier.",
+          "date": "2015-06-07"
+        }
+      ]
+    },
+    "wetland": {
+      "name": "Marshes and flood meadows",
+      "kind": "habitat",
+      "signature": "Branching water cuts through shallow ground. Farms stop at a sharp edge where drainage changes.",
+      "terrain": "Find low relief with persistent saturation. Distinguish tidal marsh, poorly drained flood meadow and lake fringe by water source and connection.",
+      "water": "Use narrowing tidal creeks in sheltered intertidal ground. Inland, link depressions to a river or a seasonal high water table. Flood the lowest connected cells first.",
+      "settlement": "Reserve dry levees and old beach ridges for roads. Supply culverts or bridge spans at each creek crossing. Keep large-vessel traffic in deep connected channels.",
+      "history": "An old bank divides straight reclaimed drainage ditches from sinuous creeks. After a breach, reed beds reclaim one field while its ditch pattern survives.",
+      "flight": {
+        "cruise": "Read the ragged wet edge of the cultivated plain.",
+        "approach": "Separate natural creeks from straight drains and find the raised access road.",
+        "local": "Show reeds, dark pools, mud edges, flood gates and a bird hide on piles."
+      },
+      "transitions": [
+        "plains",
+        "valley",
+        "basin",
+        "estuary",
+        "coast",
+        "beach",
+        "islands"
+      ],
+      "avoid": [
+        "Random isolated blue holes",
+        "Dry houses scattered on saturated peat",
+        "Embankments sealing every creek"
+      ],
+      "placement": {
+        "attract": [
+          "dry_ridge",
+          "levee",
+          "drained_parcel"
+        ],
+        "exclude": [
+          "saturated_soil",
+          "tidal_flat",
+          "channel",
+          "floodway"
+        ]
+      },
+      "retain": [
+        "wetland edge",
+        "main creek",
+        "raised road",
+        "drainage ditch axes"
+      ],
+      "references": [
+        {
+          "title": "Delaware’s Tidal Wetlands",
+          "url": "https://science.nasa.gov/earth/earth-observatory/delawares-tidal-wetlands-153349/",
+          "credit": "NASA Earth Observatory, Michala Garrison, USGS Landsat 8",
+          "observation": "Natural and enhanced views of the Leipsic River area show water reaching into marsh beside farmland. The tide affects how much wet ground is visible.",
+          "date": "2024-09-03"
+        }
+      ]
+    },
+    "islands": {
+      "name": "Islands and archipelagos",
+      "kind": "coastal form",
+      "signature": "A chain of related peaks encloses straits. A few compact ports and bridge landings interrupt forested slopes.",
+      "terrain": "Continue the mainland ridge system beneath shallow water. Separate islands by drowned saddles and vary their size, relief and distance from neighbours.",
+      "water": "Build a water graph through connected straits. Test depth, width, turning radius, tide and bridge clearance along whole routes. Concentrate current patterns at narrows.",
+      "settlement": "Use leeward landings as town centres. Connect larger islands by a plausible bridge chain or a ferry. Leave steep unserviced islets unoccupied.",
+      "history": "The new bridge climbs past the old ferry terminal, now a fishing quay. A secondary pier still serves islands beyond the bridge corridor.",
+      "flight": {
+        "cruise": "See an ordered chain, channels and long gaps of water.",
+        "approach": "Follow a crossing from one viable landing to the next. Find villages tucked behind the points.",
+        "local": "Resolve a ferry apron, terraced lane, aquaculture rafts and wakes diverging from a shared channel."
+      },
+      "transitions": [
+        "coast",
+        "estuary",
+        "hills",
+        "mountains",
+        "beach",
+        "wetland",
+        "snow"
+      ],
+      "avoid": [
+        "Uniformly spaced circular islands",
+        "Bridges to empty rock",
+        "Cargo ships trapped in disconnected shallows"
+      ],
+      "placement": {
+        "attract": [
+          "sheltered_cove",
+          "ferry_landing",
+          "bridge_landing"
+        ],
+        "exclude": [
+          "cliff",
+          "surf",
+          "unserved_islet"
+        ]
+      },
+      "retain": [
+        "island silhouettes",
+        "navigable straits",
+        "landing nodes",
+        "bridge approaches"
+      ],
+      "references": [
+        {
+          "title": "Navigating the Geiyo Islands",
+          "url": "https://science.nasa.gov/earth/earth-observatory/navigating-the-geiyo-islands-149763/",
+          "credit": "NASA Earth Observatory, Joshua Stevens, USGS Landsat 8",
+          "observation": "Sunglint reveals currents around narrow straits. Compact built strips cling to forested coves and bridges link a selected chain of islands.",
+          "date": "2021-05-30"
+        }
+      ]
+    },
+    "estuary": {
+      "name": "Tidal estuaries",
+      "kind": "coastal form",
+      "signature": "A river opens into a broad tidal basin. An older city occupies one shore while newer crossings draw districts to the other.",
+      "terrain": "Drown a low river valley where it reaches the sea. Vary the mouth from a narrow neck through hills to a broad opening fronted by mudflats.",
+      "water": "Reserve a continuous deep channel between the sea and a turning basin. Build shoals, mudflats and tidal creeks outside that corridor. Check clearance under bridges.",
+      "settlement": "Choose an early landing on firm ground beside the channel. Align the working port to rail and water depth. Link dry bridgeheads to a separate centre across the bay.",
+      "history": "A shallow old dock becomes a market. Freight moves downstream to a larger quay. Its former rail spur survives as an angled street into the old centre.",
+      "flight": {
+        "cruise": "See the opening to sea, asymmetric urban shores and a port corridor.",
+        "approach": "Pick out mudflats, ferries, bridges, rail fans and an old waterfront beside newer fill.",
+        "local": "Add lock gates, quay steps, bollards, transit sheds and ramps aligned with actual berths."
+      },
+      "transitions": [
+        "valley",
+        "plains",
+        "coast",
+        "islands",
+        "wetland",
+        "beach"
+      ],
+      "avoid": [
+        "Identical cities on both banks",
+        "A marina in every mudflat",
+        "A bridge that closes the shipping channel"
+      ],
+      "placement": {
+        "attract": [
+          "firm_bank",
+          "deep_quay",
+          "bridge_landing"
+        ],
+        "exclude": [
+          "channel",
+          "tidal_flat",
+          "saturated_soil",
+          "floodway"
+        ]
+      },
+      "retain": [
+        "tidal mouth",
+        "shipping channel",
+        "quay faces",
+        "crossing nodes"
+      ],
+      "references": [
+        {
+          "title": "Space Radar Image of Lisbon, Portugal",
+          "url": "https://science.nasa.gov/photojournal/space-radar-image-of-lisbon-portugal/",
+          "credit": "NASA/JPL, SIR-C/X-SAR, PIA01807",
+          "observation": "Radar shows a wide bay inland of a narrower outlet. A developed northern bank, settlements to the south, a bridge and agricultural ground to the east break the symmetry.",
+          "date": "1994-04-19"
+        }
+      ]
+    },
+    "basin": {
+      "name": "Lake basins and enclosed valleys",
+      "kind": "landform",
+      "signature": "A mountain rim drains toward a common low point. Older shorelines survive as street bends, canals or open fields inside the city.",
+      "terrain": "Enclose a broad low floor with higher ground. Spread fans where steep tributaries lose gradient. Record the lowest sill and at least one earlier waterline.",
+      "water": "Choose a water balance. A full basin can spill to a downstream valley. A closed basin stores or loses inflow through evaporation and seepage. Retain the deepest wet pockets.",
+      "settlement": "Seed markets on firm older terraces and causeway ends. Link them around wet ground. Allow later drained parcels to urbanise only where protected and serviced.",
+      "history": "A causeway becomes a main avenue. Old canals still divide narrow farms and sports grounds where the new road grid stops abruptly.",
+      "flight": {
+        "cruise": "Read the enclosing rim and a shared low floor with clustered development.",
+        "approach": "Recognise former shore arcs, causeways and a sharp edge between new blocks and canal farms.",
+        "local": "Expose a pump house, willow rows, narrow gardens, gates and small boats."
+      },
+      "transitions": [
+        "mountains",
+        "hills",
+        "plains",
+        "valley",
+        "wetland",
+        "desert",
+        "snow"
+      ],
+      "avoid": [
+        "A river cutting through the rim above its spill point",
+        "A flat urban carpet hiding every older shoreline"
+      ],
+      "placement": {
+        "attract": [
+          "terrace",
+          "causeway_end",
+          "dry_rise"
+        ],
+        "exclude": [
+          "lake",
+          "saturated_soil",
+          "floodway",
+          "active_fan"
+        ]
+      },
+      "retain": [
+        "basin rim",
+        "spill point",
+        "former shoreline",
+        "canal grid"
+      ],
+      "references": [
+        {
+          "title": "Relic Chinampas in Mexico City",
+          "url": "https://science.nasa.gov/earth/earth-observatory/relic-chinampas-in-mexico-city-150719/",
+          "credit": "NASA Earth Observatory, Lauren Dauphin, USGS Landsat 9",
+          "observation": "At Xochimilco the city meets surviving strips of garden beds and canals on former lake ground. The basin once held five connected lakes.",
+          "date": "2022-09-10"
+        }
+      ]
+    },
+    "desert": {
+      "name": "Deserts and oases",
+      "kind": "climate",
+      "signature": "Rock, gravel, washes and sand share a dry region. Irrigation ends at a crisp green edge around a dependable water source.",
+      "terrain": "Carry aridity across existing mountains, plains or basins. Spread alluvial fans below gorges. Form dune fields only where loose sediment and persistent winds coincide.",
+      "water": "Give intermittent channels dry beds between floods. Budget springs, wells, upstream supply and imports. Accumulate salt where drainage is poor and evaporation dominates.",
+      "settlement": "Start at a spring, river terrace or serviced port. Cap growth by water supply. Join a distant mine or salt works by a purposeful freight road.",
+      "history": "The oldest lanes hug a spring-fed grove. Later wells feed straight field rows farther out. A failing plot leaves a pale salt crust beside an old ditch.",
+      "flight": {
+        "cruise": "See long areas of exposed ground, a dark narrow oasis and the distant line of a trade route.",
+        "approach": "Separate fan deposits, washes, groves and angular evaporation ponds.",
+        "local": "Add shade courts, cisterns, pump sheds, irrigation gates and a dusty yard."
+      },
+      "transitions": [
+        "basin",
+        "plains",
+        "hills",
+        "mountains",
+        "valley",
+        "coast",
+        "snow"
+      ],
+      "avoid": [
+        "Dunes across every dry surface",
+        "A continuous lawn with no water source",
+        "Homes in active wash channels"
+      ],
+      "placement": {
+        "attract": [
+          "spring",
+          "well",
+          "water_supply",
+          "serviced_port"
+        ],
+        "exclude": [
+          "wash",
+          "active_dune",
+          "salt_pan",
+          "unserved_dryland"
+        ]
+      },
+      "retain": [
+        "wash bed",
+        "water source",
+        "irrigation edge",
+        "salt pan"
+      ],
+      "references": [
+        {
+          "title": "A Salty Desert Retreat",
+          "url": "https://science.nasa.gov/earth/earth-observatory/a-salty-desert-retreat-151238/",
+          "credit": "NASA Earth Observatory, Lauren Dauphin, USGS Landsat 9",
+          "observation": "Dark cultivated patches border salt lakes in the Siwa depression. Springs, wells and rectangular evaporation ponds punctuate otherwise bare ground.",
+          "date": "2023-01-23"
+        }
+      ]
+    },
+    "snow": {
+      "name": "Snow country and winter cover",
+      "kind": "seasonal cover",
+      "signature": "Winter reveals the underlying land divisions. Windbreaks, rivers and cleared transport corridors stay visible across the change of season.",
+      "terrain": "Preserve ground geometry. Combine temperature, precipitation, elevation, sunlight, wind shelter and canopy. Retain snow in shaded gullies and scour exposed crests.",
+      "water": "Track liquid water and ice separately. Let sheltered ponds freeze before a swift channel when conditions permit. Send thaw to the same drains used in summer.",
+      "settlement": "Keep permanent sites fixed. Prioritise clearing on through routes, bridges, yards and station forecourts. Close a high pass only if the route graph records that closure.",
+      "history": "Century-old shelterbelts cut a dark grid through the new snow. The bypass clears first while the winding original road stays edged by drifts.",
+      "flight": {
+        "cruise": "See broken snow fingers climbing gullies or a pale plain crossed by darker forest strips.",
+        "approach": "Follow the same river, fields and station blocks visible in summer.",
+        "local": "Show plough banks, exposed asphalt, roof melt and drifts beside shelterbelts."
+      },
+      "transitions": [
+        "mountains",
+        "hills",
+        "plains",
+        "valley",
+        "basin",
+        "coast",
+        "islands",
+        "desert"
+      ],
+      "avoid": [
+        "Snow generating a second road plan",
+        "A perfectly horizontal snow boundary",
+        "One white material over streams, trees and roads"
+      ],
+      "placement": {
+        "attract": [],
+        "exclude": []
+      },
+      "retain": [
+        "existing feature IDs",
+        "shelterbelts",
+        "water boundaries",
+        "cleared corridors"
+      ],
+      "referenceScale": {
+        "windbreakWidthMetres": 180
+      },
+      "references": [
+        {
+          "title": "A Windbreak Grid in Hokkaido",
+          "url": "https://science.nasa.gov/earth/earth-observatory/a-windbreak-grid-in-hokkaido-146664/",
+          "credit": "NASA Earth Observatory, Lauren Dauphin, USGS Landsat 8",
+          "observation": "The Konsen Plateau retains its windbreak pattern across seasons. Around 180 metres wide in this example, the broad straight belts contrast with thinner wooded stream margins.",
+          "date": "2019-09-27 and 2020-02-27"
+        }
+      ]
+    }
+  },
+  "rules": {
+    "coordinateSystem": {
+      "horizontal": "world east, world north",
+      "vertical": "up",
+      "distanceUnit": "metre",
+      "verticalDatum": "mean sea level",
+      "localRenderAxes": {
+        "x": "east",
+        "y": "up",
+        "z": "negative north"
+      }
+    },
+    "layers": [
+      {
+        "kind": "landform",
+        "ids": [
+          "mountains",
+          "hills",
+          "plains",
+          "valley",
+          "basin"
+        ],
+        "rule": "Blend relief and substrate over connected regions. Carve drainage across them."
+      },
+      {
+        "kind": "coastal form",
+        "ids": [
+          "coast",
+          "estuary",
+          "islands"
+        ],
+        "rule": "Intersect land and bathymetry with connected ocean water. Classify inlets, outlets and isolated land."
+      },
+      {
+        "kind": "climate",
+        "ids": [
+          "desert"
+        ],
+        "rule": "Use regional moisture balance to adjust vegetation, storage, flow permanence and water demand."
+      },
+      {
+        "kind": "habitat",
+        "ids": [
+          "wetland"
+        ],
+        "rule": "Require persistent saturation or periodic connected flooding."
+      },
+      {
+        "kind": "shoreline surface",
+        "ids": [
+          "beach"
+        ],
+        "rule": "Require wave action, sediment supply and an appropriate shore profile."
+      },
+      {
+        "kind": "seasonal cover",
+        "ids": [
+          "snow"
+        ],
+        "rule": "Apply to the completed plan according to weather history. Keep all underlying feature identities."
+      }
+    ],
+    "placement": {
+      "subject": "ordinary building footprints",
+      "alwaysExclude": [
+        "open_water",
+        "active_channel",
+        "unstable_slope",
+        "reserved_transport",
+        "no_access"
+      ],
+      "precedence": "Union all applicable exclusions before scoring attraction. Test the whole footprint. Access must be proven in the transport graph. Specific structures such as bridges and piers have separate rules.",
+      "emptyAttract": "No extra siting preference.",
+      "semanticTags": "Each tag names a geographic predicate supplied by the regional plan. Missing evidence for access or safe ground defers a lot."
+    },
+    "transitions": "The lists suggest neighbouring or overlapping features. They are neither probabilities nor hard limits. Recompute context from the shared world fields at each sample.",
+    "lod": "Retain means preserve the feature identity and position, even when only a line or coverage texture represents it. Use projected error for level selection.",
+    "history": [
+      "Relief, drainage and earlier shorelines",
+      "Landings, paths, water sources and early plots",
+      "Markets, irrigation, rail and serviced extensions",
+      "Bypasses, reuse, infill and protected remnants",
+      "Season, tide and light on the same plan"
+    ]
+  },
+  "flightSequences": [
+    {
+      "name": "From the pass to the sea",
+      "stages": [
+        {
+          "landform": "mountains",
+          "layers": [
+            "snow"
+          ],
+          "cue": "Snow gathers in gullies above the saddle."
+        },
+        {
+          "landform": "valley",
+          "layers": [],
+          "cue": "A lake outlet and an early road carry the eye through the gorge."
+        },
+        {
+          "landform": "plains",
+          "layers": [
+            "wetland"
+          ],
+          "cue": "An abandoned bend curls into open farmland beside a rail town."
+        },
+        {
+          "landform": "hills",
+          "layers": [
+            "estuary",
+            "wetland"
+          ],
+          "cue": "The river enters a tidal bay. The last deep quay sits beyond the old centre."
+        }
+      ],
+      "check": "The same river keeps a continuous downhill route to the bay. The old road meets the bridge."
+    },
+    {
+      "name": "Across a barrier coast",
+      "stages": [
+        {
+          "landform": "plains",
+          "layers": [
+            "wetland"
+          ],
+          "cue": "A drainage ditch ends at the marsh embankment gate."
+        },
+        {
+          "landform": "plains",
+          "layers": [
+            "coast",
+            "wetland"
+          ],
+          "cue": "Winding creeks and oyster beds enter a protected sound."
+        },
+        {
+          "landform": "plains",
+          "layers": [
+            "coast",
+            "islands",
+            "beach"
+          ],
+          "cue": "Barrier sand pinches at an inlet with a ferry crossing."
+        }
+      ],
+      "check": "Wave exposure falls behind the barrier. Both ferry terminals connect to land routes as well as to navigable water."
+    },
+    {
+      "name": "Beyond the rain shadow",
+      "stages": [
+        {
+          "landform": "hills",
+          "layers": [],
+          "cue": "Wooded slopes give way to high pastures."
+        },
+        {
+          "landform": "mountains",
+          "layers": [
+            "snow"
+          ],
+          "cue": "The high crest separates two drainage systems."
+        },
+        {
+          "landform": "basin",
+          "layers": [
+            "desert"
+          ],
+          "cue": "A wash fans onto a salt flat. Irrigation ends precisely beyond a well-fed grove."
+        },
+        {
+          "landform": "plains",
+          "layers": [
+            "desert"
+          ],
+          "cue": "A freight line climbs over a low divide to a distant mineral yard."
+        }
+      ],
+      "check": "The closed basin has no surface outflow. Both freight terminals and their connecting grade exist before the train is placed."
+    },
+    {
+      "name": "The winter crossing",
+      "stages": [
+        {
+          "landform": "hills",
+          "layers": [
+            "snow"
+          ],
+          "cue": "Old hedges and a ploughed road descend through patches of snow."
+        },
+        {
+          "landform": "hills",
+          "layers": [
+            "coast",
+            "snow"
+          ],
+          "cue": "A fishing port shelters behind a dark headland."
+        },
+        {
+          "landform": "hills",
+          "layers": [
+            "islands",
+            "snow"
+          ],
+          "cue": "A bridge links the first islands. Ferries serve outer villages."
+        }
+      ],
+      "check": "A summer replay preserves headlands, bridge abutments, parcel IDs and harbour entrances."
+    }
+  ]
+}

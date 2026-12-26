@@ -38,6 +38,10 @@ small{display:block;text-transform:uppercase;font-size:10px;font-weight:640;lett
 #zoom{right:var(--in);bottom:var(--in);flex-direction:column}
 #zoom button{font-size:21px;width:33px;padding:0}
 #zoom button+button{border-top:1px solid var(--line);border-radius:0 0 9px 9px}
+#fleet{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--in) + 59px)}
+#fleet button{color:var(--mint);padding:0 9px}
+#boat{font:550 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:white;background:none;border:none;height:34px;cursor:pointer;min-width:170px;text-align:center;color-scheme:dark}
+@media(max-width:640px){#fleet{top:calc(var(--in) + 58px);bottom:auto}}
 .pop{top:calc(var(--in) + 57px);display:block;padding:19px;width:290px}
 #options{left:var(--in)}#guide{right:var(--in)}
 #options .group{margin-top:12px}#random{width:100%;margin-top:8px;background:#ffffff14}

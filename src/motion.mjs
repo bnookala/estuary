@@ -1,3 +1,4 @@
+import {makeFleet} from './marine.mjs'
 import {dice,mix} from './plan.mjs'
 // Fixed closed itineraries, sampled directly at flight time. No accumulated physics state.
 export function makeTraffic(plan){
@@ -62,7 +63,7 @@ export function makeTraffic(plan){
     for(let k=0;k<99;k++)people.push({path,dir:k%2?-1:1,t:rng(),s,speed:1.12+rng()*.55,
       c:[0xb7916c,0x334563,0x953926,0x457473,0x6c4645,0x242932,0xd8cfc1][k%7]})
   }
-  const track=line(plan.rail,false)
+  const track=line(plan.rail,false), fleet=makeFleet(plan)
   return (seconds,eye,emit)=>{
     if(eye[1]<1550)for(const {route,offset,speed,mesh,c} of routes){
       const [x,z,yaw]=sample(route,(offset+seconds*speed)%route.length,1.84)
@@ -83,10 +84,6 @@ export function makeTraffic(plan){
         emit('railcar',x+(k%2?2.52:-2.52),9,z,3.24,3.86,19.5,k%2?0x216882:0xc55b38,a)
       }
     }
-    for(let k=0;k<7;k++){
-      const dir=k%2===0?1:-1,z=dir*((seconds*5+k*490)%3560-1780)
-      const x=plan.center(z)-dir*37
-      emit('launch',x,-3.51,z,4.9,3.61,14,0x2b5c70,Math.atan2(dir*(plan.center(z+1)-plan.center(z)),-dir))
-    }
+    fleet.draw(seconds,eye,emit)
   }
 }

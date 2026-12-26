@@ -1,0 +1,1524 @@
+{
+  "format": "Estuary.Layouts.1",
+  "status": "Research and proposed generator defaults. No city geometry or observed dimensional data are embedded.",
+  "selection": "Use landforms for siting, then check required terrain in the terrain field against local conditions. Modifiers add local rules. Geographies is their union for browsing. Two-element numeric ranges are proposed low and high settings for fictional districts. Source measurements are outside the scope of this catalogue. The anchors object maps each suitable landform to an example placement.attract token from landscapes.json. Exclusion masks take precedence.",
+  "units": "M = metres. Deg = degrees. Pct = percent grade. Other ranges count elements or storeys. Pitch is measured between street centrelines.",
+  "geographyRules": {
+    "valley": "Use floor width to choose one or several trunks. Trace crossings to settlements on both banks.",
+    "mountains": "Reserve the passes first. Require a bench or saddle for every district and a feasible route to the next one.",
+    "plains": "Carry agricultural boundaries and historic routes across survey changes. Relate large sheds to rail or road transfers.",
+    "coast": "Choose a sheltered landing or an inland transport stop. Only a protected harbour with depth supports a freight port.",
+    "beach": "Set the first occupied street inland from the active sand and dunes. Let path ends meet a real beach entrance.",
+    "desert": "Cluster early growth by reliable water and leave seasonal washes open. Use shade, compact courts and dry yards.",
+    "snow": "Reuse the same parcels and road graph year-round. Add winter maintenance strips, sheltered entrances and ploughed approaches.",
+    "wetland": "Treat open water, marsh and seasonal channels as exclusion masks. Build only on surveyed dry land or an explicitly raised crossing.",
+    "islands": "Route each occupied island to a usable landing or bridge. Validate access across the combined ferry and road graph.",
+    "estuary": "Reserve a navigable channel. Keep passenger and cargo landing areas separate, with a continuous route from each to dry land.",
+    "basin": "Connect centres around drainage and inherited routes. Retain former shore or canal alignments where the land has changed.",
+    "hills": "Use ridges or contours as collectors. Match pads to the slope and count stairs separately from vehicle roads."
+  },
+  "families": {
+    "survey_grid": {
+      "name": "Surveyed grid",
+      "summary": "A consistent street bearing ties together many districts. One older route or green strip interrupts the repetition.",
+      "landforms": [
+        "plains",
+        "basin",
+        "valley",
+        "islands",
+        "coast"
+      ],
+      "modifiers": [
+        "snow",
+        "desert"
+      ],
+      "terrain": "Use a broad valley floor, open plain or low island. Stop the survey at broken ground, permanent channels and protected land.",
+      "steps": [
+        "Fit the first avenue to the long axis of usable land or an older land division.",
+        "Lay out short cross streets and longer avenues. Keep an older diagonal if it still serves two centres.",
+        "Concentrate commerce at intersections of important routes. Give clipped ends a quay, square or through connection."
+      ],
+      "parameters": {
+        "shortPitchM": [
+          68,
+          110
+        ],
+        "longPitchM": [
+          110,
+          250
+        ],
+        "arterialEveryBlocks": [
+          4,
+          8
+        ],
+        "frontageM": [
+          5,
+          16
+        ]
+      },
+      "requiresNewBuildings": false,
+      "priority": "First pass",
+      "reuse": [
+        "Detached houses",
+        "Mixed-use podiums",
+        "Mid-rise apartments",
+        "Stepped office towers"
+      ],
+      "buildings": [
+        "Attached row houses",
+        "Small walk-up apartment blocks"
+      ],
+      "kit": [
+        "Party-wall ends",
+        "Shared stoops",
+        "Rear garages",
+        "Covered station entrances"
+      ],
+      "rule": "Existing massing works at altitude. Add attached façades and service access before a street-level review.",
+      "check": "Adjacent frontages may change ownership and building age without changing the survey.",
+      "cities": [
+        "Chicago",
+        "New York",
+        "Sapporo"
+      ],
+      "geographies": [
+        "plains",
+        "basin",
+        "valley",
+        "islands",
+        "coast",
+        "snow",
+        "desert"
+      ],
+      "anchors": {
+        "plains": "rail_crossing",
+        "basin": "dry_rise",
+        "valley": "terrace",
+        "islands": "bridge_landing",
+        "coast": "landward_bench"
+      },
+      "scale": "Try a short street pitch of 68–110 m and a long pitch of 110–250 m."
+    },
+    "lane_grid": {
+      "name": "Large blocks and inner lanes",
+      "summary": "A coarse public grid contains a finer network of service streets and residential or retail passages.",
+      "landforms": [
+        "plains",
+        "basin",
+        "valley",
+        "estuary",
+        "coast"
+      ],
+      "modifiers": [
+        "wetland",
+        "desert"
+      ],
+      "terrain": "Choose settled ground with enough depth for two rows of lots. Leave canals and wet edges outside the building envelope.",
+      "steps": [
+        "Reserve a deep block and identify its public entrances.",
+        "Cut a main passage between entrances. Branch to door courts or working yards and tag each route by access mode.",
+        "Choose a residential row pattern or a back-of-shop pattern. Promote a few well-connected lanes to retail."
+      ],
+      "parameters": {
+        "shortPitchM": [
+          100,
+          165
+        ],
+        "longPitchM": [
+          145,
+          260
+        ],
+        "mainLaneM": [
+          4,
+          8
+        ],
+        "branchLaneM": [
+          2,
+          4
+        ],
+        "frontageM": [
+          4,
+          9
+        ]
+      },
+      "requiresNewBuildings": true,
+      "priority": "First pass",
+      "reuse": [
+        "Shop awnings",
+        "Brick material",
+        "Warehouse roofs",
+        "Small gables"
+      ],
+      "buildings": [
+        "Attached houses facing internal lanes",
+        "Deep shop-houses",
+        "Converted rear workshops"
+      ],
+      "kit": [
+        "Lane gates",
+        "Blank party walls",
+        "Roof ridges across adjoining bays",
+        "Rear service doors"
+      ],
+      "rule": "A lane needs doors facing it. Detached suburban houses leave the passage looking like a driveway.",
+      "check": "Every address has a walkable path out. Delivery vehicles use only lanes open to vehicles.",
+      "cities": [
+        "Shanghai",
+        "Melbourne"
+      ],
+      "geographies": [
+        "plains",
+        "basin",
+        "valley",
+        "estuary",
+        "coast",
+        "wetland",
+        "desert"
+      ],
+      "anchors": {
+        "plains": "dry_rise",
+        "basin": "terrace",
+        "valley": "crossing",
+        "estuary": "firm_bank",
+        "coast": "quay"
+      },
+      "scale": "Start with a 4–8 m service lane and 2–4 m branches."
+    },
+    "stitched_grids": {
+      "name": "Meeting street grids",
+      "summary": "Separate surveys meet at a former shoreline, an old road or the boundary of an earlier settlement.",
+      "landforms": [
+        "coast",
+        "estuary",
+        "hills",
+        "valley",
+        "basin",
+        "plains",
+        "islands"
+      ],
+      "modifiers": [
+        "wetland",
+        "beach"
+      ],
+      "terrain": "Find two buildable patches with different preferred directions. A former shore can divide the old core from later dry fill.",
+      "steps": [
+        "Grow each district from its own survey origin. Keep one continuous route on the seam.",
+        "Project minor streets to the seam. Match nearby junctions, form T-junctions for the rest and avoid two intersections only metres apart.",
+        "Use broad wedges for corner buildings and small ones for stairs, a planted square or a stop."
+      ],
+      "parameters": {
+        "pitchM": [
+          70,
+          160
+        ],
+        "bearingDifferenceDeg": [
+          12,
+          43
+        ],
+        "mergeRadiusM": [
+          9,
+          18
+        ],
+        "frontageM": [
+          6,
+          19
+        ]
+      },
+      "requiresNewBuildings": false,
+      "priority": "First pass",
+      "reuse": [
+        "Existing street blocks",
+        "Mid-rise apartments",
+        "Commercial podiums",
+        "Park benches and tree groups"
+      ],
+      "buildings": [
+        "Triangular corner shops",
+        "Narrow warehouses with a second street entrance"
+      ],
+      "kit": [
+        "Angled end walls",
+        "Variable-width ground floors",
+        "Stepped plinths",
+        "Triangular paving"
+      ],
+      "rule": "Use small public spaces on wedges for a first pass. Add clipped corner buildings where the site is large enough.",
+      "check": "Follow the seam end to end. No pair of roads may cross in plan at the same elevation without a shared node.",
+      "cities": [
+        "San Francisco",
+        "Boston",
+        "Seattle"
+      ],
+      "geographies": [
+        "coast",
+        "estuary",
+        "hills",
+        "valley",
+        "basin",
+        "plains",
+        "islands",
+        "wetland",
+        "beach"
+      ],
+      "anchors": {
+        "coast": "quay",
+        "estuary": "bridge_landing",
+        "hills": "valley_junction",
+        "valley": "crossing",
+        "basin": "causeway_end",
+        "plains": "rail_crossing",
+        "islands": "bridge_landing"
+      },
+      "scale": "Vary the two bearings by 12–43°. Test merging junctions within 9–18 m."
+    },
+    "harbour_fingers": {
+      "name": "Harbour towns and ferries",
+      "summary": "Settlements occupy sheltered inlets. A few inland connections and ferry routes hold the separate waterfronts together.",
+      "landforms": [
+        "coast",
+        "estuary",
+        "islands"
+      ],
+      "modifiers": [
+        "beach",
+        "wetland"
+      ],
+      "terrain": "Require a protected landing and a navigable route to another terminal. Leave exposed beaches and tidal flats free of deep-water docks.",
+      "steps": [
+        "Place landing towns on different inlets with buildable ground behind the quay.",
+        "Run a collector along each headland toward a saddle or inland centre. Compare the overland detour with a ferry trip.",
+        "Pair ferry terminals and add a bridge only where an accessible pair of banks leaves room for the shipping channel."
+      ],
+      "parameters": {
+        "centreSpacingM": [
+          900,
+          3600
+        ],
+        "localPitchM": [
+          65,
+          150
+        ],
+        "landingPlazaDepthM": [
+          20,
+          55
+        ],
+        "frontageM": [
+          8,
+          22
+        ]
+      },
+      "requiresNewBuildings": true,
+      "priority": "Waterfront pass",
+      "reuse": [
+        "Ferry stops and quay ramps",
+        "Detached homes",
+        "Port sheds",
+        "Market frontage"
+      ],
+      "buildings": [
+        "Multi-berth ferry interchange",
+        "Hillside duplex",
+        "Marina workshop"
+      ],
+      "kit": [
+        "Linked waiting halls",
+        "Sheltered transfer decks",
+        "Bus bays",
+        "Stepped foundations"
+      ],
+      "rule": "Reuse the small ferry stops at outlying settlements. Give the main interchange space for passenger transfers and a street connection at each end of the route.",
+      "check": "A walker can travel from either landing to a town street. The vessel route clears headlands, piers and bridge supports.",
+      "cities": [
+        "Sydney",
+        "Auckland"
+      ],
+      "geographies": [
+        "coast",
+        "estuary",
+        "islands",
+        "beach",
+        "wetland"
+      ],
+      "anchors": {
+        "coast": "sheltered_cove",
+        "estuary": "firm_bank",
+        "islands": "ferry_landing"
+      },
+      "scale": "Begin with landing towns 0.9–3.6 km apart and a 20–55 m deep terminal square."
+    },
+    "hillside_steps": {
+      "name": "Hillside terraces",
+      "summary": "Contours carry streets. Steeper shortcuts connect lower workshops and upper squares on foot.",
+      "landforms": [
+        "hills",
+        "mountains",
+        "valley",
+        "coast",
+        "estuary",
+        "islands"
+      ],
+      "modifiers": [
+        "snow",
+        "desert"
+      ],
+      "terrain": "Require a usable bench and a route into a larger network. Keep steep faces, ravines and exposed ridges open.",
+      "steps": [
+        "Select a lower trade centre and an upper square on a bench.",
+        "Trace the longer vehicle route along contours. Where it must turn, reserve the bend before placing houses.",
+        "Split lots into stepped pads. Add a separate set of stair links across the contours and preserve views from landings."
+      ],
+      "parameters": {
+        "contourVerticalIntervalM": [
+          5,
+          13
+        ],
+        "frontageM": [
+          4,
+          11
+        ],
+        "stairLinkSpacingM": [
+          55,
+          145
+        ],
+        "vehicleGradeTargetPct": [
+          5,
+          10
+        ]
+      },
+      "requiresNewBuildings": true,
+      "priority": "Terrain pass",
+      "reuse": [
+        "Roof hips and gables",
+        "Masonry materials",
+        "Market shops",
+        "Civic tower"
+      ],
+      "buildings": [
+        "Stepped attached houses",
+        "Split-level shops with uphill entrances",
+        "Quayside cellar warehouses"
+      ],
+      "kit": [
+        "Retaining walls",
+        "Exposed lower storeys",
+        "Stair landings",
+        "Terrace railings"
+      ],
+      "rule": "A different foundation height is needed at each end of the frontage. Use a shared roof sequence with stepped bases.",
+      "check": "A stair cannot become a through route for cars. Doors and rear entrances must meet the correct ground level.",
+      "cities": [
+        "Lisbon",
+        "Porto"
+      ],
+      "geographies": [
+        "hills",
+        "mountains",
+        "valley",
+        "coast",
+        "estuary",
+        "islands",
+        "snow",
+        "desert"
+      ],
+      "anchors": {
+        "hills": "bench",
+        "mountains": "bench",
+        "valley": "terrace",
+        "coast": "landward_bench",
+        "estuary": "firm_bank",
+        "islands": "ferry_landing"
+      },
+      "scale": "Try 5–13 m of elevation change between contour streets, with stair links at 55–145 m intervals."
+    },
+    "terraced_towers": {
+      "name": "Towers on a narrow shelf",
+      "summary": "Scarce flat ground pushes several towers onto a shared base, with transit and public spaces at different heights.",
+      "landforms": [
+        "coast",
+        "islands",
+        "estuary",
+        "mountains",
+        "hills",
+        "valley"
+      ],
+      "modifiers": [],
+      "terrain": "Require both a constrained buildable shelf and a major transit or employment anchor. Keep the enclosing slope legible.",
+      "steps": [
+        "Route a trunk and a parallel pedestrian path through the shelf. Preserve an open corridor at the waterfront where present.",
+        "Assemble adjacent sites at transfer points. Keep delivery traffic on the lower side and plaza entrances on the upper side.",
+        "Cluster towers on supported pads. Leave view gaps, shorter buildings and isolated older plots between clusters."
+      ],
+      "parameters": {
+        "podiumLengthM": [
+          65,
+          165
+        ],
+        "podiumStoreys": [
+          2,
+          6
+        ],
+        "towersPerPodium": [
+          2,
+          5
+        ],
+        "towerStoreys": [
+          20,
+          58
+        ]
+      },
+      "requiresNewBuildings": true,
+      "priority": "Terrain pass",
+      "reuse": [
+        "Curtain walls",
+        "Tower setbacks",
+        "Roof plant",
+        "Elevated rail"
+      ],
+      "buildings": [
+        "Multi-tower residential podium",
+        "Transit concourse beneath shops",
+        "Terraced apartment slab"
+      ],
+      "kit": [
+        "Linked lift cores",
+        "Deck gardens",
+        "Footbridges",
+        "Loading bays below the podium"
+      ],
+      "rule": "The existing one-tower building recipe can supply shafts. Several shafts need one shared parcel and a vertical circulation model.",
+      "check": "All towers sit on a base. Public entrances at different levels connect to real streets or pedestrian decks.",
+      "cities": [
+        "Hong Kong"
+      ],
+      "geographies": [
+        "coast",
+        "islands",
+        "estuary",
+        "mountains",
+        "hills",
+        "valley"
+      ],
+      "anchors": {
+        "coast": "landward_bench",
+        "islands": "bridge_landing",
+        "estuary": "bridge_landing",
+        "mountains": "lake_end",
+        "hills": "bench",
+        "valley": "terrace"
+      },
+      "scale": "Test two to five shafts on each base, with two to six storeys in the base."
+    },
+    "high_streets": {
+      "name": "Linked high streets",
+      "summary": "Several old market centres remain visible after their housing districts grow together.",
+      "landforms": [
+        "valley",
+        "plains",
+        "hills",
+        "basin",
+        "coast",
+        "islands"
+      ],
+      "modifiers": [
+        "desert",
+        "snow",
+        "beach"
+      ],
+      "terrain": "Choose existing crossroads, shallow saddles or crossing approaches. In dry areas connect places with established water access.",
+      "steps": [
+        "Link two or more market, mill or bridge sites with a route that follows the land.",
+        "Keep shops on a short length of the old road. Split deep back lots into short terraces or courts.",
+        "Fill the gaps with newer housing on a different bearing. Preserve a few fields, commons and old paths at the seams."
+      ],
+      "parameters": {
+        "centreSpacingM": [
+          800,
+          2400
+        ],
+        "shopRunM": [
+          110,
+          430
+        ],
+        "frontageM": [
+          4,
+          10
+        ],
+        "sideStreetSpacingM": [
+          55,
+          120
+        ]
+      },
+      "requiresNewBuildings": false,
+      "priority": "First pass",
+      "reuse": [
+        "Market façades",
+        "Detached houses",
+        "Civic hall",
+        "Garden plots"
+      ],
+      "buildings": [
+        "Shop with flats above",
+        "Continuous terrace row",
+        "Covered market hall"
+      ],
+      "kit": [
+        "Shared parapets",
+        "Party-wall chimneys",
+        "Rear passage entrances",
+        "Corner pub or shop bay"
+      ],
+      "rule": "A working prototype can use existing market buildings. Attach narrow rows and shorten façade repetition for close views.",
+      "check": "Each shopping street serves surrounding homes. New infill leaves the bends of the earlier route intact.",
+      "cities": [
+        "London"
+      ],
+      "geographies": [
+        "valley",
+        "plains",
+        "hills",
+        "basin",
+        "coast",
+        "islands",
+        "desert",
+        "snow",
+        "beach"
+      ],
+      "anchors": {
+        "valley": "crossing",
+        "plains": "rail_crossing",
+        "hills": "saddle",
+        "basin": "causeway_end",
+        "coast": "sheltered_cove",
+        "islands": "ferry_landing"
+      },
+      "scale": "Try shopping frontages 4–10 m wide along a 110–430 m run."
+    },
+    "boulevard_cuts": {
+      "name": "Boulevards through old streets",
+      "summary": "A later avenue or former wall corridor crosses a finer network. Only the frontages along it are rebuilt together.",
+      "landforms": [
+        "plains",
+        "basin",
+        "valley",
+        "coast",
+        "estuary"
+      ],
+      "modifiers": [
+        "desert",
+        "snow"
+      ],
+      "terrain": "Use a dense pre-existing district on low-relief ground. Select two distinct destinations or an inherited boundary.",
+      "steps": [
+        "Pick a station, civic square, gate or bridgehead at each end. Reuse a former wall alignment where one exists.",
+        "Cut the corridor through the older fabric and split intersected streets. Keep unaffected back lanes and parcels.",
+        "Create a small square where several important routes meet. Match heights along the new frontage and retain older roofs behind it."
+      ],
+      "parameters": {
+        "avenueWidthM": [
+          23,
+          46
+        ],
+        "frontageM": [
+          7,
+          20
+        ],
+        "frontageStoreys": [
+          4,
+          8
+        ],
+        "squareSpanM": [
+          30,
+          90
+        ]
+      },
+      "requiresNewBuildings": true,
+      "priority": "Urban block pass",
+      "reuse": [
+        "Shop podiums",
+        "Civic elements",
+        "Trees and lamps",
+        "Existing apartments"
+      ],
+      "buildings": [
+        "Continuous avenue apartment block",
+        "Wedge-shaped corner building",
+        "Arcaded shop row"
+      ],
+      "kit": [
+        "Variable-angle corners",
+        "Shared cornices",
+        "Dormer or parapet sets",
+        "Colonnaded ground floors"
+      ],
+      "rule": "Wrap the street corner with an adaptable façade. Choose roofs and arcades by district history so different routes retain distinct identities.",
+      "check": "Aerial views show the new route across older streets. The avenue reaches both anchors without erasing every previous lot.",
+      "cities": [
+        "Paris",
+        "Taipei"
+      ],
+      "geographies": [
+        "plains",
+        "basin",
+        "valley",
+        "coast",
+        "estuary",
+        "desert",
+        "snow"
+      ],
+      "anchors": {
+        "plains": "rail_crossing",
+        "basin": "causeway_end",
+        "valley": "crossing",
+        "coast": "quay",
+        "estuary": "bridge_landing"
+      },
+      "scale": "Begin with a 23–46 m avenue and four to eight storeys facing it."
+    },
+    "courtyard_blocks": {
+      "name": "Courtyard blocks",
+      "summary": "Buildings form continuous street edges around a shared interior. Corner shape and rear development vary by district.",
+      "landforms": [
+        "plains",
+        "basin",
+        "valley",
+        "coast",
+        "estuary"
+      ],
+      "modifiers": [
+        "desert",
+        "snow"
+      ],
+      "terrain": "Find a coherent flat expansion area. Shorten the final row where the grid reaches a slope or existing route.",
+      "steps": [
+        "Subdivide an expansion into blocks. Choose square, clipped or irregular corners once per planning district.",
+        "Inset the street edge to make a buildable perimeter around an open courtyard. Reserve at least one access passage.",
+        "Attach rear wings or workshops to selected plots. Remove a few interior buildings for later gardens."
+      ],
+      "parameters": {
+        "pitchM": [
+          85,
+          165
+        ],
+        "buildingDepthM": [
+          10,
+          19
+        ],
+        "cornerClipM": [
+          0,
+          16
+        ],
+        "frontageStoreys": [
+          4,
+          7
+        ]
+      },
+      "requiresNewBuildings": true,
+      "priority": "Urban block pass",
+      "reuse": [
+        "Brick and stone façades",
+        "Balcony details",
+        "Shop entrances",
+        "Courtyard trees"
+      ],
+      "buildings": [
+        "Perimeter apartment wings",
+        "Chamfered corner buildings",
+        "Rear courtyard workshops"
+      ],
+      "kit": [
+        "Through-building portals",
+        "Inner façades",
+        "Continuous roof corners",
+        "Attached rear wings"
+      ],
+      "rule": "Keep the courtyard empty in the coarse roof mesh. Use several connected wings so the opening also survives simplified export.",
+      "check": "Preserve access to the courtyard and keep the opening visible through every level of detail.",
+      "cities": [
+        "Berlin",
+        "Barcelona"
+      ],
+      "geographies": [
+        "plains",
+        "basin",
+        "valley",
+        "coast",
+        "estuary",
+        "desert",
+        "snow"
+      ],
+      "anchors": {
+        "plains": "dry_rise",
+        "basin": "terrace",
+        "valley": "terrace",
+        "coast": "landward_bench",
+        "estuary": "firm_bank"
+      },
+      "scale": "Try a centreline pitch of 85–165 m and 10–19 m deep perimeter wings."
+    },
+    "station_chain": {
+      "name": "Rail-linked centres",
+      "summary": "Several dense station districts sit along a continuous railway, with lower blocks between them.",
+      "landforms": [
+        "valley",
+        "plains",
+        "basin",
+        "coast",
+        "estuary",
+        "islands"
+      ],
+      "modifiers": [
+        "snow",
+        "beach"
+      ],
+      "terrain": "Use an uninterrupted rail corridor, a pair of centres and enough room at each stop for a forecourt and connecting streets.",
+      "steps": [
+        "Connect existing destinations by rail. Add interchange stops where separate routes meet.",
+        "Trace walking distances from actual station entrances, including crossings and grade changes. Concentrate shops and taller buildings on the reachable sides.",
+        "Place fine-grained back streets beyond the forecourt and lower homes in the gaps. Reserve pedestrian links across the rail barrier."
+      ],
+      "parameters": {
+        "stationSpacingM": [
+          750,
+          1900
+        ],
+        "walkCatchmentM": [
+          350,
+          780
+        ],
+        "frontageM": [
+          4,
+          12
+        ],
+        "forecourtDepthM": [
+          18,
+          55
+        ]
+      },
+      "requiresNewBuildings": true,
+      "priority": "Transit pass",
+      "reuse": [
+        "Rail viaduct",
+        "Trains and platform shelters",
+        "Shopfronts",
+        "Office towers"
+      ],
+      "buildings": [
+        "Station hall with multiple exits",
+        "Retail and office building over a station",
+        "Small mixed-use infill block"
+      ],
+      "kit": [
+        "Exit stairs and lifts",
+        "Platform crossovers",
+        "Covered shopping streets",
+        "Concourse roofs"
+      ],
+      "rule": "The existing station canopy is sufficient for minor stops. Interchanges need entrances, transfer halls and walkable links on both sides.",
+      "check": "A nearby lot behind a track wall gains access only through a usable crossing to the station.",
+      "cities": [
+        "Tokyo",
+        "Fukuoka"
+      ],
+      "geographies": [
+        "valley",
+        "plains",
+        "basin",
+        "coast",
+        "estuary",
+        "islands",
+        "snow",
+        "beach"
+      ],
+      "anchors": {
+        "valley": "terrace",
+        "plains": "rail_crossing",
+        "basin": "dry_rise",
+        "coast": "landward_bench",
+        "estuary": "firm_bank",
+        "islands": "bridge_landing"
+      },
+      "scale": "Test 0.75–1.9 km between stops. Trace 350–780 m of walking distance from their entrances."
+    },
+    "basin_corridors": {
+      "name": "Basin corridors and centres",
+      "summary": "A broad urban floor holds several centres connected by transit, arterials or former water routes.",
+      "landforms": [
+        "basin",
+        "plains",
+        "valley",
+        "estuary",
+        "coast"
+      ],
+      "modifiers": [
+        "desert",
+        "wetland",
+        "snow"
+      ],
+      "terrain": "Choose broad connected ground. Map seasonal drainage, active channels, former water alignments and foothill passes before placing trunk routes.",
+      "steps": [
+        "Seed independent centres at a plaza, freight transfer, old crossing or pass. Link them along feasible corridors.",
+        "Choose a dominant corridor history for each route, such as a market causeway, former canal or wide arterial. Retain active drainage.",
+        "Grow neighbourhood grids from separate centres. Put working yards at transfers, homes inside blocks and larger shops at major intersections."
+      ],
+      "parameters": {
+        "centreSpacingM": [
+          1400,
+          4800
+        ],
+        "arterialPitchM": [
+          450,
+          1450
+        ],
+        "localPitchM": [
+          70,
+          160
+        ],
+        "frontageM": [
+          6,
+          25
+        ]
+      },
+      "requiresNewBuildings": false,
+      "priority": "First pass",
+      "reuse": [
+        "Low houses",
+        "Warehouse sheds",
+        "Commercial podiums",
+        "Tanks",
+        "Garden plots"
+      ],
+      "buildings": [
+        "Courtyard homes around a plaza",
+        "Low commercial strips",
+        "Canal-side warehouses"
+      ],
+      "kit": [
+        "Shaded shop galleries",
+        "Loading aprons",
+        "Parking courts",
+        "Canal parapets and service stairs"
+      ],
+      "rule": "Choose one or two locally consistent frontage types. Existing sheds and houses can test the network before adding corridor-specific architecture.",
+      "check": "Each major corridor serves at least two centres. A reused canal is explicitly retired before its bed becomes a road.",
+      "cities": [
+        "Los Angeles",
+        "Mexico City",
+        "Osaka"
+      ],
+      "geographies": [
+        "basin",
+        "plains",
+        "valley",
+        "estuary",
+        "coast",
+        "desert",
+        "wetland",
+        "snow"
+      ],
+      "anchors": {
+        "basin": "causeway_end",
+        "plains": "rail_crossing",
+        "valley": "confluence",
+        "estuary": "deep_quay",
+        "coast": "quay"
+      },
+      "scale": "Start with centres 1.4–4.8 km apart and 70–160 m between local streets."
+    },
+    "garden_estates": {
+      "name": "Planned housing in parkland",
+      "summary": "Housing groups share schools, shops and green walks. A transit centre serves several groups.",
+      "landforms": [
+        "plains",
+        "basin",
+        "coast",
+        "islands",
+        "estuary",
+        "hills"
+      ],
+      "modifiers": [
+        "wetland",
+        "beach",
+        "snow"
+      ],
+      "terrain": "Use buildable terraces or a contiguous expansion area with a transit link. Protect watercourses and keep public paths on firm land.",
+      "steps": [
+        "Reserve the station, school grounds, neighbourhood shops and continuous open space before placing homes.",
+        "Group slabs or point blocks around pedestrian courts. Keep service loops at the edge and connect every entrance to a footpath.",
+        "Replace a few older blocks near the station while retaining mature trees and established routes to schools."
+      ],
+      "parameters": {
+        "precinctSpanM": [
+          180,
+          380
+        ],
+        "housingBlocksPerCourt": [
+          3,
+          7
+        ],
+        "housingStoreys": [
+          7,
+          26
+        ],
+        "walkCatchmentM": [
+          300,
+          750
+        ]
+      },
+      "requiresNewBuildings": true,
+      "priority": "Urban block pass",
+      "reuse": [
+        "Apartment façades",
+        "Park trees",
+        "Play courts",
+        "Civic elements"
+      ],
+      "buildings": [
+        "Long residential slabs",
+        "Point apartment blocks",
+        "Neighbourhood school",
+        "Market and community hall"
+      ],
+      "kit": [
+        "Open ground floors",
+        "Covered walkways",
+        "Shared lift cores",
+        "School courtyards"
+      ],
+      "rule": "Long residential roof lines, open ground floors and shared facilities distinguish a housing precinct from an office cluster.",
+      "check": "From each housing group, a pedestrian reaches a local shop, a school and transit without walking along a service ramp.",
+      "cities": [
+        "Singapore"
+      ],
+      "geographies": [
+        "plains",
+        "basin",
+        "coast",
+        "islands",
+        "estuary",
+        "hills",
+        "wetland",
+        "beach",
+        "snow"
+      ],
+      "anchors": {
+        "plains": "dry_rise",
+        "basin": "dry_rise",
+        "coast": "landward_bench",
+        "islands": "bridge_landing",
+        "estuary": "firm_bank",
+        "hills": "bench"
+      },
+      "scale": "Group three to seven buildings around a court and test 300–750 m walks to services."
+    }
+  },
+  "cities": {
+    "Hong Kong": {
+      "country": "China",
+      "family": "terraced_towers",
+      "observation": "Steep relief concentrates development on flat or reclaimed ground. Some complexes carry several towers over a commercial or transport podium.",
+      "application": "Draw a narrow inhabited shelf with dark, unbuilt slopes behind clusters of towers. Leave a low ferry apron between them.",
+      "sources": [
+        {
+          "title": "Hong Kong Planning Department, hillside and waterfront",
+          "url": "https://www.pland.gov.hk/studies/landscape/landscape_final/ch3.htm"
+        },
+        {
+          "title": "Landscape types",
+          "url": "https://www.pland.gov.hk/studies/landscape/notes/e_appendix.htm"
+        }
+      ],
+      "combineWith": [
+        "harbour_fingers",
+        "hillside_steps"
+      ]
+    },
+    "Shanghai": {
+      "country": "China",
+      "family": "lane_grid",
+      "observation": "Lilong housing divided large street blocks into a main lane and branches serving rows of homes.",
+      "application": "Keep through traffic on perimeter streets. Repeat narrow house bays side by side and give the lanes different public and residential roles.",
+      "sources": [
+        {
+          "title": "Journal of Urbanism, Shanghai lilong",
+          "url": "https://www.tandfonline.com/doi/full/10.1080/17549170902833816"
+        },
+        {
+          "title": "SmartShanghai, lane case studies",
+          "url": "https://www.smartshanghai.com/articles/shanghai-life/walking-into-the-lanes-of-shanghai"
+        }
+      ],
+      "combineWith": [
+        "basin_corridors"
+      ]
+    },
+    "Tokyo": {
+      "country": "Japan",
+      "family": "station_chain",
+      "observation": "Suburban railways and land development pushed growth outward along lines, with new concentrations around junctions.",
+      "application": "Give rail interchanges overlapping concentrations of urban activity. Keep leafier, lower patches between routes.",
+      "sources": [
+        {
+          "title": "World Bank, Tokyo metropolitan region",
+          "url": "https://documents1.worldbank.org/curated/en/183801560943706394/pdf/Case-Study-on-Tokyo-Metropolitan-Region-Japan.pdf#page=14"
+        },
+        {
+          "title": "World Bank, rail and land value",
+          "url": "https://documents.worldbank.org/curated/en/468551468165570019/pdf/936860PUB00ISB0TransportDevLV0final.pdf#page=125"
+        }
+      ],
+      "combineWith": [
+        "lane_grid"
+      ]
+    },
+    "Sydney": {
+      "country": "Australia",
+      "family": "harbour_fingers",
+      "observation": "Harbour inlets gave early access by water but complicated land travel. Ferries link several wharves to a common hub.",
+      "application": "Grow small centres at sheltered landings, connect them inland on the ridges and test ferry trips before adding a bridge.",
+      "sources": [
+        {
+          "title": "Dictionary of Sydney, transport",
+          "url": "https://dictionaryofsydney.org/entry/transport"
+        },
+        {
+          "title": "Transport for NSW, ferry connections",
+          "url": "https://www.transport.nsw.gov.au/sites/default/files/media/documents/rww/projects/01documents/balmain-east/balmain-east-wharf-review-of-environmental-factors.pdf#page=85"
+        }
+      ],
+      "combineWith": [
+        "high_streets"
+      ]
+    },
+    "Melbourne": {
+      "country": "Australia",
+      "family": "lane_grid",
+      "observation": "New lanes threaded through the large blocks of the original Hoddle Grid as land was subdivided.",
+      "application": "Cut a few irregular service routes through an orderly street grid. Promote some to shopfronts over time.",
+      "sources": [
+        {
+          "title": "Public Record Office Victoria, Little Latrobe Street",
+          "url": "https://prov.vic.gov.au/explore-collection/provenance-journal/provenance-2011/little-latrobe-street-and-historical"
+        }
+      ],
+      "combineWith": [
+        "survey_grid"
+      ]
+    },
+    "Auckland": {
+      "country": "New Zealand",
+      "family": "harbour_fingers",
+      "observation": "Two harbours pinch the isthmus. Cones, lagoons and other volcanic landforms influenced its development.",
+      "application": "Protect high points, route a trunk through a saddle between catchments and link smaller landing towns to it.",
+      "sources": [
+        {
+          "title": "Auckland Regional Council, urban form",
+          "url": "https://knowledgeauckland.org.nz/media/1393/brief-history-of-aucklands-urban-form-arc-apr-2010.pdf#page=5"
+        }
+      ],
+      "combineWith": [
+        "high_streets"
+      ]
+    },
+    "San Francisco": {
+      "country": "United States",
+      "family": "stitched_grids",
+      "observation": "Differently sized surveys meet at Market Street. Some smaller streets stop there and leave triangular blocks.",
+      "application": "Give two plats different bearings and pitches. Keep the diagonal seam as the main route and retain usable wedge sites.",
+      "sources": [
+        {
+          "title": "San Francisco Planning, Better Market Street",
+          "url": "https://sfmea.sfplanning.org/Appendix%206%20-%20Cultural%20Resources%20Supporting%20Material.pdf#page=127"
+        },
+        {
+          "title": "General Plan, Market and Octavia",
+          "url": "https://generalplan.sfplanning.org/Market_Octavia.htm"
+        }
+      ],
+      "combineWith": [
+        "hillside_steps"
+      ]
+    },
+    "Chicago": {
+      "country": "United States",
+      "family": "survey_grid",
+      "observation": "Diagonal thoroughfares cut across an orthogonal network. Commercial centres formed where important streetcar routes met.",
+      "application": "Keep an early diagonal route through a later survey. Enlarge the junctions that actually draw traffic.",
+      "sources": [
+        {
+          "title": "Encyclopedia of Chicago, planning history",
+          "url": "https://www.encyclopedia.chicagohistory.org/pages/300003.html"
+        },
+        {
+          "title": "University of Chicago, the grid",
+          "url": "https://chicagostudies.uchicago.edu/grid"
+        }
+      ],
+      "combineWith": [
+        "high_streets"
+      ]
+    },
+    "New York": {
+      "country": "United States",
+      "family": "survey_grid",
+      "observation": "The Manhattan plan oriented its avenues along the island, giving its long blocks a consistent local bearing.",
+      "application": "Take a bearing from the longest connected piece of land, then trim the grid to the water and earlier settlement.",
+      "sources": [
+        {
+          "title": "Museum of the City of New York, 1811 plan",
+          "url": "https://thegreatestgrid.mcny.org/interactive-1811-plan"
+        },
+        {
+          "title": "Museum exhibition",
+          "url": "https://www.mcny.org/exhibition/greatest-grid"
+        }
+      ],
+      "combineWith": [
+        "station_chain"
+      ]
+    },
+    "Boston": {
+      "country": "United States",
+      "family": "stitched_grids",
+      "observation": "The Blackstone Block preserves an early street pattern. Back Bay was laid out on a regular grid with parks and boulevards.",
+      "application": "Retain a short, irregular port network. Add a formal extension on adjacent ground with a park at the seam.",
+      "sources": [
+        {
+          "title": "Boston Landmarks Commission, Blackstone Block",
+          "url": "https://content.boston.gov/news/new-chapter-blackstone-block"
+        },
+        {
+          "title": "City of Boston, Back Bay",
+          "url": "https://www.boston.gov/sites/default/files/file/document_files/2017/09/backbay_beaconhill.pdf#page=1"
+        }
+      ],
+      "combineWith": [
+        "high_streets"
+      ]
+    },
+    "Seattle": {
+      "country": "United States",
+      "family": "stitched_grids",
+      "observation": "Early land claims left angled streets and triangular spaces close to the waterfront.",
+      "application": "Let a waterfront survey and an inland survey grow from separate origins. Join the two through a few generous streets.",
+      "sources": [
+        {
+          "title": "City of Seattle, land claims and plats",
+          "url": "https://www.seattle.gov/documents/Departments/Arts/Downloads/Arts-Plans/EBSP.pdf#page=27"
+        },
+        {
+          "title": "HistoryLink, early plats",
+          "url": "https://www.historylink.org/File/2026"
+        }
+      ],
+      "combineWith": [
+        "harbour_fingers"
+      ]
+    },
+    "Los Angeles": {
+      "country": "United States",
+      "family": "basin_corridors",
+      "observation": "Arterials and freeways connect several centres. Commercial activity gathers along the major roads.",
+      "application": "Space secondary centres along corridors with different catchments. Fill between them with lower neighbourhoods and occasional light industry.",
+      "sources": [
+        {
+          "title": "City of Los Angeles, urban form",
+          "url": "https://planning.lacity.gov/odocument/305ba2b2-9e26-436b-b6f7-5ad74e6731fa/GPF_FEIR_DEIR2.2_p1-40.pdf"
+        }
+      ],
+      "combineWith": [
+        "survey_grid"
+      ]
+    },
+    "London": {
+      "country": "United Kingdom",
+      "family": "high_streets",
+      "observation": "The London Plan distinguishes a hierarchy of town centres and their associated high streets.",
+      "application": "Link former market towns, give each a short shopping street, and let new housing fill the spaces between them.",
+      "sources": [
+        {
+          "title": "Greater London Authority, spatial development patterns",
+          "url": "https://www.london.gov.uk/programmes-strategies/planning/london-plan/london-plan-2021/chapter-2-spatial-development-patterns"
+        }
+      ],
+      "combineWith": [
+        "station_chain"
+      ]
+    },
+    "Paris": {
+      "country": "France",
+      "family": "boulevard_cuts",
+      "observation": "Major street extensions and new avenues reshaped established districts under Haussmann.",
+      "application": "Join a few destinations through existing blocks. Preserve side streets and realign only the rebuilt frontage.",
+      "sources": [
+        {
+          "title": "Ville de Paris, urban transformation",
+          "url": "https://www.paris.fr/pages/haussmann-l-homme-qui-a-transforme-paris-23091"
+        }
+      ],
+      "combineWith": [
+        "courtyard_blocks"
+      ]
+    },
+    "Berlin": {
+      "country": "Germany",
+      "family": "courtyard_blocks",
+      "observation": "Berlin’s older block edges include rear workshops, multiple courtyards and gaps left by later rebuilding.",
+      "application": "Grow a street wall first, then add rear wings and reclaim selected interior spaces as gardens or workshops.",
+      "sources": [
+        {
+          "title": "Berlin Environmental Atlas, urban structure",
+          "url": "https://www.berlin.de/umweltatlas/en/land-use/urban-structure/2010/map-description/"
+        }
+      ],
+      "combineWith": [
+        "station_chain"
+      ]
+    },
+    "Barcelona": {
+      "country": "Spain",
+      "family": "courtyard_blocks",
+      "observation": "The Eixample combines a repeated grid with clipped corners. Its buildings have changed within a persistent street framework.",
+      "application": "Use consistent corner cuts across one expansion district. Vary how much of the courtyard is built over.",
+      "sources": [
+        {
+          "title": "Barcelona City Council, flexible urban forms",
+          "url": "https://www.barcelona.cat/metropolis/en/contents/flexible-urbanisms"
+        }
+      ],
+      "combineWith": [
+        "boulevard_cuts"
+      ]
+    },
+    "Lisbon": {
+      "country": "Portugal",
+      "family": "hillside_steps",
+      "observation": "The rebuilt lower town fits a regular plan between older districts, including the irregular streets at Alfama.",
+      "application": "Fit a formal replacement grid to the low ground and connect its ends to the surviving hillside lanes.",
+      "sources": [
+        {
+          "title": "UNESCO, Pombaline Lisbon tentative listing",
+          "url": "https://whc.unesco.org/en/tentativelists/6226/"
+        },
+        {
+          "title": "Lisbon municipality, Alfama",
+          "url": "https://www.lisboa.pt/fileadmin/portal/temas/urbanismo/planeamento_urbano/PDM/1_alteracao/Baixa_Pombalina_Bases_Intervencao_Salvaguarda_vol_6.pdf#page=199"
+        }
+      ],
+      "combineWith": [
+        "survey_grid"
+      ]
+    },
+    "Porto": {
+      "country": "Portugal",
+      "family": "hillside_steps",
+      "observation": "The medieval hill settlement and harbour quarter developed at different heights above the Douro.",
+      "application": "Place paired upper and lower centres. Carry goods along gentler approaches and people up short stair links.",
+      "sources": [
+        {
+          "title": "UNESCO, Historic Centre of Oporto",
+          "url": "https://whc.unesco.org/en/list/755"
+        }
+      ],
+      "combineWith": [
+        "high_streets"
+      ]
+    },
+    "Mexico City": {
+      "country": "Mexico",
+      "family": "basin_corridors",
+      "observation": "The central grid preserves earlier alignments while growth filled the surrounding valley. Canal cultivation survived at Xochimilco.",
+      "application": "Keep an older plaza and its streets within a broader basin network. Reserve a wet agricultural margin with its own canals.",
+      "sources": [
+        {
+          "title": "UNESCO, Mexico City and Xochimilco",
+          "url": "https://whc.unesco.org/en/list/412"
+        }
+      ],
+      "combineWith": [
+        "survey_grid"
+      ]
+    },
+    "Singapore": {
+      "country": "Singapore",
+      "family": "garden_estates",
+      "observation": "Public housing towns combine precinct shops with larger town centres, schools, parks and coordinated pedestrian and transit networks.",
+      "application": "Assign facilities to groups of homes at several scales. Connect housing entrances directly to the town centre and transit.",
+      "sources": [
+        {
+          "title": "Housing & Development Board, town design",
+          "url": "https://www.hdb.gov.sg/about-us/our-role/plan-and-design-towns"
+        }
+      ],
+      "combineWith": [
+        "station_chain"
+      ]
+    },
+    "Taipei": {
+      "country": "Taiwan",
+      "family": "boulevard_cuts",
+      "observation": "An avenue followed the line of the former city wall. Earlier shops and later eastward growth left distinct layers.",
+      "application": "Turn a former boundary into a wide movement corridor. Keep earlier shopping streets inside and add a newer centre beyond it.",
+      "sources": [
+        {
+          "title": "Taipei City Government, shophouses",
+          "url": "https://www.gov.taipei/News_Content.aspx?n=F0DDAF49B89E9413&s=85565C3ECC0941EE&sms=72544237BBE4C5F6"
+        },
+        {
+          "title": "City history",
+          "url": "https://www.gov.taipei/cp.aspx?n=14D2637CBC4AAEC2"
+        }
+      ],
+      "combineWith": [
+        "basin_corridors"
+      ]
+    },
+    "Osaka": {
+      "country": "Japan",
+      "family": "basin_corridors",
+      "observation": "Rivers and canals carried goods. Several filled waterways subsequently became streets and green walks.",
+      "application": "Retain a few canals, convert others to linear parks or streets, and keep warehouse parcels aligned with their former banks.",
+      "sources": [
+        {
+          "title": "Osaka City, river history",
+          "url": "https://www.city.osaka.lg.jp/kensetsu/page/0000010878.html"
+        },
+        {
+          "title": "Osaka City profile",
+          "url": "https://www.city.osaka.lg.jp/contents/wdu020/enjoy/en/overview/content_CityProfile.html"
+        }
+      ],
+      "combineWith": [
+        "lane_grid"
+      ]
+    },
+    "Fukuoka": {
+      "country": "Japan",
+      "family": "station_chain",
+      "observation": "Tenjin and Hakata are close transit-linked centres. Renewal around Hakata Station also improves links to the older town.",
+      "application": "Pair two distinct anchors, one commercial and one rail-focused. Keep the existing fine-grained quarter accessible between development sites.",
+      "sources": [
+        {
+          "title": "Fukuoka City, transport and growth map",
+          "url": "https://www.city.fukuoka.lg.jp/jutaku-toshi/kaihatsu/shisei/documents/leaflet_english.pdf#page=4"
+        },
+        {
+          "title": "Hakata Connected",
+          "url": "https://www.city.fukuoka.lg.jp/jutaku-toshi/kaihatsu/toshi/HAKATA_CONNECTED.html"
+        }
+      ],
+      "combineWith": [
+        "high_streets"
+      ]
+    },
+    "Sapporo": {
+      "country": "Japan",
+      "family": "survey_grid",
+      "observation": "A broad central grid coexists with an underground pedestrian link between two stations in a snowy climate.",
+      "application": "Preserve the street network through winter. Add station stair heads, sheltered approaches and visible snow-clearing routes.",
+      "sources": [
+        {
+          "title": "City of Sapporo, central grid",
+          "url": "https://www4.city.sapporo.jp/global/english/studyabroad/charm/"
+        },
+        {
+          "title": "Sapporo tourism, underground walkway",
+          "url": "https://www.sapporo.travel/en/spot/facility/chikaho/"
+        }
+      ],
+      "combineWith": [
+        "station_chain"
+      ]
+    }
+  },
+  "recipes": [
+    {
+      "name": "Mountain strait",
+      "geographies": [
+        "mountains",
+        "islands",
+        "coast"
+      ],
+      "stages": [
+        "harbour_fingers",
+        "hillside_steps",
+        "terraced_towers"
+      ],
+      "anchor": "A short, sheltered coast beneath a steep ridge",
+      "history": "The landing predates the ridge road. Stairs still reach the old upper settlement after towers consolidate the limited low sites around the terminal."
+    },
+    {
+      "name": "Great Plains junction",
+      "geographies": [
+        "plains",
+        "snow"
+      ],
+      "stages": [
+        "survey_grid",
+        "high_streets",
+        "station_chain"
+      ],
+      "anchor": "A railway crossing and an older diagonal wagon road",
+      "history": "A small grain town follows field lines. Shops line the older diagonal. Growth follows commuter stops once rail demand develops. Winter changes the ground and roof cover while roads stay fixed."
+    },
+    {
+      "name": "Delta with working canals",
+      "geographies": [
+        "estuary",
+        "wetland",
+        "plains"
+      ],
+      "stages": [
+        "basin_corridors",
+        "lane_grid",
+        "garden_estates"
+      ],
+      "anchor": "Dry levees along a tidal shipping channel",
+      "history": "Settled banks carry deep merchant blocks. Active canals still reach freight sheds, a retired canal becomes a green walk, and new housing sits back from the marsh."
+    },
+    {
+      "name": "Beach railway",
+      "geographies": [
+        "coast",
+        "beach",
+        "hills"
+      ],
+      "stages": [
+        "high_streets",
+        "station_chain",
+        "stitched_grids"
+      ],
+      "anchor": "A chain of dune-backed settlements and a protected cove",
+      "history": "A market road connects centres behind the dunes. Rail raises density at a few inland stops. New plats meet older streets at planted wedges, with footpaths to the sand."
+    },
+    {
+      "name": "Dry basin capital",
+      "geographies": [
+        "basin",
+        "desert"
+      ],
+      "stages": [
+        "basin_corridors",
+        "courtyard_blocks",
+        "boulevard_cuts"
+      ],
+      "anchor": "A spring-fed market and a pass beyond a seasonal wash",
+      "history": "Early streets follow reliable water access. Compact courts line the plaza. A later avenue links it to the pass while the wash remains clear."
+    },
+    {
+      "name": "Snowy river city",
+      "geographies": [
+        "valley",
+        "snow"
+      ],
+      "stages": [
+        "survey_grid",
+        "station_chain",
+        "courtyard_blocks"
+      ],
+      "anchor": "A sheltered bench at a river crossing",
+      "history": "The crossing sets the street direction. Rail adds a second centre. New courtyard wings shelter some walks while broad streets still connect both districts."
+    }
+  ],
+  "schemaVersion": 1,
+  "title": "How cities fit the land"
+}

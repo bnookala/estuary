@@ -1,3 +1,4 @@
+import {harbour,waterLevel,makeFleet} from './marine.mjs'
 import {dice,mix,clamp,plan} from './plan.mjs'
 
 // Materials are dispatched by the fragment shader. Coordinates are physical sizes.
@@ -22,6 +23,7 @@ const hue=(r,name)=>pick(r,palettes[name])
 export function buildWorld(seed=1847) {
   const p=plan(seed), parts=[], random=dice(seed*13)
   const {buildings,blocks,edges,banks,rail}=p
+  const {freight,passenger,ferryStops}=harbour(p)
   let group=0
   function make(mesh,x,y,z,w,h,d,c,m=0,level=0,a=0,l=0,r=0,slope=0) {
     parts.push({mesh,x,y,z,w,h,d,c,m,level,a,l,r,slope,q:random(),group})
@@ -46,7 +48,7 @@ export function buildWorld(seed=1847) {
     make(van?'van':'saloon',x,y,z,1.87,van?2.1:1.46,van?4.85:4.4,hue(r,'cars'),0,level,a)
   }
   function structure(zone,x,z,w,d,h,mat,c) {
-    buildings.push({id:'facility/'+buildings.length,x,z,w,d,h,zone,seed:Math.floor(random()*99999)})
+    buildings.push({id:'facility/'+buildings.length,x,z,w,d,h,zone,seed:Math.floor(dice(seed^Math.round(x*473)^Math.round(z*63))()*99999)})
     box(x,.18,z,w,h,d,c,mat)
   }
   function house(b,r) {
@@ -206,19 +208,12 @@ export function buildWorld(seed=1847) {
       for(let i=0;i<5;i++)for(let j=0;j<10;j++)
         for(let k=0;k<1+Math.floor(2.7*r());k++)
           make('container',x-w*.46+i*4,.18+2.65*k,z-29+j*6,5.8,2.61,2.4,hue(r,'freight'),0,1,pi/2)
-      const cx=(b.corners[0].x+b.corners[3].x)*.5-50
-      pad(cx+20,.224,z,46,16,0x717575,6)
+      const cx=freight.edge(z)+11
+      pad((cx+b.corners[0].x)/2,.224,z,b.corners[0].x-cx+5,16,0x717575,6)
       for(let i=-2;i<=2;i++)for(let k=0;k<3;k++){
         const dx=cx+13+i*3.3
         make('container',dx,.16+k*2.63,z-32,11.8,2.59,2.46,hue(r,'freight'),0,1,pi/2)
       }
-      box(cx+4,-4.2,z,55,4.3,d+28,concrete,6)
-      for(const u of [-8,8])for(const v of [-6,6])box(cx+u,.09,z+v,1.8,24,1.8,0xc77738)
-      box(cx-10,24,z,56,2.4,5,0xd58638)
-      box(cx+11,26,z,6,7,5,0xc97c32)
-      box(cx-11,24,z,5,3.5,5,0x424d53,0,1)
-      for(const u of [-30,-2])strip({x:cx+10,z},{x:cx+u,z},.54,32,cream,0,1,.46,-6)
-      box(cx-30,12,z,.25,12,.25,steel,0,1)
     }
     pad(x+w*.25,.235,z+d*.39,w*.46,9,asphalt,17,1)
     for(let k=0;k<w*.38;k+=3)if(r()<.64)car(x+w*.06+k,z+d*.391,0,r,.24)
@@ -383,19 +378,122 @@ export function buildWorld(seed=1847) {
           if(i%23.6<1)make('lamp',x+s*2,.12,z,.88,5.1,1.1,0x636764,0,2,s*pi/2)
         }
       }
-      if(s<0&&[-4,-1,0,3,4].includes(a.j)){
+      if(s<0&&[-4,-1,3,4].includes(a.j)){
         for(let j=18;j<len-14;j+=32){
           const x=mix(a.x,b.x,j/len),z=a.z+j
           box(x+18,-2.86,z,39,.68,2.6,0xa68a65,0,1)
+          const berthRng=dice(seed+Math.round(z*7))
           for(let n=0;n<4;n++){
-            make('launch',x+12+n*5,-3.44,z+6,3.4,2.6,8.5,0x8c5739,0,1)
-            box(x+12+n*5,-2.6,z+6,.12,11,.12,cream,0,2)
+            const mesh=pick(berthRng,['skiff','yawl','runabout','yawl','launch'])
+            const paint=pick(berthRng,[0x33747e,0xb65d40,0x163b62,0xe5d6bb,0xcca359])
+            if(mesh==='launch')make(mesh,x+12+n*6,waterLevel-.32,z+6.25,3.4,2.6,8.5,paint,0,1)
+            else make(mesh,x+12+n*6,waterLevel,z+(mesh==='yawl'?8.7:6.36),1,1,1,paint,0,1,pi)
           }
         }
       }
     }
   }
-  pad(0,-3.18,0,23000,22000,0x34616c,10)
+  makeFleet(p).moor(make)
+  // Embankments bridge the exact riverbank to the shared mooring line.
+  for(const dock of [freight,passenger]){
+    for(let j=dock.j0;j<dock.j1;j++){
+      const a=banks.find(b=>b.s===1&&b.j===j),b=banks.find(n=>n.s===1&&n.j===j+1)
+      const u={x:dock.edge(a.z),z:a.z},v={x:dock.edge(b.z),z:b.z}
+      land(u.x,a.x+1,b.x+1,v.x,a.z,b.z,.154,0x9e9e98,6)
+      strip(u,v,1.1,-4.28,0x8b8374,6,0,4.55,0,.4)
+      for(const [q,n] of [[u,a],[v,b]])strip(q,n,1,-4.23,0x807b6c,6,0,4.4)
+      for(let k=0;k<11;k++){
+        const z=mix(a.z,b.z,(k+.5)/11)
+        make('drum',dock.edge(z)+.45,.28,z,.61,.46,.61,0xc79335,0,2)
+      }
+    }
+  }
+  function along(dock,across,fore){
+    const c=Math.cos(dock.yaw),s=Math.sin(dock.yaw)
+    return [dock.edge(dock.z)+across*c-fore*s,dock.z+across*s+fore*c]
+  }
+  // The two active gantries reach across the cargo holds, never the bridge
+  // or radar mast. The other pair work the adjacent empty berths.
+  for(const offset of [-145,-23,16,145]){
+    const crane=(u,y,v,w,h,d,c,detail=0)=>{
+      const [x,z]=along(freight,u,offset+v)
+      box(x,y,z,w,h,d,c,0,detail,freight.yaw)
+    }
+    for(const u of [3,19])for(const v of [-6,6]){
+      crane(u,.16,v,1.8,24,1.8,0xc77738)
+      crane(u,.28,v,2.4,1.7,4.2,steel,1)
+    }
+    for(const u of [3,19])crane(u,22.8,0,1.92,1.32,14,0xd58638)
+    crane(1,24,0,56,2.4,5,0xd58638)
+    crane(22,26,0,6,7,5,0xc97c32)
+    crane(0,24,0,5,3.5,5,0x424d53,1)
+    for(const u of [-19,9]){
+      const [x,z]=along(freight,21,offset),[x2,z2]=along(freight,u,offset)
+      strip({x,z},{x:x2,z:z2},.54,32,cream,0,1,.46,-6)
+    }
+    for(const v of [-4,4])crane(-15,16,v,.16,8,.16,steel,1)
+    crane(-15,16,0,2.6,.79,10,0xdb8a29,1)
+  }
+  const forecourt=dice(seed^911)
+  for(const i of [-1,1]){
+    const a=passenger.yaw
+    const [x,z]=along(passenger,29,i*43)
+    box(x,.155,z,22,9.25,81,0x7294a4,2,0,a)
+    box(x,9.41,z,25,.67,84,cream,0,0,a)
+    for(const k of [-1,1]){
+      const [u,v]=along(passenger,29+k*4.9,i*43)
+      box(u,10.08,v,7,.35,71,0x5d8397,2,1,a)
+    }
+    const [u,v]=along(passenger,7,i*36)
+    box(u,7.83,v,23.4,2.88,4.1,0x617980,14,1,a)
+    box(u,10.71,v,23.8,.39,4.36,cream,0,1,a)
+    for(let k=0;k<3;k++){
+      const [bx,bz]=along(passenger,45,i*(20+19*k))
+      make('coach',bx,.19,bz,2.6,3.22,12.04,k%2?0xc36741:0x326572,0,1,a)
+    }
+    const [dx,dz]=along(passenger,22,i*119)
+    const j=i<0?12:14
+    const b=banks.find(b=>b.j===j&&b.s===1)
+    const at=clamp((dz-b.z)/(passenger.z-b.z),0,1)
+    const onRoad=mix(b.x,banks.find(b=>b.j===13&&b.s===1).x,at)+34
+    pad((dx+onRoad)/2,.187,dz,onRoad-dx,10,asphalt,6)
+    // The turnaround is tied to the surveyed road. A service lane follows
+    // the quay and reaches the passenger drop-off and long-stay car park.
+    const [cx,cz]=along(passenger,45,i*45)
+    pad(cx,.18,cz,10,92,asphalt,6,0,a)
+    const cap=Math.floor((p.zOf.get(14)-p.zOf.get(12))/2)-26
+    const [ux,uz]=along(passenger,22,i*cap)
+    strip({x:dx,z:dz},{x:ux,z:uz},7,.19,asphalt,6)
+    for(let r=140;r<=cap-6;r+=16){
+      const [mx,mz]=along(passenger,35,i*r)
+      pad(mx,.186,mz,37,15,asphalt,6,0,a)
+      for(const side of [-1,1])for(let n=0;n<9;n++){
+        const [bx,bz]=along(passenger,28+2.93*n,i*r+side*5)
+        pad(bx,.212,bz,.12,4.8,cream,0,1,a)
+        if(n<8&&forecourt()<.66)car(bx+1.46*Math.cos(a),bz+1.46*Math.sin(a),a+(side===1?pi:0),forecourt,.21,1)
+      }
+    }
+    for(let r=10;r<cap;r+=19){
+      const [tx,tz]=along(passenger,9,i*r)
+      if(r<20||r>55){
+        make('planter',tx,.2,tz,3.9,.74,3.8,cream,0,1,a)
+        tree(tx,tz,4.5+forecourt()*2,forecourt,false,.84,1)
+      }
+      const [lx,lz]=along(passenger,4,i*r)
+      make('lamp',lx,.18,lz,1.14,7,1.32,steel,0,1,a)
+    }
+    const [px,pz]=along(passenger,45,i*78)
+    strip({x:dx,z:dz},{x:px,z:pz},10,.198,asphalt,6)
+  }
+  for(const {x,z,s} of ferryStops){
+    box(x+12*s,-3.6,z,24,2.82,15,concrete,6)
+    box(x+2*s,-.79,z,4,.44,14,0xe6b33f)
+    box(x+14*s,-.8,z,12,4.8,10,0x7298aa,14,1)
+    box(x+14*s,4,z,15,.32,13,0x2d777d)
+    strip({x:x+20*s,z},{x:x+31*s,z},6,-.76,concrete,6,1,.18,.79)
+    for(const dz of [-8,8])make('drum',x+s,-3.95,z+dz,.67,5.5,.67,steel,0,1)
+  }
+  pad(0,waterLevel,0,23000,22000,0x34616c,10)
   for(const e of edges.values()){
     const {a,b,w,kind}=e
     const bridge=kind==='bridge',main=w>10, len=Math.hypot(b.x-a.x,b.z-a.z)
@@ -409,6 +507,37 @@ export function buildWorld(seed=1847) {
       for(const k of [-1,1]){
         box((a.x+b.x)/2,.18,a.z+k*9.2,len,.97,.42,cream)
         box((a.x+b.x)/2,-2.29,a.z+k*7.7,len,1.14,.72,steel)
+      }
+      // Downstream freight crossings depicted with the lift deck lowered.
+      // Clearance is restored by a vertical lift between the paired towers.
+      if(a.j>=7){
+        const mid=(a.x+b.x)/2
+        const frame=0x42676d
+        for(const side of [-1,1]){
+          const u=mid+side*41
+          box(u,-4,a.z,8,4.22,25,concrete)
+          box(u,45,a.z,8.4,3.2,24,frame)
+          box(u,48.2,a.z,6.5,2.6,12,cream,14)
+          for(const dir of [-1,1]){
+            const z=a.z+10.4*dir
+            for(const x of [u-3,u+3])box(x,.16,z,1.4,45,1.48,frame)
+            box(u,31,z,3.6,10.4,1.48,steel)
+            for(let m=0;m<6;m++){
+              const sign=m%2?1:-1
+              strip({x:u-3*sign,z},{x:u+3*sign,z},.82,.22+m*7.5,frame,0,1,.82,7.5)
+            }
+            box(u-side*4.2,3.79,z,.23,42,.32,steel,0,1)
+            box(u,48.3,z,.4,.56,.5,0xe34927,11,1)
+          }
+        }
+        for(const d of [-1,1]){
+          const z=a.z+9.61*d
+          box(mid,5.2,z,74,.76,.76,frame)
+          for(let k=0;k<16;k++){
+            const x=mid-37+k*4.625
+            strip({x,z},{x:x+4.625,z},.57,k%2?5.25:.39,frame,0,1,.61,k%2?-4.86:4.86)
+          }
+        }
       }
       for(const t of [.22,.78]){
         const x=mix(a.x,b.x,t),z=a.z

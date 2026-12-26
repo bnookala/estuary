@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estuary · Flight atlas</title>
+<style>:root{--paper:#f7f5ed;--ink:#1c3938;--dim:#526766;--faint:#d0d6c9;--orange:#a74125;--pale:#e3ede1;--width:1470px;font:15px/1.51 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--paper);color:var(--ink)}
+*{box-sizing:border-box}
+body,p,h1,h2,h3,figure,dl,dd,ul,ol{margin:0}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button{border:0;padding:0;background:none}
+a{color:inherit;text-underline-offset:3px}
+a:hover,button:hover{color:var(--orange)}
+header{background:#153634;color:#fff9e9}
+.bar,main,footer{max-width:var(--width);margin:auto;padding:0 clamp(18px,3.25vw,60px)}
+.bar,.logo,#nav,.by,.toolbar,.segments,.item,.taglist,.legend,.spread{display:flex;align-items:center}
+.bar{gap:30px;justify-content:space-between}
+.logo{text-decoration:none;font-size:21px;letter-spacing:-.03em;font-weight:650;gap:12px;white-space:nowrap}
+.logo span{font:italic 20px Georgia,serif;color:#c2d8ca;border-left:1px solid #65857c;padding-left:12px}
+.logo:hover{color:#fff}
+#nav{gap:clamp(14px,2.8vw,45px)}
+#nav a{font-weight:530;font-size:14px;color:#b3cbc4;text-decoration:none;border-bottom:3px solid transparent;padding:25px 0 22px}
+#nav a[aria-current],#nav a:hover{border-bottom-color:#e8ac6a;color:#fff}
+#find{background:#214441;border:1px solid #57756f;border-radius:6px;padding:8px 12px;color:#e3edde;font-size:13px}
+main{display:grid;grid-template-columns:clamp(226px,20vw,302px) 1fr;gap:clamp(20px,3.4vw,65px);margin:35px auto 50px}
+aside{border-right:1px solid var(--faint);padding-right:20px}
+.item{gap:13px;font-size:14px;text-decoration:none;line-height:1.24;padding:12px 10px 12px 8px;border-radius:4px}
+.item[aria-current],.item:hover{background:#e2eadf}
+.item[aria-current]{font-weight:630;color:#174e46}
+.item span,.by,h2,.legend,dt,.note{font:600 11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;text-transform:uppercase;letter-spacing:.105em}
+.item span{font-size:10px;color:#667f76}
+.item[aria-current] span,.by{color:var(--orange)}
+h2{color:var(--dim);margin:2px 0 14px}
+aside h2{padding-left:8px}
+article{min-width:0}
+h1,h3{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.036em;line-height:1.07}
+h1{margin:8px 0 12px;font-size:clamp(35px,3.65vw,57px)}
+h3{font-size:26px;margin-bottom:12px}
+.lede{font-size:17px;color:#495f59;line-height:1.45;max-width:78ch}
+.by{gap:12px}
+.by:after{content:"";height:1px;background:var(--faint);flex:1}
+.spread{align-items:flex-start;gap:clamp(19px,2.25vw,36px);margin:24px 0 20px}
+figure{flex:1.95;min-width:0}
+.plate{position:relative;overflow:hidden;background:#e4e7d9;border-radius:4px}
+.plate svg{width:100%;height:auto;display:block}
+.plate:after{content:"";position:absolute;inset:0;border:1px solid #28453c20;border-radius:4px;pointer-events:none}
+.toolbar,.legend,.taglist{flex-wrap:wrap;gap:8px}
+.toolbar{justify-content:space-between;gap:8px;margin-top:12px}
+.legend{font-size:10px;letter-spacing:.055em;color:var(--dim);gap:13px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:17px;height:4px;border-radius:2px}
+.segments{border:1px solid #ccd4c9;border-radius:6px;padding:2px;gap:1px}
+.segments button{padding:5px 9px;border-radius:4px;font-size:12px;font-weight:540}
+.segments button[aria-pressed=true]{background:var(--ink);color:white}
+.info{flex:1;border-top:2px solid var(--ink);padding-top:13px;font-size:14px}
+.info p+p,.text p+p{margin-top:11px}
+p{max-width:81ch}
+li{padding-left:4px;margin:0 0 11px}
+li::marker{color:var(--orange);font-weight:bold}
+ol,ul{padding-left:19px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px 34px}
+.section{border-top:1px solid var(--faint);padding:18px 0 6px}
+.section.wide{grid-column:1/-1}
+.section p,.section li{font-size:14px}
+.byline{margin:4px 0 14px;font-size:13px;color:var(--dim)}
+.taglist{margin:12px 0;gap:6px}
+.taglist a{border-radius:4px;background:#e2ebe1;color:#244c43;font-weight:540;padding:5px 10px;font-size:13px;text-decoration:none}
+.taglist a:hover{background:#cde0ce;color:#203e3a}
+dt{color:var(--dim);margin:15px 0 4px}
+dd{font-size:14px}
+.evidence{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,217px),1fr));gap:21px}
+.evidence section{padding:16px 18px;background:#eceee4;border-radius:4px;scroll-margin-top:18px}
+.evidence section:target,.evidence section.focus{box-shadow:inset 0 0 0 2px var(--orange)}
+.evidence a{display:inline-block;color:#2f605b;font-size:12px;margin-top:9px;margin-right:12px}
+.evidence h3{font-size:22px;margin-bottom:8px}
+.note{letter-spacing:.04em;color:var(--orange);margin:10px 0}
+.caption{font-size:13px;color:var(--dim);margin-top:11px}
+.check{border-left:3px solid #d9915a;padding-left:12px;margin-top:12px;font-size:14px}
+.route{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:23px 0}
+.stage{padding:12px;background:#e7ebdf;border-radius:6px}
+.stage .note{margin:7px 0}
+.stage .plate svg{max-height:204px}
+.stage p{font-size:14px}
+.stage h3{font-size:23px}
+.stage .taglist{margin-bottom:2px}
+.stage .taglist a{background:#f8f6ee}
+footer{padding:20px clamp(18px,3.25vw,60px) 30px;font-size:12px;color:var(--dim);border-top:1px solid var(--faint)}
+@media(max-width:1120px){.spread{display:block}.info{margin-top:20px}.grid{gap:20px}.bar{gap:17px}.logo span{font-size:17px}main{grid-template-columns:216px 1fr}aside{padding-right:10px}.item{font-size:13px;gap:10px}}
+@media(max-width:860px){.bar{display:grid;grid-template-columns:1fr auto;gap:4px;padding-top:13px}#nav{grid-column:1/-1;grid-row:2;gap:24px}#nav a{padding:9px 0}main{display:block;margin-top:15px}aside{border:none;padding:0;margin-bottom:22px}aside h2{display:none}#entries{display:flex;overflow-x:auto;gap:6px;padding-bottom:6px}.item{white-space:nowrap;border:1px solid var(--faint);padding:9px}.item[aria-current]{border-color:#487667}.spread{margin-top:16px}}
+@media(max-width:590px){.logo span{display:none}.logo{font-size:19px;gap:6px}.logo svg{width:26px}#find{max-width:155px}.grid,.route{grid-template-columns:1fr}.legend{font-size:9px}.lede{font-size:15px}.toolbar{gap:14px}.bar{padding-top:11px}h3{font-size:24px}#nav{justify-content:space-between}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a href="#districts/harbour_fingers" class="logo">
+    <svg viewBox="0 0 36 36" fill="none" width="33" aria-hidden="true"><path d="M2 12 14 5l8 4 11-5M2 19l12-7 8 4 11-5M2 26l12-7 8 4 11-5M2 33l12-7 8 4 11-5" stroke="#c4ecd9" stroke-width="2.8"/></svg>
+    Estuary <span>Flight atlas</span></a>
+  <nav id="nav" aria-label="Collection"></nav>
+  <select aria-label="Find a reference city" id="find"></select>
+</div></header>
+<main>
+  <aside><h2 id="index"></h2><nav id="entries" aria-label="Plates"></nav></aside>
+  <article id="page"></article>
+</main>
+<footer>Estuary &nbsp; / &nbsp; Independent scenery research for Window Seat. The diagrams illustrate fictional places. Dimensions are suggested starting values for the generator.</footer>
+<script type="module">const layouts={"format":"Estuary.Layouts.1","status":"Research and proposed generator defaults. No city geometry or observed dimensional data are embedded.","selection":"Use landforms for siting, then check required terrain in the terrain field against local conditions. Modifiers add local rules. Geographies is their union for browsing. Two-element numeric ranges are proposed low and high settings for fictional districts. Source measurements are outside the scope of this catalogue. The anchors object maps each suitable landform to an example placement.attract token from landscapes.json. Exclusion masks take precedence.","units":"M = metres. Deg = degrees. Pct = percent grade. Other ranges count elements or storeys. Pitch is measured between street centrelines.","geographyRules":{"valley":"Use floor width to choose one or several trunks. Trace crossings to settlements on both banks.","mountains":"Reserve the passes first. Require a bench or saddle for every district and a feasible route to the next one.","plains":"Carry agricultural boundaries and historic routes across survey changes. Relate large sheds to rail or road transfers.","coast":"Choose a sheltered landing or an inland transport stop. Only a protected harbour with depth supports a freight port.","beach":"Set the first occupied street inland from the active sand and dunes. Let path ends meet a real beach entrance.","desert":"Cluster early growth by reliable water and leave seasonal washes open. Use shade, compact courts and dry yards.","snow":"Reuse the same parcels and road graph year-round. Add winter maintenance strips, sheltered entrances and ploughed approaches.","wetland":"Treat open water, marsh and seasonal channels as exclusion masks. Build only on surveyed dry land or an explicitly raised crossing.","islands":"Route each occupied island to a usable landing or bridge. Validate access across the combined ferry and road graph.","estuary":"Reserve a navigable channel. Keep passenger and cargo landing areas separate, with a continuous route from each to dry land.","basin":"Connect centres around drainage and inherited routes. Retain former shore or canal alignments where the land has changed.","hills":"Use ridges or contours as collectors. Match pads to the slope and count stairs separately from vehicle roads."},"families":{"survey_grid":{"name":"Surveyed grid","summary":"A consistent street bearing ties together many districts. One older route or green strip interrupts the repetition.","landforms":["plains","basin","valley","islands","coast"],"modifiers":["snow","desert"],"terrain":"Use a broad valley floor, open plain or low island. Stop the survey at broken ground, permanent channels and protected land.","steps":["Fit the first avenue to the long axis of usable land or an older land division.","Lay out short cross streets and longer avenues. Keep an older diagonal if it still serves two centres.","Concentrate commerce at intersections of important routes. Give clipped ends a quay, square or through connection."],"parameters":{"shortPitchM":[68,110],"longPitchM":[110,250],"arterialEveryBlocks":[4,8],"frontageM":[5,16]},"requiresNewBuildings":false,"priority":"First pass","reuse":["Detached houses","Mixed-use podiums","Mid-rise apartments","Stepped office towers"],"buildings":["Attached row houses","Small walk-up apartment blocks"],"kit":["Party-wall ends","Shared stoops","Rear garages","Covered station entrances"],"rule":"Existing massing works at altitude. Add attached façades and service access before a street-level review.","check":"Adjacent frontages may change ownership and building age without changing the survey.","cities":["Chicago","New York","Sapporo"],"geographies":["plains","basin","valley","islands","coast","snow","desert"],"anchors":{"plains":"rail_crossing","basin":"dry_rise","valley":"terrace","islands":"bridge_landing","coast":"landward_bench"},"scale":"Try a short street pitch of 68–110 m and a long pitch of 110–250 m."},"lane_grid":{"name":"Large blocks and inner lanes","summary":"A coarse public grid contains a finer network of service streets and residential or retail passages.","landforms":["plains","basin","valley","estuary","coast"],"modifiers":["wetland","desert"],"terrain":"Choose settled ground with enough depth for two rows of lots. Leave canals and wet edges outside the building envelope.","steps":["Reserve a deep block and identify its public entrances.","Cut a main passage between entrances. Branch to door courts or working yards and tag each route by access mode.","Choose a residential row pattern or a back-of-shop pattern. Promote a few well-connected lanes to retail."],"parameters":{"shortPitchM":[100,165],"longPitchM":[145,260],"mainLaneM":[4,8],"branchLaneM":[2,4],"frontageM":[4,9]},"requiresNewBuildings":true,"priority":"First pass","reuse":["Shop awnings","Brick material","Warehouse roofs","Small gables"],"buildings":["Attached houses facing internal lanes","Deep shop-houses","Converted rear workshops"],"kit":["Lane gates","Blank party walls","Roof ridges across adjoining bays","Rear service doors"],"rule":"A lane needs doors facing it. Detached suburban houses leave the passage looking like a driveway.","check":"Every address has a walkable path out. Delivery vehicles use only lanes open to vehicles.","cities":["Shanghai","Melbourne"],"geographies":["plains","basin","valley","estuary","coast","wetland","desert"],"anchors":{"plains":"dry_rise","basin":"terrace","valley":"crossing","estuary":"firm_bank","coast":"quay"},"scale":"Start with a 4–8 m service lane and 2–4 m branches."},"stitched_grids":{"name":"Meeting street grids","summary":"Separate surveys meet at a former shoreline, an old road or the boundary of an earlier settlement.","landforms":["coast","estuary","hills","valley","basin","plains","islands"],"modifiers":["wetland","beach"],"terrain":"Find two buildable patches with different preferred directions. A former shore can divide the old core from later dry fill.","steps":["Grow each district from its own survey origin. Keep one continuous route on the seam.","Project minor streets to the seam. Match nearby junctions, form T-junctions for the rest and avoid two intersections only metres apart.","Use broad wedges for corner buildings and small ones for stairs, a planted square or a stop."],"parameters":{"pitchM":[70,160],"bearingDifferenceDeg":[12,43],"mergeRadiusM":[9,18],"frontageM":[6,19]},"requiresNewBuildings":false,"priority":"First pass","reuse":["Existing street blocks","Mid-rise apartments","Commercial podiums","Park benches and tree groups"],"buildings":["Triangular corner shops","Narrow warehouses with a second street entrance"],"kit":["Angled end walls","Variable-width ground floors","Stepped plinths","Triangular paving"],"rule":"Use small public spaces on wedges for a first pass. Add clipped corner buildings where the site is large enough.","check":"Follow the seam end to end. No pair of roads may cross in plan at the same elevation without a shared node.","cities":["San Francisco","Boston","Seattle"],"geographies":["coast","estuary","hills","valley","basin","plains","islands","wetland","beach"],"anchors":{"coast":"quay","estuary":"bridge_landing","hills":"valley_junction","valley":"crossing","basin":"causeway_end","plains":"rail_crossing","islands":"bridge_landing"},"scale":"Vary the two bearings by 12–43°. Test merging junctions within 9–18 m."},"harbour_fingers":{"name":"Harbour towns and ferries","summary":"Settlements occupy sheltered inlets. A few inland connections and ferry routes hold the separate waterfronts together.","landforms":["coast","estuary","islands"],"modifiers":["beach","wetland"],"terrain":"Require a protected landing and a navigable route to another terminal. Leave exposed beaches and tidal flats free of deep-water docks.","steps":["Place landing towns on different inlets with buildable ground behind the quay.","Run a collector along each headland toward a saddle or inland centre. Compare the overland detour with a ferry trip.","Pair ferry terminals and add a bridge only where an accessible pair of banks leaves room for the shipping channel."],"parameters":{"centreSpacingM":[900,3600],"localPitchM":[65,150],"landingPlazaDepthM":[20,55],"frontageM":[8,22]},"requiresNewBuildings":true,"priority":"Waterfront pass","reuse":["Ferry stops and quay ramps","Detached homes","Port sheds","Market frontage"],"buildings":["Multi-berth ferry interchange","Hillside duplex","Marina workshop"],"kit":["Linked waiting halls","Sheltered transfer decks","Bus bays","Stepped foundations"],"rule":"Reuse the small ferry stops at outlying settlements. Give the main interchange space for passenger transfers and a street connection at each end of the route.","check":"A walker can travel from either landing to a town street. The vessel route clears headlands, piers and bridge supports.","cities":["Sydney","Auckland"],"geographies":["coast","estuary","islands","beach","wetland"],"anchors":{"coast":"sheltered_cove","estuary":"firm_bank","islands":"ferry_landing"},"scale":"Begin with landing towns 0.9–3.6 km apart and a 20–55 m deep terminal square."},"hillside_steps":{"name":"Hillside terraces","summary":"Contours carry streets. Steeper shortcuts connect lower workshops and upper squares on foot.","landforms":["hills","mountains","valley","coast","estuary","islands"],"modifiers":["snow","desert"],"terrain":"Require a usable bench and a route into a larger network. Keep steep faces, ravines and exposed ridges open.","steps":["Select a lower trade centre and an upper square on a bench.","Trace the longer vehicle route along contours. Where it must turn, reserve the bend before placing houses.","Split lots into stepped pads. Add a separate set of stair links across the contours and preserve views from landings."],"parameters":{"contourVerticalIntervalM":[5,13],"frontageM":[4,11],"stairLinkSpacingM":[55,145],"vehicleGradeTargetPct":[5,10]},"requiresNewBuildings":true,"priority":"Terrain pass","reuse":["Roof hips and gables","Masonry materials","Market shops","Civic tower"],"buildings":["Stepped attached houses","Split-level shops with uphill entrances","Quayside cellar warehouses"],"kit":["Retaining walls","Exposed lower storeys","Stair landings","Terrace railings"],"rule":"A different foundation height is needed at each end of the frontage. Use a shared roof sequence with stepped bases.","check":"A stair cannot become a through route for cars. Doors and rear entrances must meet the correct ground level.","cities":["Lisbon","Porto"],"geographies":["hills","mountains","valley","coast","estuary","islands","snow","desert"],"anchors":{"hills":"bench","mountains":"bench","valley":"terrace","coast":"landward_bench","estuary":"firm_bank","islands":"ferry_landing"},"scale":"Try 5–13 m of elevation change between contour streets, with stair links at 55–145 m intervals."},"terraced_towers":{"name":"Towers on a narrow shelf","summary":"Scarce flat ground pushes several towers onto a shared base, with transit and public spaces at different heights.","landforms":["coast","islands","estuary","mountains","hills","valley"],"modifiers":[],"terrain":"Require both a constrained buildable shelf and a major transit or employment anchor. Keep the enclosing slope legible.","steps":["Route a trunk and a parallel pedestrian path through the shelf. Preserve an open corridor at the waterfront where present.","Assemble adjacent sites at transfer points. Keep delivery traffic on the lower side and plaza entrances on the upper side.","Cluster towers on supported pads. Leave view gaps, shorter buildings and isolated older plots between clusters."],"parameters":{"podiumLengthM":[65,165],"podiumStoreys":[2,6],"towersPerPodium":[2,5],"towerStoreys":[20,58]},"requiresNewBuildings":true,"priority":"Terrain pass","reuse":["Curtain walls","Tower setbacks","Roof plant","Elevated rail"],"buildings":["Multi-tower residential podium","Transit concourse beneath shops","Terraced apartment slab"],"kit":["Linked lift cores","Deck gardens","Footbridges","Loading bays below the podium"],"rule":"The existing one-tower building recipe can supply shafts. Several shafts need one shared parcel and a vertical circulation model.","check":"All towers sit on a base. Public entrances at different levels connect to real streets or pedestrian decks.","cities":["Hong Kong"],"geographies":["coast","islands","estuary","mountains","hills","valley"],"anchors":{"coast":"landward_bench","islands":"bridge_landing","estuary":"bridge_landing","mountains":"lake_end","hills":"bench","valley":"terrace"},"scale":"Test two to five shafts on each base, with two to six storeys in the base."},"high_streets":{"name":"Linked high streets","summary":"Several old market centres remain visible after their housing districts grow together.","landforms":["valley","plains","hills","basin","coast","islands"],"modifiers":["desert","snow","beach"],"terrain":"Choose existing crossroads, shallow saddles or crossing approaches. In dry areas connect places with established water access.","steps":["Link two or more market, mill or bridge sites with a route that follows the land.","Keep shops on a short length of the old road. Split deep back lots into short terraces or courts.","Fill the gaps with newer housing on a different bearing. Preserve a few fields, commons and old paths at the seams."],"parameters":{"centreSpacingM":[800,2400],"shopRunM":[110,430],"frontageM":[4,10],"sideStreetSpacingM":[55,120]},"requiresNewBuildings":false,"priority":"First pass","reuse":["Market façades","Detached houses","Civic hall","Garden plots"],"buildings":["Shop with flats above","Continuous terrace row","Covered market hall"],"kit":["Shared parapets","Party-wall chimneys","Rear passage entrances","Corner pub or shop bay"],"rule":"A working prototype can use existing market buildings. Attach narrow rows and shorten façade repetition for close views.","check":"Each shopping street serves surrounding homes. New infill leaves the bends of the earlier route intact.","cities":["London"],"geographies":["valley","plains","hills","basin","coast","islands","desert","snow","beach"],"anchors":{"valley":"crossing","plains":"rail_crossing","hills":"saddle","basin":"causeway_end","coast":"sheltered_cove","islands":"ferry_landing"},"scale":"Try shopping frontages 4–10 m wide along a 110–430 m run."},"boulevard_cuts":{"name":"Boulevards through old streets","summary":"A later avenue or former wall corridor crosses a finer network. Only the frontages along it are rebuilt together.","landforms":["plains","basin","valley","coast","estuary"],"modifiers":["desert","snow"],"terrain":"Use a dense pre-existing district on low-relief ground. Select two distinct destinations or an inherited boundary.","steps":["Pick a station, civic square, gate or bridgehead at each end. Reuse a former wall alignment where one exists.","Cut the corridor through the older fabric and split intersected streets. Keep unaffected back lanes and parcels.","Create a small square where several important routes meet. Match heights along the new frontage and retain older roofs behind it."],"parameters":{"avenueWidthM":[23,46],"frontageM":[7,20],"frontageStoreys":[4,8],"squareSpanM":[30,90]},"requiresNewBuildings":true,"priority":"Urban block pass","reuse":["Shop podiums","Civic elements","Trees and lamps","Existing apartments"],"buildings":["Continuous avenue apartment block","Wedge-shaped corner building","Arcaded shop row"],"kit":["Variable-angle corners","Shared cornices","Dormer or parapet sets","Colonnaded ground floors"],"rule":"Wrap the street corner with an adaptable façade. Choose roofs and arcades by district history so different routes retain distinct identities.","check":"Aerial views show the new route across older streets. The avenue reaches both anchors without erasing every previous lot.","cities":["Paris","Taipei"],"geographies":["plains","basin","valley","coast","estuary","desert","snow"],"anchors":{"plains":"rail_crossing","basin":"causeway_end","valley":"crossing","coast":"quay","estuary":"bridge_landing"},"scale":"Begin with a 23–46 m avenue and four to eight storeys facing it."},"courtyard_blocks":{"name":"Courtyard blocks","summary":"Buildings form continuous street edges around a shared interior. Corner shape and rear development vary by district.","landforms":["plains","basin","valley","coast","estuary"],"modifiers":["desert","snow"],"terrain":"Find a coherent flat expansion area. Shorten the final row where the grid reaches a slope or existing route.","steps":["Subdivide an expansion into blocks. Choose square, clipped or irregular corners once per planning district.","Inset the street edge to make a buildable perimeter around an open courtyard. Reserve at least one access passage.","Attach rear wings or workshops to selected plots. Remove a few interior buildings for later gardens."],"parameters":{"pitchM":[85,165],"buildingDepthM":[10,19],"cornerClipM":[0,16],"frontageStoreys":[4,7]},"requiresNewBuildings":true,"priority":"Urban block pass","reuse":["Brick and stone façades","Balcony details","Shop entrances","Courtyard trees"],"buildings":["Perimeter apartment wings","Chamfered corner buildings","Rear courtyard workshops"],"kit":["Through-building portals","Inner façades","Continuous roof corners","Attached rear wings"],"rule":"Keep the courtyard empty in the coarse roof mesh. Use several connected wings so the opening also survives simplified export.","check":"Preserve access to the courtyard and keep the opening visible through every level of detail.","cities":["Berlin","Barcelona"],"geographies":["plains","basin","valley","coast","estuary","desert","snow"],"anchors":{"plains":"dry_rise","basin":"terrace","valley":"terrace","coast":"landward_bench","estuary":"firm_bank"},"scale":"Try a centreline pitch of 85–165 m and 10–19 m deep perimeter wings."},"station_chain":{"name":"Rail-linked centres","summary":"Several dense station districts sit along a continuous railway, with lower blocks between them.","landforms":["valley","plains","basin","coast","estuary","islands"],"modifiers":["snow","beach"],"terrain":"Use an uninterrupted rail corridor, a pair of centres and enough room at each stop for a forecourt and connecting streets.","steps":["Connect existing destinations by rail. Add interchange stops where separate routes meet.","Trace walking distances from actual station entrances, including crossings and grade changes. Concentrate shops and taller buildings on the reachable sides.","Place fine-grained back streets beyond the forecourt and lower homes in the gaps. Reserve pedestrian links across the rail barrier."],"parameters":{"stationSpacingM":[750,1900],"walkCatchmentM":[350,780],"frontageM":[4,12],"forecourtDepthM":[18,55]},"requiresNewBuildings":true,"priority":"Transit pass","reuse":["Rail viaduct","Trains and platform shelters","Shopfronts","Office towers"],"buildings":["Station hall with multiple exits","Retail and office building over a station","Small mixed-use infill block"],"kit":["Exit stairs and lifts","Platform crossovers","Covered shopping streets","Concourse roofs"],"rule":"The existing station canopy is sufficient for minor stops. Interchanges need entrances, transfer halls and walkable links on both sides.","check":"A nearby lot behind a track wall gains access only through a usable crossing to the station.","cities":["Tokyo","Fukuoka"],"geographies":["valley","plains","basin","coast","estuary","islands","snow","beach"],"anchors":{"valley":"terrace","plains":"rail_crossing","basin":"dry_rise","coast":"landward_bench","estuary":"firm_bank","islands":"bridge_landing"},"scale":"Test 0.75–1.9 km between stops. Trace 350–780 m of walking distance from their entrances."},"basin_corridors":{"name":"Basin corridors and centres","summary":"A broad urban floor holds several centres connected by transit, arterials or former water routes.","landforms":["basin","plains","valley","estuary","coast"],"modifiers":["desert","wetland","snow"],"terrain":"Choose broad connected ground. Map seasonal drainage, active channels, former water alignments and foothill passes before placing trunk routes.","steps":["Seed independent centres at a plaza, freight transfer, old crossing or pass. Link them along feasible corridors.","Choose a dominant corridor history for each route, such as a market causeway, former canal or wide arterial. Retain active drainage.","Grow neighbourhood grids from separate centres. Put working yards at transfers, homes inside blocks and larger shops at major intersections."],"parameters":{"centreSpacingM":[1400,4800],"arterialPitchM":[450,1450],"localPitchM":[70,160],"frontageM":[6,25]},"requiresNewBuildings":false,"priority":"First pass","reuse":["Low houses","Warehouse sheds","Commercial podiums","Tanks","Garden plots"],"buildings":["Courtyard homes around a plaza","Low commercial strips","Canal-side warehouses"],"kit":["Shaded shop galleries","Loading aprons","Parking courts","Canal parapets and service stairs"],"rule":"Choose one or two locally consistent frontage types. Existing sheds and houses can test the network before adding corridor-specific architecture.","check":"Each major corridor serves at least two centres. A reused canal is explicitly retired before its bed becomes a road.","cities":["Los Angeles","Mexico City","Osaka"],"geographies":["basin","plains","valley","estuary","coast","desert","wetland","snow"],"anchors":{"basin":"causeway_end","plains":"rail_crossing","valley":"confluence","estuary":"deep_quay","coast":"quay"},"scale":"Start with centres 1.4–4.8 km apart and 70–160 m between local streets."},"garden_estates":{"name":"Planned housing in parkland","summary":"Housing groups share schools, shops and green walks. A transit centre serves several groups.","landforms":["plains","basin","coast","islands","estuary","hills"],"modifiers":["wetland","beach","snow"],"terrain":"Use buildable terraces or a contiguous expansion area with a transit link. Protect watercourses and keep public paths on firm land.","steps":["Reserve the station, school grounds, neighbourhood shops and continuous open space before placing homes.","Group slabs or point blocks around pedestrian courts. Keep service loops at the edge and connect every entrance to a footpath.","Replace a few older blocks near the station while retaining mature trees and established routes to schools."],"parameters":{"precinctSpanM":[180,380],"housingBlocksPerCourt":[3,7],"housingStoreys":[7,26],"walkCatchmentM":[300,750]},"requiresNewBuildings":true,"priority":"Urban block pass","reuse":["Apartment façades","Park trees","Play courts","Civic elements"],"buildings":["Long residential slabs","Point apartment blocks","Neighbourhood school","Market and community hall"],"kit":["Open ground floors","Covered walkways","Shared lift cores","School courtyards"],"rule":"Long residential roof lines, open ground floors and shared facilities distinguish a housing precinct from an office cluster.","check":"From each housing group, a pedestrian reaches a local shop, a school and transit without walking along a service ramp.","cities":["Singapore"],"geographies":["plains","basin","coast","islands","estuary","hills","wetland","beach","snow"],"anchors":{"plains":"dry_rise","basin":"dry_rise","coast":"landward_bench","islands":"bridge_landing","estuary":"firm_bank","hills":"bench"},"scale":"Group three to seven buildings around a court and test 300–750 m walks to services."}},"cities":{"Hong Kong":{"country":"China","family":"terraced_towers","observation":"Steep relief concentrates development on flat or reclaimed ground. Some complexes carry several towers over a commercial or transport podium.","application":"Draw a narrow inhabited shelf with dark, unbuilt slopes behind clusters of towers. Leave a low ferry apron between them.","sources":[{"title":"Hong Kong Planning Department, hillside and waterfront","url":"https://www.pland.gov.hk/studies/landscape/landscape_final/ch3.htm"},{"title":"Landscape types","url":"https://www.pland.gov.hk/studies/landscape/notes/e_appendix.htm"}],"combineWith":["harbour_fingers","hillside_steps"]},"Shanghai":{"country":"China","family":"lane_grid","observation":"Lilong housing divided large street blocks into a main lane and branches serving rows of homes.","application":"Keep through traffic on perimeter streets. Repeat narrow house bays side by side and give the lanes different public and residential roles.","sources":[{"title":"Journal of Urbanism, Shanghai lilong","url":"https://www.tandfonline.com/doi/full/10.1080/17549170902833816"},{"title":"SmartShanghai, lane case studies","url":"https://www.smartshanghai.com/articles/shanghai-life/walking-into-the-lanes-of-shanghai"}],"combineWith":["basin_corridors"]},"Tokyo":{"country":"Japan","family":"station_chain","observation":"Suburban railways and land development pushed growth outward along lines, with new concentrations around junctions.","application":"Give rail interchanges overlapping concentrations of urban activity. Keep leafier, lower patches between routes.","sources":[{"title":"World Bank, Tokyo metropolitan region","url":"https://documents1.worldbank.org/curated/en/183801560943706394/pdf/Case-Study-on-Tokyo-Metropolitan-Region-Japan.pdf#page=14"},{"title":"World Bank, rail and land value","url":"https://documents.worldbank.org/curated/en/468551468165570019/pdf/936860PUB00ISB0TransportDevLV0final.pdf#page=125"}],"combineWith":["lane_grid"]},"Sydney":{"country":"Australia","family":"harbour_fingers","observation":"Harbour inlets gave early access by water but complicated land travel. Ferries link several wharves to a common hub.","application":"Grow small centres at sheltered landings, connect them inland on the ridges and test ferry trips before adding a bridge.","sources":[{"title":"Dictionary of Sydney, transport","url":"https://dictionaryofsydney.org/entry/transport"},{"title":"Transport for NSW, ferry connections","url":"https://www.transport.nsw.gov.au/sites/default/files/media/documents/rww/projects/01documents/balmain-east/balmain-east-wharf-review-of-environmental-factors.pdf#page=85"}],"combineWith":["high_streets"]},"Melbourne":{"country":"Australia","family":"lane_grid","observation":"New lanes threaded through the large blocks of the original Hoddle Grid as land was subdivided.","application":"Cut a few irregular service routes through an orderly street grid. Promote some to shopfronts over time.","sources":[{"title":"Public Record Office Victoria, Little Latrobe Street","url":"https://prov.vic.gov.au/explore-collection/provenance-journal/provenance-2011/little-latrobe-street-and-historical"}],"combineWith":["survey_grid"]},"Auckland":{"country":"New Zealand","family":"harbour_fingers","observation":"Two harbours pinch the isthmus. Cones, lagoons and other volcanic landforms influenced its development.","application":"Protect high points, route a trunk through a saddle between catchments and link smaller landing towns to it.","sources":[{"title":"Auckland Regional Council, urban form","url":"https://knowledgeauckland.org.nz/media/1393/brief-history-of-aucklands-urban-form-arc-apr-2010.pdf#page=5"}],"combineWith":["high_streets"]},"San Francisco":{"country":"United States","family":"stitched_grids","observation":"Differently sized surveys meet at Market Street. Some smaller streets stop there and leave triangular blocks.","application":"Give two plats different bearings and pitches. Keep the diagonal seam as the main route and retain usable wedge sites.","sources":[{"title":"San Francisco Planning, Better Market Street","url":"https://sfmea.sfplanning.org/Appendix%206%20-%20Cultural%20Resources%20Supporting%20Material.pdf#page=127"},{"title":"General Plan, Market and Octavia","url":"https://generalplan.sfplanning.org/Market_Octavia.htm"}],"combineWith":["hillside_steps"]},"Chicago":{"country":"United States","family":"survey_grid","observation":"Diagonal thoroughfares cut across an orthogonal network. Commercial centres formed where important streetcar routes met.","application":"Keep an early diagonal route through a later survey. Enlarge the junctions that actually draw traffic.","sources":[{"title":"Encyclopedia of Chicago, planning history","url":"https://www.encyclopedia.chicagohistory.org/pages/300003.html"},{"title":"University of Chicago, the grid","url":"https://chicagostudies.uchicago.edu/grid"}],"combineWith":["high_streets"]},"New York":{"country":"United States","family":"survey_grid","observation":"The Manhattan plan oriented its avenues along the island, giving its long blocks a consistent local bearing.","application":"Take a bearing from the longest connected piece of land, then trim the grid to the water and earlier settlement.","sources":[{"title":"Museum of the City of New York, 1811 plan","url":"https://thegreatestgrid.mcny.org/interactive-1811-plan"},{"title":"Museum exhibition","url":"https://www.mcny.org/exhibition/greatest-grid"}],"combineWith":["station_chain"]},"Boston":{"country":"United States","family":"stitched_grids","observation":"The Blackstone Block preserves an early street pattern. Back Bay was laid out on a regular grid with parks and boulevards.","application":"Retain a short, irregular port network. Add a formal extension on adjacent ground with a park at the seam.","sources":[{"title":"Boston Landmarks Commission, Blackstone Block","url":"https://content.boston.gov/news/new-chapter-blackstone-block"},{"title":"City of Boston, Back Bay","url":"https://www.boston.gov/sites/default/files/file/document_files/2017/09/backbay_beaconhill.pdf#page=1"}],"combineWith":["high_streets"]},"Seattle":{"country":"United States","family":"stitched_grids","observation":"Early land claims left angled streets and triangular spaces close to the waterfront.","application":"Let a waterfront survey and an inland survey grow from separate origins. Join the two through a few generous streets.","sources":[{"title":"City of Seattle, land claims and plats","url":"https://www.seattle.gov/documents/Departments/Arts/Downloads/Arts-Plans/EBSP.pdf#page=27"},{"title":"HistoryLink, early plats","url":"https://www.historylink.org/File/2026"}],"combineWith":["harbour_fingers"]},"Los Angeles":{"country":"United States","family":"basin_corridors","observation":"Arterials and freeways connect several centres. Commercial activity gathers along the major roads.","application":"Space secondary centres along corridors with different catchments. Fill between them with lower neighbourhoods and occasional light industry.","sources":[{"title":"City of Los Angeles, urban form","url":"https://planning.lacity.gov/odocument/305ba2b2-9e26-436b-b6f7-5ad74e6731fa/GPF_FEIR_DEIR2.2_p1-40.pdf"}],"combineWith":["survey_grid"]},"London":{"country":"United Kingdom","family":"high_streets","observation":"The London Plan distinguishes a hierarchy of town centres and their associated high streets.","application":"Link former market towns, give each a short shopping street, and let new housing fill the spaces between them.","sources":[{"title":"Greater London Authority, spatial development patterns","url":"https://www.london.gov.uk/programmes-strategies/planning/london-plan/london-plan-2021/chapter-2-spatial-development-patterns"}],"combineWith":["station_chain"]},"Paris":{"country":"France","family":"boulevard_cuts","observation":"Major street extensions and new avenues reshaped established districts under Haussmann.","application":"Join a few destinations through existing blocks. Preserve side streets and realign only the rebuilt frontage.","sources":[{"title":"Ville de Paris, urban transformation","url":"https://www.paris.fr/pages/haussmann-l-homme-qui-a-transforme-paris-23091"}],"combineWith":["courtyard_blocks"]},"Berlin":{"country":"Germany","family":"courtyard_blocks","observation":"Berlin’s older block edges include rear workshops, multiple courtyards and gaps left by later rebuilding.","application":"Grow a street wall first, then add rear wings and reclaim selected interior spaces as gardens or workshops.","sources":[{"title":"Berlin Environmental Atlas, urban structure","url":"https://www.berlin.de/umweltatlas/en/land-use/urban-structure/2010/map-description/"}],"combineWith":["station_chain"]},"Barcelona":{"country":"Spain","family":"courtyard_blocks","observation":"The Eixample combines a repeated grid with clipped corners. Its buildings have changed within a persistent street framework.","application":"Use consistent corner cuts across one expansion district. Vary how much of the courtyard is built over.","sources":[{"title":"Barcelona City Council, flexible urban forms","url":"https://www.barcelona.cat/metropolis/en/contents/flexible-urbanisms"}],"combineWith":["boulevard_cuts"]},"Lisbon":{"country":"Portugal","family":"hillside_steps","observation":"The rebuilt lower town fits a regular plan between older districts, including the irregular streets at Alfama.","application":"Fit a formal replacement grid to the low ground and connect its ends to the surviving hillside lanes.","sources":[{"title":"UNESCO, Pombaline Lisbon tentative listing","url":"https://whc.unesco.org/en/tentativelists/6226/"},{"title":"Lisbon municipality, Alfama","url":"https://www.lisboa.pt/fileadmin/portal/temas/urbanismo/planeamento_urbano/PDM/1_alteracao/Baixa_Pombalina_Bases_Intervencao_Salvaguarda_vol_6.pdf#page=199"}],"combineWith":["survey_grid"]},"Porto":{"country":"Portugal","family":"hillside_steps","observation":"The medieval hill settlement and harbour quarter developed at different heights above the Douro.","application":"Place paired upper and lower centres. Carry goods along gentler approaches and people up short stair links.","sources":[{"title":"UNESCO, Historic Centre of Oporto","url":"https://whc.unesco.org/en/list/755"}],"combineWith":["high_streets"]},"Mexico City":{"country":"Mexico","family":"basin_corridors","observation":"The central grid preserves earlier alignments while growth filled the surrounding valley. Canal cultivation survived at Xochimilco.","application":"Keep an older plaza and its streets within a broader basin network. Reserve a wet agricultural margin with its own canals.","sources":[{"title":"UNESCO, Mexico City and Xochimilco","url":"https://whc.unesco.org/en/list/412"}],"combineWith":["survey_grid"]},"Singapore":{"country":"Singapore","family":"garden_estates","observation":"Public housing towns combine precinct shops with larger town centres, schools, parks and coordinated pedestrian and transit networks.","application":"Assign facilities to groups of homes at several scales. Connect housing entrances directly to the town centre and transit.","sources":[{"title":"Housing & Development Board, town design","url":"https://www.hdb.gov.sg/about-us/our-role/plan-and-design-towns"}],"combineWith":["station_chain"]},"Taipei":{"country":"Taiwan","family":"boulevard_cuts","observation":"An avenue followed the line of the former city wall. Earlier shops and later eastward growth left distinct layers.","application":"Turn a former boundary into a wide movement corridor. Keep earlier shopping streets inside and add a newer centre beyond it.","sources":[{"title":"Taipei City Government, shophouses","url":"https://www.gov.taipei/News_Content.aspx?n=F0DDAF49B89E9413&s=85565C3ECC0941EE&sms=72544237BBE4C5F6"},{"title":"City history","url":"https://www.gov.taipei/cp.aspx?n=14D2637CBC4AAEC2"}],"combineWith":["basin_corridors"]},"Osaka":{"country":"Japan","family":"basin_corridors","observation":"Rivers and canals carried goods. Several filled waterways subsequently became streets and green walks.","application":"Retain a few canals, convert others to linear parks or streets, and keep warehouse parcels aligned with their former banks.","sources":[{"title":"Osaka City, river history","url":"https://www.city.osaka.lg.jp/kensetsu/page/0000010878.html"},{"title":"Osaka City profile","url":"https://www.city.osaka.lg.jp/contents/wdu020/enjoy/en/overview/content_CityProfile.html"}],"combineWith":["lane_grid"]},"Fukuoka":{"country":"Japan","family":"station_chain","observation":"Tenjin and Hakata are close transit-linked centres. Renewal around Hakata Station also improves links to the older town.","application":"Pair two distinct anchors, one commercial and one rail-focused. Keep the existing fine-grained quarter accessible between development sites.","sources":[{"title":"Fukuoka City, transport and growth map","url":"https://www.city.fukuoka.lg.jp/jutaku-toshi/kaihatsu/shisei/documents/leaflet_english.pdf#page=4"},{"title":"Hakata Connected","url":"https://www.city.fukuoka.lg.jp/jutaku-toshi/kaihatsu/toshi/HAKATA_CONNECTED.html"}],"combineWith":["high_streets"]},"Sapporo":{"country":"Japan","family":"survey_grid","observation":"A broad central grid coexists with an underground pedestrian link between two stations in a snowy climate.","application":"Preserve the street network through winter. Add station stair heads, sheltered approaches and visible snow-clearing routes.","sources":[{"title":"City of Sapporo, central grid","url":"https://www4.city.sapporo.jp/global/english/studyabroad/charm/"},{"title":"Sapporo tourism, underground walkway","url":"https://www.sapporo.travel/en/spot/facility/chikaho/"}],"combineWith":["station_chain"]}},"recipes":[{"name":"Mountain strait","geographies":["mountains","islands","coast"],"stages":["harbour_fingers","hillside_steps","terraced_towers"],"anchor":"A short, sheltered coast beneath a steep ridge","history":"The landing predates the ridge road. Stairs still reach the old upper settlement after towers consolidate the limited low sites around the terminal."},{"name":"Great Plains junction","geographies":["plains","snow"],"stages":["survey_grid","high_streets","station_chain"],"anchor":"A railway crossing and an older diagonal wagon road","history":"A small grain town follows field lines. Shops line the older diagonal. Growth follows commuter stops once rail demand develops. Winter changes the ground and roof cover while roads stay fixed."},{"name":"Delta with working canals","geographies":["estuary","wetland","plains"],"stages":["basin_corridors","lane_grid","garden_estates"],"anchor":"Dry levees along a tidal shipping channel","history":"Settled banks carry deep merchant blocks. Active canals still reach freight sheds, a retired canal becomes a green walk, and new housing sits back from the marsh."},{"name":"Beach railway","geographies":["coast","beach","hills"],"stages":["high_streets","station_chain","stitched_grids"],"anchor":"A chain of dune-backed settlements and a protected cove","history":"A market road connects centres behind the dunes. Rail raises density at a few inland stops. New plats meet older streets at planted wedges, with footpaths to the sand."},{"name":"Dry basin capital","geographies":["basin","desert"],"stages":["basin_corridors","courtyard_blocks","boulevard_cuts"],"anchor":"A spring-fed market and a pass beyond a seasonal wash","history":"Early streets follow reliable water access. Compact courts line the plaza. A later avenue links it to the pass while the wash remains clear."},{"name":"Snowy river city","geographies":["valley","snow"],"stages":["survey_grid","station_chain","courtyard_blocks"],"anchor":"A sheltered bench at a river crossing","history":"The crossing sets the street direction. Rail adds a second centre. New courtyard wings shelter some walks while broad streets still connect both districts."}],"schemaVersion":1,"title":"How cities fit the land"},terrain={"schemaVersion":1,"title":"Landscapes from the air","status":"Design reference. These rules describe a proposed generator for fictional flights.","sourceNotes":"NASA imagery and accompanying interpretation inform the observations. The placement, history, flight and transition rules are design choices. Labels do not prescribe real-world geographies.","globalReferences":[{"title":"Blue Marble","url":"https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/","credit":"NASA Earth Observatory","observation":"Long mountain fronts and gradients from grass to bare ground remain legible across hundreds of kilometres. Dense vegetation can trace a narrow irrigated river corridor through desert."},{"title":"Earth at Night","url":"https://science.nasa.gov/image-article/apod-2022-february-13-earth-at-night/","credit":"NASA Black Marble","observation":"Coastal chains of bright centres alternate with sparsely lit interiors. The shape of a corridor survives the loss of street detail."}],"landscapes":{"valley":{"name":"River valleys","kind":"landform","signature":"A moving river leaves crescents in a patchwork of fields. Towns gather at the few reliable crossings.","terrain":"Carve a branching valley. Give steep reaches narrow floors and flatter reaches a broad floodplain between older terraces.","water":"Carry discharge downhill through junctions. In low gradients, shorten selected bends and retain abandoned loops as ponds, wet meadows or tree belts.","settlement":"Start a market where a dry terrace meets a ford or tributary. Route rail along the valley margin and meet a bridge at its two landings.","history":"Let a lane trace a bank the channel has left behind. A bridge bypasses the ferry road, which now ends at a boat ramp.","flight":{"cruise":"Follow the main stem, side valleys and wooded floodplain.","approach":"Read a town on one bank, a downstream mill and old meanders dividing fields.","local":"Expose a levee path, flood marks, a slipway and tree-lined ditches."},"transitions":["mountains","hills","plains","basin","wetland","estuary"],"avoid":["A constant-width river from source to sea","Street grids across the active floodway"],"placement":{"attract":["terrace","confluence","crossing"],"exclude":["channel","floodway","oxbow"]},"retain":["river centreline","crossing nodes","oxbow boundaries","ferry road"],"references":[{"title":"Meandering Mississippi River","url":"https://science.nasa.gov/earth/earth-observatory/meandering-mississippi-river-147001/","credit":"NASA Johnson Space Center, Expedition 62, ISS062-E-121160","observation":"Lake Chicot and other cutoffs lie among rectangular fields. The glint on the lake differs from the glint on the active channel.","date":"2020-04-02"}]},"mountains":{"name":"Mountain ranges","kind":"landform","signature":"Connected crests frame branching valleys. A string of settlements brightens the few usable floors.","terrain":"Draw divides and saddles first. Incise tributaries, widen selected glacial troughs and break exposed walls into ribs, scree and shelves.","water":"Start streams below divides. Impound a lake behind a sill with an outlet and a level waterline. Keep tributaries descending to it.","settlement":"Fit villages to benches and lake ends. A through route has to reach a pass, a tunnel or another valley. Price the two tunnel portals and the approach grades together.","history":"A pack trail leads to high pasture above a quarry village. A later tunnel cuts travel time while the old saddle road still serves farms.","flight":{"cruise":"See a coherent ridge line with alternating lit and shaded flanks.","approach":"Resolve a lake chain, clearings in forest and a rail line bending around rock.","local":"Reveal retaining walls, switchbacks, sheds, culverts and the tunnel mouth."},"transitions":["hills","valley","basin","coast","islands","snow","desert"],"avoid":["Unrelated cone peaks","Roofs on cliffs","A road vanishing into rock without a portal"],"placement":{"attract":["bench","pass_approach","lake_end"],"exclude":["cliff","scree","channel","avalanche_path"]},"retain":["ridge skyline","pass","lake outlet","tunnel portals"],"references":[{"title":"Salzkammergut Region, Eastern Alps","url":"https://science.nasa.gov/earth/earth-observatory/salzkammergut-region-eastern-alps-76705/","credit":"NASA GSFC, METI, ERSDAC, JAROS and the U.S./Japan ASTER Science Team","observation":"The perspective view combines ASTER imagery with elevation. Serpentine lakes and settlements occupy narrow green gaps between high ridges. Snow splits into fingers along the upper slopes.","date":"2003-06-22"}]},"plains":{"name":"Great Plains and prairie","kind":"landform","signature":"Wide horizons give way to slow changes in pasture, grain fields and irrigation. Rail towns punctuate long open stretches.","terrain":"Vary broad swells and shallow depressions beneath a regional survey. Carry one survey bearing across many farms. Change it at a survey boundary or valley.","water":"Incise shallow wooded creeks. Give each farm district a water budget. In irrigated districts fit some pivots inside lots and leave corners dry.","settlement":"Build a grain elevator, siding and service streets at selected rail crossings. Connect isolated farmsteads by drives. Leave grassland between districts.","history":"A rail town retains its short main street. Several small plots merge but keep old shelterbelts, an isolated barn and a bend in the county road.","flight":{"cruise":"Read bands of pasture and harvest colour, a faint stream and a long rail axis.","approach":"Separate rectangular farms, partial pivots, dry corners and clustered storage yards.","local":"Resolve windrows, silos, a pivot arm, farm lanes and a cattle pond."},"transitions":["hills","valley","basin","wetland","coast","estuary","desert","snow"],"avoid":["Every parcel is a green circle","A new grid bearing per tile","A town at every intersection"],"placement":{"attract":["rail_crossing","well","dry_rise"],"exclude":["channel","seasonal_pond","floodway"]},"retain":["survey origin","field boundaries","rail siding","shelterbelt"],"referenceScale":{"pivotDiameterMetres":[800,1600]},"references":[{"title":"Crop Circles in Kansas","url":"https://science.nasa.gov/earth/earth-observatory/crop-circles-in-kansas-5772/","credit":"NASA GSFC, METI, ERSDAC, JAROS and the U.S./Japan ASTER Science Team","observation":"The Kansas example contains pivots about 800 and 1,600 metres across. Crops at different stages and resting fields create green, gold and brown patches.","date":"2001-06-24"}]},"hills":{"name":"Rolling uplands","kind":"landform","signature":"Interlocking rises and hollows bend crop strips, lanes and orchard rows inside older property lines.","terrain":"Build rounded interlocking shoulders with broad saddles. Keep a regional direction to the folds but vary the wavelength and orientation within each drainage.","water":"Collect runoff in shallow grass-lined hollows, then join streams. Use different cover on exposed shoulders and sheltered, damp toes.","settlement":"Cluster farmyards near saddles and small towns where two valley roads meet. Follow a grade along the slope and cross to the next hollow at a low point.","history":"Bend a hedged lane around older orchard walls. Let later farms combine parcels while retaining contour strips and boundary trees.","flight":{"cruise":"Show rhythmic relief and alternating cultivated slopes.","approach":"Follow contour bands clipped cleanly at a field edge beside a valley village.","local":"Add hedgerows, rows of trees and a farm gate where a lane reaches its yard."},"transitions":["mountains","valley","plains","basin","coast","islands","desert","snow"],"avoid":["Exactly parallel waves","Contour stripes wrapping across every landholding"],"placement":{"attract":["saddle","bench","valley_junction"],"exclude":["gully","cliff","channel"]},"retain":["saddles","field boundaries","contour bands","hollow paths"],"references":[{"title":"Contour Plowing in the Palouse","url":"https://science.nasa.gov/earth/earth-observatory/contour-plowing-in-the-palouse-84263/","credit":"NASA Earth Observatory, Jesse Allen, using ASTER data from NASA GSFC, METI, ERSDAC, JAROS and the U.S./Japan ASTER Science Team","observation":"In this false-colour view, curved crop bands follow the hills around LaCrosse. Straight property edges interrupt some bands.","date":"2008-07-24"}]},"coast":{"name":"Rocky coasts and bays","kind":"coastal form","signature":"Ridges run out to sea as headlands and islets. Sheltered bays punctuate stretches of bare rock.","terrain":"Cut sea level through the same ridges used inland. Extend bedrock direction onto the shelf and let waves smooth softer reaches between resistant capes.","water":"Derive wave exposure from open-water fetch. Concentrate surf on the outer rim, shelter behind points and sediment near river mouths.","settlement":"Put slips and fishing villages on usable ground inside coves. Bring the main road inland around cliffs and split off short lanes to quays.","history":"The first pier anchors a tight village. A later road passes above the roofs and returns to tidewater at a boatyard in the next bay.","flight":{"cruise":"Read a repeated direction of bays and rocky spurs against open water.","approach":"Find a cove village behind a headland, a short beach and a road over a saddle.","local":"Resolve a rocky ledge, breakwater, working pier and sheltered moorings."},"transitions":["mountains","hills","plains","estuary","islands","beach","wetland","desert","snow"],"avoid":["A continuous ribbon of sand around every cliff","Ports on the most exposed points"],"placement":{"attract":["sheltered_cove","landward_bench","quay"],"exclude":["cliff","surf","tidal_flat"]},"retain":["headland outline","bay mouth","harbour entrance","cliff edge"],"references":[{"title":"Why Maine’s Sandy Shorelines Turn Jagged","url":"https://science.nasa.gov/earth/earth-observatory/why-maines-sandy-shorelines-turn-jagged/","credit":"NASA Earth Observatory, Michala Garrison, USGS Landsat 9","observation":"Broad sandy arcs near Saco Bay give way to narrow rock peninsulas and islands around Casco Bay. The change follows sediment supply and bedrock.","date":"2025-08-31"}]},"beach":{"name":"Beaches and barrier spits","kind":"shoreline surface","signature":"A sand ribbon faces the swell. Behind the dune ridge a lagoon can turn to reed beds or salt marsh.","terrain":"Attach sand to gently sloping, sediment-fed reaches. Grow spits along the transport direction. Break barriers at inlets and preserve narrow, low overwash corridors.","water":"Band the cross-section from shallow bar through swash, damp sand, dry crest and sheltered backshore. Sample the same tide for wet sand, surf and lagoon openings.","settlement":"Keep ordinary lots behind the active dune. Situate a seasonal village on the wider stable reach. Use paths to the beach and put the marina on the lagoon.","history":"An old coast road turns inland at a former breach. Rebuild the crossing on higher ground and reuse its old approach for a beach car park.","flight":{"cruise":"Trace a pale, thin barrier separating two different bodies of water.","approach":"See interrupted dunes, tidal mouths, back-barrier marsh and houses grouped on wider sand.","local":"Add wrack lines, dune grass, boardwalks, fences and a tide-darkened margin."},"transitions":["coast","islands","estuary","wetland"],"avoid":["A constant-width outline painted onto all shores","Ordinary plots in the swash zone","A solid barrier blocking river discharge"],"placement":{"attract":["stable_backshore","lagoon_landing"],"exclude":["surf","active_dune","overwash","inlet"]},"retain":["inlet gap","dune crest","backshore limit","lagoon landing"],"references":[{"title":"Cape Hatteras National Seashore","url":"https://science.nasa.gov/earth/earth-observatory/cape-hatteras-national-seashore-88619/","credit":"NASA Earth Observatory, Jesse Allen, USGS Landsat 8","observation":"The narrow bright ocean beach around Hatteras Inlet contrasts with the irregular, sheltered sound side. Storms can open new paths through the barrier.","date":"2015-06-07"}]},"wetland":{"name":"Marshes and flood meadows","kind":"habitat","signature":"Branching water cuts through shallow ground. Farms stop at a sharp edge where drainage changes.","terrain":"Find low relief with persistent saturation. Distinguish tidal marsh, poorly drained flood meadow and lake fringe by water source and connection.","water":"Use narrowing tidal creeks in sheltered intertidal ground. Inland, link depressions to a river or a seasonal high water table. Flood the lowest connected cells first.","settlement":"Reserve dry levees and old beach ridges for roads. Supply culverts or bridge spans at each creek crossing. Keep large-vessel traffic in deep connected channels.","history":"An old bank divides straight reclaimed drainage ditches from sinuous creeks. After a breach, reed beds reclaim one field while its ditch pattern survives.","flight":{"cruise":"Read the ragged wet edge of the cultivated plain.","approach":"Separate natural creeks from straight drains and find the raised access road.","local":"Show reeds, dark pools, mud edges, flood gates and a bird hide on piles."},"transitions":["plains","valley","basin","estuary","coast","beach","islands"],"avoid":["Random isolated blue holes","Dry houses scattered on saturated peat","Embankments sealing every creek"],"placement":{"attract":["dry_ridge","levee","drained_parcel"],"exclude":["saturated_soil","tidal_flat","channel","floodway"]},"retain":["wetland edge","main creek","raised road","drainage ditch axes"],"references":[{"title":"Delaware’s Tidal Wetlands","url":"https://science.nasa.gov/earth/earth-observatory/delawares-tidal-wetlands-153349/","credit":"NASA Earth Observatory, Michala Garrison, USGS Landsat 8","observation":"Natural and enhanced views of the Leipsic River area show water reaching into marsh beside farmland. The tide affects how much wet ground is visible.","date":"2024-09-03"}]},"islands":{"name":"Islands and archipelagos","kind":"coastal form","signature":"A chain of related peaks encloses straits. A few compact ports and bridge landings interrupt forested slopes.","terrain":"Continue the mainland ridge system beneath shallow water. Separate islands by drowned saddles and vary their size, relief and distance from neighbours.","water":"Build a water graph through connected straits. Test depth, width, turning radius, tide and bridge clearance along whole routes. Concentrate current patterns at narrows.","settlement":"Use leeward landings as town centres. Connect larger islands by a plausible bridge chain or a ferry. Leave steep unserviced islets unoccupied.","history":"The new bridge climbs past the old ferry terminal, now a fishing quay. A secondary pier still serves islands beyond the bridge corridor.","flight":{"cruise":"See an ordered chain, channels and long gaps of water.","approach":"Follow a crossing from one viable landing to the next. Find villages tucked behind the points.","local":"Resolve a ferry apron, terraced lane, aquaculture rafts and wakes diverging from a shared channel."},"transitions":["coast","estuary","hills","mountains","beach","wetland","snow"],"avoid":["Uniformly spaced circular islands","Bridges to empty rock","Cargo ships trapped in disconnected shallows"],"placement":{"attract":["sheltered_cove","ferry_landing","bridge_landing"],"exclude":["cliff","surf","unserved_islet"]},"retain":["island silhouettes","navigable straits","landing nodes","bridge approaches"],"references":[{"title":"Navigating the Geiyo Islands","url":"https://science.nasa.gov/earth/earth-observatory/navigating-the-geiyo-islands-149763/","credit":"NASA Earth Observatory, Joshua Stevens, USGS Landsat 8","observation":"Sunglint reveals currents around narrow straits. Compact built strips cling to forested coves and bridges link a selected chain of islands.","date":"2021-05-30"}]},"estuary":{"name":"Tidal estuaries","kind":"coastal form","signature":"A river opens into a broad tidal basin. An older city occupies one shore while newer crossings draw districts to the other.","terrain":"Drown a low river valley where it reaches the sea. Vary the mouth from a narrow neck through hills to a broad opening fronted by mudflats.","water":"Reserve a continuous deep channel between the sea and a turning basin. Build shoals, mudflats and tidal creeks outside that corridor. Check clearance under bridges.","settlement":"Choose an early landing on firm ground beside the channel. Align the working port to rail and water depth. Link dry bridgeheads to a separate centre across the bay.","history":"A shallow old dock becomes a market. Freight moves downstream to a larger quay. Its former rail spur survives as an angled street into the old centre.","flight":{"cruise":"See the opening to sea, asymmetric urban shores and a port corridor.","approach":"Pick out mudflats, ferries, bridges, rail fans and an old waterfront beside newer fill.","local":"Add lock gates, quay steps, bollards, transit sheds and ramps aligned with actual berths."},"transitions":["valley","plains","coast","islands","wetland","beach"],"avoid":["Identical cities on both banks","A marina in every mudflat","A bridge that closes the shipping channel"],"placement":{"attract":["firm_bank","deep_quay","bridge_landing"],"exclude":["channel","tidal_flat","saturated_soil","floodway"]},"retain":["tidal mouth","shipping channel","quay faces","crossing nodes"],"references":[{"title":"Space Radar Image of Lisbon, Portugal","url":"https://science.nasa.gov/photojournal/space-radar-image-of-lisbon-portugal/","credit":"NASA/JPL, SIR-C/X-SAR, PIA01807","observation":"Radar shows a wide bay inland of a narrower outlet. A developed northern bank, settlements to the south, a bridge and agricultural ground to the east break the symmetry.","date":"1994-04-19"}]},"basin":{"name":"Lake basins and enclosed valleys","kind":"landform","signature":"A mountain rim drains toward a common low point. Older shorelines survive as street bends, canals or open fields inside the city.","terrain":"Enclose a broad low floor with higher ground. Spread fans where steep tributaries lose gradient. Record the lowest sill and at least one earlier waterline.","water":"Choose a water balance. A full basin can spill to a downstream valley. A closed basin stores or loses inflow through evaporation and seepage. Retain the deepest wet pockets.","settlement":"Seed markets on firm older terraces and causeway ends. Link them around wet ground. Allow later drained parcels to urbanise only where protected and serviced.","history":"A causeway becomes a main avenue. Old canals still divide narrow farms and sports grounds where the new road grid stops abruptly.","flight":{"cruise":"Read the enclosing rim and a shared low floor with clustered development.","approach":"Recognise former shore arcs, causeways and a sharp edge between new blocks and canal farms.","local":"Expose a pump house, willow rows, narrow gardens, gates and small boats."},"transitions":["mountains","hills","plains","valley","wetland","desert","snow"],"avoid":["A river cutting through the rim above its spill point","A flat urban carpet hiding every older shoreline"],"placement":{"attract":["terrace","causeway_end","dry_rise"],"exclude":["lake","saturated_soil","floodway","active_fan"]},"retain":["basin rim","spill point","former shoreline","canal grid"],"references":[{"title":"Relic Chinampas in Mexico City","url":"https://science.nasa.gov/earth/earth-observatory/relic-chinampas-in-mexico-city-150719/","credit":"NASA Earth Observatory, Lauren Dauphin, USGS Landsat 9","observation":"At Xochimilco the city meets surviving strips of garden beds and canals on former lake ground. The basin once held five connected lakes.","date":"2022-09-10"}]},"desert":{"name":"Deserts and oases","kind":"climate","signature":"Rock, gravel, washes and sand share a dry region. Irrigation ends at a crisp green edge around a dependable water source.","terrain":"Carry aridity across existing mountains, plains or basins. Spread alluvial fans below gorges. Form dune fields only where loose sediment and persistent winds coincide.","water":"Give intermittent channels dry beds between floods. Budget springs, wells, upstream supply and imports. Accumulate salt where drainage is poor and evaporation dominates.","settlement":"Start at a spring, river terrace or serviced port. Cap growth by water supply. Join a distant mine or salt works by a purposeful freight road.","history":"The oldest lanes hug a spring-fed grove. Later wells feed straight field rows farther out. A failing plot leaves a pale salt crust beside an old ditch.","flight":{"cruise":"See long areas of exposed ground, a dark narrow oasis and the distant line of a trade route.","approach":"Separate fan deposits, washes, groves and angular evaporation ponds.","local":"Add shade courts, cisterns, pump sheds, irrigation gates and a dusty yard."},"transitions":["basin","plains","hills","mountains","valley","coast","snow"],"avoid":["Dunes across every dry surface","A continuous lawn with no water source","Homes in active wash channels"],"placement":{"attract":["spring","well","water_supply","serviced_port"],"exclude":["wash","active_dune","salt_pan","unserved_dryland"]},"retain":["wash bed","water source","irrigation edge","salt pan"],"references":[{"title":"A Salty Desert Retreat","url":"https://science.nasa.gov/earth/earth-observatory/a-salty-desert-retreat-151238/","credit":"NASA Earth Observatory, Lauren Dauphin, USGS Landsat 9","observation":"Dark cultivated patches border salt lakes in the Siwa depression. Springs, wells and rectangular evaporation ponds punctuate otherwise bare ground.","date":"2023-01-23"}]},"snow":{"name":"Snow country and winter cover","kind":"seasonal cover","signature":"Winter reveals the underlying land divisions. Windbreaks, rivers and cleared transport corridors stay visible across the change of season.","terrain":"Preserve ground geometry. Combine temperature, precipitation, elevation, sunlight, wind shelter and canopy. Retain snow in shaded gullies and scour exposed crests.","water":"Track liquid water and ice separately. Let sheltered ponds freeze before a swift channel when conditions permit. Send thaw to the same drains used in summer.","settlement":"Keep permanent sites fixed. Prioritise clearing on through routes, bridges, yards and station forecourts. Close a high pass only if the route graph records that closure.","history":"Century-old shelterbelts cut a dark grid through the new snow. The bypass clears first while the winding original road stays edged by drifts.","flight":{"cruise":"See broken snow fingers climbing gullies or a pale plain crossed by darker forest strips.","approach":"Follow the same river, fields and station blocks visible in summer.","local":"Show plough banks, exposed asphalt, roof melt and drifts beside shelterbelts."},"transitions":["mountains","hills","plains","valley","basin","coast","islands","desert"],"avoid":["Snow generating a second road plan","A perfectly horizontal snow boundary","One white material over streams, trees and roads"],"placement":{"attract":[],"exclude":[]},"retain":["existing feature IDs","shelterbelts","water boundaries","cleared corridors"],"referenceScale":{"windbreakWidthMetres":180},"references":[{"title":"A Windbreak Grid in Hokkaido","url":"https://science.nasa.gov/earth/earth-observatory/a-windbreak-grid-in-hokkaido-146664/","credit":"NASA Earth Observatory, Lauren Dauphin, USGS Landsat 8","observation":"The Konsen Plateau retains its windbreak pattern across seasons. Around 180 metres wide in this example, the broad straight belts contrast with thinner wooded stream margins.","date":"2019-09-27 and 2020-02-27"}]}},"rules":{"coordinateSystem":{"horizontal":"world east, world north","vertical":"up","distanceUnit":"metre","verticalDatum":"mean sea level","localRenderAxes":{"x":"east","y":"up","z":"negative north"}},"layers":[{"kind":"landform","ids":["mountains","hills","plains","valley","basin"],"rule":"Blend relief and substrate over connected regions. Carve drainage across them."},{"kind":"coastal form","ids":["coast","estuary","islands"],"rule":"Intersect land and bathymetry with connected ocean water. Classify inlets, outlets and isolated land."},{"kind":"climate","ids":["desert"],"rule":"Use regional moisture balance to adjust vegetation, storage, flow permanence and water demand."},{"kind":"habitat","ids":["wetland"],"rule":"Require persistent saturation or periodic connected flooding."},{"kind":"shoreline surface","ids":["beach"],"rule":"Require wave action, sediment supply and an appropriate shore profile."},{"kind":"seasonal cover","ids":["snow"],"rule":"Apply to the completed plan according to weather history. Keep all underlying feature identities."}],"placement":{"subject":"ordinary building footprints","alwaysExclude":["open_water","active_channel","unstable_slope","reserved_transport","no_access"],"precedence":"Union all applicable exclusions before scoring attraction. Test the whole footprint. Access must be proven in the transport graph. Specific structures such as bridges and piers have separate rules.","emptyAttract":"No extra siting preference.","semanticTags":"Each tag names a geographic predicate supplied by the regional plan. Missing evidence for access or safe ground defers a lot."},"transitions":"The lists suggest neighbouring or overlapping features. They are neither probabilities nor hard limits. Recompute context from the shared world fields at each sample.","lod":"Retain means preserve the feature identity and position, even when only a line or coverage texture represents it. Use projected error for level selection.","history":["Relief, drainage and earlier shorelines","Landings, paths, water sources and early plots","Markets, irrigation, rail and serviced extensions","Bypasses, reuse, infill and protected remnants","Season, tide and light on the same plan"]},"flightSequences":[{"name":"From the pass to the sea","stages":[{"landform":"mountains","layers":["snow"],"cue":"Snow gathers in gullies above the saddle."},{"landform":"valley","layers":[],"cue":"A lake outlet and an early road carry the eye through the gorge."},{"landform":"plains","layers":["wetland"],"cue":"An abandoned bend curls into open farmland beside a rail town."},{"landform":"hills","layers":["estuary","wetland"],"cue":"The river enters a tidal bay. The last deep quay sits beyond the old centre."}],"check":"The same river keeps a continuous downhill route to the bay. The old road meets the bridge."},{"name":"Across a barrier coast","stages":[{"landform":"plains","layers":["wetland"],"cue":"A drainage ditch ends at the marsh embankment gate."},{"landform":"plains","layers":["coast","wetland"],"cue":"Winding creeks and oyster beds enter a protected sound."},{"landform":"plains","layers":["coast","islands","beach"],"cue":"Barrier sand pinches at an inlet with a ferry crossing."}],"check":"Wave exposure falls behind the barrier. Both ferry terminals connect to land routes as well as to navigable water."},{"name":"Beyond the rain shadow","stages":[{"landform":"hills","layers":[],"cue":"Wooded slopes give way to high pastures."},{"landform":"mountains","layers":["snow"],"cue":"The high crest separates two drainage systems."},{"landform":"basin","layers":["desert"],"cue":"A wash fans onto a salt flat. Irrigation ends precisely beyond a well-fed grove."},{"landform":"plains","layers":["desert"],"cue":"A freight line climbs over a low divide to a distant mineral yard."}],"check":"The closed basin has no surface outflow. Both freight terminals and their connecting grade exist before the train is placed."},{"name":"The winter crossing","stages":[{"landform":"hills","layers":["snow"],"cue":"Old hedges and a ploughed road descend through patches of snow."},{"landform":"hills","layers":["coast","snow"],"cue":"A fishing port shelters behind a dark headland."},{"landform":"hills","layers":["islands","snow"],"cue":"A bridge links the first islands. Ferries serve outer villages."}],"check":"A summer replay preserves headlands, bridge abutments, parcel IDs and harbour entrances."}]};
+// Shared research adapter. A shortlist can be computed without geometry.
+// A site decision also needs evidence from terrain and transport layers.
+function shortlist(layouts,geography){
+  return Object.keys(layouts.families).filter(id=>layouts.families[id].geographies.includes(geography))
+}
+function testSite(terrain,layouts,{family,base,layers=[],tags=[],accessible}){
+  const f=layouts.families[family]
+  if(!f||!f.landforms.includes(base))return {status:'reject',reason:'incompatible landform'}
+  const applied=[base,...layers]
+  const unknown=applied.find(id=>!Object.hasOwn(terrain.landscapes,id))
+  if(unknown)return {status:'defer',reason:'unknown terrain'}
+  const veto=new Set(terrain.rules.placement.alwaysExclude)
+  for(const id of applied)for(const tag of terrain.landscapes[id].placement.exclude)veto.add(tag)
+  const forbidden=tags.find(t=>veto.has(t))
+  if(forbidden||accessible===false)return {status:'reject',reason:forbidden||'no_access'}
+  if(accessible!==true||!tags.includes('stable_dry_ground'))return {status:'defer',reason:'site evidence missing'}
+  const anchor=f.anchors[base]
+  if(!tags.includes(anchor))return {status:'defer',reason:anchor}
+  // This is an opportunity to investigate. The detailed family check
+  // still needs measured gradients, block geometry and actual destinations.
+  return {status:'candidate',anchor,check:f.check}
+}
+
+// Original explanatory plates. These illustrate relationships and sequence,
+// with screen-space dimensions independent of the world generator's metres.
+function plate(id,era=2,layers=[]){
+  let out=''
+  const water='#83b7ba',deep='#6da6ac',grass='#e2e3c5',wood='#9eb698',ink='#315456',clay='#bd6042',paper='#fff9e6'
+  const dry=id==='desert', snow=id==='snow'||layers.includes('snow'),field=dry?'#e8c48d':snow?'#e8eee7':grass
+  const r=(x,y,k=0)=>{const a=Math.sin(x*31.33+y*2.71+k*316)*43758.54;return a-Math.floor(a)}
+  const add=t=>out+=t
+  const path=(d,col,w=1,fill='none',attrs='')=>add(`<path d="${d}" stroke="${col}" stroke-width="${w}" fill="${fill}" ${attrs}/>`)
+  const line=(x,y,X,Y,c,w,attrs='')=>path('M'+x+' '+y+'L'+X+' '+Y,c,w,'none',attrs)
+  const box=(x,y,w,h,c,attrs='')=>add(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" ${attrs}/>`)
+  const circle=(x,y,rad,c,stroke='none',w=1)=>add(`<circle cx="${x}" cy="${y}" r="${rad}" fill="${c}" stroke="${stroke}" stroke-width="${w}"/>`)
+  const group=(x,y,a,fn)=>{add(`<g transform="translate(${x} ${y}) rotate(${a})">`);fn();add('</g>')}
+  const road=(d,w=6)=>{path(d,'#a5a68c',w+1.6);path(d,paper,w)}
+  const old=d=>{path(d,'#945032',7);path(d,'#df8350',4)}
+  const river=(d,w)=>{path(d,'#aec6a2',w+21);path(d,'#c5d5b9',w+11);path(d,water,w);path(d,deep,w*.68)}
+  const pin=(x,y)=>{circle(x,y,9,paper,ink,1.5);circle(x,y,5,clay)}
+  function square(x,y,w,h,c){
+    box(x+2.3,y+2.3,w,h,'#364a482c');box(x,y,w,h,c)
+    box(x,y,w,Math.min(1.6,h*.3),'#ffffff4e')
+  }
+  // A run of frontages in local street coordinates. Later eras use the
+  // same boundaries and keep earlier buildings in place.
+  function row(x,y,angle,n,pitch=12,hue=ink,phase=2){
+    group(x,y,angle,()=>{
+      for(let j=0;j<n;j++){
+        const k=r(x+j,y),u=r(y+j,x)
+        if(k>.92||k>[.29,.69,1][phase])continue
+        const h=5+u*6,w=pitch*(.53+.39*r(x,y+j))
+        square(j*pitch+(pitch-w)*.5,-h,w,h,k<.21?clay:hue)
+      }
+    })
+  }
+  const grove=(x,y,w,h,n)=>{for(let j=0;j<n;j++){
+    const a=x+w*r(j,x,y),b=y+h*r(j,y,x+37)
+    circle(a,b,1+r(j,8)*2.5,j%4?'#749474':'#8baa7c')
+  }}
+  const contours=(x,y,w,h,n,a=0,colour='#8ca17c')=>group(x,y,a,()=>{
+    for(let j=n;j>=1;j--){
+      let d=''
+      for(let i=0;i<55;i++){
+        const t=i*2*Math.PI/55,f=(j/n)*(1+.09*Math.sin(3*t+j*.071)+.065*Math.cos(6*t)+.03*Math.sin(9*t))
+        d+=(i?'L':'M')+(w*f*Math.cos(t)).toFixed(1)+' '+(h*f*Math.sin(t)).toFixed(1)
+      }
+      path(d+'Z',colour,.84,j%3?'none':'#6c946416','opacity=".65"')
+    }
+  })
+  const rail=d=>{path(d,ink,6);path(d,paper,1.5,'none','stroke-dasharray="4 5"')}
+  const ferry=d=>path(d,paper,2.6,'none','stroke-dasharray="7 8"')
+  function fields(){
+    group(-90,-60,-6,()=>{
+      for(let j=0;j<11;j++)for(let i=0;i<12;i++){
+        const x=i*88,y=j*68
+        const col=snow?['#dde7e5','#d0dddb','#e9eeed','#fafffd']:['#bdc99e','#ced4ac','#d7c691','#e2d7ab','#c3c9a3']
+        const crop=col[Math.floor(r(i,j)*col.length)]
+        box(x,y,86,66,crop)
+        if(r(j,i,2)>.64)box(x,y,86,66,'url(#furrows)')
+        if(snow||r(i,j,3)>.72){
+          line(x,y,x+87,y,snow?'#64847b':'#819b76',2.4)
+          line(x,y,x,y+68,snow?'#64847b':'#819b76',1.5)
+        }
+      }
+    })
+  }
+  function quarter(x,y,n,m,w,h,kind='',a=0){
+    group(x,y,a,()=>{
+      for(let j=0;j<m;j++)for(let i=0;i<n;i++){
+        const u=i*w,v=j*h
+        box(u,v,w,h,kind==='garden'?'#b6ce9c':'#dfd9bd')
+        if(kind==='court'){
+          const d=`M${u+16} ${v+10}h${w-32}l6 6v${h-32}l-6 6h${32-w}l-6 -6v${32-h}Z`
+          path(d,(i+j)%5?ink:clay,7,wood)
+          box(u+w*.5-3,v+5,6,12,paper)
+          grove(u+19,v+19,w-38,h-38,5)
+          if(era===2){
+            if(r(i,j,6)>.46)square(u+12,v+21,13,19,'#84786d')
+            else grove(u+20,v+20,w-39,h-40,6)
+          }
+        }else if(kind==='garden'){
+          grove(u+12,v+9,w-24,h-22,22)
+          road('M'+(u+w/2)+' '+v+'v30M'+(u+15)+' '+(v+30)+'h'+(w-30),2)
+          for(const k of [12,w-22]){
+            if(era===2&&k===12&&(i+j)%2===0){
+              square(u+k-2,v+14,16,17,ink)
+              square(u+k-2,v+43,16,17,ink)
+            }else square(u+k,v+17,9,h-35,ink)
+          }
+          square(u+w/2-17,v+h-23,34,9,clay)
+          circle(u+w/2,v+30,10,'#d3e6c2',paper,2)
+        }else{
+          row(u+6,v+16,0,Math.floor((w-12)/12),12,ink,era)
+          row(u+w-6,v+h-16,180,Math.floor((w-12)/12),12,ink,era)
+          if(kind==='lane'){
+            road('M'+u+' '+(v+h/2)+'h'+w,3)
+            for(let t=u+25;t<u+w-16;t+=22){
+              line(t,v+18,t,v+h-18,paper,2.6)
+              if(era===2)for(const k of [-1,1])square(t+4,v+h/2+k*10-4,13,8,'#7f8a76')
+            }
+          }
+        }
+      }
+      for(let j=0;j<=m;j++)road('M0 '+j*h+'h'+n*w,j===0||j===m?7:4)
+      for(let i=0;i<=n;i++)road('M'+i*w+' 0v'+m*h,i===0||i===n?7:4)
+    })
+  }
+  add('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 382" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><defs><pattern id="furrows" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M1 0v5" stroke="#6b7d4f" opacity=".26"/></pattern></defs>')
+  box(0,0,780,382,field)
+  const town=(x,y,a=0)=>{group(x,y,a,()=>{
+    row(-51,-9,0,9,11,ink,2);row(48,8,180,8,12,ink,2)
+    square(-16,-30,24,16,clay);pin(0,0)
+  })}
+  const mainland='M-30 300C69 291 102 169 193 174S296 291 379 237S485 129 552 161S713 319 828 212'
+  const island=(x,y,angle,s)=>group(x,y,angle,()=>{
+    add('<g transform="scale('+s+')">')
+    path('M-142 -16Q-117 -81 -52 -66Q-10 -82 39 -45Q129 -52 134 -6Q164 45 66 56Q25 116 -42 54Q-159 49 -142 -16Z','#bcdbcd',6,wood)
+    contours(0,-4,104,46,8,6);grove(-85,-30,145,47,48)
+    old('M-70 34Q-22 13 37 39L66 50');town(25,36,12);square(-78,21,13,15,ink);pin(66,50);add('</g>')
+  })
+  const shelf=['coast','beach','harbour_fingers','terraced_towers']
+  if(shelf.includes(id)){
+    const shore=id==='beach'?'M-30 318Q230 216 455 279T830 231':id==='terraced_towers'?'M-30 297Q190 307 336 282T812 287':'M-10 370 Q50 343 111 282 Q174 210 241 221 Q309 229 343 258 Q376 269 399 262 Q465 237 499 282 Q541 300 572 233 Q594 189 634 185 Q670 179 712 224 Q752 255 800 230'
+    path(shore+'V440H-30Z',id==='beach'?'#efdb9d':'#b2caa8',id==='beach'?34:10,water)
+    for(let k=1;k<5;k++)add('<g transform="translate(0 '+(k*11+10)+')"><path d="'+shore+'" stroke="#d0e6cd" opacity=".65" fill="none"/></g>')
+  }
+  const spine='M-26 336L155 273L311 243L490 145L652 131L813 52'
+  switch(id){
+    case 'survey_grid':case 'lane_grid':case 'boulevard_cuts':case 'courtyard_blocks':{
+      fields()
+      if(era){
+        if(id==='lane_grid')quarter(59,49,5,4,132,70,'lane')
+        else if(id==='courtyard_blocks')quarter(93,24,8,5,74,68,'court')
+        else quarter(72,36,6,7,106,44)
+      }
+      if(id==='boulevard_cuts'&&era===2){
+        road('M-15 11L380 205L814 389M229 386L380 205L475 -8M380 205L802 122',19)
+        for(const [x,y] of [[215,124],[380,205],[578,166]])circle(x,y,18,wood,paper,7)
+      }
+      if(id==='survey_grid'&&era===2){
+        box(287,82,100,128,wood);grove(298,90,80,107,47)
+        road('M72 168H708',9)
+      }
+      if(!era&&id==='courtyard_blocks'){
+        for(const y of [92,160,228])road('M185 '+y+'H555')
+        for(let j=185;j<=555;j+=74)road('M'+j+' 92V228')
+      }
+      const axis=id==='lane_grid'?'M0 189H780':id==='courtyard_blocks'?'M0 160H780':spine
+      old(axis)
+      if(!era||id==='survey_grid')town(311,id==='lane_grid'?189:id==='courtyard_blocks'?160:243,id==='courtyard_blocks'||id==='lane_grid'?0:-19)
+      else pin(id==='boulevard_cuts'?380:322,id==='boulevard_cuts'?205:id==='lane_grid'?189:160)
+      break
+    }
+    case 'stitched_grids':
+      contours(55,330,182,94,10,21)
+      river('M-12 240C168 256 219 440 476 332S709 294 802 317',83)
+      quarter(35,23,4,era?4:2,87,42)
+      if(era)quarter(404,98,4,4,78,39,'',-17)
+      if(era===2){
+        road('M383 23V191L450 247L718 165M384 105L448 244',10)
+        square(404,175,12,24,clay)
+        road('M224 191L390 239L451 247',7)
+      }
+      old('M-12 24H383L409 99L764 -9')
+      pin(383,24);pin(409,99);break
+    case 'harbour_fingers':case 'coast':{
+      contours(370,16,213,97,11,10)
+      contours(726,22,126,89,7,-8)
+      grove(283,2,161,79,58)
+      old('M-5 86L111 118L190 112L262 143L383 174L559 98L633 86L753 131L792 118')
+      const stops=[[111,118,276],[384,174,255],[634,86,177]]
+      stops.forEach(([x,y,z],i)=>{
+        if(!era&&i!==0)return
+        road('M'+x+' '+y+'V'+z,7)
+        if(id==='harbour_fingers'&&era===2)quarter(x-55,y+2,2,i===0?2:1,55,i===0?49:42)
+        town(x,z-33,0);box(x-7,z-7,14,33,ink)
+      })
+      if(era&&id==='harbour_fingers'){
+        ferry('M111 302Q255 417 384 281Q556 443 634 203')
+        for(const [x,y,a] of [[247,354,-2],[537,333,-19]])group(x,y,a,()=>{box(-9,-3,18,6,paper);box(-5,-2,9,4,clay)})
+      }
+      break
+    }
+    case 'hillside_steps':case 'terraced_towers':{
+      contours(340,-72,583,221,19,1)
+      grove(47,12,666,74,110)
+      const tall=id==='terraced_towers'
+      if(!tall)river('M-15 362Q155 306 370 340T823 320',54)
+      for(let j=0;j<1+era*2;j++){
+        const y=254-j*34
+        const d='M-8 '+y+'L162 '+(y-24)+'L372 '+y+'L598 '+(y-14)+'L796 '+y
+        if(j===0)old(d);else road(d,5)
+        if(tall&&era===2&&j<3){
+          for(let k=0;k<7;k++){
+            const x=56+97*k,v=y-25-24*Math.max(0,1-Math.abs(x-162)/210)-14*Math.max(0,1-Math.abs(x-598)/226)
+            box(x,v,77,22,'#899187')
+            for(let n=0;n<3;n++)square(x+n*22+7,v+3,15,15,(j+n)%3?ink:clay)
+          }
+        }else{
+          row(8,y-7,-8,12);row(167,y-29,6.5,16);row(380,y-6,-3.7,17);row(605,y-19,4,13)
+        }
+      }
+      if(era)for(let i=0;i<6;i++){
+        const x=83+121*i
+        line(x,252,x+35,252-68*era,ink,2,'stroke-dasharray="2 3"')
+      }
+      pin(372,254);pin(162,230);break
+    }
+    case 'high_streets':case 'station_chain':case 'basin_corridors':case 'garden_estates':{
+      fields()
+      const garden=id==='garden_estates',stations=id==='station_chain'
+      const centres=[[154,260,-9],[388,173,9],[632,108,-9]]
+      for(let i=0;i<3;i++){
+        const [x,y,a]=centres[i]
+        if(!era&&i===1)continue
+        if(era){
+          if(garden)quarter(x-108,y-89,2,2,98,86,'garden')
+          else quarter(x-91,y-94,3,era===2?4:3,65,45,'',a)
+        }
+        if(era===2&&!garden){
+          const theta=a*Math.PI/180
+          const [X,Y]=[x-91+195*Math.cos(theta)-180*Math.sin(theta),y-94+195*Math.sin(theta)+180*Math.cos(theta)]
+          road('M'+(x-91)+' '+(y-94)+'L'+x+' '+y+'L'+X+' '+Y)
+          if(stations||id==='basin_corridors'){
+            for(let m=-2;m<3;m++)square(x+m*15,y-31,11,26,ink)
+          }
+        }
+      }
+      old('M-20 274L154 260L265 224L388 173L477 192L632 108L798 95')
+      if(era&&id==='basin_corridors')road('M-18 -9L388 173L556 317L796 324M154 260L112 119L260 -6',13)
+      if(era&&stations)rail('M-20 372L154 260L388 173L632 108L810 8')
+      for(const [x,y,a] of centres)town(x,y,a)
+      break
+    }
+    case 'plains':case 'snow':case 'valley':case 'wetland':case 'estuary':case 'basin':{
+      fields()
+      if(id==='wetland'||id==='estuary'){
+        path('M-20 200Q190 0 400 127T805 158V400H-20Z',wood,9,'#a3be91')
+        for(let i=0;i<11;i++){
+          const x=76*i-10
+          path('M'+x+' 400q118 -70 21 -154t35 -97',water,3+r(i,1)*9)
+        }
+      }
+      if(id==='valley'||id==='basin'){
+        contours(196,-7,267,139,11,-6);contours(583,410,249,111,10,-2)
+      }
+      river(mainland,id==='estuary'?65:id==='wetland'?31:16)
+      if(id==='estuary')path('M455 212Q600 168 788 104V360Q635 345 455 212Z',water,6,water)
+      if(id==='basin')path('M308 203Q308 124 427 147T570 236T366 286T308 203Z',water,6,deep)
+      old('M-9 165L147 94L260 112L397 88L588 54L794 73')
+      rail('M-8 53L147 94L260 112L566 87L790 12')
+      town(147,94,8);town(589,54,-7)
+      if(id==='plains'||id==='snow'||id==='valley'){
+        road('M147 94L180 285L490 397',6);town(180,285,15)
+        path('M321 325Q367 332 438 224',wood,7)
+      }
+      break
+    }
+    case 'mountains':case 'hills':
+      for(const [x,y,a] of [[92,28,-35],[315,26,-37],[568,23,-39],[93,375,-29],[452,406,-35],[724,282,-31]]){
+        contours(x,y,207,118,id==='hills'?8:16,a)
+        if(id==='mountains')group(x,y,a,()=>path('M-110 13L-25 -24L1 -19L59 -35L94 -7L20 18L-12 9Z','#e7eddf',3,'#f5f5e8'))
+      }
+      river('M-10 309Q164 285 229 222T498 236L803 75',10);old('M-20 270L138 229L272 142L469 178L570 147L733 53L807 29');town(274,142,-16);town(466,178,8);break
+    case 'islands':
+      box(0,0,780,382,water)
+      island(106,97,-19,.99);island(429,214,-8,1.17);island(710,52,-14,.74);island(36,366,27,.81);island(714,357,30,.52)
+      ferry('M180 125Q226 363 514 267Q671 284 766 79M42 338Q120 280 180 125M514 267Q604 302 691 335')
+      road('M178 122L353 262',7);break
+    case 'beach':
+      river('M-3 164Q141 77 354 166T814 69',65)
+      path('M-10 291Q227 188 450 253T840 181','#c5ae75',9,'none','stroke-dasharray="22 9"')
+      old('M-6 266L132 204L245 204L360 220L521 256L727 188L795 171')
+      for(const [x,y,v] of [[62,235,286],[133,204,264],[234,204,245],[331,216,250],[415,232,261],[548,247,285],[684,202,274]]){
+        line(x,y,x+12,v,paper,2);circle(x+12,v,3,ink)
+      }
+      town(154,204,-4);town(523,256,-11);break
+    case 'desert':
+      contours(106,0,186,132,12,19,'#b69160');contours(720,347,190,106,12,-9,'#b69160')
+      for(let j=0;j<9;j++)path('M-20 '+(244+j*19)+'q82 -37 134 0t132 0','#d9ae76',6)
+      river('M-20 185Q255 126 318 206T790 95',11)
+      for(let i=0;i<7;i++)for(let j=0;j<2;j++){
+        const x=324+i*44,y=106+j*44
+        box(x-20,y-20,41,41,'#cdaf75');circle(x,y,18,r(i,j)>.4?'#7c9f70':'#afba74')
+      }
+      old('M-10 152L190 128L297 175L426 213L592 204L798 124')
+      town(297,175,13);town(594,204,-10);break
+    default:throw Error('Missing study '+id)
+  }
+  if(snow&&id!=='snow'){
+    box(0,0,780,382,'#eff8ff50')
+    for(let j=0;j<530;j++)circle(r(9,j)*780,r(33,j)*382,1.2,'#ffffff9c')
+  }
+  add('</svg>')
+  return out
+}
+
+
+
+
+const el=id=>document.getElementById(id)
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const {families,cities,recipes,geographyRules}=layouts
+const {landscapes,flightSequences,globalReferences}=terrain
+const keys=Object.keys
+const tabs={districts:'Districts',terrain:'Landscapes',journeys:'Flight paths'}
+const catalogues={districts:families,terrain:landscapes,journeys:flightSequences}
+const number=n=>String(n+1).padStart(2,'0')
+const defaults={districts:'harbour_fingers',terrain:'plains',journeys:0}
+const tags=(mode,ids)=>'<div class="taglist">'+ids.map(id=>`<a href="#${mode}/${id}">${esc(catalogues[mode][id].name)}</a>`).join('')+'</div>'
+const join=(values)=>values.map(esc).join(' · ')
+const list=values=>'<ol>'+values.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ol>'
+const split=(term,values)=>'<dt>'+term+'</dt><dd>'+join(values)+'</dd>'
+const section=(label,content,wide=false)=>`<section class="section ${wide?'wide':''}"><h2>${label}</h2>${content}</section>`
+const source=s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)} ↗</a>`
+const heading=(label,f,summary)=>`<div class="by">${esc(label)}</div><h1>${esc(f.name)}</h1><p class="lede">${esc(summary)}</p>`
+const scheme=(id,historical)=>`<figure>
+  <div class="plate" id="drawing" role="img" aria-label="Illustrative diagram of ${esc((families[id]||landscapes[id]).name)}">${plate(id)}</div>
+  <div class="toolbar">
+    <div class="legend"><span><i style="background:#cb7043"></i>Early route</span><span><i style="background:#315456"></i>Built form</span><span><i style="background:#79afb4"></i>Water</span></div>
+    ${historical?'<div class="segments" aria-label="Settlement era">'+['Origins','Expansion','Today'].map((label,k)=>`<button data-era="${k}" aria-pressed="${k===2}">${label}</button>`).join('')+'</div>':''}
+  </div>
+  <figcaption class="caption">${historical?'Fictional district study. Switch eras to trace the first streets through later growth.':'Regional sketch. The image references below open the original Earth observations.'}</figcaption>
+</figure>`
+const evidence=(city,focus)=>{
+  const c=cities[city]
+  return `<section class="${city===focus?'focus':''}"><h3>${esc(city)}</h3><div class="byline">${esc(c.country)}</div>
+    <p>${esc(c.observation)}</p><p class="check">${esc(c.application)}</p>${c.sources.map(source).join(' ')}</section>`
+}
+function district(id,idx,focus){
+  const f=families[id]
+  return heading('District '+number(idx)+' / '+join(f.cities),f,focus?focus+' · '+cities[focus].observation+' '+cities[focus].application:f.summary)+
+    `<div class="spread">${scheme(id,true)}<div class="info"><h2>How it grew</h2>${list(f.steps)}<p class="check">${esc(f.scale)}</p></div></div>
+    <div class="grid">`+
+    section('Geographic fit','<h3>Where to place it</h3><p>'+esc(f.terrain)+'</p>'+tags('terrain',f.landforms)+
+      (f.modifiers.length?'<dt>Compatible conditions</dt>'+tags('terrain',f.modifiers):'')+'<p class="check">'+esc(f.check)+'</p>')+
+    section('Architecture','<h3>'+(f.requiresNewBuildings?'Add new building types':'Start with the current kit')+'</h3><p>'+esc(f.rule)+'</p><dl>'+
+      split('Reuse',f.reuse)+split(f.requiresNewBuildings?'New types':'Later refinements',f.buildings)+split('Reusable parts',f.kit)+'</dl>')+
+    section('Reference cities · '+f.cities.length,'<div class="evidence">'+[...f.cities].sort((a,b)=>Number(b===focus)-Number(a===focus)).map(c=>evidence(c,focus)).join('')+'</div>',true)+
+    related(u=>u.stages.includes(id))+'</div>'
+}
+function related(matches){
+  const selected=recipes.filter(matches)
+  if(!selected.length)return ''
+  return section('Fictional regions','<div class="evidence">'+selected.map(u=>`<section><h3>${esc(u.name)}</h3><p>${esc(u.history)}</p>${tags('districts',u.stages)}</section>`).join('')+'</div>',true)
+}
+function landscape(id,idx){
+  const l=landscapes[id],familyIds=shortlist(layouts,id)
+  const flights=keys(flightSequences).filter(k=>flightSequences[k].stages.some(s=>s.landform===id||s.layers.includes(id)))
+  return heading('Landscape '+number(idx)+' / '+l.kind,l,l.signature)+
+    `<div class="spread">${scheme(id,false)}<div class="info"><h2>From the window</h2>
+    <dl>${['cruise','approach','local'].map(k=>'<dt>'+k+'</dt><dd>'+esc(l.flight[k])+'</dd>').join('')}</dl>
+    <p class="check">${esc(l.history)}</p></div></div><div class="grid">`+
+    section('Form & water','<h3>Shape the ground</h3><div class="text"><p>'+esc(l.terrain)+'</p><p>'+esc(l.water)+'</p></div><dl>'+split('Keep visible at every scale',l.retain)+'</dl>')+
+    section('Settlement','<h3>Find a place to build</h3><div class="text"><p>'+esc(l.settlement)+'</p><p>'+esc(geographyRules[id])+'</p></div>'+tags('districts',familyIds))+
+    section('Image evidence','<div class="evidence">'+l.references.map(s=>`<section><p>${esc(s.observation)}</p>${source(s)}<div class="caption">${esc(s.credit)}</div></section>`).join('')+'</div>')+
+    section('Flight continuity','<dt>Neighbouring landscapes and layers</dt>'+tags('terrain',l.transitions)+'<dt>Explore a flight</dt>'+tags('journeys',flights))+
+    related(u=>u.geographies.includes(id))+'</div>'
+}
+function journey(id,idx){
+  const j=flightSequences[id]
+  return heading('Fictional flight '+number(idx),j,j.check)+
+    '<div class="route">'+j.stages.map((s,i)=>{
+      const regions=[s.landform,...s.layers]
+      const subject=['beach','islands','estuary','coast','desert','wetland'].find(k=>regions.includes(k))||s.landform
+      return `<section class="stage"><div class="plate">${plate(subject,2,s.layers)}</div><div class="note">Leg ${number(i)}</div><h3>${esc(landscapes[subject].name)}</h3>
+        <p>${esc(s.cue)}</p>${tags('terrain',regions)}</section>`
+    }).join('')+'</div><div class="grid">'+section('Generation order',list(terrain.rules.history))+
+    section('Continuous ground','<p>'+esc(terrain.rules.lod)+'</p><p class="check">'+esc(terrain.rules.placement.precedence)+'</p>')+
+    section('Earth by day and night','<div class="evidence">'+globalReferences.map(s=>`<section><p>${esc(s.observation)}</p>${source(s)}</section>`).join('')+'</div>',true)+'</div>'
+}
+const find=el('find')
+find.add(new Option('Find a city  ·  24',''))
+for(const name of keys(cities).sort())find.add(new Option(name,name))
+find.onchange=()=>{if(find.value)location.hash='districts/'+cities[find.value].family+'/'+encodeURIComponent(find.value)}
+function renderPage(){
+  const [part,requested,city]=location.hash.slice(1).split('/')
+  const mode=Object.hasOwn(catalogues,part)?part:'districts',cat=catalogues[mode],all=keys(cat)
+  const id=all.includes(requested)?requested:String(defaults[mode])
+  const current=all.indexOf(id),active=b=>b?' aria-current="page"':''
+  const focus=keys(cities).find(v=>encodeURIComponent(v)===city&&cities[v].family===id)
+  find.value=focus||''
+  document.title=cat[id].name+' · Estuary flight atlas'
+  el('nav').innerHTML=keys(tabs).map(k=>`<a href="#${k}/${defaults[k]}"${active(k===mode)}>${tabs[k]}</a>`).join('')
+  el('index').textContent=tabs[mode]+' / '+number(all.length-1)
+  el('entries').innerHTML=all.map((k,i)=>`<a class="item" href="#${mode}/${k}"${active(k===id)}><span>${number(i)}</span>${esc(cat[k].name)}</a>`).join('')
+  el('page').innerHTML=({districts:district,terrain:landscape,journeys:journey})[mode](id,current,focus)
+  const choices=Array.from(document.querySelectorAll('[data-era]'))
+  for(const b of choices)b.onclick=()=>{
+    el('drawing').innerHTML=plate(id,Number(b.dataset.era))
+    el('drawing').parentElement.querySelector('figcaption').textContent=families[id].steps[Number(b.dataset.era)]
+    for(const c of choices)c.setAttribute('aria-pressed',String(c===b))
+  }
+  if(innerWidth<=860)el('entries').querySelector('[aria-current]').scrollIntoView({block:'nearest',inline:'center'})
+  window.scrollTo(0,0)
+}
+window.onhashchange=renderPage
+renderPage()
+</script>
+</body></html>

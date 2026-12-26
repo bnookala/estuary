@@ -1,3 +1,4 @@
+import {makeFleet,vessels} from './marine.mjs'
 import {flightCamera} from './flight.mjs'
 import {buildWorld} from './world.mjs'
 import {camera} from './math.mjs'
@@ -19,6 +20,7 @@ async function start(){
   await img.decode()
   const gpu=renderer(canvas,kit,img)
   let world,views,pose,goal,transition,viewIndex=-1,lightIndex=0,airborne=false,flyStart=0,photo=false,heldTime=0
+  let fleet,sim=21,boatIndex=clamp(parseInt(params.get('boat'))||0,0,7)
   const pressed=new Set(),pointers=new Map()
   const buttons=(id,items,action)=>items.forEach(({name,path},i)=>{
     const b=document.createElement('button')
@@ -33,9 +35,26 @@ async function start(){
     transition={from:pose,to:target,at:performance.now(),ms}
     goal=target
   }
+  function boatCamera(t,arc=0,aspect=innerWidth/innerHeight){
+    const ship=fleet.sample(t)[boatIndex],heading=ship.yaw
+    const [degrees,range,h,focus]=[
+      [49,230,114,16],[63,128,64,6],[-27,41,14,1.5],[14,31,10,1.8],
+      [-53,31,8.4,4.25],[64,22,6.2,-.7],[-49,13,3,-2],[47,10,2.1,-2.2]
+    ][boatIndex]
+    const az=degrees*rad+arc+(boatIndex<2?heading:0)
+    const scale=Math.max(1,1.38/aspect)
+    const r=scale*range, height=focus+scale*(h-focus)
+    return {name:'Fleet',eye:[ship.x-Math.sin(az)*r,height,ship.z+Math.cos(az)*r],
+      az,tilt:Math.atan2(height-focus,r),fov:46}
+  }
   function jump(i,instant=false){
     setFlight(false,true)
     viewIndex=i
+    $('fleet').hidden=i!==7
+    if(i===7){
+      views[i]=boatCamera(sim)
+      $('boat').value=boatIndex
+    }
     selected('views',i)
     $('views').children[i]?.scrollIntoView({block:'nearest',inline:'nearest'})
     if(instant){pose=goal=views[i];transition=null}
@@ -48,7 +67,7 @@ async function start(){
     airborne=value;flyStart=now-heldTime*1000
     $('flight').innerHTML=icon(value?'M7 5h3v14H7zM14 5h3v14h-3z':'M6 4l13 8L6 20z')+(value?'Pause':'Flyover')
     if(value){
-      viewIndex=-1;selected('views',-1)
+      $('fleet').hidden=true;viewIndex=-1;selected('views',-1)
       if(!heldTime)travel(flightPose(0),2200)
       else flyStart-=2200
     }else if(transition){goal=pose;transition=null}
@@ -59,6 +78,11 @@ async function start(){
   function generate(seed,index=1){
     world=buildWorld(seed)
     gpu.setWorld(world)
+    fleet=makeFleet(world.p)
+    $('boat').replaceChildren(...fleet.sample(0).slice(0,8).map(({type},i)=>{
+      const {label,length}=vessels[type]
+      return new Option(label+'  ·  '+length+' m',i)
+    }))
     const {p}=world,shore=(s,j)=>p.banks.find(b=>b.s===s&&b.j===j)
     const station=p.rail.find(b=>b.j===-2)
     const house=p.buildings.filter(b=>b.zone==='homes').sort((a,b)=>Math.hypot(a.x+850,a.z-590)-Math.hypot(b.x+850,b.z-590))[0]
@@ -71,7 +95,7 @@ async function start(){
       poseAt('Railway',station.x+76,52,station.z+156,-32,22,52),
       poseAt('Freight',dock.x-131,97,dock.z+140,44,27),
       poseAt('Gardens',house.x+50,55,house.streetZ+69,-31,31,54),
-      poseAt('Street',west.x-34,2.4,west.z,-8,0,65)
+      poseAt('Street',west.x-34,2.4,west.z,-8,0,65),boatCamera(sim)
     ]
     $('number').value=seed;$('seed').textContent=seed
     if(!$('views').children.length)buttons('views',views,i=>jump(i))
@@ -79,11 +103,15 @@ async function start(){
   }
   buttons('lighting',lights,setLight)
   setLight(clamp(parseInt(params.get('light'))||0,0,2))
-  generate(Number(params.get('seed'))>>>0||1847,clamp(parseInt(params.get('view')??'1')||0,0,6))
+  generate(Number(params.get('seed'))>>>0||1847,clamp(parseInt(params.get('view')??'1')||0,0,7))
+  function board(i){boatIndex=(i+8)%8;jump(7)}
+  $('boat').onchange=e=>{board(Number(e.target.value));e.target.blur()}
+  $('previous').onclick=()=>board(boatIndex-1)
+  $('next').onclick=()=>board(boatIndex+1)
   function manual(){
     heldTime=0
     if(airborne||transition)setFlight(false,true)
-    if(viewIndex!==-1){viewIndex=-1;selected('views',-1)}
+    if(viewIndex!==-1){$('fleet').hidden=true;viewIndex=-1;selected('views',-1)}
     goal={...goal,eye:[...goal.eye]}
   }
   function zoom(f){
@@ -142,29 +170,32 @@ async function start(){
   }
   window.onkeydown=e=>{
     if(e.key==='Escape'){menus();if($('hud').hidden)hide();return}
-    if(e.target.tagName==='INPUT'||e.metaKey||e.ctrlKey||e.altKey)return
+    if(['SELECT','INPUT'].includes(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return
     const k=e.key.toLowerCase()
     if(e.code==='Space'){e.preventDefault();if(!e.repeat)setFlight(!airborne)}
     else if(k==='p')photo=true
     else if(k==='h')hide()
     else if(k==='?')menus('guide')
-    else if(/^[1-7]$/.test(k))jump(Number(k)-1)
-    else pressed.add(k)
+    else if(viewIndex===7&&(k==='arrowleft'||k==='arrowright'))board(boatIndex+(k==='arrowright'?1:-1))
+    else if(/^[1-8]$/.test(k))jump(Number(k)-1)
+    else if(['w','a','s','d','q','e','shift'].includes(k))pressed.add(k)
   }
   window.onkeyup=e=>pressed.delete(e.key.toLowerCase())
   window.onblur=()=>{pressed.clear();pointers.clear()}
-  let lastTime=performance.now(),sim=21
+  let lastTime=performance.now()
   function tick(now){
     const dt=Math.min(.1,(now-lastTime)/1000)
     lastTime=now
     sim+=dt
     const axis=(a,b)=>Number(pressed.has(a))-Number(pressed.has(b))
     const speed=(7+pose.eye[1]*.68)*dt*(pressed.has('shift')?3:1)
-    if(pressed.size){
+    if(pressed.size>Number(pressed.has('shift'))){
       pan(axis('d','a')*speed,axis('w','s')*speed)
       goal.eye[1]=clamp(goal.eye[1]+axis('e','q')*speed,1.8,11000)
     }
-    if(airborne&&!transition)pose=goal=flightPose(Math.max(0,(now-flyStart-2200)/1000))
+    if(viewIndex===7)goal=boatCamera(sim)
+    if(viewIndex===7&&!transition)pose=goal
+    else if(airborne&&!transition)pose=goal=flightPose(Math.max(0,(now-flyStart-2200)/1000))
     else{
       const from=transition?.from??pose,to=goal
       let t=transition?clamp((now-transition.at)/transition.ms,0,1):1-Math.exp(-dt*13)

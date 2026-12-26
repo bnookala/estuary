@@ -20,6 +20,11 @@
     <button class="glass icon" id="hide" title="Hide controls (H)" aria-label="Hide controls"><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></svg></button>
   </div>
 </header>
+<div id="fleet" class="glass" hidden>
+  <button id="previous" aria-label="Previous vessel"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+  <select id="boat" aria-label="Follow a vessel"></select>
+  <button id="next" aria-label="Next vessel"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+</div>
 <section id="options" class="glass pop" hidden>
   <form><label for="number">World seed</label><div class="group"><input id="number" type="number" required min="1" max="4294967295" value="1847"><button class="accent">Generate</button></div></form>
   <button id="random">Surprise me</button>
@@ -29,7 +34,7 @@
   <dl><dt>Drag</dt><dd>Look around</dd><dt>Scroll or pinch</dt><dd>Change height</dd>
   <dt>W A S D</dt><dd>Fly in any direction</dd><dt>Q / E</dt><dd>Descend / climb</dd>
   <dt>Shift + drag</dt><dd>Pan across the ground</dd><dt>Double-click</dt><dd>Approach a point</dd>
-  <dt>1 – 7</dt><dd>Go to a viewpoint</dd><dt>Space</dt><dd>Play or pause flight</dd><dt>P</dt><dd>Save view as PNG</dd><dt>H</dt><dd>Toggle controls</dd></dl>
+  <dt>1 – 8</dt><dd>Go to a viewpoint</dd><dt>← / → in Fleet</dt><dd>Follow another boat</dd><dt>Space</dt><dd>Play or pause flight</dd><dt>P</dt><dd>Save view as PNG</dd><dt>H</dt><dd>Toggle controls</dd></dl>
   <div id="stats"></div>
 </section>
 <div id="readout">

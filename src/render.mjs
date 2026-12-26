@@ -1,3 +1,4 @@
+import {vessels} from './marine.mjs'
 import {camera,sunMatrix,unit} from './math.mjs'
 import {vertex,fragment,skyVertex,skyFragment} from './shaders.mjs'
 import {ranges} from './world.mjs'
@@ -113,7 +114,8 @@ export function renderer(canvas,kit,grain){
   }
   for(const [name,arr] of Object.entries(kit)) upload(name,arr)
   upload('water',kit.surface)
-  for(const name of ['saloon','coach','van','railcar','launch','walker'])upload('moving-'+name,kit[name])
+  for(const name of ['saloon','coach','van','railcar','walker',...Object.keys(vessels).filter(k=>!['liner','coaster','yawl'].includes(k))])upload('moving-'+name,kit[name])
+  upload('moving-foam',kit.surface)
   function setData(batch,data){
     batch.count=data.length/16
     if(!batch.count)return
@@ -154,10 +156,18 @@ export function renderer(canvas,kit,grain){
       const water=b.name==='water',motion=b.name.startsWith('moving')
       if(water&&pass!==0||pass===2&&(motion||['terrain','surface'].includes(b.name)))continue
       if(pass===1&&['lamp','bench','lobby','chiller','awning','porch','container'].includes(b.name))continue
+      const wake=b.name==='moving-foam'
+      if(wake&&pass!==0)continue
+      if(wake){
+        gl.depthMask(false)
+        gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
+        gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-2)
+      }
       if(pass===1||water)gl.disable(gl.CULL_FACE)
       else {gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK)}
       gl.bindVertexArray(b.vao)
       gl.drawArraysInstanced(gl.TRIANGLES,0,b.len,b.count)
+      if(wake){gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.POLYGON_OFFSET_FILL)}
     }
     gl.bindVertexArray(null)
     gl.disable(gl.CULL_FACE)
@@ -214,7 +224,7 @@ export function renderer(canvas,kit,grain){
       solid.set('reflection',ref?0:3,true)
       drawScene(ref?1:0)
     }
-    const key=[...eye,az,tilt,light.day,light.amber,w,h,pose.fov].join(',')
+    const key=[...eye,az,tilt,light.day,light.amber,w,h,pose.fov,Math.floor(time*7)].join(',')
     if(key!==reflectionKey){render(true);reflectionKey=key}
     render(false)
     return counts

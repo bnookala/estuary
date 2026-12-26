@@ -2,7 +2,9 @@
 
 Open **[Estuary.html](Estuary.html)** in a WebGL 2 browser. The file contains the whole viewer, meshes and texture. It runs offline with no install or map service. Use **Flyover** for a 102-second loop that starts at 3,180 m, descends between the bridge pylons and climbs back above the city.
 
-![Seed 1847 above the main crossing](previews/Skyline.jpg)
+![Passenger liner at the lower harbour, seed 1847](previews/Liner.jpg)
+
+Choose **Fleet** or press **8** to visit the waterfront. Open **[Atlas.html](Atlas.html)** separately for the illustrated landscape and city studies. Both files work offline. The source links in the atlas open online.
 
 Estuary is an independent scenery generator for experimenting with what a passenger sees on approach. The fictional city is already occupied when the viewer opens. Choose the number beside **Estuary** to generate another city. Enter the same number again to revisit it.
 
@@ -10,7 +12,8 @@ Estuary is an independent scenery generator for experimenting with what a passen
 
 | Control | Action |
 | --- | --- |
-| 1 to 7 | Region, Skyline, Quays, Railway, Freight, Gardens, Street |
+| 1 to 8 | Region, Skyline, Quays, Railway, Freight, Gardens, Street, Fleet |
+| Left / right arrows in Fleet | Switch between eight vessels |
 | Drag | Look around |
 | Scroll or pinch | Approach or pull back along the view |
 | Double-click | Fly toward a ground point |
@@ -28,9 +31,27 @@ Use the Day, Dusk and Night controls at the same viewpoint to compare shadow len
 | --- | --- | --- |
 | ![Quay](previews/Quays.jpg) | ![Gardens](previews/Gardens.jpg) | ![Night](previews/Night.jpg) |
 
+## The harbour
+
+The **Fleet** menu follows a cruise ship, container ship, passenger ferry, harbour tug, sailing yacht, motor yacht, runabout or skiff. Pick the vessel by name or use the arrows. Camera movement releases the tracking view. Try <code>?view=7&boat=0&light=1</code> for the 238 m liner at dusk or <code>?view=7&boat=2</code> for the ferry.
+
+| [Seeded container load](previews/Cargo.jpg) | [Cross-river ferry](previews/Ferry.jpg) |
+| --- | --- |
+| ![Container ship and cranes](previews/Cargo.jpg) | ![Ferry serving the central quays](previews/Ferry.jpg) |
+
+Two large ships stay alongside their terminals. A double-ended ferry spends 43 seconds crossing and 10 seconds at each landing. Ten smaller craft follow separate circuits between bridges. Marinas mix launches, skiffs, runabouts and furled sailing boats. The downstream lift bridges are shown closed to ships. Their decks stay down throughout the flight. This is scenery with scheduled motion. It models neither vessel navigation nor bridge operations.
+
+## Flight atlas
+
+The separate [interactive atlas](Atlas.html) pairs 12 landscape studies with 12 district families. Choose a city to see what carries over into a fictional settlement. Switch between **Origins**, **Expansion** and **Today** for the district diagrams. Landscape entries link to compatible districts and NASA imagery. **Flight paths** groups the landscapes into four sample journeys.
+
+- The [landscape study](research/Landscapes.md) covers terrain, drainage, protected ground, seasons and evidence of earlier land uses. Its [profile data](research/landscapes.json) includes placement constraints and what should stay visible across viewing distances.
+- The [district study](research/Layouts.md) draws from 24 cities. Its [district data](research/layouts.json) records growth steps, building decisions, ranges to try and six possible regions. Four families can start with the existing massing. Eight call for new architecture.
+- [src/siting.mjs](src/siting.mjs) exposes a compatibility lookup and an experimental site check. A candidate still needs the family-specific geometry and access checks. The current 3D viewer continues to generate a single river region. The atlas diagrams are independent illustrations.
+
 ## What the city contains
 
-The default seed, 1847, places 4,326 primary buildings on 668 blocks and their surrounding country lanes. Its 948 junctions and 1,624 street segments span about 233 km, including six river crossings. An elevated railway runs 4.35 km on a reserved strip. The 127,089 static instances include shops, houses, sheds, trees, bridges, cranes, civic buildings, lamps, station structures and street furniture. Only a subset is active for any one camera.
+The default seed, 1847, places 4,326 primary buildings on 668 blocks and their surrounding country lanes. Its 948 junctions and 1,624 street segments span about 233 km, including six river crossings. An elevated railway runs 4.35 km on a reserved strip. The 127,712 static instances include shops, houses, sheds, trees, bridges, cranes, civic buildings, lamps, station structures and street furniture. Only a subset is active for any one camera.
 
 The map represents one valley. Its history is implicit in the placement rules. A west-bank market retained narrow lots beside the old wharves. Inland offices consolidated parcels around that original centre. The opposite bank kept its brick mills and gained a rail corridor and a downstream freight terminal. Detached homes, gardens and groves thin out into fields and hamlets. The [design notes](DESIGN.md) connect the reference builds to these choices.
 
@@ -45,9 +66,11 @@ npm run export
 npm test
 ```
 
-- [art/Estuary.blend](art/Estuary.blend) contains 30 separate, editable objects and a packed noise texture. [art/foundry.py](art/foundry.py) constructs their geometry with Blender, assigns surface groups and exports triangles and a tileable texture. The generator is the source of truth. Running the art command overwrites the blend and exports. Preserve hand edits in another file before regenerating. Tested in Blender 5.3.1. Set `BLENDER` to the application executable if it lives outside the default location.
+- [art/Estuary.blend](art/Estuary.blend) contains 39 separate, editable objects and a packed noise texture. [art/foundry.py](art/foundry.py) constructs their geometry with Blender, assigns surface groups and exports triangles and a tileable texture. [art/fleet.py](art/fleet.py) builds nine of these objects from reusable hull, cabin, railing, mast and crew components. Its meshes use metres at the waterline. Display scales keep them alongside the other parts on the Blender workbench. The generator is the source of truth. Running the art command overwrites the blend and exports. Preserve hand edits in another file before regenerating. Tested in Blender 5.3.1. Set `BLENDER` to the application executable if it lives outside the default location.
 - [src/plan.mjs](src/plan.mjs) owns the river, survey lines, destinations and street graph. [src/world.mjs](src/world.mjs) assembles the parts and records exportable building volumes.
 - [src/render.mjs](src/render.mjs) and [src/shaders.mjs](src/shaders.mjs) handle instancing, distance selection, terrain, shadows, façades, reflections and day/night lighting. [src/motion.mjs](src/motion.mjs) and [src/flight.mjs](src/flight.mjs) sample vehicles, walkers and the camera by elapsed time.
+- [src/marine.mjs](src/marine.mjs) shares berth placement between the docks and the ships. The camera and motion renderer sample the same clock. [tests/fleet.test.mjs](tests/fleet.test.mjs) checks mesh bounds, terminal timing and sampled clearances across 50 worlds.
+- [src/atlas/plates.mjs](src/atlas/plates.mjs) draws the research diagrams. [tests/atlas.test.mjs](tests/atlas.test.mjs) verifies city coverage, site screening, references between catalogues and illustrated growth stages. The build command regenerates both offline pages.
 - [tests/world.test.mjs](tests/world.test.mjs) checks topology and pavement clearance across 49 seeds, kit geometry, detail counts, playback, repeatable exports and the flight path. The tests do not compare GPU pixels.
 
 ## Window Seat exchange

@@ -10,9 +10,11 @@ uniform float time;
 out vec3 P,N,U,D,base;
 flat out float variation;
 flat out int kind;
-const vec3 palette[11]=vec3[11](vec3(1),vec3(.18,.20,.22),vec3(.93,.91,.85),vec3(.23,.33,.38),
+const vec3 palette[20]=vec3[20](vec3(1),vec3(.18,.20,.22),vec3(.93,.91,.85),vec3(.23,.33,.38),
     vec3(.73,.685,.61),vec3(.34,.26,.18),vec3(.36,.47,.28),vec3(.18,.28,.21),
-    vec3(.73,.24,.11),vec3(1.,.84,.56),vec3(.59,.61,.60));
+    vec3(.73,.24,.11),vec3(1.,.84,.56),vec3(.59,.61,.60),
+    vec3(.088,.168,.25),vec3(.978,.402,.116),vec3(.25,.46,.64),vec3(.18,.74,.78),
+    vec3(.69,.58,.433),vec3(.156,.29,.362),vec3(.224,.371,.432),vec3(.106,.174,.234),vec3(.826,.793,.689));
 void main(){
   mat2 turn=mat2(cos(origin.w),sin(origin.w),-sin(origin.w),cos(origin.w));
   D=size.xyz;
@@ -31,10 +33,12 @@ void main(){
   normal.z-=normal.y*skew.z/D.z;
   normal.xz=turn*normal.xz;
   N=normalize(normal);
+  // Use the local normal before rotation to keep window pitch on all hulls.
+  if(face.w>=16.&&face.w<=18.)D.x=abs(face.x)>.58?1.:0.;
   variation=pigment.w;
   int idx=int(face.w+.1);
   base=idx==0?pigment.rgb:palette[idx];
-  kind=idx==9?11:idx==0?int(size.w+.1):0;
+  kind=idx==9?11:idx>=16&&idx<=18?idx+7:idx==0?int(size.w+.1):0;
   gl_Position=view*vec4(P,1.);
 }`
 export const skyVertex=`
@@ -113,6 +117,24 @@ void main(){
   float coarse=texture(grain,P.xz/245.).r-.5;
   float micro=dot(flecks,vec3(.065,.125,.145));
   float lit=day>.03?shadow(n):0.;
+  if(kind==26){
+    float t=U.z/D.z+.5, side=abs(U.x)/D.x;
+    float f=texture(grain,vec2(U.x,U.z-time*2.1)*.115).g;
+    float ridge=abs(side-(.103+.34*t+.016*sin(t*29.-time*3.1)));
+    float bow=exp(-43.*ridge);
+    float prop=exp(-14.*side)*(1.-t);
+    float opacity=(bow+prop)*(.2+f)*variation*(1.-t)*smoothstep(0.,.065,t);
+    color=vec4(mix(vec3(.21,.32,.43),vec3(.898,.982,.99),day),opacity);
+    return;
+  }
+  if(kind>=23&&kind<=25){
+    float cell=abs(fract((D.x>.5?U.z:U.x)/(kind==24?2.61:1.62))-.5);
+    float trim=smoothstep(.39,.48,cell);
+    float seed=hash(floor(vec2(U.z+U.x,U.y)/vec2(2.61,3.21)));
+    c=mix(base+seed*.064,vec3(.87,.89,.86),trim);
+    if(kind==24)c+=.102*step(.89,fract(U.y*1.2));
+    if(seed>.42)emission=vec3(1.,.81,.54)*(.63+seed*.26)*(1.-trim)*(1.-day);
+  }
   if(kind==10){
     vec2 uv=gl_FragCoord.xy/screen;
     vec3 a=texture(grain,P.xz/vec2(92.,33.)+time*vec2(.002,-.003)).rgb-.5;
