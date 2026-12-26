@@ -1,0 +1,12 @@
+{
+  "name": "estuary-world",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "export": "node tools/export.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "art": "node tools/art.mjs"
+  }
+}

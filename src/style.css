@@ -1,0 +1,53 @@
+*{box-sizing:border-box}
+:root{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#fff;--glass:rgba(17,30,34,.85);--mint:#c2efda;--line:rgba(255,255,255,.13);--in:24px}
+body{margin:0;background:#22353e;overflow:hidden;user-select:none}
+#world,#hud,#load{position:fixed;inset:0;width:100%;height:100%}
+#world{cursor:grab;touch-action:none}#world:active{cursor:grabbing}
+#load{display:grid;place-items:center;color:var(--mint);padding:8vw;letter-spacing:.05em;background:#182a30;white-space:pre-wrap}
+#hud{pointer-events:none;background:linear-gradient(0deg,#0a181f66,transparent 18%)}
+[hidden]{display:none!important}
+header,footer,.group,.glass,#readout,.accent{display:flex;align-items:center}
+header,footer,#readout,#zoom,.pop,#show{position:fixed}
+header{top:var(--in);left:var(--in);right:var(--in);justify-content:space-between;gap:6px}
+.glass{border-radius:13px;background:var(--glass);border:1px solid var(--line);box-shadow:0 4px 20px #0a202927;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:4px;pointer-events:auto}
+.brand{padding:0 5px 0 14px;height:47px;gap:10px}
+.brand b{font-size:19px;font-weight:610;letter-spacing:-.045em;padding-right:5px}
+svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;display:block}
+#mark{width:27px;height:27px}
+button,input{font:inherit;color:inherit;border:none;border-radius:9px;background:transparent;font-size:13px}
+button{cursor:pointer;display:flex;justify-content:center;align-items:center;gap:7px;pointer-events:auto;transition:background .18s,color .18s;min-height:36px;padding:0 13px;font-weight:540;white-space:nowrap}
+button:hover{background-color:#ffffff21}button.glass:hover,#show:hover{background-color:#334548}
+button:focus-visible,input:focus-visible{outline:2px solid #ffda86}
+#seed{font:12px ui-monospace,monospace;color:var(--mint);background:#ffffff0d;padding:0 10px}
+#seed:after{display:block;content:"";width:5px;height:5px;transform:translateY(-2px) rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0}
+#lighting button{padding:0 11px;color:#c2ccce}#lighting button[aria-pressed=true]{background:#ffffff21;color:white}
+#views button{color:#dae1e1}
+#views [aria-pressed=true]{color:#162e30;background:#ebf2ef}
+.group{gap:8px}.icon{width:46px;height:46px;font-size:19px}
+footer{bottom:var(--in);left:50%;transform:translateX(-50%);gap:12px;max-width:calc(100% - 48px)}
+.accent{background:var(--mint);color:#162e30;padding:0 18px;font-weight:630}
+.accent:hover{background:#dcffef}
+#flight{height:46px;border-radius:13px;box-shadow:0 4px 20px #0a20292b}
+#flight svg{width:16px;height:16px}
+#views{overflow-x:auto;scrollbar-width:none}
+#readout{left:var(--in);bottom:var(--in);gap:11px;text-shadow:0 2px 7px #000}
+#compass{border-radius:50%;width:46px;height:46px;padding:0}
+#compass svg{width:100%;height:100%}
+#height{font-size:18px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+small{display:block;text-transform:uppercase;font-size:10px;font-weight:640;letter-spacing:.145em;margin-top:2px}
+#zoom{right:var(--in);bottom:var(--in);flex-direction:column}
+#zoom button{font-size:21px;width:33px;padding:0}
+#zoom button+button{border-top:1px solid var(--line);border-radius:0 0 9px 9px}
+.pop{top:calc(var(--in) + 57px);display:block;padding:19px;width:290px}
+#options{left:var(--in)}#guide{right:var(--in)}
+#options .group{margin-top:12px}#random{width:100%;margin-top:8px;background:#ffffff14}
+input{padding:9px;min-width:0;background:#ffffff14;user-select:auto;width:100%}
+dl{display:grid;grid-template-columns:45% 55%;font-size:12px;gap:11px 0}
+dd{margin:0;color:#d3dedb}dt{font-weight:610}
+#stats{padding-top:12px;border-top:1px solid var(--line);font:11px/1.7 ui-monospace,monospace;color:var(--mint)}
+#show{bottom:16px;right:16px;padding:0 12px;opacity:.15}
+#show:hover{opacity:1}
+@media(max-width:1130px){#readout,#zoom{bottom:88px}}
+@media(max-width:780px){:root{--in:12px}footer{gap:7px;max-width:calc(100% - 24px);width:100%}#views{flex:1}#views button{padding:0 10px}#flight{padding:0 13px}#hide{display:none}#lighting button{padding:0 8px}.brand{gap:6px;padding-left:8px}.brand b{font-size:16px}#seed{padding:0 6px}#lighting span{display:none}#guide{max-height:75vh;overflow-y:auto}.icon{width:36px}.group{gap:4px}#mark{width:21px}}
+@media(max-width:430px){#mark{display:none}#lighting button{padding:0 6px}#lighting svg{width:15px}.brand b{font-size:14px}#seed{max-width:85px}.brand{padding:0 2px 0 6px}}
+@media(max-width:525px){#photo{display:none}}

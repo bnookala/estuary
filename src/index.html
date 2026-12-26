@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Estuary · City explorer</title>
+<style>/*STYLE*/</style></head>
+<body>
+<canvas id="world" aria-label="Explore the city with the mouse, touch or keyboard"></canvas>
+<div id="load">Drawing Estuary…</div>
+<div id="hud">
+<header>
+  <div class="glass brand">
+    <svg id="mark" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M2 12 14 5l8 4 11-5M2 19l12-7 8 4 11-5M2 26l12-7 8 4 11-5M2 33l12-7 8 4 11-5" stroke="#c4ecd9" stroke-width="2.8"/></svg>
+    <b>Estuary</b>
+    <button id="seed" title="Choose a city seed" aria-label="Change world seed">1847</button>
+  </div>
+  <div class="group">
+    <div class="glass" id="lighting"></div>
+    <button class="glass icon" id="photo" title="Save view (P)" aria-label="Save view"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
+    <button class="glass icon" id="help" title="Controls (?)" aria-label="Controls">?</button>
+    <button class="glass icon" id="hide" title="Hide controls (H)" aria-label="Hide controls"><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></svg></button>
+  </div>
+</header>
+<section id="options" class="glass pop" hidden>
+  <form><label for="number">World seed</label><div class="group"><input id="number" type="number" required min="1" max="4294967295" value="1847"><button class="accent">Generate</button></div></form>
+  <button id="random">Surprise me</button>
+</section>
+<section id="guide" class="glass pop" hidden>
+  <strong>Explore the city</strong>
+  <dl><dt>Drag</dt><dd>Look around</dd><dt>Scroll or pinch</dt><dd>Change height</dd>
+  <dt>W A S D</dt><dd>Fly in any direction</dd><dt>Q / E</dt><dd>Descend / climb</dd>
+  <dt>Shift + drag</dt><dd>Pan across the ground</dd><dt>Double-click</dt><dd>Approach a point</dd>
+  <dt>1 – 7</dt><dd>Go to a viewpoint</dd><dt>Space</dt><dd>Play or pause flight</dd><dt>P</dt><dd>Save view as PNG</dd><dt>H</dt><dd>Toggle controls</dd></dl>
+  <div id="stats"></div>
+</section>
+<div id="readout">
+  <button id="compass" class="glass" title="Face north" aria-label="Face north">
+    <svg viewBox="0 0 52 52"><path d="M26 12l7 25-7-5-7 5z" stroke="none" fill="#fff"/><path d="M26 12v20l-7 5z" stroke="none" fill="#9acbb8"/></svg>
+  </button>
+  <div><strong id="height"></strong><small id="detail"></small></div>
+</div>
+<div class="glass" id="zoom"><button id="up" title="Climb" aria-label="Climb">+</button><button id="down" title="Descend" aria-label="Descend">−</button></div>
+<footer>
+  <nav class="glass" id="views" aria-label="Viewpoints"></nav>
+  <button class="accent" id="flight"></button>
+</footer>
+</div>
+<button id="show" hidden class="glass" aria-label="Restore controls">Show controls</button>
+<script type="module">/*SCRIPT*/</script>
+</body></html>
