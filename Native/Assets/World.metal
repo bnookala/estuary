@@ -22,7 +22,7 @@ float2 turn(float2 p,float a) {
 float3 place(float3 p,Instance obj) {
     float3 v=p*obj.size.xyz;
     v.x+=mix(obj.skew.x,obj.skew.y,p.x+.5)*(p.z+.5);
-    v.y+=obj.skew.z*(p.z+.5);
+    v.y+=obj.skew.z*(p.z+.5)+obj.skew.w*p.x;
     v.xz=turn(v.xz,obj.origin.w);
     return v+obj.origin.xyz;
 }
@@ -44,6 +44,7 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     o.local=float3(v.point)*o.size;
     o.p=place(v.point,obj);
     float3 n=float3(v.normal)/max(o.size,float3(.0001));
+    n.x-=n.y*obj.skew.w/max(.001,o.size.x);
     n.z-=n.y*obj.skew.z/max(.001,o.size.z);
     n.xz=turn(n.xz,obj.origin.w);
     o.n=normalize(n);
@@ -113,10 +114,24 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         field*=smoothstep(8.,27.,p.y)*(1.-smoothstep(350.,580.,p.y));
         float3 meadow=mix(float3(.595,.597,.34),float3(.16,.32,.175),smoothstep(.28,.62,lush));
         float rock=smoothstep(.045,.34,1.-n.y+.139*coarse);
-        c=mix(mix(meadow,crop,field),float3(.48,.447,.399)+.12*coarse,rock);
+        c=mix(mix(meadow,crop,field),float3(.48,.447,.399)+.21*coarse+.10*grain,rock);
         c=mix(c,mix(float3(.876,.73,.49),float3(.68,.349,.19),rock+.13*sin(p.y*.27)),smoothstep(.12,.81,v.color.g));
         c=mix(c,float3(.84,.907,.962)*(1.-.16*strip*field),smoothstep(.18,.74,v.color.b+.25*coarse-.46*rock));
+        // An unbroken canopy survives the transition to individual trees.
+        float stands=noise2(p.xz/405.)*.55+noise2(p.xz/113.)*.29+noise2(p.xz/42.)*.16;
+        float canopy=smoothstep(.39,.62,stands+.22*(lush-.42))*smoothstep(180.,425.,p.y);
+        canopy*=(1.-smoothstep(1090.,1680.,p.y+110.*coarse))*(1.-rock*.54)*(1.-smoothstep(.1,.6,v.color.g));
+        float3 woodland=mix(float3(.113,.226,.142),float3(.254,.372,.179),stands);
+        woodland+=v.color.b*float3(.22,.22,.31);
+        float crowns=noise2(p.xz/16.)*.6+noise2(p.xz/7.)*.4;
+        c=mix(c,woodland*(.7+.55*crowns),canopy);
         c*=1.+.21*coarse+.12*grain;
+    } else if(k==36) {
+        float wave=noise2(p.xz*float2(.25,.78)+cam.eye.w*.2);
+        float3 creek=mix(float3(.048,.161,.16),float3(.241,.428,.437),.44+.38*wave+.18*grain);
+        c=creek+float3(.25,.21,.18)*pow(wave,7.);
+    } else if(k==37) {
+        c*=.96+.3*grain+.21*coarse+.13*noise2(p.xz/2.);
     } else if(k==1||k==2||k==12||k==14||k==19) {
         if(abs(n.y)<.3) {
             float2 span=float2(side?v.size.z:v.size.x,v.size.y);
@@ -132,10 +147,26 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     } else if(k>=23 && k<=25) {
         c=mix(c,float3(.9,.89,.84),smoothstep(.4,.485,abs(fract(wall.x/2.34)-.5)));
     } else if(k==9) {
-        ao=.52+.56*saturate(v.local.y/v.size.y);
+        ao=.63+.61*saturate(v.local.y/v.size.y);
         c*=1.+.36*grain;
     } else if(k==4||k==8||k==20) {
         c*=1.+.24*coarse+.18*grain;
+    } else if(k==34) {
+        float furrow=sin(v.local.x*2.12);
+        float edge=min(v.size.x*.5-abs(v.local.x),v.size.z*.5-abs(v.local.z));
+        c*=(1.+.16*coarse+.09*grain+.083*furrow*(1.-smoothstep(420.,1780.,dist)))*mix(.72,1.,smoothstep(.5,3.,edge));
+    } else if(k==35) {
+        if(abs(fract(v.local.x/3.1)-.5)<.018 && abs(v.local.z)>1.)c=float3(.87);
+    } else if(k>=28 && k<=33) {
+        float x=abs(v.local.x),edge=v.size.x*.5;
+        float wear=fract(v.local.z/10.);
+        float fade=1.-smoothstep(360.,1050.,dist);
+        c*=1.+.07*grain;
+        if(k==28) c*=1.+.24*grain-.15*smoothstep(.5,.9,x)*(1.-smoothstep(1.,1.6,x));
+        if(k>=30 && abs(x-edge+.46)<.105)c=mix(c,float3(.91,.9,.84),fade);
+        if((k==30||k==31) && x<.13)c=mix(c,float3(.95,.77,.35),fade);
+        if(k>30 && abs(x-(k==31?3.5:k==32?5.2:6.3))<.115 && wear<.39)c=mix(c,float3(.94),fade);
+        if(k>=32 && abs(x-(k==32?1.48:2.38))<.1)c=mix(c,float3(.92,.77,.35),fade);
     } else if(k==5) {
         float x=abs(v.local.x);
         if(x<.105 && v.size.x>7.)c=float3(.96,.78,.43);

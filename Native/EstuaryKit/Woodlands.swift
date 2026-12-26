@@ -1,0 +1,102 @@
+import Foundation
+import simd
+
+/// Keep the understory out of streets, fields, farm yards and open water.
+struct Clearing {
+    private var cells = Set<SIMD2<Int>>()
+    private func cell(_ p: Point) -> SIMD2<Int> {
+        SIMD2(Int(floor(p.x/14)),Int(floor(p.y/14)))
+    }
+    mutating func reserve(_ p: Point,_ radius: Double) {
+        let low = cell(p-radius), high = cell(p+radius)
+        for x in low.x...high.x {
+            for z in low.y...high.y { cells.insert(SIMD2(x,z)) }
+        }
+    }
+    func contains(_ p: Point) -> Bool { cells.contains(cell(p)) }
+}
+
+/// Five-sided distant crowns keep a wooded ridge readable before the
+/// detailed Blender conifers appear. Roots enter the slope by several metres.
+enum Woodlands {
+    static func firMesh() -> [Float] {
+        var data = [Float]()
+        for k in 0..<5 {
+            let a = Double(k)*2 * .pi/5, b = Double(k+1)*2 * .pi/5
+            let normal = simd_normalize(SIMD3(cos((a+b)/2),0.37,sin((a+b)/2)))
+            for p in [SIMD3(cos(a)*0.5,0.06,sin(a)*0.5),SIMD3(0,1,0),SIMD3(cos(b)*0.5,0.06,sin(b)*0.5)] {
+                data.append(contentsOf:[Float(p.x),Float(p.y),Float(p.z),Float(normal.x),Float(normal.y),Float(normal.z),0])
+            }
+        }
+        return data
+    }
+    static func plant(map: Landscape, clear: Clearing, to bytes: inout Data, directory d: inout Directory) -> Int {
+        let mesh = firMesh()
+        d.meshes["conifer"] = .init(offset:bytes.store(mesh),count:mesh.count/7)
+        var state = map.seed ^ 0x97f99c71
+        func rand() -> Double {
+            state = state &* 1664525 &+ 1013904223
+            return Double(state)/4294967296
+        }
+        var count = 0
+        // High country, the maritime range and the foothills. Use the same
+        // spatial noise on both sides of a batch boundary.
+        for j in -43...29 {
+            for i in -27...23 {
+                let x = Double(i*512), z = Double(j*512)
+                let highland = z < -9400 && z > -22000 && x > -13700 && x < 11200
+                let maritime = z>4300 && z<12700 && x < -3200
+                if !highland && !maritime { continue }
+                let site = map.sites.min { simd_distance_squared($0.center,Point(x+256,z+256)) <
+                                           simd_distance_squared($1.center,Point(x+256,z+256)) }!
+                let alpine = site.geo=="mountains" || site.geo=="snow" || site.geo=="coast"
+                let spacing = alpine ? 14.5:19.5
+                let rows = Int(512/spacing)
+                var instances = [Float]()
+                instances.reserveCapacity(rows*rows*8)
+                for iz in 0..<rows {
+                    for ix in 0..<rows {
+                        let u = x+(Double(ix)+rand())*512/Double(rows)
+                        let v = z+(Double(iz)+rand())*512/Double(rows)
+                        let rim = max(abs(u-site.x)-site.w,abs(v-site.z)-site.d)
+                        if rim < -440 && site.geo != "mountains" { continue }
+                        let p = Point(u,v), h = map.ground(p)
+                        if h<64 || h>1790 || clear.contains(p) { continue }
+                        let n = map.noise(u/496,v/496)+0.54*map.noise(u/119,v/119)
+                        let grove = fade(-0.73,0.24,n+0.26)
+                        let timberline = fade(1760,1200,h+n*175)
+                        let high = fade(175,395,h)
+                        let transition = fade(-380,210,rim+190*n)
+                        let garden = site.geo=="mountains" ? 0.32:0.13
+                        let cover = grove*timberline*(0.14+0.79*high)*blend(garden,1,transition)
+                        if rand()>cover { continue }
+                        let slope = abs(map.ground(p+Point(8,0))-h)+abs(map.ground(p+Point(0,8))-h)
+                        if slope>15 || (slope>9 && rand()<0.38) { continue }
+                        let size = (11+rand()*15+max(0,4*n))*(0.66+0.34*transition)
+                        let w = size*(0.41+0.23*rand()), foot = min(5,1.2+slope*0.49)
+                        let tint = Float(0.75+0.42*rand()+0.11*n)
+                        let snow = Float(max(fade(965,1340,h),site.geo=="snow" ? 0.71:0))
+                        let r = (0.172+snow*0.26)*tint
+                        let g = (0.328+snow*0.22)*tint
+                        let b = (0.182+snow*0.32)*tint
+                        let rotation = rand()
+                        let data: [Float] = [Float(u),Float(h-foot),Float(v),Float(rotation*6.28),
+                          Float(w),Float(size+foot),Float(w),9,r,g,b,0,0,0,0,0]
+                        // Feather the regional sampling bounds inside the
+                        // last few tiles. Use a stable per-tree draw so this
+                        // decision does not reshuffle neighbouring forests.
+                        let edge = highland ? min(u+13700,11200-u,v+22000,-9400-v) :
+                                              min(-3200-u,v-4300,12700-v)
+                        let feather = fade(0,1710+750*n,edge)
+                        if rotation<feather { instances.append(contentsOf:data) }
+                    }
+                }
+                if instances.isEmpty { continue }
+                count += instances.count/16
+                d.draws.append(.init(x:Float(x+256),z:Float(z+256),mesh:"conifer",level:0,
+                                     offset:bytes.store(instances),count:instances.count/16,global:false))
+            }
+        }
+        return count
+    }
+}

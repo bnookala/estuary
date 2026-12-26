@@ -1,0 +1,209 @@
+import Foundation
+import simd
+
+/// A visual brief for the whole catchment, including homes beyond the
+/// compressed area represented in detail. No simulated residents are needed.
+public struct SettlementProfile: Equatable, Sendable {
+    public enum Scale: String, CaseIterable, Sendable {
+        case village, town, smallCity = "small city", city, metropolis
+    }
+    public enum Density: String, CaseIterable, Sendable {
+        case dispersed, suburban, compact, dense
+        var index: Double {
+            switch self {
+            case .dispersed: return 0.25
+            case .suburban: return 0.48
+            case .compact: return 0.74
+            case .dense: return 1
+            }
+        }
+    }
+    public let population: Int
+    public let density: Density
+    public init(population: Int, density: Density) {
+        self.population = max(1,population)
+        self.density = density
+    }
+    public var scale: Scale {
+        switch population {
+        case ..<2500: return .village
+        case ..<15000: return .town
+        case ..<50000: return .smallCity
+        case ..<200000: return .city
+        default: return .metropolis
+        }
+    }
+
+    // Log population keeps the largest city legible in the same finite region.
+    var mass: Double { min(1,max(0,log(Double(population)/1200)/log(250))) }
+    var intensity: Double { 0.62*mass+0.38*density.index }
+    var limit: Int {
+        switch scale {
+        case .village: return 3
+        case .town: return 4
+        case .smallCity: return 8
+        case .city: return Int(9+23*density.index)
+        case .metropolis: return Int(21+44*density.index)
+        }
+    }
+    static func defaults(_ site: Directory.Stop, seed: UInt32) -> Self {
+        let base: (Int,Density)
+        switch site.family {
+        case "survey_grid": base = (5600,.dispersed)
+        case "basin_corridors": base = (146000,.suburban)
+        case "courtyard_blocks": base = (36500,.compact)
+        case "station_chain": base = (258000,.compact)
+        case "hillside_steps": base = (9800,.compact)
+        case "high_streets": base = (24300,.suburban)
+        case "boulevard_cuts": base = (185000,.compact)
+        case "lane_grid": base = (118000,.dense)
+        case "garden_estates": base = (68000,.suburban)
+        case "stitched_grids": base = (84000,.suburban)
+        case "harbour_fingers": base = (1900,.dispersed)
+        case "terraced_towers": base = (385000,.dense)
+        default: base = (290000,.compact)
+        }
+        let sample = (seed ^ UInt32(site.i*14731)) &* 2654435761
+        let variation = site.i==0 ? 1 : 0.84+0.32*Double(sample)/Double(UInt32.max)
+        return Self(population:100*Int((Double(base.0)*variation/100).rounded()),density:base.1)
+    }
+}
+
+/// Designed cross sections. Access and frontage rules are independent of
+/// any traffic model. Segments are split at real junctions.
+enum RoadTier: Int, CaseIterable {
+    case local, collector, arterial, highway
+    var frontage: Bool { self == .local || self == .collector }
+}
+enum RoadForm {
+    case farm, lane, street, distributor, avenue, country, divided, expressway
+    var tier: RoadTier {
+        switch self {
+        case .farm,.lane,.street: return .local
+        case .distributor,.avenue: return .collector
+        case .country,.divided: return .arterial
+        case .expressway: return .highway
+        }
+    }
+    var width: Double {
+        switch self {
+        case .farm: return 4.4
+        case .lane: return 5
+        case .street: return 6.4
+        case .distributor: return 10
+        case .avenue: return 14.6
+        case .country: return 7.6
+        case .divided: return 19.8
+        case .expressway: return 24
+        }
+    }
+    var speed: Int {
+        switch self {
+        case .farm,.lane: return 20
+        case .street: return 30
+        case .distributor: return 40
+        case .avenue: return 50
+        case .country: return 80
+        case .divided: return 60
+        case .expressway: return 120
+        }
+    }
+    var material: Int {
+        switch self {
+        case .farm: return 28
+        case .lane,.street: return 29
+        case .distributor,.country: return 30
+        case .avenue: return 31
+        case .divided: return 32
+        case .expressway: return 33
+        }
+    }
+}
+struct RoadEdge {
+    let a, b: Point
+    let form: RoadForm
+}
+enum LandUse: String {
+    case detached, row, apartment, mixed, office, industry, civic, farm
+}
+struct Address {
+    let point: Point
+    let site: Int
+    let use: LandUse
+    let floors: Int
+    let access: RoadTier
+}
+
+/// A deterministic field of destination strength, separate from the
+/// development envelope. A rail stop can support a second centre, while
+/// neighbours on the other side of the same block can remain low-rise.
+struct DistrictPlan {
+    let site: Directory.Stop
+    let profile: SettlementProfile
+    let halfWidth, halfDepth: Double
+    let hubs: [Point]
+    let phase: Double
+
+    init(_ s: Directory.Stop,_ profile: SettlementProfile,_ width: Double,_ depth: Double,_ phase: Double,_ shift: Double) {
+        site = s
+        self.profile = profile
+        halfWidth = width
+        halfDepth = depth
+        self.phase = phase
+        var points = [Point(shift,0)]
+        switch s.family {
+        case "station_chain": points += [Point(-984,0),Point(984,0)]
+        case "basin_corridors": points += [Point(-960,0),Point(915,0)]
+        case "high_streets": points += [Point(-1020,0),Point(1020,0)]
+        case "terraced_towers": points += [Point(-650,78),Point(635,-45)]
+        case "harbour_fingers": points = [Point(shift-Self.signOf(shift)*301,0)]
+        case "stitched_grids": points += [Point(620,-130)]
+        default:
+            if profile.mass>0.69 { points.append(Point(width*0.53,-depth*0.29)) }
+        }
+        hubs = points
+    }
+    private static func signOf(_ x: Double) -> Double { x<0 ? -1:1 }
+
+    // In the hills the centres follow the old valley road. Fade to a
+    // straight tangent where the road joins its regional approach.
+    func valley(_ x: Double) -> Double {
+        let z: Double
+        switch site.family {
+        case "high_streets": z = 156*sin(x*0.0027+phase)+34*sin(x*0.0069+phase)
+        case "hillside_steps": z = 74*sin(x*0.0038+phase)-0.045*x
+        case "harbour_fingers": z = 54*sin(x*0.0061+phase)
+        default: return 0
+        }
+        return z*fade(halfWidth,halfWidth*0.66,abs(x))
+    }
+
+    func evaluate(_ p: Point) -> (activity: Double, cover: Double, distance: Double) {
+        var u = p-site.center
+        let run = u.x - (site.geo=="islands" ? (u.x<0 ? -810:810):0)
+        u.y -= valley(run)
+        let x = run/halfWidth
+        let z = u.y/halfDepth
+        let edge = 0.055*sin(u.x*0.011+phase)+0.075*cos(u.y*0.008-2*phase)
+        let reach = hypot(x,z)+edge
+        let corridor = exp(-pow(u.y/140,2))
+        let size = profile.mass, compact = profile.density.index
+        let inner = 0.19+0.38*size
+        let outer = 0.88+0.34*size-0.12*compact
+        var cover = 1-fade(inner,outer,reach)
+        cover = max(cover,(0.23+size*0.17)*corridor*(1-fade(0.76,1.15,abs(x))))
+        var activity = 0.0, distance = Double.infinity
+        for (i,hub) in hubs.enumerated() {
+            let q = u-hub
+            let range = hypot(q.x,q.y*(hubs.count>1 ? 1.4:1.05))
+            let weight = i==0 ? 1.0:0.62+0.27*size
+            let falloff = (154+523*size)*(1.14-0.29*compact)
+            let peak = weight*exp(-pow(range/falloff,1.52))
+            activity = max(activity,peak)
+            distance = min(distance,range)
+        }
+        activity = min(1,activity+0.15*cover+0.07*corridor)
+        cover = min(1,max(cover,activity*0.86))
+        return (activity,cover,distance)
+    }
+}

@@ -20,6 +20,7 @@ The app starts a continuous **6 minute 4 second** circuit. It descends over each
 | 1 | Start the world flight from the selected town |
 | 2 | Fly the 102-second port approach |
 | 3 | Watch the tug reach the bridge in twelve seconds |
+| 4 | Fly the 42-second north fork approach over the forest at Col du Lys |
 | Left / right arrows | Previous or next town |
 | Space | Pause or resume time |
 | Minus / plus | Change speed from half to four times normal |
@@ -33,24 +34,34 @@ The original port and twelve additional settlements coexist on a single 55.3 km 
 | Town | Geography | How the city grew |
 | --- | --- | --- |
 | Estuary | River valley | Two banks meet at the old quays, rail yards and passenger terminal |
-| Wheatland | Plains | A diagonal route crosses a surveyed grid |
+| Wheatland | Plains | A short diagonal main street gives way to farm loops and grain silos |
 | Lake Orra | Lake basin | Industry lines the edge of a string of centres |
 | Azhar | Desert | Shaded arcades enclose courtyards |
 | Northglass | Snow country | Three stations attract dense clusters along a raised railway |
-| Col du Lys | Mountains | Narrow lots step down the slope alongside hillside streets |
-| Alder Fell | Uplands | Shops line a chain of high streets |
+| Col du Lys | Mountains | Curved lanes branch from a winding main road in a forested valley |
+| Alder Fell | Uplands | Neighbourhoods join a chain of high streets at staggered junctions |
 | Belrive | Valley | Broad avenues cross older blocks and meet at monuments |
 | Reedbank | Wetland | Long blocks on dry ground contain lanes and smaller workshops |
 | Linden Sound | Tidal estuary | Apartments and schools share parkland |
 | Dunehaven | Beach | Two street grids meet behind a coastal promenade |
-| Far Lanterns | Islands | Harbour streets end at the ferry terminals |
+| Far Lanterns | Islands | Two winding streets converge on opposite ferry landings |
 | Cape Meridian | Rocky coast | Towers share podiums on a narrow shelf |
 
 | Azhar | Northglass | Cape Meridian |
 | --- | --- | --- |
 | ![Courtyards](previews/Azhar.jpg) | ![Snow country](previews/Northglass.jpg) | ![Coastal towers](previews/Cape.jpg) |
 
-At seed 1847 the native generator produces 16,119 regional building volumes and 3,897 street segments in addition to the central port. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
+## Reading the landscape
+
+| [Wheatland](previews/Wheatland.jpg) | [Alder Fell](previews/Alder.jpg) | [Col du Lys](previews/Col.jpg) |
+| --- | --- | --- |
+| ![Small town surrounded by fields](previews/Wheatland.jpg) | ![Clustered upland streets](previews/Alder.jpg) | ![Hillside roads](previews/Col.jpg) |
+
+The **Destinations** menu shows the fictional catchment population, size class and density for each town. Fields and farm lanes reach into Wheatland. In Northglass, stations concentrate jobs and housing at three separate centres. In the uplands, shops line a main road and lanes branch off at different points on either side. Read the [layout notes and map references](research/SettlementLayouts.md) for the population bands, road hierarchy and land uses.
+
+![Forested creek and hillside town](previews/Creek.jpg)
+
+At seed 1847 the native generator produces 12,148 regional building volumes, 4,348 town and fringe street segments, 12 streams and 581,153 forest conifers in addition to the central port. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
 
 ## Water crossings
 
@@ -75,6 +86,14 @@ try renderer.encode(command: commandBuffer, target: renderPass,
                     camera: camera, seconds: elapsed)
 ```
 
+To compare a different settlement size at the same location, pass a profile when creating the scene. Profiles are art direction for the catchment, independent of time. The original port remains fixed. The twelve generated towns accept overrides by name.
+
+```swift
+let largerTown = SettlementProfile(population: 85_000, density: .compact)
+let variant = try EstuaryScene(device: device, seed: 1847, profiles: ["Wheatland": largerTown])
+let northFork = variant.creekCamera(seconds: 8)
+```
+
 Use a single-sample colour attachment matching the chosen format and a depth32Float attachment cleared to 1. The renderer draws its own sky and scenery. The host submits the buffer and may composite a cabin or wing in another pass. Supply a custom `WorldCamera(eye:azimuth:tilt:fov:)` for window-seat views. Eye coordinates are metres east, up and south. Azimuth starts at north and increases clockwise in radians. Positive tilt looks down in radians. Vertical field of view is in degrees.
 
 This project is separate from Window Seat. The package exposes a renderer and a local coordinate system. Connecting it to a flight mode, placing the camera relative to the cabin and testing performance on target devices are host work. There is no tvOS app in the project.
@@ -85,8 +104,10 @@ bash tools/check-apple.sh
 .native/Estuary.app/Contents/MacOS/Estuary --check .native/frames
 ```
 
-The tests need a Metal device. The last command writes 16 inspection frames. Use `--flight .native/film` to capture 1,440 world frames and 432 crossing frames at 24 fps. The one-minute world preview accelerates the complete route.
+The tests need a Metal device. The last command writes 21 inspection frames. Use `--creek .native/film` to capture 1,008 frames along the north fork. Use `--flight .native/film` to capture 1,440 world frames and 432 crossing frames at 24 fps. The one-minute world preview accelerates the complete route.
 
+- [Layout.swift](Native/EstuaryKit/Layout.swift) defines population bands, density, job centres, road cross sections and frontage rules.
+- [Woodlands.swift](Native/EstuaryKit/Woodlands.swift) places trees with a shared clearance mask. [Creeks.swift](Native/EstuaryKit/Creeks.swift) defines the courses, widths, pools and grades of the streams.
 - [Landscape.swift](Native/EstuaryKit/Landscape.swift) generates relief, moisture, aridity and snow fields, the indexed mesh and the terrain-aware camera path.
 - [Settlements.swift](Native/EstuaryKit/Settlements.swift) grows connected street networks, tests lot fit, assembles the building kit, grades county roads and schedules local transport.
 - [Scene.swift](Native/EstuaryKit/Scene.swift) combines the Swift world with the [port and mesh kit](Native/Assets/Port.esk). [Renderer.swift](Native/EstuaryKit/Renderer.swift) submits instanced geometry, shadow and colour passes using [World.metal](Native/Assets/World.metal).
@@ -94,7 +115,7 @@ The tests need a Metal device. The last command writes 16 inspection frames. Use
 
 ## Optional web preview
 
-Open **[Estuary.html](Estuary.html)** in a WebGL 2 browser. The independent JavaScript preview has additional lighting, reflections, pedestrians, fleet tracking and camera tools. The two engines share a route, geography, kit and design rules. Parcel choices and rendering differ. Use **World flight** for the regional circuit and **Flyover** for the river city. Choose the number beside Estuary to regenerate the browser world, including its port. The [illustrated atlas](Atlas.html) also works offline.
+Open **[Estuary.html](Estuary.html)** in a WebGL 2 browser. The independent JavaScript preview has additional lighting, reflections, pedestrians, fleet tracking and camera tools. The two engines share a route, geography and building kit. The new settlement profiles, curving neighbourhoods, road tiers, mountain forests and creeks are native features. The web preview retains its previous layout generator. Use **World flight** for the regional circuit and **Flyover** for the river city. Choose the number beside Estuary to regenerate the browser world, including its port. The [illustrated atlas](Atlas.html) also works offline.
 
 | Control | Action |
 | --- | --- |

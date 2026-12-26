@@ -27,6 +27,7 @@ final class Landscape {
     let seed: UInt32
     let phase: Double
     let sites: [Directory.Stop]
+    let creeks: [Creek]
     private let reach: [Double]
     private let side: Int, step: Double, half: Double
     private var grid: [Float]
@@ -35,6 +36,7 @@ final class Landscape {
         seed = UInt32(d.seed)
         phase = d.phase
         sites = d.stops
+        creeks = Creek.network(d.stops,seed:UInt32(d.seed))
         reach = d.stops.map { a in
             d.stops.filter { $0.i != a.i }.reduce(3900.0) { min($0,simd_distance(a.center,$1.center)/2) }
         }
@@ -53,6 +55,7 @@ final class Landscape {
                 grid[k+6] = Float(ink)
             }
         }
+        shapeChannels()
         for j in 0..<side {
             for i in 0..<side {
                 let k = (j*side+i)*7
@@ -63,13 +66,43 @@ final class Landscape {
             }
         }
     }
+    // Carve into the original samples before normals, roads and the flight
+    // envelope are computed. The channel bed shares the ribbon's long slope.
+    private func shapeChannels() {
+        for creek in creeks {
+            let s = sites[creek.site]
+            let end = creek.origin+creek.direction*creek.length
+            func coord(_ p: Double) -> Int { min(side-1,max(0,Int((p+half)/step))) }
+            let span = creek.amplitude+750
+            let minX = coord(min(creek.origin.x,end.x)-span), maxX = coord(max(creek.origin.x,end.x)+span)
+            let minZ = coord(min(creek.origin.y,end.y)-span), maxZ = coord(max(creek.origin.y,end.y)+span)
+            for j in minZ...maxZ {
+                for i in minX...maxX {
+                    let k = (j*side+i)*7, p = Point(Double(grid[k]),Double(grid[k+2]))
+                    if abs(p.x-s.x)<s.w+52 && abs(p.y-s.z)<s.d+52 { continue }
+                    let d = creek.bankDistance(p)
+                    if d>480 { continue }
+                    let run = simd_dot(p-creek.origin,creek.direction)
+                    let z = creek.level(run)
+                    let channel = z-0.47+max(0,d-51)*0.086
+                    let strength = fade(s.geo=="mountains" ? 710:465,68,d)
+                    let bed = blend(Double(grid[k+1]),channel,strength)
+                    grid[k+1] = Float(bed)
+                    let col = Int(grid[k+6])
+                    let moisture = max(col>>16,Int(194*fade(154,14,d)))
+                    grid[k+6] = Float((moisture<<16) | (col & 65535))
+                }
+            }
+        }
+    }
+
     private func value(_ i: Int, _ j: Int) -> Double {
         var t = seed ^ UInt32(truncatingIfNeeded:i*1619) ^ UInt32(truncatingIfNeeded:j*6971)
         t = (t ^ (t >> 16)) &* 0x7feb352d
         t = (t ^ (t >> 15)) &* 0x846ca68b
         return Double(t ^ (t >> 16))/2147483648 - 1
     }
-    private func noise(_ x: Double, _ z: Double) -> Double {
+    func noise(_ x: Double, _ z: Double) -> Double {
         let i = Int(floor(x)), j = Int(floor(z))
         let u = fade(0,1,x-Double(i)), v = fade(0,1,z-Double(j))
         return blend(blend(value(i,j),value(i+1,j),u),blend(value(i,j+1),value(i+1,j+1),u),v)
@@ -88,14 +121,14 @@ final class Landscape {
         let crag = 1-abs(m+0.51*q+0.265*f+0.152*fine)
         let span = fade(8700,16500,-z)*fade(-18000,-10600,x)*fade(11300,4000,x)
         let spine = -16700-1920*sin(0.00035*x+phase*0.1)
-        let ridge = span*fade(6500,0,abs(z-spine))
+        let ridge = span*fade(6800,0,abs(z-spine))
         let arid = fade(9100,3270,hypot(x+16900,z+15400)+n*970)
         let prairie = fade(8200,3150,hypot(x+9360,z+3110))
         let drift = fade(7600,2650,hypot(x+9430,z+19200)+n*1300)
         let hills = (1-prairie)*(0.5+0.5*noise(x*0.000199,z*0.000199))
         let rocky = fade(7300,2400,hypot(x+7300,z-9760))
         var y = 65+n*75+hills*(255+448*n)+fade(7500,11500,-z)*155
-        y += span*279+ridge*(640+1020*crag)+rocky*(340+460*crag+300*n)
+        y += span*279+ridge*(420+785*crag)+rocky*(340+460*crag+300*n)
         if arid>0 {
             let mesa = fade(0.34,0.49,crag)*fade(0.01,0.18,m+0.14*f)
             y = blend(y,194+mesa*206+66*n+14*cos(x*0.023+5*q+z*0.003),arid)
@@ -125,7 +158,7 @@ final class Landscape {
             case "basin":
                 local = max(-26,(hypot(u*0.68,(v-2250)*1.23)+wiggle-1240)*0.134)+71*n
             case "mountains":
-                local = 451+max(0,abs(v+0.17*u+wiggle)-412)*(0.41+0.45*crag)+138*n
+                local = 489+max(0,abs(v+0.17*u+wiggle)-405)*(0.29+0.27*crag)+131*n
                 buffer = 810
             case "snow":
                 local = 639+(abs(v+wiggle)*0.18+366*crag)*fade(420,2340,abs(v))+82*n
@@ -165,9 +198,12 @@ final class Landscape {
         }
         y = blend(y,-85,fade(20400,24600,max(abs(x),abs(z))+n*1660))
         let reed = east*fade(11400,7500,z)*fade(13,1,y)
-        let beach = fade(5,-1,y)*(1-reed)
+        // The authored port shelf is low, dry ground. Reserve sand for
+        // actual shores instead of outlining the survey boundary in beige.
+        let beach = fade(5,-1,y)*(1-reed)*fade(450,1480,rim+180*q)
         func byte(_ a: Double) -> Int { Int((min(1,max(0,a))*255).rounded()) }
-        let moisture = byte(0.47+n*0.38+reed*0.32)
+        let forest = fade(285,580,y)*fade(1490,1010,y+q*120)
+        let moisture = byte(0.47+n*0.38+reed*0.32+forest*0.28)
         let dry = byte(arid+beach*0.69)
         let snow = byte(max(drift,fade(1100,1430,y+q*175)))
         return (y,(moisture << 16) | (dry << 8) | snow)

@@ -96,7 +96,10 @@ public final class EstuaryRenderer {
                 if sun {
                     if g.global || !near(g.x,g.z,min(ranges[g.level],radius*2.4+920)) { continue }
                 } else if !g.global && !near(g.x,g.z,ranges[g.level]) { continue }
-                guard let mesh = d.meshes[g.mesh] else { continue }
+                let forest = g.mesh=="conifer"
+                if forest && !near(g.x,g.z,5100) { continue }
+                let detailed = forest && near(g.x,g.z,880)
+                guard let mesh = d.meshes[detailed ? "spruce":g.mesh] else { continue }
                 encoder.setVertexBuffer(buf,offset:mesh.offset,index:0)
                 encoder.setVertexBuffer(buf,offset:g.offset,index:1)
                 encoder.drawPrimitives(type:.triangle, vertexStart:0, vertexCount:mesh.count, instanceCount:g.count)

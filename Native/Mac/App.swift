@@ -2,7 +2,7 @@ import AppKit
 import MetalKit
 
 private final class FlightView: MTKView {
-    enum Mode { case world, city, channel, free }
+    enum Mode { case world, city, channel, creek, free }
     private let renderer: EstuaryRenderer
     private let queue: MTLCommandQueue
     private var world: EstuaryScene { renderer.scene }
@@ -42,8 +42,9 @@ private final class FlightView: MTKView {
     func destinationMenu() -> NSMenu {
         let menu = NSMenu(title:"Destinations")
         for (i,s) in world.directory.stops.enumerated() {
-            let label = s.name + "    ·    " + s.geo.capitalized + "    /    " +
-                s.family.replacingOccurrences(of:"_",with:" ").capitalized
+            let profile = world.profiles[s.name]!
+            let label = s.name + "    ·    " + profile.scale.rawValue.capitalized + "  /  " +
+                profile.density.rawValue.capitalized + "  /  " + profile.population.formatted()
             let item = menu.addItem(withTitle:label,action:#selector(chooseStop(_:)),keyEquivalent:"")
             item.tag = i
             item.target = self
@@ -67,6 +68,11 @@ private final class FlightView: MTKView {
             seconds = d.crossingTime - 12
             camera = WorldCamera(d.channel)
             mode = .channel
+            running = true
+        case 21:
+            elapsed = 0
+            selection = 5
+            mode = .creek
             running = true
         case 49: if !event.isARepeat { running.toggle() }
         case 24: speed = min(4,speed*2)
@@ -107,6 +113,10 @@ private final class FlightView: MTKView {
             label = "Estuary flyover"
         case .channel:
             label = "Shipping channel"
+        case .creek:
+            label = "Col du Lys · North fork"
+            camera = world.creekCamera(seconds:elapsed)
+            if elapsed>=42 { mode = .free }
         case .free:
             func axis(_ a:UInt16,_ b:UInt16) -> Float {
                 (keys.contains(a) ? 1:0) - (keys.contains(b) ? 1:0)
@@ -125,7 +135,7 @@ private final class FlightView: MTKView {
             selection = d.stops.indices.min { distance(d.stops[$0]) < distance(d.stops[$1]) } ?? 0
             label = d.stops[selection].name + " · Free flight"
         }
-        let title = "Estuary    /    \(label)    ·    \(running ? String(format:"%g×", speed) : "Paused")      |      1  World     2  City     3  Channel     ←  Towns  →     Space  Pause     − / +  Speed"
+        let title = "Estuary    /    \(label)    ·    \(running ? String(format:"%g×", speed) : "Paused")      |      1  World     2  City     3  Channel     4  Creek     ←  Towns  →     Space  Pause     − / +  Speed"
         if window?.title != title { window?.title = title }
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
               let command = queue.makeCommandBuffer() else { return }
@@ -181,8 +191,8 @@ enum Main {
         let scene = try EstuaryScene(device:device,url:folder.appendingPathComponent("Port.esk"),seed:seed)
         let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
         let arguments = CommandLine.arguments
-        if arguments.count == 3 && ["--check","--flight"].contains(arguments[1]) {
-            try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),film:arguments[1]=="--flight")
+        if arguments.count == 3 && ["--check","--flight","--creek"].contains(arguments[1]) {
+            try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),mode:arguments[1])
             return
         }
         let app = NSApplication.shared
@@ -200,7 +210,7 @@ enum Main {
         withExtendedLifetime(delegate) { app.run() }
     }
 
-    private static func check(_ renderer:EstuaryRenderer,_ queue:MTLCommandQueue,_ output:URL,film:Bool) throws {
+    private static func check(_ renderer:EstuaryRenderer,_ queue:MTLCommandQueue,_ output:URL,mode:String) throws {
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
         let d = renderer.scene.directory
         let w = 1280, h = 720
@@ -223,7 +233,17 @@ enum Main {
         shots.append(("Channel",WorldCamera(d.channel),d.crossingTime))
         shots.append(("Passage",renderer.scene.camera(seconds:135),135))
         shots.append(("City",renderer.scene.camera(seconds:21,city:true),21))
-        if film {
+        for t: Float in [0,8,16,25,36] {
+            shots.append(("Creek-\(Int(t))",renderer.scene.creekCamera(seconds:t),t))
+        }
+        if mode=="--creek" {
+            shots.removeAll()
+            for i in 0..<1008 {
+                let t = Float(i)/24
+                shots.append((String(format:"Creek-%04d",i),renderer.scene.creekCamera(seconds:t),t))
+            }
+        }
+        if mode=="--flight" {
             shots.removeAll()
             for i in 0..<1440 {
                 let t = Float(i)*renderer.scene.duration/1440
@@ -237,6 +257,11 @@ enum Main {
                 camera.tilt = 0.016-t*0.0046
                 shots.append((String(format:"Channel-%04d",i),camera,d.crossingTime-13+t*1.42))
             }
+        }
+        print(renderer.scene.forestTreeCount,"conifers,",renderer.scene.creeks.count,"creeks")
+        for site in d.stops.dropFirst() {
+            let a = renderer.scene.addresses.filter { $0.site==site.i }
+            print(site.name,a.count,"addresses, up to",a.map(\.floors).max() ?? 0,"floors")
         }
         print(renderer.scene.regionalBuildingCount,"regional building volumes,",renderer.scene.regionalStreetCount,"streets")
         for (name,cam,t) in shots {

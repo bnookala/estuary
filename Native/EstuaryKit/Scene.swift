@@ -58,7 +58,7 @@ struct Directory: Decodable {
     var side = 1153, vertices = 0, vertexCount = 0, indices = 0, indexCount = 0
     var step: Float = 48
     let crossingTime: Float
-    let meshes: [String: Slice]
+    var meshes: [String: Slice]
     var patches: [Patch] = []
     var draws: [Batch]
     var tracks: [Track]
@@ -93,6 +93,11 @@ public final class EstuaryScene {
     let directory: Directory
     let buffer: MTLBuffer
 
+    public let profiles: [String:SettlementProfile]
+    public let forestTreeCount: Int
+    let creeks: [Creek]
+    let roads: [RoadEdge]
+    let addresses: [Address]
     public let regionalBuildingCount, regionalStreetCount: Int
     public var seed: Int { directory.seed }
     public var destinations: [String] { directory.stops.map(\.name) }
@@ -101,7 +106,7 @@ public final class EstuaryScene {
         guard directory.stops.indices.contains(index) else { return nil }
         return WorldCamera(directory.stops[index].camera)
     }
-    public init(device: MTLDevice, url: URL, seed: UInt32 = 1847) throws {
+    public init(device: MTLDevice, url: URL, seed: UInt32 = 1847, profiles overrides: [String:SettlementProfile] = [:]) throws {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard data.count >= 8, data.prefix(4) == Data("ESK1".utf8) else { throw WorldError.invalidScene }
         let end = 8 + data.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 4, as: UInt32.self)) }
@@ -117,8 +122,16 @@ public final class EstuaryScene {
         bytes.reserveCapacity(84_000_000)
         let map = Landscape(directory:dir)
         map.write(to:&bytes,directory:&dir)
-        let builder = Settlements(map:map)
+        profiles = Dictionary(uniqueKeysWithValues:dir.stops.map { site in
+            let defaults = SettlementProfile.defaults(site,seed:seed)
+            return (site.name,site.i==0 ? defaults:overrides[site.name] ?? defaults)
+        })
+        let builder = Settlements(map:map,profiles:profiles)
         try builder.generate(to:&bytes,directory:&dir)
+        forestTreeCount = builder.forestCount
+        creeks = map.creeks
+        roads = builder.roads
+        addresses = builder.addresses
         regionalBuildingCount = builder.buildings
         regionalStreetCount = builder.streets
         dir.bytes = bytes.count
@@ -161,6 +174,25 @@ public final class EstuaryScene {
         }
     }
 
+    /// Eastbound window view of the forest and north fork above Col du Lys.
+    public func creekCamera(seconds: Float) -> WorldCamera {
+        let creek = creeks[4]
+        let t = max(0,min(1,Double(seconds)/42))
+        let run = 365.0 + 4090*t
+        let center = creek.point(run)
+        let ahead = creek.point(run+385)
+        let p = Point(center.x,0.22*center.y+0.78*creek.origin.y-95)
+        let bearing = Double.pi/2+0.33+0.12*sin(t*6.28)+0.14*(ahead.y-center.y)/170
+        let h = 155+92*sin(.pi*t)+95*t
+        var altitude = creek.level(run)+h
+        for j in -4...6 {
+            let y = ground(x:Float(p.x)+Float(20*j),z:Float(p.y))
+            altitude = max(altitude,Double(y)+85-Double(abs(j))*4)
+        }
+        return WorldCamera(eye:SIMD3(Float(p.x),Float(altitude),Float(p.y)),azimuth:Float(bearing),
+                           tilt:Float(0.43+0.12*t),fov:55)
+    }
+
     public func camera(seconds: Float, city: Bool = false) -> WorldCamera {
         let path = city ? directory.city : directory.tour
         return WorldCamera(sample(offset: path.offset, count: path.count, time: seconds,
@@ -170,11 +202,11 @@ public final class EstuaryScene {
 
 #if SWIFT_PACKAGE
 public extension EstuaryScene {
-    convenience init(device: MTLDevice, seed: UInt32 = 1847) throws {
+    convenience init(device: MTLDevice, seed: UInt32 = 1847, profiles: [String:SettlementProfile] = [:]) throws {
         guard let asset = Bundle.module.url(forResource:"Port",withExtension:"esk",subdirectory:"Assets") else {
             throw WorldError.invalidScene
         }
-        try self.init(device:device,url:asset,seed:seed)
+        try self.init(device:device,url:asset,seed:seed,profiles:profiles)
     }
 }
 public extension EstuaryRenderer {
