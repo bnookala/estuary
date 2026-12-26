@@ -6,7 +6,7 @@ That is the central recommendation for Estuary. **Save the earlier geography and
 
 [Landscape rules and flight sequences](landscapes.json) · [City layouts and building needs](Layouts.md) · [Layout data](layouts.json)
 
-This is a design study for fictional flights. The current viewer flies through one river city. The profiles, seasons, hydrology and streaming tests below describe future work.
+This is a design study for fictional flights. The viewer implements a continuous route through all twelve landscape types. The seasonal replay, hydrology and streaming proposals below describe additional work.
 
 ## What Earth imagery suggests
 

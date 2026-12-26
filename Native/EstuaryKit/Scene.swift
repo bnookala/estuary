@@ -1,0 +1,188 @@
+import Foundation
+import Metal
+import simd
+
+enum WorldError: Error {
+    case invalidScene, deviceUnavailable, allocationFailed, renderFailed
+}
+
+public struct WorldCamera {
+    public var eye: SIMD3<Float>
+    public var azimuth, tilt, fov: Float
+
+    public init(eye: SIMD3<Float>, azimuth: Float, tilt: Float, fov: Float) {
+        self.eye = eye
+        self.azimuth = azimuth
+        self.tilt = tilt
+        self.fov = fov
+    }
+    init(_ v: [Float]) {
+        eye = SIMD3(v[0], v[1], v[2])
+        azimuth = v[3]
+        tilt = v[4]
+        fov = v[5]
+    }
+    var forward: SIMD3<Float> {
+        SIMD3(sin(azimuth) * cos(tilt), -sin(tilt), -cos(azimuth) * cos(tilt))
+    }
+    var right: SIMD3<Float> { SIMD3(cos(azimuth), 0, sin(azimuth)) }
+}
+
+struct Directory: Decodable {
+    struct Slice: Decodable { let offset, count: Int }
+    struct Stop: Decodable {
+        let name, geo, family: String
+        let x, y, z, grade, w, d: Double
+        let i: Int
+        var camera: [Float]
+    }
+    struct Patch: Decodable {
+        let x, z: Float
+        let start, len: Int
+    }
+    struct Batch: Decodable {
+        let x, z: Float
+        let mesh: String
+        let level, offset, count: Int
+        let global: Bool
+    }
+    struct Track: Decodable {
+        let mesh: String
+        let tint, offset, count: Int
+        let w, h, d, period: Float
+    }
+    let version, land: Int
+    var seed, bytes: Int
+    let phase: Double
+    let gates: [[Double]]
+    var side = 1153, vertices = 0, vertexCount = 0, indices = 0, indexCount = 0
+    var step: Float = 48
+    let crossingTime: Float
+    let meshes: [String: Slice]
+    var patches: [Patch] = []
+    var draws: [Batch]
+    var tracks: [Track]
+    var stops: [Stop]
+    let channel: [Float]
+    var tour = Slice(offset:0,count:0)
+    let city: Slice
+    enum CodingKeys: CodingKey {
+        case version, seed, land, phase, gates, bytes, crossingTime, meshes, draws, tracks, stops, channel, city
+    }
+
+    func validate(length: Int) throws {
+        func fits(_ offset: Int, _ count: Int, _ stride: Int) -> Bool {
+            offset >= 0 && offset % 256 == 0 && offset < length &&
+                count > 0 && count <= (length - offset) / stride
+        }
+        guard version == 1, bytes == length, (2...8192).contains(side),
+              step > 0, side * side == vertexCount, !stops.isEmpty, channel.count == 6,
+              stops.allSatisfy({ $0.camera.count == 6 }),
+              fits(vertices, vertexCount, 28), fits(indices, indexCount, 4), fits(land, 1, 64),
+              fits(tour.offset, tour.count, 24), fits(city.offset, city.count, 24),
+              meshes.values.allSatisfy({ fits($0.offset, $0.count, 28) }),
+              patches.allSatisfy({ $0.start >= 0 && $0.len > 0 && $0.start <= indexCount - $0.len }),
+              draws.allSatisfy({ fits($0.offset, $0.count, 64) && meshes[$0.mesh] != nil && (0...3).contains($0.level) }),
+              tracks.allSatisfy({ fits($0.offset, $0.count, 16) && meshes[$0.mesh] != nil && $0.period > 0 })
+        else { throw WorldError.invalidScene }
+    }
+}
+
+// Scene creation is CPU work. The host may prepare a seed on a worker queue.
+public final class EstuaryScene {
+    let directory: Directory
+    let buffer: MTLBuffer
+
+    public let regionalBuildingCount, regionalStreetCount: Int
+    public var seed: Int { directory.seed }
+    public var destinations: [String] { directory.stops.map(\.name) }
+    public var duration: Float { Float(directory.tour.count) / 10 }
+    public func overlook(at index: Int) -> WorldCamera? {
+        guard directory.stops.indices.contains(index) else { return nil }
+        return WorldCamera(directory.stops[index].camera)
+    }
+    public init(device: MTLDevice, url: URL, seed: UInt32 = 1847) throws {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard data.count >= 8, data.prefix(4) == Data("ESK1".utf8) else { throw WorldError.invalidScene }
+        let end = 8 + data.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 4, as: UInt32.self)) }
+        let offset = (end + 255) & ~255
+        guard offset <= data.count else { throw WorldError.invalidScene }
+        var dir = try JSONDecoder().decode(Directory.self, from: data[8..<end])
+        guard dir.version == 1, dir.bytes == data.count-offset, dir.bytes % 256 == 0,
+              dir.stops.count == 13, dir.gates.count == 3, dir.gates.allSatisfy({ $0.count == 2 }),
+              dir.stops.enumerated().allSatisfy({ $0.offset == $0.element.i && $0.element.camera.count == 6 })
+            else { throw WorldError.invalidScene }
+        dir.seed = Int(seed)
+        var bytes = data.subdata(in:offset..<data.count)
+        bytes.reserveCapacity(84_000_000)
+        let map = Landscape(directory:dir)
+        map.write(to:&bytes,directory:&dir)
+        let builder = Settlements(map:map)
+        try builder.generate(to:&bytes,directory:&dir)
+        regionalBuildingCount = builder.buildings
+        regionalStreetCount = builder.streets
+        dir.bytes = bytes.count
+        try dir.validate(length: bytes.count)
+        buffer = try bytes.withUnsafeBytes { raw in
+            let payload = raw.baseAddress!
+            let indices = payload.advanced(by: dir.indices).assumingMemoryBound(to: UInt32.self)
+            for i in 0..<dir.indexCount where indices[i] >= UInt32(dir.vertexCount) {
+                throw WorldError.invalidScene
+            }
+            guard let b = device.makeBuffer(bytes: payload, length: dir.bytes, options: .storageModeShared)
+                else { throw WorldError.allocationFailed }
+            return b
+        }
+        directory = dir
+    }
+
+    public func ground(x: Float, z: Float) -> Float {
+        let d = directory, n = d.side
+        let data = buffer.contents().advanced(by: d.vertices).assumingMemoryBound(to: Float.self)
+        func sample(_ x: Int, _ z: Int) -> Float { data[(x + z * n) * 7 + 1] }
+        func coord(_ x: Float) -> Float { min(Float(n - 1), max(0, x / d.step + Float(n - 1) / 2)) }
+        let a = coord(x), b = coord(z)
+        let i = min(n - 2, Int(a)), j = min(n - 2, Int(b)), u = a - Float(i), v = b - Float(j)
+        let q = sample(i+1,j), r = sample(i,j+1)
+        if u + v <= 1 { return sample(i,j) * (1-u-v) + q*u + r*v }
+        return sample(i+1,j+1) * (u+v-1) + q*(1-v) + r*(1-u)
+    }
+
+    // Interpolate across the yaw branch cut as well as the loop boundary.
+    func sample(offset: Int, count: Int, time: Float, period: Float, stride: Int) -> [Float] {
+        let p = buffer.contents().advanced(by: offset).assumingMemoryBound(to: Float.self)
+        let pos = (time / period - floor(time / period)) * Float(count)
+        let a = Int(pos) % count, b = (a + 1) % count, f = pos - floor(pos)
+        return (0..<stride).map { j in
+            let v = p[a*stride+j], delta = p[b*stride+j] - v
+            // A vehicle wrapping back to the approach must not fly across the river.
+            if stride == 4 && abs(p[a*stride] - p[b*stride]) > 100 { return v }
+            return v + f * (j == 3 ? atan2(sin(delta),cos(delta)) : delta)
+        }
+    }
+
+    public func camera(seconds: Float, city: Bool = false) -> WorldCamera {
+        let path = city ? directory.city : directory.tour
+        return WorldCamera(sample(offset: path.offset, count: path.count, time: seconds,
+                                  period: Float(path.count) / 10, stride: 6))
+    }
+}
+
+#if SWIFT_PACKAGE
+public extension EstuaryScene {
+    convenience init(device: MTLDevice, seed: UInt32 = 1847) throws {
+        guard let asset = Bundle.module.url(forResource:"Port",withExtension:"esk",subdirectory:"Assets") else {
+            throw WorldError.invalidScene
+        }
+        try self.init(device:device,url:asset,seed:seed)
+    }
+}
+public extension EstuaryRenderer {
+    convenience init(scene: EstuaryScene, format: MTLPixelFormat = .bgra8Unorm) throws {
+        guard let shader = Bundle.module.url(forResource:"World",withExtension:"metal",subdirectory:"Assets") else {
+            throw WorldError.invalidScene
+        }
+        try self.init(scene:scene,shader:shader,format:format)
+    }
+}
+#endif

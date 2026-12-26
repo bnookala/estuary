@@ -239,6 +239,79 @@ for x in [-.22,.22]:
     box(x,0,.764,.21,.055,.028,1)
 save('gantry')
 
+# Arcaded frontage, with real rounded openings below the masonry spandrels.
+for i in range(5):
+    x=-.48+i*.24
+    box(x,0,0,.04,.68,.74)
+    box(x,0,0,.053,.78,.112,4)
+    box(x,0,.65,.059,.81,.072,4)
+for i in range(4):
+    x=-.36+i*.24
+    for j in range(8):
+        a=math.pi*j/8
+        b=math.pi*(j+1)/8
+        def arc(t):
+            return (x+.11*cos(t),.7+.217*sin(t))
+        x0,z0=arc(a)
+        x1,z1=arc(b)
+        face([(x1,-.35,z1),(x0,-.35,z0),(x0,-.35,.99),(x1,-.35,.99)])
+        face([(x0,.35,z0),(x1,.35,z1),(x1,.35,.99),(x0,.35,.99)])
+        face([(x0,-.35,z0),(x1,-.35,z1),(x1,.35,z1),(x0,.35,z0)],4)
+box(0,0,.945,1,1,.055)
+save('arcade')
+# Narrow glazed bays above a projecting podium slab.
+box(0,0,0,1,1,.1,2)
+for i in range(7):box(i*.16-.48,0,.1,.012,.85,.84,10)
+box(0,-.39,.14,1,.08,.43,3)
+box(0,-.45,.57,1,.085,.052,2)
+box(0,0,.94,1,1,.06,2)
+save('balustrade')
+# An arched train hall, oriented along local X.
+for j in range(12):
+    def span(t,x):
+        return (x,.49*cos(t*math.pi/12),.28+.7*sin(t*math.pi/12))
+    a,b,c,d=span(j,-.5),span(j,.5),span(j+1,.5),span(j+1,-.5)
+    face([a,b,c,d],3 if 3<j<8 else 0)
+    face([d,c,b,a],1)
+    for x in [-.49,-.25,0,.25,.49]:
+        X,Y,Z=span(j,x)
+        X1,Y1,Z1=span(j+1,x)
+        face([(X-.008,Y,Z+.02),(X+.008,Y,Z+.02),(X1+.008,Y1,Z1+.02),(X1-.008,Y1,Z1+.02)],2)
+for x in [-.49,-.25,0,.25,.49]:
+    for y in [-.47,.47]:box(x,y,0,.014,.027,.31,10)
+save('trainhall')
+# Fan palm and an angular field of reeds.
+tube(0,0,0,.032,.83,5,7,.57)
+for i in range(11):
+    a=tau*i/11
+    def frond(d,w,h):
+        return (d*cos(a)-w*sin(a),d*sin(a)+w*cos(a),h)
+    tip=frond(.47,0,.59+.25*(i%3)/3)
+    A=frond(0,0,.78)
+    B=frond(.239,-.071,.94-.05*(i%4))
+    C=frond(.25,0,.997-.05*(i%4))
+    D=frond(.239,.071,.94-.05*(i%4))
+    for tri in [[A,B,C],[A,C,D],[B,tip,C],[C,tip,D]]:
+        face(tri,0 if i%3 else 6)
+        face(tri[::-1],7)
+save('fanpalm')
+for j in range(17):
+    t=j*2.39996
+    x,y=.39*cos(t)*j/17,.39*sin(t)*j/17
+    v=[(x-.048,y,0),(x+.044,y,0),(x+.11*sin(t),y+.1*cos(t),.42+.58*(j%6)/5)]
+    face(v,0);face(v[::-1],6)
+save('reeds')
+# An open terrace with solar collectors and concrete parapets.
+box(0,0,0,1,1,.13,4)
+for side in [-1,1]:
+    box(.485*side,0,.12,.026,1,.7)
+    box(0,.485*side,.12,1,.027,.7)
+for j in [-.26,0,.26]:
+    for i in [-.31,-.102,.106]:
+        loft([rect(i,j,.15,.195,.164),rect(i,j+.021,.43,.195,.159)],10,11)
+box(.332,.24,.13,.18,.24,.87,2)
+save('roofplant')
+
 # Vessel meshes retain metre coordinates in the data. Scale only their workshop display.
 fleet_source=root/'fleet.py'
 marine={}

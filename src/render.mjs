@@ -5,32 +5,6 @@ import {ranges} from './world.mjs'
 import {clamp} from './plan.mjs'
 import {makeTraffic} from './motion.mjs'
 
-function highlands(p){
-  const v=[],n=244,s=96
-  function xyz(i,j){
-    const x=i*s,z=j*s,r=Math.hypot(x*.98,z)
-    const edge=clamp((r-3510)/2700,0,1)*clamp((Math.abs(x)-p.width(z)-Math.max(0,z-2500)*.48-400)/1000,0,1)
-    let h=424
-    for(let f=0;f<5;f++){
-      const k=.0016*2.07**f
-      h+=293*.53**f*Math.cos(z*k+p.phase+Math.sin(x*k))*Math.sin(x*k+Math.cos(z*k*.8))
-    }
-    return [x,edge*h-1.3,z]
-  }
-  function triangle(a,b,c){
-    const dx=b[0]-a[0],dz=b[2]-a[2],dy=b[1]-a[1]
-    const ex=c[0]-a[0],ez=c[2]-a[2],ey=c[1]-a[1]
-    const normal=unit([dy*ez-dz*ey,(dz*ex-dx*ez)*1.28,dx*ey-dy*ex])
-    for(const point of [a,b,c])v.push(...point,...normal,0)
-  }
-  for(let i=-n/2;i<n/2;i++)for(let j=-n/2;j<n/2;j++){
-    const a=xyz(i,j),b=xyz(i+1,j),c=xyz(i+1,j+1),d=xyz(i,j+1)
-    if(Math.max(a[1],b[1],c[1],d[1])<0)continue
-    triangle(a,d,b);triangle(b,d,c)
-  }
-  return v
-}
-
 export function renderer(canvas,kit,grain){
   const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:false})
   if(!gl)throw new Error('This viewer requires WebGL 2. Enable graphics acceleration and reopen the file.')
@@ -96,7 +70,7 @@ export function renderer(canvas,kit,grain){
   const mirror=target(3,704,400)
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL)
   const models=new Map()
-  function upload(name,data){
+  function upload(name,data,land=null){
     const vao=gl.createVertexArray(),geo=gl.createBuffer(),objects=gl.createBuffer()
     gl.bindVertexArray(vao)
     function attribute(i,n,stride,off,instanced){
@@ -105,11 +79,17 @@ export function renderer(canvas,kit,grain){
       if(instanced)gl.vertexAttribDivisor(i,1)
     }
     gl.bindBuffer(gl.ARRAY_BUFFER,geo)
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW)
+    gl.bufferData(gl.ARRAY_BUFFER,data instanceof Float32Array?data:new Float32Array(data),gl.STATIC_DRAW)
     attribute(0,3,7,0);attribute(1,4,7,3)
     gl.bindBuffer(gl.ARRAY_BUFFER,objects)
     for(let i=0;i<4;i++)attribute(i+2,4,16,4*i,true)
-    models.set(name,{name,vao,geo,objects,len:data.length/7,count:0})
+    let elements
+    if(land){
+      elements=gl.createBuffer()
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,land.indices,gl.STATIC_DRAW)
+    }
+    models.set(name,{name,vao,geo,elements,patches:land?.patches,objects,len:data.length/7,count:0})
     gl.bindVertexArray(null)
   }
   for(const [name,arr] of Object.entries(kit)) upload(name,arr)
@@ -120,33 +100,45 @@ export function renderer(canvas,kit,grain){
     batch.count=data.length/16
     if(!batch.count)return
     gl.bindBuffer(gl.ARRAY_BUFFER,batch.objects)
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW)
+    gl.bufferData(gl.ARRAY_BUFFER,data instanceof Float32Array?data:new Float32Array(data),gl.DYNAMIC_DRAW)
   }
   function instance(data,x,y,z,w,h,d,c,a=0,m=0,q=0,l=0,r=0,slope=0){
     data.push(x,y,z,a,w,h,d,m,(c>>16)/255,((c>>8)&255)/255,(c&255)/255,q,l,r,slope,0)
   }
-  let parts,traffic,last=[],prevLight,broad,close,counts,nearX,nearZ,nearLight,reflectionKey=''
+  let tiles,visibleTerrain,regional,farX,farZ,traffic,last=[],prevLight,broad,close,counts,nearX,nearZ,nearLight,reflectionKey=''
   function batches(eye,far=false) {
     const data={},levels=[0,0,0,0]
-    for(const p of parts){
+    for(const tile of tiles.values()){
+      if(tile.fixed!==true&&((eye[0]-tile.x)**2+(eye[2]-tile.z)**2>(far?5300:9700)**2))continue
+      for(const p of tile.items){
       const distSq=(p.x-eye[0])**2+Math.max(0,eye[1]-p.y-p.h)**2+(p.z-eye[2])**2
       if(far?p.level>1:distSq>ranges[p.level]**2)continue
+      if(!far&&distSq>4100**2&&['spruce','crown'].includes(p.mesh))continue
+      if(!far&&distSq>7500**2&&p.m!==10&&Math.max(p.w,p.d,p.h)<24)continue
       let name=p.m===10?'water':p.mesh
       if(!far&&distSq<205**2)name=name==='crown'?'elm':name==='spruce'?'fir':name
       levels[p.level]++
       instance(data[name]??=[],p.x,p.y,p.z,p.w,p.h,p.d,p.c,p.a,p.m,p.q,p.l,p.r,p.slope)
-    }
+    }}
     for(const b of models.values())if(!b.name.startsWith('moving')&&b.name!=='terrain')setData(b,data[b.name]||[])
     counts=levels
   }
   function setWorld(world){
-    parts=world.parts
+    tiles=new Map()
+    for(const p of world.parts){
+      const col=Math.floor(p.x/512),row=Math.floor(p.z/512),key=col*256+row
+      if(!tiles.has(key))tiles.set(key,{items:[],x:(col+.5)*512,z:(row+.5)*512})
+      const tile=tiles.get(key)
+      if(p.m===10)tile.fixed=true
+      tile.items.push(p)
+    }
+    regional=world.regional
     traffic=makeTraffic(world.p)
     const old=models.get('terrain')
-    if(old){gl.deleteBuffer(old.objects);gl.deleteBuffer(old.geo);gl.deleteVertexArray(old.vao)}
-    upload('terrain',highlands(world.p))
+    if(old){if(old.elements)gl.deleteBuffer(old.elements);gl.deleteBuffer(old.objects);gl.deleteBuffer(old.geo);gl.deleteVertexArray(old.vao)}
+    upload('terrain',world.land.data,world.land)
     const data=[]
-    instance(data,0,0,0,1,1,1,0x77835a,0,20)
+    instance(data,0,0,0,1,1,1,0x77835a,0,27)
     setData(models.get('terrain'),data)
     last=[];prevLight=null;nearLight=null;reflectionKey=''
   }
@@ -166,7 +158,9 @@ export function renderer(canvas,kit,grain){
       if(pass===1||water)gl.disable(gl.CULL_FACE)
       else {gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK)}
       gl.bindVertexArray(b.vao)
-      gl.drawArraysInstanced(gl.TRIANGLES,0,b.len,b.count)
+      if(b.elements){
+        for(const patch of visibleTerrain)gl.drawElements(gl.TRIANGLES,patch.len,gl.UNSIGNED_INT,patch.start*4)
+      }else gl.drawArraysInstanced(gl.TRIANGLES,0,b.len,b.count)
       if(wake){gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.POLYGON_OFFSET_FILL)}
     }
     gl.bindVertexArray(null)
@@ -183,14 +177,16 @@ export function renderer(canvas,kit,grain){
     const {eye,az,tilt}=pose
     const {width:w,height:h}=canvas
     const sun=unit(light.dir),useLocal=eye[1]<600
-    if(prevLight!==light){
-      broad=sunMatrix(sun,0,0,2440)
+    if(prevLight!==light||Math.hypot(farX-eye[0],farZ-eye[2])>1170){
+      farX=eye[0];farZ=eye[2]
+      broad=sunMatrix(sun,farX,farZ,3490)
       batches(eye,true)
       renderMap(farMap,broad,4096)
       prevLight=light;last=[]
     }
     if(!last.length||Math.hypot(...eye.map((x,i)=>x-last[i]))>Math.max(16,eye[1]*.082)){
       batches(eye)
+      visibleTerrain=models.get('terrain').patches.filter(p=>(p.x-eye[0])**2+(p.z-eye[2])**2<15400**2)
       last=eye.slice()
     }
     if(useLocal&&(nearLight!==light||Math.hypot(eye[0]-nearX,eye[2]-nearZ)>60)){
@@ -199,7 +195,9 @@ export function renderer(canvas,kit,grain){
       renderMap(closeMap,close,2048)
     }
     const moving={}
-    traffic(time,eye,(name,...args)=>instance(moving['moving-'+name]??=[],...args))
+    const emit=(name,...args)=>instance(moving['moving-'+name]??=[],...args)
+    if(Math.hypot(eye[0],eye[2])<7300)traffic(time,eye,emit)
+    regional.move(time,eye,emit)
     for(const b of models.values())if(b.name.startsWith('moving'))setData(b,moving[b.name]||[])
     const render=(ref)=>{
       const cam=camera(eye,az,tilt,w/h,pose.fov,ref)

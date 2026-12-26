@@ -1,6 +1,8 @@
 import {makeFleet,vessels} from './marine.mjs'
-import {flightCamera} from './flight.mjs'
-import {buildWorld} from './world.mjs'
+import {flightCamera,channel} from './flight.mjs'
+import {buildPlanet,overlook,passage,voyageDuration,legSeconds} from './planet.mjs'
+import {stops,closestStop} from './land.mjs'
+import districtData from '../research/layouts.json' with {type:'json'}
 import {camera} from './math.mjs'
 import {clamp,mix} from './plan.mjs'
 import {renderer} from './render.mjs'
@@ -21,6 +23,64 @@ async function start(){
   const gpu=renderer(canvas,kit,img)
   let world,views,pose,goal,transition,viewIndex=-1,lightIndex=0,airborne=false,flyStart=0,photo=false,heldTime=0
   let fleet,sim=21,boatIndex=clamp(parseInt(params.get('boat'))||0,0,7)
+  let touring=false,tourTime=0,placeIndex=0,rate=1,selectedPlace=-1
+  const geoLabels={valley:'River valley',plains:'Prairie',basin:'Lake basin',snow:'Snow country',mountains:'Mountains',desert:'Desert',hills:'Uplands',coast:'Rocky coast',beach:'Beach',wetland:'Wetland',islands:'Islands',estuary:'Estuary'}
+  for(const s of stops)$('destination').add(new Option(s.name,s.i))
+  $('position').max=voyageDuration
+  function label(s){
+    if(selectedPlace===s.i)return
+    selectedPlace=s.i
+    $('loc').textContent=s.name
+    $('traits').textContent=geoLabels[s.geo]+' · '+(districtData.families[s.family]?.name||'Market and port')
+    $('destination').value=s.i
+  }
+  function endTour(){
+    touring=false
+    $('tour').textContent='World flight'
+    $('itinerary').hidden=true
+  }
+  function visit(i,instant=false){
+    setFlight(false,true)
+    endTour()
+    $('fleet').hidden=true
+    viewIndex=-1
+    selected('views',-1)
+    placeIndex=(i+stops.length)%stops.length
+    tourTime=placeIndex*legSeconds
+    const target=overlook(world,placeIndex)
+    if(instant)pose=goal=target
+    else travel(target,2350)
+    label(stops[placeIndex])
+    $('itinerary').hidden=false
+    $('position').value=tourTime
+  }
+  function toggleTour(){
+    if(touring){
+      touring=false
+      $('tour').textContent='Resume flight'
+      transition=null;goal=pose
+    }else{
+      if($('itinerary').hidden)tourTime=closestStop(pose.eye[0],pose.eye[2]).i*legSeconds
+      setFlight(false,true)
+      viewIndex=-1;selected('views',-1);$('fleet').hidden=true
+      $('itinerary').hidden=false
+      $('tour').textContent='Pause flight'
+      touring=true
+      const target=passage(world,tourTime)
+      if(Math.hypot(...target.eye.map((v,i)=>v-pose.eye[i]))>1)travel(target,1800)
+      else {pose=goal=target;transition=null}
+    }
+  }
+  $('tour').onclick=toggleTour
+  $('destination').onchange=e=>{visit(Number(e.target.value));e.target.blur()}
+  $('position').oninput=e=>{
+    tourTime=Number(e.target.value)
+    transition=null
+    pose=goal=passage(world,tourTime)
+    label(stops[Math.round(tourTime/legSeconds)%stops.length])
+  }
+  $('position').onchange=e=>e.target.blur()
+  $('rate').onclick=()=>{rate=rate===1?2:rate===2?4:rate===4?.5:1;$('rate').textContent=rate+'×'}
   const pressed=new Set(),pointers=new Map()
   const buttons=(id,items,action)=>items.forEach(({name,path},i)=>{
     const b=document.createElement('button')
@@ -49,7 +109,8 @@ async function start(){
   }
   function jump(i,instant=false){
     setFlight(false,true)
-    viewIndex=i
+    endTour();viewIndex=i
+    if(i===8)sim=channel(world.p,fleet).time-12
     $('fleet').hidden=i!==7
     if(i===7){
       views[i]=boatCamera(sim)
@@ -67,6 +128,7 @@ async function start(){
     airborne=value;flyStart=now-heldTime*1000
     $('flight').innerHTML=icon(value?'M7 5h3v14H7zM14 5h3v14h-3z':'M6 4l13 8L6 20z')+(value?'Pause':'Flyover')
     if(value){
+      endTour()
       $('fleet').hidden=true;viewIndex=-1;selected('views',-1)
       if(!heldTime)travel(flightPose(0),2200)
       else flyStart-=2200
@@ -76,7 +138,7 @@ async function start(){
     return flightCamera(world.p,t)
   }
   function generate(seed,index=1){
-    world=buildWorld(seed)
+    world=buildPlanet(seed)
     gpu.setWorld(world)
     fleet=makeFleet(world.p)
     $('boat').replaceChildren(...fleet.sample(0).slice(0,8).map(({type},i)=>{
@@ -95,7 +157,7 @@ async function start(){
       poseAt('Railway',station.x+76,52,station.z+156,-32,22,52),
       poseAt('Freight',dock.x-131,97,dock.z+140,44,27),
       poseAt('Gardens',house.x+50,55,house.streetZ+69,-31,31,54),
-      poseAt('Street',west.x-34,2.4,west.z,-8,0,65),boatCamera(sim)
+      poseAt('Street',west.x-34,2.4,west.z,-8,0,65),boatCamera(sim),channel(p,fleet).pose
     ]
     $('number').value=seed;$('seed').textContent=seed
     if(!$('views').children.length)buttons('views',views,i=>jump(i))
@@ -103,12 +165,20 @@ async function start(){
   }
   buttons('lighting',lights,setLight)
   setLight(clamp(parseInt(params.get('light'))||0,0,2))
-  generate(Number(params.get('seed'))>>>0||1847,clamp(parseInt(params.get('view')??'1')||0,0,7))
+  generate(Number(params.get('seed'))>>>0||1847,clamp(parseInt(params.get('view')??'1')||0,0,8))
+  if(params.has('stop'))visit(clamp(parseInt(params.get('stop'))||0,0,stops.length-1),true)
+  if(params.has('tour')){
+    visit(0,true)
+    tourTime=Math.max(0,Number(params.get('tour'))||0)%voyageDuration
+    pose=goal=passage(world,tourTime)
+    toggleTour()
+  }
   function board(i){boatIndex=(i+8)%8;jump(7)}
   $('boat').onchange=e=>{board(Number(e.target.value));e.target.blur()}
   $('previous').onclick=()=>board(boatIndex-1)
   $('next').onclick=()=>board(boatIndex+1)
   function manual(){
+    endTour()
     heldTime=0
     if(airborne||transition)setFlight(false,true)
     if(viewIndex!==-1){$('fleet').hidden=true;viewIndex=-1;selected('views',-1)}
@@ -116,7 +186,7 @@ async function start(){
   }
   function zoom(f){
     manual()
-    const h=goal.eye[1],next=clamp(h*f,1.8,11000)
+    const floor=Math.max(0,world.land.ground(goal.eye[0],goal.eye[2])),h=goal.eye[1],next=clamp(floor+(h-floor)*f,floor+1.8,11000)
     goal.eye[1]=next
     const shift=(h-next)*Math.min(1.72,1/Math.tan(Math.max(.04,goal.tilt)))
     goal.eye[0]+=Math.sin(goal.az)*shift;goal.eye[2]-=Math.cos(goal.az)*shift
@@ -172,12 +242,14 @@ async function start(){
     if(e.key==='Escape'){menus();if($('hud').hidden)hide();return}
     if(['SELECT','INPUT'].includes(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return
     const k=e.key.toLowerCase()
-    if(e.code==='Space'){e.preventDefault();if(!e.repeat)setFlight(!airborne)}
+    if(e.code==='Space'){e.preventDefault();if(!e.repeat){if(!$('itinerary').hidden)toggleTour();else setFlight(!airborne)}}
+    else if(k==='t'&&!e.repeat)toggleTour()
+    else if(k==='['||k===']')visit(selectedPlace+(k===']'?1:-1))
     else if(k==='p')photo=true
     else if(k==='h')hide()
     else if(k==='?')menus('guide')
     else if(viewIndex===7&&(k==='arrowleft'||k==='arrowright'))board(boatIndex+(k==='arrowright'?1:-1))
-    else if(/^[1-8]$/.test(k))jump(Number(k)-1)
+    else if(/^[1-9]$/.test(k))jump(Number(k)-1)
     else if(['w','a','s','d','q','e','shift'].includes(k))pressed.add(k)
   }
   window.onkeyup=e=>pressed.delete(e.key.toLowerCase())
@@ -194,7 +266,12 @@ async function start(){
       goal.eye[1]=clamp(goal.eye[1]+axis('e','q')*speed,1.8,11000)
     }
     if(viewIndex===7)goal=boatCamera(sim)
-    if(viewIndex===7&&!transition)pose=goal
+    if(touring&&!transition){
+      tourTime=(tourTime+dt*rate)%voyageDuration
+      pose=goal=passage(world,tourTime)
+      $('position').value=tourTime
+      label(stops[Math.round(tourTime/legSeconds)%stops.length])
+    }else if(viewIndex===7&&!transition)pose=goal
     else if(airborne&&!transition)pose=goal=flightPose(Math.max(0,(now-flyStart-2200)/1000))
     else{
       const from=transition?.from??pose,to=goal
@@ -202,8 +279,8 @@ async function start(){
       if(transition)t=t*t*(3-2*t)
       const lerp=(a,b)=>mix(a,b,t)
       const eye=from.eye.map((v,i)=>lerp(v,to.eye[i]))
-      if(transition)eye[1]+=Math.min(245,Math.hypot(from.eye[0]-to.eye[0],from.eye[2]-to.eye[2])*.34)*Math.sin(t*Math.PI)
-      eye[0]=clamp(eye[0],-3200,3200);eye[2]=clamp(eye[2],-3500,3500)
+      if(transition)eye[1]+=Math.min(2600,Math.hypot(from.eye[0]-to.eye[0],from.eye[2]-to.eye[2])*.34)*Math.sin(t*Math.PI)
+      eye[0]=clamp(eye[0],-24400,24400);eye[2]=clamp(eye[2],-24400,24400)
       const delta=to.az-from.az
       pose={eye,az:from.az+t*Math.atan2(Math.sin(delta),Math.cos(delta)),tilt:lerp(from.tilt,to.tilt),fov:lerp(from.fov,to.fov)}
       if(t===1)transition=null
@@ -213,7 +290,15 @@ async function start(){
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     // A free camera can approach a rooftop from any direction. Keep its lens
     // above occupied parcels, even when a double-click targets a building.
-    let floor=1.8
+    const [camX,camY,camZ]=pose.eye
+    const local=closestStop(camX,camZ)
+    if($('itinerary').hidden)label(local)
+    let floor=Math.max(1.8,world.land.ground(camX,camZ)+2.05)
+    if(local.i&&camY<local.y+375)for(const lot of world.regional.towns[local.i-1].buildings){
+      if(camY>lot.top+3)continue
+      const dx=camX-lot.x,dz=camZ-lot.z,c=Math.cos(lot.a),s=Math.sin(lot.a)
+      if(Math.abs(dx*c+dz*s)<lot.w*.5+1&&Math.abs(dz*c-dx*s)<lot.d*.5+1)floor=Math.max(floor,lot.top+3)
+    }
     if(pose.eye[1]<310)for(const lot of world.p.buildings){
       if(Math.abs(pose.eye[0]-lot.x)<lot.w*.5+1&&Math.abs(pose.eye[2]-lot.z)<lot.d*.5+1)
         floor=Math.max(floor,lot.h+(lot.floors>=60?47:lot.zone==='civic'?43:lot.floors>12?9:6))
@@ -227,11 +312,11 @@ async function start(){
       link.href=canvas.toDataURL()
       link.click()
     }
-    const height=pose.eye[1]
+    const height=pose.eye[1]-Math.max(0,world.land.ground(pose.eye[0],pose.eye[2]))
     $('height').textContent=height<1000?Math.round(height)+' m':(height/1000).toFixed(2)+' km'
     $('detail').textContent=height>2050?'Regional':height>720?'City':height>225?'District':height>15?'Local':'Street'
     $('compass').firstElementChild.style.transform='rotate('+(-pose.az)+'rad)'
-    $('stats').textContent=world.p.buildings.length.toLocaleString()+' buildings · '+world.p.edges.size.toLocaleString()+' streets · '+counts.reduce((a,b)=>a+b,0).toLocaleString()+' static parts'
+    $('stats').textContent=(world.p.buildings.length+world.regional.buildings.length).toLocaleString()+' buildings · '+(world.p.edges.size+world.regional.towns.reduce((sum,s)=>sum+s.roads.length,0)).toLocaleString()+' streets · '+counts.reduce((a,b)=>a+b,0).toLocaleString()+' static parts'
     $('load').hidden=true
     requestAnimationFrame(tick)
   }

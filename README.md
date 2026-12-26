@@ -1,17 +1,105 @@
 # Estuary
 
-Open **[Estuary.html](Estuary.html)** in a WebGL 2 browser. The file contains the whole viewer, meshes and texture. It runs offline with no install or map service. Use **Flyover** for a 102-second loop that starts at 3,180 m, descends between the bridge pylons and climbs back above the city.
+Estuary is a standalone Swift and Metal scenery engine for fictional flights. Its [Swift package](Package.swift) exposes **EstuaryKit** for a host such as Window Seat. A Mac viewer runs the engine locally. The package and app work offline. Neither requires a web view, Node, Blender or a map service.
 
-![Passenger liner at the lower harbour, seed 1847](previews/Liner.jpg)
+![Estuary from the south bank in Metal](previews/Skyline.jpg)
 
-Choose **Fleet** or press **8** to visit the waterfront. Open **[Atlas.html](Atlas.html)** separately for the illustrated landscape and city studies. Both files work offline. The source links in the atlas open online.
+## Fly on the Mac
 
-Estuary is an independent scenery generator for experimenting with what a passenger sees on approach. The fictional city is already occupied when the viewer opens. Choose the number beside **Estuary** to generate another city. Enter the same number again to revisit it.
+With Xcode selected, run these commands from this checkout.
 
-## Explore
+```sh
+bash tools/build-mac.sh
+open .native/Estuary.app
+```
+
+The app starts a continuous **6 minute 4 second** circuit. It descends over each centre and climbs across the terrain between them. Open **Destinations** in the menu bar to inspect any town. For a different landscape and street plan, run `ESTUARY_SEED=2026 .native/Estuary.app/Contents/MacOS/Estuary` or build with `bash tools/build-mac.sh 2026`.
+
+| Mac control | Action |
+| --- | --- |
+| 1 | Start the world flight from the selected town |
+| 2 | Fly the 102-second port approach |
+| 3 | Watch the tug reach the bridge in twelve seconds |
+| Left / right arrows | Previous or next town |
+| Space | Pause or resume time |
+| Minus / plus | Change speed from half to four times normal |
+| Drag or scroll | Look around or move along the view direction |
+| W A S D, Q / E | Fly freely, descend or climb. Hold Shift for triple speed |
+
+## Route
+
+The original port and twelve additional settlements coexist on a single 55.3 km square terrain mesh. The outer shelf falls away into open water. The geography and itinerary are fictional, with fixed regional anchors. Swift varies the relief, surveyed blocks, individual buildings and vegetation with the seed. The original port comes from a separate asset and stays recognisable when the region changes.
+
+| Town | Geography | How the city grew |
+| --- | --- | --- |
+| Estuary | River valley | Two banks meet at the old quays, rail yards and passenger terminal |
+| Wheatland | Plains | A diagonal route crosses a surveyed grid |
+| Lake Orra | Lake basin | Industry lines the edge of a string of centres |
+| Azhar | Desert | Shaded arcades enclose courtyards |
+| Northglass | Snow country | Three stations attract dense clusters along a raised railway |
+| Col du Lys | Mountains | Narrow lots step down the slope alongside hillside streets |
+| Alder Fell | Uplands | Shops line a chain of high streets |
+| Belrive | Valley | Broad avenues cross older blocks and meet at monuments |
+| Reedbank | Wetland | Long blocks on dry ground contain lanes and smaller workshops |
+| Linden Sound | Tidal estuary | Apartments and schools share parkland |
+| Dunehaven | Beach | Two street grids meet behind a coastal promenade |
+| Far Lanterns | Islands | Harbour streets end at the ferry terminals |
+| Cape Meridian | Rocky coast | Towers share podiums on a narrow shelf |
+
+| Azhar | Northglass | Cape Meridian |
+| --- | --- | --- |
+| ![Courtyards](previews/Azhar.jpg) | ![Snow country](previews/Northglass.jpg) | ![Coastal towers](previews/Cape.jpg) |
+
+At seed 1847 the native generator produces 16,119 regional building volumes and 3,897 street segments in addition to the central port. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
+
+## Water crossings
+
+![Metal view of the tug beneath the central crossing](previews/Channel.jpg)
+
+Four upper crossings provide 22.14 m of vertical clearance over the water. Two downstream shipping spans provide 62.02 m. Both figures measure the gap to the **underside** of the deck. The approaches climb from inland junctions. The tug and motor yacht use the openings between the piers. A regional road crossing open water rises on a viaduct, and the two island districts exchange passengers by ferry.
+
+## Use EstuaryKit in an Apple host
+
+Add this checkout as a local Swift package and link the EstuaryKit product. The package includes the workshop and port asset and the Metal source. The public API accepts an existing Metal device, camera and frame clock. Create the scene and pipeline once, away from the render loop.
+
+```swift
+import EstuaryKit
+import Metal
+
+let scene = try EstuaryScene(device: device, seed: 1847)
+let renderer = try EstuaryRenderer(scene: scene, format: .bgra8Unorm)
+
+// For each frame, with a host-owned render pass and command buffer
+let camera = scene.camera(seconds: elapsed)
+try renderer.encode(command: commandBuffer, target: renderPass,
+                    camera: camera, seconds: elapsed)
+```
+
+Use a single-sample colour attachment matching the chosen format and a depth32Float attachment cleared to 1. The renderer draws its own sky and scenery. The host submits the buffer and may composite a cabin or wing in another pass. Supply a custom `WorldCamera(eye:azimuth:tilt:fov:)` for window-seat views. Eye coordinates are metres east, up and south. Azimuth starts at north and increases clockwise in radians. Positive tilt looks down in radians. Vertical field of view is in degrees.
+
+This project is separate from Window Seat. The package exposes a renderer and a local coordinate system. Connecting it to a flight mode, placing the camera relative to the cabin and testing performance on target devices are host work. There is no tvOS app in the project.
+
+```sh
+swift test -c release
+bash tools/check-apple.sh
+.native/Estuary.app/Contents/MacOS/Estuary --check .native/frames
+```
+
+The tests need a Metal device. The last command writes 16 inspection frames. Use `--flight .native/film` to capture 1,440 world frames and 432 crossing frames at 24 fps. The one-minute world preview accelerates the complete route.
+
+- [Landscape.swift](Native/EstuaryKit/Landscape.swift) generates relief, moisture, aridity and snow fields, the indexed mesh and the terrain-aware camera path.
+- [Settlements.swift](Native/EstuaryKit/Settlements.swift) grows connected street networks, tests lot fit, assembles the building kit, grades county roads and schedules local transport.
+- [Scene.swift](Native/EstuaryKit/Scene.swift) combines the Swift world with the [port and mesh kit](Native/Assets/Port.esk). [Renderer.swift](Native/EstuaryKit/Renderer.swift) submits instanced geometry, shadow and colour passes using [World.metal](Native/Assets/World.metal).
+- [App.swift](Native/Mac/App.swift) owns the desktop window and controls. EstuaryKit itself imports no desktop UI code.
+
+## Optional web preview
+
+Open **[Estuary.html](Estuary.html)** in a WebGL 2 browser. The independent JavaScript preview has additional lighting, reflections, pedestrians, fleet tracking and camera tools. The two engines share a route, geography, kit and design rules. Parcel choices and rendering differ. Use **World flight** for the regional circuit and **Flyover** for the river city. Choose the number beside Estuary to regenerate the browser world, including its port. The [illustrated atlas](Atlas.html) also works offline.
 
 | Control | Action |
 | --- | --- |
+| T, [ or ] | World flight, previous town or next town |
+| 9 | Channel view |
 | 1 to 8 | Region, Skyline, Quays, Railway, Freight, Gardens, Street, Fleet |
 | Left / right arrows in Fleet | Switch between eight vessels |
 | Drag | Look around |
@@ -39,7 +127,7 @@ The **Fleet** menu follows a cruise ship, container ship, passenger ferry, harbo
 | --- | --- |
 | ![Container ship and cranes](previews/Cargo.jpg) | ![Ferry serving the central quays](previews/Ferry.jpg) |
 
-Two large ships stay alongside their terminals. A double-ended ferry spends 43 seconds crossing and 10 seconds at each landing. Ten smaller craft follow separate circuits between bridges. Marinas mix launches, skiffs, runabouts and furled sailing boats. The downstream lift bridges are shown closed to ships. Their decks stay down throughout the flight. This is scenery with scheduled motion. It models neither vessel navigation nor bridge operations.
+Two large ships stay alongside their terminals. A double-ended ferry spends 43 seconds crossing and 10 seconds at each landing. Ten smaller craft follow scheduled routes. Marinas mix launches, skiffs, runabouts and furled sailing boats. The two large ships stay moored. The movement is illustrative, with no navigational decision model.
 
 ## Flight atlas
 
@@ -47,26 +135,28 @@ The separate [interactive atlas](Atlas.html) pairs 12 landscape studies with 12 
 
 - The [landscape study](research/Landscapes.md) covers terrain, drainage, protected ground, seasons and evidence of earlier land uses. Its [profile data](research/landscapes.json) includes placement constraints and what should stay visible across viewing distances.
 - The [district study](research/Layouts.md) draws from 24 cities. Its [district data](research/layouts.json) records growth steps, building decisions, ranges to try and six possible regions. Four families can start with the existing massing. Eight call for new architecture.
-- [src/siting.mjs](src/siting.mjs) exposes a compatibility lookup and an experimental site check. A candidate still needs the family-specific geometry and access checks. The current 3D viewer continues to generate a single river region. The atlas diagrams are independent illustrations.
+- [src/siting.mjs](src/siting.mjs) exposes a compatibility lookup and an experimental site check. A candidate still needs the family-specific geometry and access checks. The atlas diagrams illustrate the design studies. The generated districts implement a specific selection of their rules.
 
-## What the city contains
+## Central port asset
 
-The default seed, 1847, places 4,326 primary buildings on 668 blocks and their surrounding country lanes. Its 948 junctions and 1,624 street segments span about 233 km, including six river crossings. An elevated railway runs 4.35 km on a reserved strip. The 127,712 static instances include shops, houses, sheds, trees, bridges, cranes, civic buildings, lamps, station structures and street furniture. Only a subset is active for any one camera.
+The default seed, 1847, places 4,326 primary buildings on 668 blocks and their surrounding country lanes. Its 948 junctions and 1,624 street segments span about 233 km, including six river crossings. An elevated railway runs 4.35 km on a reserved strip. The 128,442 static instances include shops, houses, sheds, trees, bridges, cranes, civic buildings, lamps, station structures and street furniture. Only a subset is active for any one camera.
 
-The map represents one valley. Its history is implicit in the placement rules. A west-bank market retained narrow lots beside the old wharves. Inland offices consolidated parcels around that original centre. The opposite bank kept its brick mills and gained a rail corridor and a downstream freight terminal. Detached homes, gardens and groves thin out into fields and hamlets. The [design notes](DESIGN.md) connect the reference builds to these choices.
+The port sits in the central valley. Its history is implicit in the placement rules. A west-bank market retained narrow lots beside the old wharves. Inland offices consolidated parcels around that original centre. The opposite bank kept its brick mills and gained a rail corridor and a downstream freight terminal. Detached homes, gardens and groves thin out into fields and hamlets. The [design notes](DESIGN.md) connect the reference builds to these choices.
 
-## Work on the project
+## Optional workshop and web tools
 
-Use Node 20 or newer. The scripts use only built-in modules. The Blender stage has already run. Rebuild it when changing the kit.
+Use Node 20.18 or newer to edit the port and web preview. The scripts use only built-in modules. The Blender stage has already run. Rebuild it when changing the kit.
 
 ```sh
 npm run art
 npm run build
 npm run export
+npm run scene
 npm test
 ```
 
-- [art/Estuary.blend](art/Estuary.blend) contains 39 separate, editable objects and a packed noise texture. [art/foundry.py](art/foundry.py) constructs their geometry with Blender, assigns surface groups and exports triangles and a tileable texture. [art/fleet.py](art/fleet.py) builds nine of these objects from reusable hull, cabin, railing, mast and crew components. Its meshes use metres at the waterline. Display scales keep them alongside the other parts on the Blender workbench. The generator is the source of truth. Running the art command overwrites the blend and exports. Preserve hand edits in another file before regenerating. Tested in Blender 5.3.1. Set `BLENDER` to the application executable if it lives outside the default location.
+- [art/Estuary.blend](art/Estuary.blend) contains 45 separate, editable objects and a packed noise texture. [art/foundry.py](art/foundry.py) constructs their geometry with Blender, assigns surface groups and exports triangles and a tileable texture. [art/fleet.py](art/fleet.py) builds nine of these objects from reusable hull, cabin, railing, mast and crew components. Its meshes use metres at the waterline. Display scales keep them alongside the other parts on the Blender workbench. The generator is the source of truth. Running the art command overwrites the blend and exports. Preserve hand edits in another file before regenerating. Tested in Blender 5.3.1. Set `BLENDER` to the application executable if it lives outside the default location.
+- [tools/native.mjs](tools/native.mjs) rebuilds the checked-in port asset with the original city generator, sampled harbour tracks and the latest Blender geometry. Run this after changing the harbour or art. The Swift package builds from the resulting file.
 - [src/plan.mjs](src/plan.mjs) owns the river, survey lines, destinations and street graph. [src/world.mjs](src/world.mjs) assembles the parts and records exportable building volumes.
 - [src/render.mjs](src/render.mjs) and [src/shaders.mjs](src/shaders.mjs) handle instancing, distance selection, terrain, shadows, façades, reflections and day/night lighting. [src/motion.mjs](src/motion.mjs) and [src/flight.mjs](src/flight.mjs) sample vehicles, walkers and the camera by elapsed time.
 - [src/marine.mjs](src/marine.mjs) shares berth placement between the docks and the ships. The camera and motion renderer sample the same clock. [tests/fleet.test.mjs](tests/fleet.test.mjs) checks mesh bounds, terminal timing and sampled clearances across 50 worlds.
@@ -77,7 +167,7 @@ npm test
 
 The sibling Window Seat checkout is independent. The default export is [exchange/1847/ESTY.wsb](exchange/1847/ESTY.wsb). It uses the native WSB1 building format and the fictional key ESTY. It has 5,139 rectangular volumes, including separate levels of stepped towers. The viewer uses metres east, up and south. The exporter reverses south to match the native east and north convention. All positions are relative to a fictional local origin. No live airport or geographic registration is implied.
 
-[exchange/1847/routes.json](exchange/1847/routes.json) holds the matching graph, widths, block rings, rail alignment and riverbanks. This companion schema is specific to Estuary. It needs a separate reader in Window Seat. The building pack alone carries no roads, sloping roof meshes, textures or moving objects.
+[exchange/1847/routes.json](exchange/1847/routes.json) holds the matching graph, widths, block rings, bridge elevation profiles, rail alignment and riverbanks. This companion schema is specific to Estuary. It needs a separate reader in Window Seat. The building pack alone carries no roads, sloping roof meshes, textures or moving objects.
 
 ```sh
 node tools/export.mjs 2026
@@ -88,6 +178,4 @@ The second command reads the existing FootprintPack decoder from the supplied ch
 
 ## Current scope
 
-The generator produces a finite river city with a common regional structure. It varies the shoreline, street spacing, block structure, uses, parcels and assets by seed. The built area occupies a flat floodplain with relief outside it. The most distant countryside is shaded terrain. The camera loads additional instances locally, while the CPU retains the regional plan and component list.
-
-This is a visual simulation. Vehicles and pedestrians follow ambient routes. They can overlap and do not negotiate signals or queues. Train movements are illustrative. The camera guards the main building envelopes, though a free flight can still intersect props. Close views reveal simplified trees, vehicles, repeated architecture and procedural window textures. Fine details can pop at distance boundaries. These are useful targets for further work on street realism and mobile performance.
+The terrain is finite and generated at startup. Geometry is culled by distance and tile. This version keeps the region in memory. Clusters of repeating buildings, stylised vegetation and abrupt detail transitions are visible at low altitude. Traffic follows illustrative routes and can overlap. The large ships remain at their berths. Free flight follows terrain but can enter structures. The native renderer uses daylight, with additional lighting modes and finer street animation available in the web preview.

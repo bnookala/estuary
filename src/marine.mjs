@@ -35,8 +35,8 @@ export function harbour(p){
   return {freight,passenger,ferryStops}
 }
 
-// Work in bounded reaches. At no point does a mast or deck need to pass
-// through the existing low crossings. Sample analytically for arbitrary seeks.
+// Reserve the ferry line between two through routes. Together the tug and
+// motor yacht traverse all six channels, each on a return circuit.
 export function makeFleet(p){
   const {freight,passenger,ferryStops}=harbour(p),z=j=>p.zOf.get(j)
   const cargo=dice(p.seed^1483)
@@ -47,7 +47,9 @@ export function makeFleet(p){
     for(let tier=0;tier<count;tier++)load.push({
       x:row*2.58,y:8.02+tier*2.61,z:27-hold*12.78,c:freightColors[Math.floor(cargo()*freightColors.length)]})
   }
+  const periods=[106]
   const loop=(type,low,high,lane,radius,period,phase,paint)=>{
+    periods.push(period)
     const length=(high-low)/2
     return seconds=>{
       const t=2*Math.PI*roundTrip(seconds/period+phase)
@@ -59,15 +61,15 @@ export function makeFleet(p){
     }
   }
   const moving=[
-    loop('tug',z(4)+10,z(6)-10,25,17,158,.61),
-    loop('sloop',z(7)+45,z(11)-43,28,58,218,.02),
-    loop('yacht',z(-6)+49,z(-2)-51,4,35,138,.34),
+    loop('tug',z(1)+12,z(12)+58,3,13,536,.75),
+    loop('sloop',z(7)+45,z(11)-43,66,22,218,.02),
+    loop('yacht',z(-12)-8,-44,-7,14,406,.12),
     loop('runabout',z(2)+39,z(7)-43,-43,24,105,.83),
-    loop('skiff',z(-2)+33,-45,24,18,144,.12),
-    loop('sloop',z(-11)+53,z(-6)-41,0,36,250,.42,0xb04332),
-    loop('sloop',z(7)+46,z(11)-42,28,58,218,.52,0xd98a31),
+    loop('skiff',z(-2)+33,-45,56,12,144,.12),
+    loop('sloop',z(-11)+53,z(-6)-41,45,16,250,.42,0xb04332),
+    loop('sloop',z(7)+46,z(11)-42,66,22,218,.52,0xd98a31),
     loop('runabout',z(7)+39,z(11)-41,-89,24,107,.69,0x2c6a99),
-    loop('yacht',z(11)+88,z(15)+190,-60,74,339,.51),
+    loop('yacht',z(11)+88,z(15)+190,-83,31,339,.51),
     loop('tug',z(11)+70,z(12)-43,88,20,134,.87,0x154755)
   ]
   function sample(seconds){
@@ -109,5 +111,5 @@ export function makeFleet(p){
       }
     }
   }
-  return {sample,draw,load,moor}
+  return {sample,draw,load,moor,periods}
 }

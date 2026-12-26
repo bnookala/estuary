@@ -1,17 +1,21 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>Estuary · City explorer</title>
+<title>Estuary · World explorer</title>
 <style>/*STYLE*/</style></head>
 <body>
-<canvas id="world" aria-label="Explore the city with the mouse, touch or keyboard"></canvas>
-<div id="load">Drawing Estuary…</div>
+<canvas id="world" aria-label="Explore the world with the mouse, touch or keyboard"></canvas>
+<div id="load">Surveying the world…</div>
 <div id="hud">
 <header>
   <div class="glass brand">
     <svg id="mark" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M2 12 14 5l8 4 11-5M2 19l12-7 8 4 11-5M2 26l12-7 8 4 11-5M2 33l12-7 8 4 11-5" stroke="#c4ecd9" stroke-width="2.8"/></svg>
     <b>Estuary</b>
     <button id="seed" title="Choose a city seed" aria-label="Change world seed">1847</button>
+  </div>
+  <div id="places" class="glass">
+    <select id="destination" aria-label="Visit a region"></select>
+    <button id="tour" title="Fly around the world (T)">World flight</button>
   </div>
   <div class="group">
     <div class="glass" id="lighting"></div>
@@ -20,6 +24,11 @@
     <button class="glass icon" id="hide" title="Hide controls (H)" aria-label="Hide controls"><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></svg></button>
   </div>
 </header>
+<div class="glass" id="itinerary" hidden>
+  <div id="place"><b id="loc"></b><span id="traits"></span></div>
+  <input id="position" type="range" aria-label="World flight position" min="0" step=".01">
+  <button id="rate" aria-label="Change world flight speed">1×</button>
+</div>
 <div id="fleet" class="glass" hidden>
   <button id="previous" aria-label="Previous vessel"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
   <select id="boat" aria-label="Follow a vessel"></select>
@@ -30,11 +39,11 @@
   <button id="random">Surprise me</button>
 </section>
 <section id="guide" class="glass pop" hidden>
-  <strong>Explore the city</strong>
-  <dl><dt>Drag</dt><dd>Look around</dd><dt>Scroll or pinch</dt><dd>Change height</dd>
+  <strong>Explore the world</strong>
+  <dl><dt>T</dt><dd>World flight</dd><dt>[ / ]</dt><dd>Previous / next region</dd><dt>Drag</dt><dd>Look around</dd><dt>Scroll or pinch</dt><dd>Change height</dd>
   <dt>W A S D</dt><dd>Fly in any direction</dd><dt>Q / E</dt><dd>Descend / climb</dd>
   <dt>Shift + drag</dt><dd>Pan across the ground</dd><dt>Double-click</dt><dd>Approach a point</dd>
-  <dt>1 – 8</dt><dd>Go to a viewpoint</dd><dt>← / → in Fleet</dt><dd>Follow another boat</dd><dt>Space</dt><dd>Play or pause flight</dd><dt>P</dt><dd>Save view as PNG</dd><dt>H</dt><dd>Toggle controls</dd></dl>
+  <dt>1 – 9</dt><dd>Go to a viewpoint</dd><dt>← / → in Fleet</dt><dd>Follow another boat</dd><dt>Space</dt><dd>Play or pause flight</dd><dt>P</dt><dd>Save view as PNG</dd><dt>H</dt><dd>Toggle controls</dd></dl>
   <div id="stats"></div>
 </section>
 <div id="readout">

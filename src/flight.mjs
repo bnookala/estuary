@@ -31,3 +31,16 @@ export function flightCamera(plan,seconds){
   })
   return {eye:[plan.center(z)+x,y,z],az:az*Math.PI/180,tilt:tilt*Math.PI/180,fov}
 }
+
+// Start a clearance inspection when the tug is twelve seconds from the span.
+// The tug's first leg is monotonic. Solve against its actual route for this seed.
+export function channel(p,fleet){
+  const z=p.zOf.get(2),x=p.center(z)
+  let lo=0,hi=130
+  for(let j=0;j<26;j++){
+    const t=(lo+hi)/2
+    if(fleet.sample(t)[3].z<z)lo=t
+    else hi=t
+  }
+  return {time:hi,pose:{name:'Channel',eye:[x+63,8.2,z+68],az:-.685,tilt:-.064,fov:48}}
+}

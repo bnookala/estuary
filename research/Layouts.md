@@ -17,7 +17,7 @@ The 24 references below suggest **12 reusable layout families**. Apply them at d
 | Terminals with connected entrances at pavement, platform and deck level | A ferry, station or shared podium becomes a genuine destination. Walking access can influence lot values. |
 | Foundations that follow sampled elevations | Stepped streets, exposed lower floors, retaining walls and uphill entrances keep their relationship to the terrain. |
 
-The current [plan generator](../src/plan.mjs) uses a two-bank survey, a fixed rail strip, four-corner blocks and frontage along the two edges of constant Z. The [scene builder](../src/world.mjs) assembles individual houses and podiums. As the next step, keep the single network shared by the renderer and traffic sampler while allowing faces with any number of edges. Record the edge, entry point, use, accessible travel modes and build era on each parcel.
+The central port [plan generator](../src/plan.mjs) uses a two-bank survey, a fixed rail strip, four-corner blocks and frontage along the two edges of constant Z. The [scene builder](../src/world.mjs) assembles individual houses and podiums. The [Swift regional generator](../Native/EstuaryKit/Settlements.swift) adds twelve district types. For deeper modelling, keep the single network shared by the renderer and traffic sampler while allowing faces with any number of edges. Record the edge, entry point, use, accessible travel modes and build era on each parcel.
 
 ## Use the same ground across a whole flight
 

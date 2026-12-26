@@ -1,3 +1,4 @@
+import {crossings} from './crossings.mjs'
 // Window Seat WSB1. Synthetic local origin at river datum, never a real airport key.
 // A footprint record carries the CCW outer ring and two roof triangles.
 // Each stepped volume starts at the preceding slab's roof.
@@ -32,10 +33,14 @@ export function encodeBuildings(plan){
 export function routeData(p){
   const pair=({x,z})=>[Math.round(x*100)/100,Math.round(-z*100)/100]
   const nodes=[...p.nodes.values()],keys=new Map(nodes.map((n,i)=>[n.id,i]))
+  const decks=crossings(p)
+  const roads=[...p.edges.values()].filter(e=>e.kind!=='bridge').map(r=>[keys.get(r.a.id),keys.get(r.b.id),r.w,r.kind])
   return {
-    format:'Estuary-1',seed:p.seed,origin:'fictional local datum',axes:['east_m','north_m'],
+    format:'Estuary-2',seed:p.seed,origin:'fictional local datum',axes:['east_m','north_m'],
     nodes:nodes.map(pair),roadFields:['from','to','width_m','kind'],
-    roads:[...p.edges.values()].map(r=>[keys.get(r.a.id),keys.get(r.b.id),r.w,r.kind]),
+    roads:roads.concat(decks.map(s=>[keys.get(s.from.id),keys.get(s.to.id),15,'bridge'])),
+    bridgeProfiles:decks.map((s,i)=>({road:roads.length+i,underside_m:s.deck-s.thick,
+      centreline_m:[s.from.x,s.left,s.right,s.to.x].map(x=>[x,-s.z,s.height(x)])})),
     rail:p.rail.map(pair),railDeck_m:8.93,
     banks:[-1,1].map(s=>p.banks.filter(n=>n.s===s).map(pair)),water_m:-3.18,
     blocks:p.blocks.map(b=>[b.id,b.zone,b.corners.map(c=>keys.get(c.id))])

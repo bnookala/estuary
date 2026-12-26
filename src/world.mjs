@@ -1,3 +1,4 @@
+import {spanParts} from './crossings.mjs'
 import {harbour,waterLevel,makeFleet} from './marine.mjs'
 import {dice,mix,clamp,plan} from './plan.mjs'
 
@@ -351,8 +352,8 @@ export function buildWorld(seed=1847) {
   // The river is cut out of a continuous floodplain. Bridges share endpoints with quays.
   for(const s of [-1,1]){
     const line=banks.filter(b=>b.s===s)
-    for(let k=0;k<=55;k++){
-      const j=k<28?-16-k:16+k-28,z=j*185
+    for(let k=0;k<2;k++){
+      const j=k?16:-16,z=j*185
       const x=p.center(z)+s*(p.width(z)+Math.max(0,z-2580)*.48)
       line.push({s,z,x,j})
     }
@@ -360,7 +361,7 @@ export function buildWorld(seed=1847) {
     for(let k=1;k<line.length;k++){
       const a=line[k-1],b=line[k]
       const inCity=a.j>=-15&&b.j<=15
-      const boundary=s*12000
+      const boundary=s*3300
       if(s>0)land(a.x,boundary,boundary,b.x,a.z,b.z,-.03,0x738253,20)
       else land(boundary,a.x,b.x,boundary,a.z,b.z,-.03,0x738253,20)
       strip(a,b,inCity?3:11,-4,inCity?0x979188:0x918767,6,0,inCity?4.18:3.98,0,1.3)
@@ -493,69 +494,16 @@ export function buildWorld(seed=1847) {
     strip({x:x+20*s,z},{x:x+31*s,z},6,-.76,concrete,6,1,.18,.79)
     for(const dz of [-8,8])make('drum',x+s,-3.95,z+dz,.67,5.5,.67,steel,0,1)
   }
-  pad(0,waterLevel,0,23000,22000,0x34616c,10)
+  pad(0,waterLevel,0,88000,88000,0x34616c,10)
+  spanParts(p,{strip,box,make})
   for(const e of edges.values()){
     const {a,b,w,kind}=e
-    const bridge=kind==='bridge',main=w>10, len=Math.hypot(b.x-a.x,b.z-a.z)
+    if(kind==='bridge')continue
+    const main=w>10, len=Math.hypot(b.x-a.x,b.z-a.z)
     const ang=-Math.atan2(b.x-a.x,b.z-a.z),nx=Math.cos(ang),nz=Math.sin(ang)
-    strip(a,b,w+4.8,bridge?-1.48:.127,0xb5b2a9,6,0,bridge?1.62:0,0,bridge?0:4)
+    strip(a,b,w+4.8,.127,0xb5b2a9,6,0,0,0,4)
     strip(a,b,w,main?.169:.155,asphalt,5,0,0,0,.1)
-    if(bridge) {
-      const signature=a.j===2
-      for(let i=6;i<len-5;i+=12)for(const k of [-1,1])box(a.x+i,1.08,a.z+k*9,.9,.42,.48,0xffc68c,11)
-
-      for(const k of [-1,1]){
-        box((a.x+b.x)/2,.18,a.z+k*9.2,len,.97,.42,cream)
-        box((a.x+b.x)/2,-2.29,a.z+k*7.7,len,1.14,.72,steel)
-      }
-      // Downstream freight crossings depicted with the lift deck lowered.
-      // Clearance is restored by a vertical lift between the paired towers.
-      if(a.j>=7){
-        const mid=(a.x+b.x)/2
-        const frame=0x42676d
-        for(const side of [-1,1]){
-          const u=mid+side*41
-          box(u,-4,a.z,8,4.22,25,concrete)
-          box(u,45,a.z,8.4,3.2,24,frame)
-          box(u,48.2,a.z,6.5,2.6,12,cream,14)
-          for(const dir of [-1,1]){
-            const z=a.z+10.4*dir
-            for(const x of [u-3,u+3])box(x,.16,z,1.4,45,1.48,frame)
-            box(u,31,z,3.6,10.4,1.48,steel)
-            for(let m=0;m<6;m++){
-              const sign=m%2?1:-1
-              strip({x:u-3*sign,z},{x:u+3*sign,z},.82,.22+m*7.5,frame,0,1,.82,7.5)
-            }
-            box(u-side*4.2,3.79,z,.23,42,.32,steel,0,1)
-            box(u,48.3,z,.4,.56,.5,0xe34927,11,1)
-          }
-        }
-        for(const d of [-1,1]){
-          const z=a.z+9.61*d
-          box(mid,5.2,z,74,.76,.76,frame)
-          for(let k=0;k<16;k++){
-            const x=mid-37+k*4.625
-            strip({x,z},{x:x+4.625,z},.57,k%2?5.25:.39,frame,0,1,.61,k%2?-4.86:4.86)
-          }
-        }
-      }
-      for(const t of [.22,.78]){
-        const x=mix(a.x,b.x,t),z=a.z
-        box(x,-4,z,6,4,19,0xa09f97)
-        if(signature) {
-          for(const v of [-1,1]){
-            const sz=z+v*8.36
-            box(x,0,sz,3.74,54,2.3,cream)
-            for(const dir of [-1,1]) for(let k=1;k<=9;k++){
-              const h=24+k*3.19
-              strip({x,z:sz},{x:x+dir*k*len*.023,z:sz},.24,h,0xf4f0e5,0,0,.34,1-h)
-            }
-          }
-          box(x,46,z,3.9,2.1,17,cream)
-          box(x,17,z,3.4,2.4,17,cream)
-        }
-      }
-    }
+    if(a.j===b.j&&p.bridges.includes(a.j)&&Math.max(a.i,b.i)<=(a.j>=7?6:3))continue
     if(main||len>118){
       for(const k of [-1,1])for(let u=17;u<len-10;u+=38){
         make('lamp',mix(a.x,b.x,u/len)+nx*k*(w/2+1),.17,mix(a.z,b.z,u/len)+nz*k*(w/2+1),1.3,8.3,2.2,steel,0,2,ang+k*pi/2)
@@ -567,6 +515,7 @@ export function buildWorld(seed=1847) {
     const main=p.bridges.includes(n.j),q=[0,3,6,10].includes(n.i)
     const w=q?15:n.i>11?6:7.5,d=main?15:Math.abs(n.j)>11?6:7.5
     pad(n.x,.19,n.z,w+.34,d+.34,asphalt,0)
+    if(main&&n.i<(n.j>=7?6:3))continue
     if((q||main)&&n.links.length>=3){
       for(const id of n.links){
         const to=p.nodes.get(id),dx=to.x-n.x,dz=to.z-n.z

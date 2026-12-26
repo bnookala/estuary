@@ -55,3 +55,15 @@ dd{margin:0;color:#d3dedb}dt{font-weight:610}
 @media(max-width:780px){:root{--in:12px}footer{gap:7px;max-width:calc(100% - 24px);width:100%}#views{flex:1}#views button{padding:0 10px}#flight{padding:0 13px}#hide{display:none}#lighting button{padding:0 8px}.brand{gap:6px;padding-left:8px}.brand b{font-size:16px}#seed{padding:0 6px}#lighting span{display:none}#guide{max-height:75vh;overflow-y:auto}.icon{width:36px}.group{gap:4px}#mark{width:21px}}
 @media(max-width:430px){#mark{display:none}#lighting button{padding:0 6px}#lighting svg{width:15px}.brand b{font-size:14px}#seed{max-width:85px}.brand{padding:0 2px 0 6px}}
 @media(max-width:525px){#photo{display:none}}
+
+#places{height:46px}
+#destination{font:550 14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:174px;margin:0 10px;background:transparent;color:white;border:0;color-scheme:dark;cursor:pointer}
+#tour{background:var(--mint);color:#153132;font-weight:630}
+#tour:hover{background:#fff}
+#itinerary{position:fixed;top:calc(var(--in) + 55px);left:50%;transform:translateX(-50%);width:min(565px,94vw);padding:8px 10px 8px 16px;gap:12px}
+#place{flex-shrink:0;min-width:158px}#place b{font-weight:630;font-size:15px}
+#traits{display:block;font-size:11px;color:#c3dbd4;margin-top:3px}
+#position{padding:0;accent-color:var(--mint);height:4px;cursor:pointer}
+#rate{background:#ffffff13;min-width:49px;padding:0 6px;color:var(--mint)}
+@media(max-width:1010px){#places{position:fixed;top:calc(var(--in) + 56px);left:50%;transform:translateX(-50%)}#itinerary{top:calc(var(--in) + 108px)}#fleet{top:auto;bottom:calc(var(--in) + 99px)}}
+@media(max-width:650px){#traits{max-width:155px}#place{min-width:115px}#places{min-width:266px;justify-content:space-between}#itinerary{gap:6px}#fleet{bottom:calc(var(--in) + 165px)}}

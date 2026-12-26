@@ -37,6 +37,12 @@ void main(){
   if(face.w>=16.&&face.w<=18.)D.x=abs(face.x)>.58?1.:0.;
   variation=pigment.w;
   int idx=int(face.w+.1);
+  if(size.w==27.){
+    base=vec3(float((idx>>16)&255),float((idx>>8)&255),float(idx&255))/255.;
+    kind=27;
+    gl_Position=view*vec4(P,1.);
+    return;
+  }
   base=idx==0?pigment.rgb:palette[idx];
   kind=idx==9?11:idx>=16&&idx<=18?idx+7:idx==0?int(size.w+.1):0;
   gl_Position=view*vec4(P,1.);
@@ -109,7 +115,8 @@ void main(){
   ray/=max(.01,range);
   vec3 c=base,emission=vec3(0),spec=vec3(0);
   float ao=1., faceSun=dot(n,sun);
-  float u=abs(n.x)>.6?U.z:U.x,span=abs(n.x)>.6?D.z:D.x;
+  bool lateral=abs(U.x)/max(D.x,.01)>abs(U.z)/max(D.z,.01);
+  float u=lateral?U.z:U.x,span=lateral?D.z:D.x;
   vec2 wall=vec2(u,U.y);
   vec2 surface=abs(n.y)>.6?P.xz:vec2(u,P.y);
   float aa=max(.012,range*.00042);
@@ -146,7 +153,7 @@ void main(){
     c=mix(river,refl,.22+.63*f)+day*(a.g*.051+b.g*.048+coarse*.069);
     vec3 normal=normalize(vec3(ripple.x*.28,1.,ripple.y*.38));
     c+=pow(max(dot(reflect(ray,normal),sun),0.),235.)*vec3(1.,.82,.55)*day;
-    color=vec4(mix(c,skyColor(ray),max(smoothstep(6100.,7840.,length(P.xz)),1.-exp(-range*.000079))),1.);return;
+    color=vec4(mix(c,skyColor(ray),max(smoothstep(9650.,13800.,length(P.xz-eye.xz)),1.-exp(-range*.000079))),1.);return;
   }
   if(kind==1||kind==2||kind==12||kind==14||kind==19) {
     if(abs(n.y)<.3){
@@ -222,6 +229,35 @@ void main(){
       c=mix(c,woods*(.94+coarse*.35+g.g*.57+micro),max(ridge,smoothstep(.49,.626,1.-grove)));
       c=mix(c,vec3(.48,.46,.41),smoothstep(.05,.47,1.-n.y));
     }
+  }else if(kind==27){
+    // Three continuous vertex fields encode moisture, aridity and snow.
+    float moisture=base.r, dry=base.g, snow=base.b;
+    vec2 t=P.xz;
+    vec3 timber=texture(grain,t/663.).rgb-.5;
+    float lush=moisture+timber.r*.19+coarse*.15;
+    vec2 grid=mat2(.983,.184,-.184,.983)*t;
+    grid+=14.*texture(grain,t/2700.).rg;
+    vec2 farm=grid/vec2(288.,181.);
+    float key=hash(floor(farm));
+    vec2 border=abs(fract(farm)-.5);
+    float strip=smoothstep(.477,.496,max(border.x,border.y));
+    vec3 crops=mix(vec3(.356,.457,.216),vec3(.83,.71,.416),key);
+    crops*=1.-.28*strip+.069*sin(grid.x*.76+key)*clamp(1.-range/3200.,0.,1.);
+    float field=(1.-smoothstep(.006,.051,1.-n.y))*(1.-smoothstep(.49,.591,lush));
+    field*=smoothstep(8.,27.,P.y)*(1.-smoothstep(350.,580.,P.y));
+    vec3 meadow=mix(vec3(.57,.588,.314),vec3(.21,.34,.165),smoothstep(.22,.64,lush));
+    c=mix(meadow,crops,field);
+    c=mix(c,vec3(.143,.257,.194),smoothstep(.514,.62,lush+timber.g*.06));
+    if(P.y<12.)c=mix(c,vec3(.475,.537,.248),smoothstep(.55,.73,moisture));
+    float rock=smoothstep(.047,.34,1.-n.y+coarse*.165);
+    vec3 stone=mix(vec3(.384,.364,.332),vec3(.64,.619,.569),timber.r+.48);
+    c=mix(c,stone,rock);
+    vec3 dune=mix(vec3(.885,.762,.522),vec3(.69,.365,.206),rock+.13*sin(P.y*.27));
+    c=mix(c,dune,smoothstep(.12,.81,dry));
+    if(P.y<2.)c=mix(c,vec3(.83,.745,.552),smoothstep(.11,.54,dry)*(1.-rock));
+    float frost=smoothstep(.18,.74,snow+coarse*.25+.15*timber.r-.46*rock);
+    c=mix(c,vec3(.85,.909,.971)*(1.-.18*strip*field),frost);
+    c*=1.+dot(timber,vec3(.21,.18,.27))+.22*coarse+micro*1.75;
   }else if(kind==5){
     c*=.94+micro*.83+.1*coarse;
     float side=abs(U.x),along=U.z+D.z*.5;
@@ -272,7 +308,7 @@ void main(){
   c=c*(ambient+direct)*ao+emission+spec;
   float haze=1.-exp(-max(range-80.,0.)*mix(.000143,.000043,smoothstep(1100.,5200.,eye.y)));
   haze+=.135*smoothstep(2350.,5250.,range)*(1.-smoothstep(700.,3200.,eye.y));
-  haze=max(haze,smoothstep(6100.,7840.,length(P.xz)));
+  haze=max(haze,smoothstep(9650.,13800.,length(P.xz-eye.xz)));
   vec3 air=skyColor(ray);
   color=vec4(mix(c,air,clamp(haze,0.,1.)),1.);
 }`

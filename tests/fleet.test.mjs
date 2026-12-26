@@ -1,3 +1,4 @@
+import {crossings} from '../src/crossings.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -38,8 +39,11 @@ function separate(a,b){
     Math.abs(dz*a.c-dx*a.s)>a.d+b.d*cos+b.w*sin
 }
 test('sampled hulls clear one another, banks, marina piers, quays and bridges in 50 worlds',()=>{
+  const kit=JSON.parse(readFileSync(new URL('../art/parts.json',import.meta.url)))
+  const heights=Object.fromEntries(Object.keys(vessels).map(k=>[k,Math.max(...kit[k].filter((_,i)=>i%7===1))]))
   for(const seed of [1847,4294967295,...Array.from({length:48},(_,j)=>943*(j+1))]){
     const p=plan(seed), f=makeFleet(p),{freight,passenger}=harbour(p)
+    const spans=crossings(p),passed=new Set()
     const banks=[-1,1].map(s=>p.banks.filter(n=>n.s===s))
     for(const line of banks){
       const z=16*185,s=line[0].s
@@ -52,7 +56,11 @@ test('sampled hulls clear one another, banks, marina piers, quays and bridges in
         for(let i=0;i<n;i++){
           if(!separate(v,ships[i])&&!separate(ships[i],v))assert.fail([seed,t,v.type,ships[i].type].join(' '))
         }
-        for(const j of p.bridges)assert.ok(Math.abs(v.z-p.zOf.get(j))>v.d+13)
+        for(const s of spans)if(Math.abs(v.z-s.z)<v.d+13){
+          assert.ok(s.deck-s.thick+3.18>heights[v.type]+.12+2)
+          assert.ok(Math.abs(v.x-s.mid)+Math.abs(v.c)*v.w+Math.abs(v.s)*v.d<s.opening-5,[seed,v.type,s.j,t].join(' '))
+          if(Math.abs(v.z-s.z)<10)passed.add(s.j)
+        }
         for(const a of [-v.w,v.w])for(const b of [-v.d,v.d]){
           const x=v.x+a*v.c-b*v.s,z=v.z+a*v.s+b*v.c
           for(const line of banks){
@@ -67,6 +75,12 @@ test('sampled hulls clear one another, banks, marina piers, quays and bridges in
           }
         }
       }
+    }
+    assert.equal(passed.size,6)
+    for(const span of spans){
+      assert.equal(span.height(span.from.x),.169)
+      assert.equal(span.height(span.to.x),.169)
+      assert.ok(span.deck-span.thick+3.18>(span.shipping?heights.liner:heights.sloop)+3)
     }
   }
 })
