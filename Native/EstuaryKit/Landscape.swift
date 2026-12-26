@@ -28,17 +28,24 @@ final class Landscape {
     let phase: Double
     let sites: [Directory.Stop]
     let creeks: [Creek]
+    let cruise: CruiseColumn?
+    let activeSites: [Directory.Stop]
     private let reach: [Double]
     private let side: Int, step: Double, half: Double
     private var grid: [Float]
 
-    init(directory d: Directory) {
+    init(directory d: Directory, cruise: CruiseColumn? = nil) {
+        self.cruise = cruise
         seed = UInt32(d.seed)
         phase = d.phase
         sites = d.stops
-        creeks = Creek.network(d.stops,seed:UInt32(d.seed))
+        activeSites = cruise?.towns.map { d.stops[$0] } ?? d.stops
+        creeks = Creek.network(d.stops,seed:cruise?.seed ?? UInt32(d.seed)).filter {
+            cruise?.towns.contains($0.site) ?? true
+        }
         reach = d.stops.map { a in
-            d.stops.filter { $0.i != a.i }.reduce(3900.0) { min($0,simd_distance(a.center,$1.center)/2) }
+            if cruise != nil { return 3900 }
+            return d.stops.filter { $0.i != a.i }.reduce(3900.0) { min($0,simd_distance(a.center,$1.center)/2) }
         }
         side = d.side
         step = Double(d.step)
@@ -62,7 +69,13 @@ final class Landscape {
         for j in 0..<side {
             for i in 0..<side {
                 let k = (j*side+i)*7
-                let n = simd_normalize(SIMD3(height(i-1,j)-height(i+1,j),step*2,height(i,j-1)-height(i,j+1)))
+                // Use the same off-tile sample on either side of a join.
+                let dx: Double
+                if cruise != nil && (i==0 || i==side-1) {
+                    let x = Double(i)*step-half, z = Double(j)*step-half
+                    dx = Double(Float(sample(x-step,z).0))-Double(Float(sample(x+step,z).0))
+                } else { dx = height(i-1,j)-height(i+1,j) }
+                let n = simd_normalize(SIMD3(dx,step*2,height(i,j-1)-height(i,j+1)))
                 grid[k+3] = Float(n.x)
                 grid[k+4] = Float(n.y)
                 grid[k+5] = Float(n.z)
@@ -143,59 +156,84 @@ final class Landscape {
     }
     private func sample(_ x: Double, _ z: Double) -> (Double,Int) {
         let pos = Point(x,z)
-        var s = sites[0], distance = simd_length_squared(pos)
-        for a in sites.dropFirst() {
+        var s = activeSites[0], distance = simd_distance_squared(pos,activeSites[0].center)
+        for a in activeSites.dropFirst() {
             let r = simd_distance_squared(a.center,pos)
             if r < distance { distance = r; s = a }
         }
         let u = x-s.x, v = z-s.z, d = sqrt(distance)
-        let m = noise(x*0.00047,z*0.00047), q = noise(x*0.00129,z*0.00129)
-        let f = noise(x*0.0037,z*0.0037), fine = noise(x*0.0094,z*0.0094)
+        let easting = x+(cruise?.east ?? 0)
+        let m = noise(easting*0.00047,z*0.00047), q = noise(easting*0.00129,z*0.00129)
+        let f = noise(easting*0.0037,z*0.0037), fine = noise(easting*0.0094,z*0.0094)
         let n = 0.56*m+0.26*q+0.127*f+0.053*fine
         let crag = 1-abs(m+0.51*q+0.265*f+0.152*fine)
-        let span = fade(8700,16500,-z)*fade(-18000,-10600,x)*fade(11300,4000,x)
-        let spine = -16700-1920*sin(0.00035*x+phase*0.1)
-        let ridge = span*fade(6800,0,abs(z-spine))
-        let arid = fade(9100,3270,hypot(x+16900,z+15400)+n*970)
-        let prairie = fade(8200,3150,hypot(x+9360,z+3110))
-        let drift = fade(7600,2650,hypot(x+9430,z+19200)+n*1300)
-        let hills = (1-prairie)*(0.5+0.5*noise(x*0.000199,z*0.000199))
-        let rocky = fade(7300,2400,hypot(x+7300,z-9760))
-        var y = 65+n*75+hills*(255+448*n)+fade(7500,11500,-z)*155
-        y += span*279+ridge*(420+785*crag)+rocky*(340+460*crag+300*n)
-        if arid>0 {
-            let mesa = fade(0.34,0.49,crag)*fade(0.01,0.18,m+0.14*f)
-            y = blend(y,194+mesa*206+66*n+14*cos(x*0.023+5*q+z*0.003),arid)
-        }
-        let east = fade(6000,14100,x)*fade(-8400,-500,z)
-        y = blend(y,14+51*n,east)
-        let roll = 590*sin(x/1230+phase)+490*sin(x/593)+n*1040
-        let shore = 10800+3230*sin(x*0.000195)+roll
-        y = blend(y,min(y,6+0.075*(shore-z)+26*q),fade(shore-3500,shore-300,z))
-        // Preserve the authored quays through a seed change. Only the river
-        // beyond the port's boundary picks up the new watershed.
-        let center = 118*sin(z/505+phase*0.31)+64*sin(z/293+phase)
-        let channel = center+fade(2960,6600,abs(z))*(595*sin(0.0011*z+phase)+380*m)
-        let width = 124+28*sin(z/335+phase)+120*min(1,max(0,z/1300))
-        let bank = abs(x-channel)-width-min(2500,max(0,z-2580))*0.48-fade(6300,10500,z)*1260
-        y = blend(y,min(y,max(-42,bank*(0.17+0.08*n))),fade(-16300,-10320,z))
-        // A low terrace protects the port survey. Round the unoccupied
-        // corners and let the surrounding relief climb out at uneven rates.
-        // Only the navigable channel needs a recessed bed. The native mesh
-        // now continues under the *land* all the way to the quay.
-        let dx = abs(x)-2390, dz = abs(z)-2050
-        let rim = hypot(max(0,dx),max(0,dz))+min(0,max(dx,dz))-910
-        if rim<2000 {
-            let ramp = fade(30,1670+290*q,rim)
-            let cut = fade(105,5,bank)
-            let terrace = -0.095-10*cut+max(0,rim)*0.009
-            y = blend(terrace,y,ramp)
+        let arid, drift, east, rim: Double
+        var y: Double
+        if cruise != nil {
+            // Broad drainage basins and uplands are continuous in world
+            // space. Local geography can influence only its own catchment.
+            let belt = noise(easting/14400,z/9400)
+            let hills = noise(easting/5080,z/4100)
+            let ridge = fade(-0.08,0.81,belt+0.28*hills)
+            y = 75+123*hills+92*n+ridge*(293+647*crag+280*n)
+            let shore = 4800+7300*noise(easting/12400,19)+1480*m
+            y = min(y,max(-72,0.102*(shore-z)+42*q))
+            let local = fade(5560,2050,d+250*n)
+            arid = s.geo=="desert" ? local:0
+            drift = s.geo=="snow" ? local:0
+            east = (s.geo=="wetland" || s.geo=="estuary") ? local:0
+            rim = 3200
+            // A shared dry saddle at the highway join keeps grade and
+            // bridge decisions independent of the neighbouring builder.
+            let pass = fade(1750,310,hypot(abs(x)-half,z))
+            y = blend(y,75+35*hills+11*n,pass)
+        } else {
+            let span = fade(8700,16500,-z)*fade(-18000,-10600,x)*fade(11300,4000,x)
+            let spine = -16700-1920*sin(0.00035*x+phase*0.1)
+            let ridge = span*fade(6800,0,abs(z-spine))
+            arid = fade(9100,3270,hypot(x+16900,z+15400)+n*970)
+            let prairie = fade(8200,3150,hypot(x+9360,z+3110))
+            drift = fade(7600,2650,hypot(x+9430,z+19200)+n*1300)
+            let hills = (1-prairie)*(0.5+0.5*noise(x*0.000199,z*0.000199))
+            let rocky = fade(7300,2400,hypot(x+7300,z-9760))
+            y = 65+n*75+hills*(255+448*n)+fade(7500,11500,-z)*155
+            y += span*279+ridge*(420+785*crag)+rocky*(340+460*crag+300*n)
+            if arid>0 {
+                let mesa = fade(0.34,0.49,crag)*fade(0.01,0.18,m+0.14*f)
+                y = blend(y,194+mesa*206+66*n+14*cos(x*0.023+5*q+z*0.003),arid)
+            }
+            east = fade(6000,14100,x)*fade(-8400,-500,z)
+            y = blend(y,14+51*n,east)
+            let roll = 590*sin(x/1230+phase)+490*sin(x/593)+n*1040
+            let shore = 10800+3230*sin(x*0.000195)+roll
+            y = blend(y,min(y,6+0.075*(shore-z)+26*q),fade(shore-3500,shore-300,z))
+            // Preserve the authored quays through a seed change. Only the river
+            // beyond the port's boundary picks up the new watershed.
+            let center = 118*sin(z/505+phase*0.31)+64*sin(z/293+phase)
+            let channel = center+fade(2960,6600,abs(z))*(595*sin(0.0011*z+phase)+380*m)
+            let width = 124+28*sin(z/335+phase)+120*min(1,max(0,z/1300))
+            let bank = abs(x-channel)-width-min(2500,max(0,z-2580))*0.48-fade(6300,10500,z)*1260
+            y = blend(y,min(y,max(-42,bank*(0.17+0.08*n))),fade(-16300,-10320,z))
+            // A low terrace protects the port survey. Round the unoccupied
+            // corners and let the surrounding relief climb out at uneven rates.
+            // Only the navigable channel needs a recessed bed. The native mesh
+            // now continues under the *land* all the way to the quay.
+            let dx = abs(x)-2390, dz = abs(z)-2050
+            rim = hypot(max(0,dx),max(0,dz))+min(0,max(dx,dz))-910
+            if rim<2000 {
+                let ramp = fade(30,1670+290*q,rim)
+                let cut = fade(105,5,bank)
+                let terrace = -0.095-10*cut+max(0,rim)*0.009
+                y = blend(terrace,y,ramp)
+            }
         }
         if s.i>0 && d<3930 {
             let wiggle = 128*q+74*f+38*fine
             var local = y, buffer = 590.0
             var border = max(abs(u)-s.w,abs(v)-s.d)
             switch s.geo {
+            case "plains" where cruise != nil: local = s.y+29*n+11*q
+            case "desert" where cruise != nil: local = s.y+48*n+208*fade(0.38,0.59,crag)*fade(0,0.23,m)
             case "basin":
                 local = max(-26,(hypot(u*0.68,(v-2250)*1.23)+wiggle-1240)*0.134)+71*n
             case "mountains":
@@ -237,7 +275,7 @@ final class Landscape {
                 y = blend(y,min(y,cut),fade(305,105,abs(v))*fade(340,245,abs(u)))
             }
         }
-        y = blend(y,-85,fade(20400,24600,max(abs(x),abs(z))+n*1660))
+        if cruise==nil { y = blend(y,-85,fade(20400,24600,max(abs(x),abs(z))+n*1660)) }
         let reed = east*fade(11400,7500,z)*fade(13,1,y)
         // The authored port shelf is low, dry ground. Reserve sand for
         // actual shores instead of outlining the survey boundary in beige.
@@ -286,6 +324,7 @@ final class Landscape {
         }
         d.indices = bytes.store(indices)
         d.indexCount = indices.count
+        if cruise != nil { return }
         for i in sites.indices {
             let c = sites[i].camera
             let h = Float(ground(Point(Double(c[0]),Double(c[2]))))+230

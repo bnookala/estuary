@@ -21,13 +21,14 @@ The app starts a continuous **6 minute 4 second** circuit. It descends over each
 | 2 | Fly the 102-second port approach |
 | 3 | Watch the tug reach the bridge in twelve seconds |
 | 4 | Fly the 42-second north fork approach over the forest at Col du Lys |
+| 5 | Start or resume the streamed eastbound cruise at 250 m/s |
 | Left / right arrows | Previous or next town |
 | Space | Pause or resume time |
 | Minus / plus | Change speed from half to four times normal |
 | Drag or scroll | Look around or move along the view direction |
 | W A S D, Q / E | Fly freely, descend or climb. Hold Shift for triple speed |
 
-## Route
+## Fixed route
 
 The original port and twelve additional settlements coexist on a single 55.3 km square terrain mesh. The outer shelf falls away into open water. The geography and itinerary are fictional, with fixed regional anchors. Swift varies the relief, surveyed blocks, individual buildings and vegetation with the seed. The original port comes from a separate asset and stays recognisable when the region changes.
 
@@ -51,6 +52,12 @@ The original port and twelve additional settlements coexist on a single 55.3 km 
 | --- | --- | --- |
 | ![Courtyards](previews/Azhar.jpg) | ![Snow country](previews/Northglass.jpg) | ![Coastal towers](previews/Cape.jpg) |
 
+## Growing over generations
+
+Each town starts with a few local destinations. The older market, railway settlement or ferry landing draws narrow plots and short frontages. Later subdivisions follow different bearings and larger plots occasionally replace a pair of older lots. Detached homes, gardens, workshops, mature trees and fragments of older streets survive between the busier centres. The engine computes this history when it builds the scenery. It does not run a population or traffic simulation.
+
+Reedbank informed the lot fitting and street hierarchy. The resulting towns keep their local forms, including Northglass’s rail line, Azhar’s courtyards, Cape Meridian’s podiums and the lanes that follow the bends at Col du Lys. The original port has six centres on the two banks. Its bridges, waterfront, landmark tower and rail corridor remain recognisable. The port’s authoring rules live in `src/plan.mjs` and the compiled asset is bundled with the native engine.
+
 ## Reading the landscape
 
 | [Wheatland](previews/Wheatland.jpg) | [Alder Fell](previews/Alder.jpg) | [Col du Lys](previews/Col.jpg) |
@@ -65,7 +72,19 @@ The **Destinations** menu shows the fictional catchment population, size class a
 
 ![Forested creek and hillside town](previews/Creek.jpg)
 
-At seed 1847 the native generator produces 11,027 generated building volumes, 4,355 town and fringe street segments, 12 streams and 581,153 forest conifers beyond the original port asset. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
+At seed 1847 the native generator produces 11,617 building volumes, 4,286 town and fringe street segments, 12 streams and 580,981 forest conifers beyond the original port asset. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
+
+## Continuous cruise
+
+![A new wetland town on the streamed route](previews/Cruise.jpg)
+
+Press **5** to follow an eastbound corridor. The flight starts at 250 m/s, with speed and pause controls. Press **1** or select a destination to leave the corridor. Mouse and keyboard free flight belong to the fixed route. Cruise uses the same native town and landscape generators, with a new seed per region for the towns and a shared coordinate system for the terrain. Each region chooses one or two of the eleven mainland layouts. The authored port and ferry islands stay on the fixed route.
+
+[Cruise.swift](Native/EstuaryKit/Cruise.swift) keeps a 32.768 km wide corridor in a moving window of three squares. A serial worker prepares upcoming terrain, streets, buildings, vegetation and Metal buffers away from the render loop. When the aircraft changes squares, the oldest square falls out of the cache. Metal retains submitted resources until their last command buffer finishes. The generator uses double-precision distances and the renderer keeps positions local to each square. Returning to a region reconstructs it from its coordinate and seed.
+
+The current camera fades scenery into haze at 13.8 km. A new forward square is requested 32.768 km from its nearest edge. At 250 m/s that leaves about 76 seconds before it can appear. Both neighbours stay available for reversals. Cruise supports movement along one axis. A turning route would need a two-dimensional set of visible and predicted regions. A higher, clearer view would also need cheaper distant terrain and skyline levels.
+
+A release-build test on an M3 Max advanced 1,048.576 km in 32 steps. For seed 1847 the 33 sampled centre squares averaged about 91 ms each to generate and the three resident scenery buffers peaked at 69.1 MiB. The fixed viewer scene retains a separate 111.5 MiB Metal buffer. These counts exclude temporary CPU storage, render targets, command buffers in flight and driver overhead. They measure generation and cache size, independent of the display frame rate. See [CruiseTests.swift](Native/Tests/CruiseTests.swift) for boundary comparisons, release checks and replay.
 
 ## Water crossings
 
@@ -90,6 +109,21 @@ try renderer.encode(command: commandBuffer, target: renderPass,
                     camera: camera, seconds: elapsed)
 ```
 
+For continuous flight, create one stream per route. Pass the aircraft’s accumulated eastward distance in metres and its signed speed. The default camera looks out the side of the aircraft. A custom camera can supply a local offset. Keep its south coordinate close to the centre of the corridor. On a cold start or a large jump, keep the previous drawable until the visible regions are ready.
+
+```swift
+let stream = EstuaryCruise(scene: scene)
+try stream.prefetch(east: startEast)
+
+// In the host render loop
+let ready = try renderer.encodeCruise(stream, command: commandBuffer, target: renderPass,
+                                      east: eastMetres, seconds: elapsed, velocity: speed)
+if ready {
+    commandBuffer.present(drawable)
+    commandBuffer.commit()
+}
+```
+
 To compare a different settlement size at the same location, pass a profile when creating the scene. Profiles are art direction for the catchment, independent of time. The original port remains fixed. The twelve generated towns accept overrides by name.
 
 ```swift
@@ -108,7 +142,7 @@ bash tools/check-apple.sh
 .native/Estuary.app/Contents/MacOS/Estuary --check .native/frames
 ```
 
-The tests need a Metal device. The last command writes 26 inspection frames, including matched approach views of the port and Reedbank. Use `--approaches .native/film` for two 12-second clips of those locations at 24 fps. Use `--creek .native/film` to capture 1,008 frames along the north fork. Use `--flight .native/film` to capture 1,440 world frames and 432 crossing frames at 24 fps. The one-minute world preview accelerates the complete route.
+The tests need a Metal device. The last command writes 31 inspection frames, including the port, Reedbank and a cruise boundary. Use `--cruise .native/film` to capture 1,152 frames over 96 km at eight times the default cruise speed. Use `--approaches .native/film` for two 12-second clips of those locations at 24 fps. Use `--creek .native/film` to capture 1,008 frames along the north fork. Use `--flight .native/film` to capture 1,440 world frames and 432 crossing frames at 24 fps. The one-minute world preview accelerates the complete route.
 
 - [Layout.swift](Native/EstuaryKit/Layout.swift) defines population bands, density, job centres, road cross sections and frontage rules.
 - [Woodlands.swift](Native/EstuaryKit/Woodlands.swift) places trees with a shared clearance mask. [Creeks.swift](Native/EstuaryKit/Creeks.swift) defines the courses, widths, pools and grades of the streams.
@@ -120,7 +154,7 @@ The tests need a Metal device. The last command writes 26 inspection frames, inc
 
 ## Optional web preview
 
-Open **[Estuary.html](Estuary.html)** in a WebGL 2 browser. The independent JavaScript preview has additional lighting, reflections, pedestrians, fleet tracking and camera tools. The two engines share a route, geography and building kit. The new settlement profiles, curving neighbourhoods, road tiers, mountain forests and creeks are native features. The web preview retains its previous layout generator. Use **World flight** for the regional circuit and **Flyover** for the river city. Choose the number beside Estuary to regenerate the browser world, including its port. The [illustrated atlas](Atlas.html) also works offline.
+Open **[Estuary.html](Estuary.html)** in a WebGL 2 browser. The independent JavaScript preview has additional lighting, reflections, pedestrians, fleet tracking and camera tools. The two engines share a route, geography and building kit. The new settlement profiles, curving neighbourhoods, road tiers, mountain forests and creeks are native features. The web preview includes the revised port. Continuous cruise and the regional layout changes require the native renderer. Use **World flight** for the regional circuit and **Flyover** for the river city. Choose the number beside Estuary to regenerate the browser world, including its port. The [illustrated atlas](Atlas.html) also works offline.
 
 | Control | Action |
 | --- | --- |
@@ -165,7 +199,7 @@ The separate [interactive atlas](Atlas.html) pairs 12 landscape studies with 12 
 
 ## Central port asset
 
-The default seed, 1847, places 4,326 primary buildings on 668 blocks and their surrounding country lanes. Its 948 junctions and 1,624 street segments span about 233 km, including six river crossings. An elevated railway runs 4.35 km on a reserved strip. The 128,442 static instances include shops, houses, sheds, trees, bridges, cranes, civic buildings, lamps, station structures and street furniture. Only a subset is active for any one camera.
+The default seed, 1847, places 3,976 primary buildings on 596 blocks and their surrounding country lanes. Its 890 junctions and 1,494 street segments span about 225 km, including six river crossings. An elevated railway runs 4.35 km on a reserved strip. The 129,853 static instances include shops, houses, sheds, trees, bridges, cranes, civic buildings, lamps, station structures and street furniture. Only a subset is active for any one camera.
 
 The port sits in the central valley. Its history is implicit in the placement rules. A west-bank market retained narrow lots beside the old wharves. Inland offices consolidated parcels around that original centre. The opposite bank kept its brick mills and gained a rail corridor and a downstream freight terminal. Detached homes, gardens and groves thin out into fields and hamlets. The [design notes](DESIGN.md) connect the reference builds to these choices.
 
@@ -191,7 +225,7 @@ npm test
 
 ## Window Seat exchange
 
-The sibling Window Seat checkout is independent. The default export is [exchange/1847/ESTY.wsb](exchange/1847/ESTY.wsb). It uses the native WSB1 building format and the fictional key ESTY. It has 5,139 rectangular volumes, including separate levels of stepped towers. The viewer uses metres east, up and south. The exporter reverses south to match the native east and north convention. All positions are relative to a fictional local origin. No live airport or geographic registration is implied.
+The sibling Window Seat checkout is independent. The default export is [exchange/1847/ESTY.wsb](exchange/1847/ESTY.wsb). It uses the native WSB1 building format and the fictional key ESTY. It has 5,906 rectangular volumes, including separate levels of stepped towers. The viewer uses metres east, up and south. The exporter reverses south to match the native east and north convention. All positions are relative to a fictional local origin. No live airport or geographic registration is implied.
 
 [exchange/1847/routes.json](exchange/1847/routes.json) holds the matching graph, widths, block rings, bridge elevation profiles, rail alignment and riverbanks. This companion schema is specific to Estuary. It needs a separate reader in Window Seat. The building pack alone carries no roads, sloping roof meshes, textures or moving objects.
 

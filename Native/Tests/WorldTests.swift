@@ -164,7 +164,11 @@ extension WorldTests {
 
 extension WorldTests {
     func testNoUnconnectedStreetCrossings() throws {
-        let scene = try make()
+        try checkCrossings(make())
+        try checkCrossings(make(31))
+    }
+
+    private func checkCrossings(_ scene: EstuaryScene) {
         let roads = scene.roads.sorted { min($0.a.x,$0.b.x)<min($1.a.x,$1.b.x) }
         func side(_ e: RoadEdge, _ p: Point) -> Double {
             let u = p-e.a, v = e.b-e.a
@@ -232,5 +236,27 @@ extension WorldTests {
             }
         }
         XCTAssertGreaterThan(pools,10)
+    }
+}
+
+extension WorldTests {
+    func testGrowthAcrossDistricts() throws {
+        let scene = try make()
+        for town in scene.directory.stops.dropFirst() {
+            let lots = scene.addresses.filter { $0.site==town.i }
+            XCTAssertGreaterThanOrEqual(Set(lots.map(\.floors)).count,3,town.name)
+            XCTAssertTrue(lots.contains { $0.use == .detached },town.name)
+            XCTAssertTrue(lots.contains { $0.use == .mixed },town.name)
+            XCTAssertTrue(lots.contains { $0.access == .local },town.name)
+        }
+        for id in [2,4,7,8,9,10,12] {
+            let town = scene.directory.stops[id]
+            let lots = scene.addresses.filter { $0.site==id }
+            let busy = lots.filter { $0.floors>=6 }
+            XCTAssertGreaterThan(busy.count,12,town.name)
+            XCTAssertTrue(busy.contains { $0.point.x<town.x-170 },town.name)
+            XCTAssertTrue(busy.contains { $0.point.x>town.x+170 },town.name)
+            XCTAssertGreaterThan(lots.filter { $0.floors<=3 }.count,lots.count/4,town.name)
+        }
     }
 }

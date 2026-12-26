@@ -31,9 +31,12 @@ enum Woodlands {
         return data
     }
     static func plant(map: Landscape, clear: Clearing, to bytes: inout Data, directory d: inout Directory) -> Int {
-        let mesh = firMesh()
-        d.meshes["conifer"] = .init(offset:bytes.store(mesh),count:mesh.count/7)
-        var state = map.seed ^ 0x97f99c71
+        let streaming = map.cruise != nil
+        if !streaming {
+            let mesh = firMesh()
+            d.meshes["conifer"] = .init(offset:bytes.store(mesh),count:mesh.count/7)
+        }
+        var state = (map.cruise?.seed ?? map.seed) ^ 0x97f99c71
         func rand() -> Double {
             state = state &* 1664525 &+ 1013904223
             return Double(state)/4294967296
@@ -41,16 +44,19 @@ enum Woodlands {
         var count = 0
         // High country, the maritime range and the foothills. Use the same
         // spatial noise on both sides of a batch boundary.
-        for j in -43...29 {
-            for i in -27...23 {
+        let rows = streaming ? -20...19 : -43...29
+        let cols = streaming ? -32...31 : -27...23
+        for j in rows {
+            for i in cols {
                 let x = Double(i*512), z = Double(j*512)
                 let highland = z < -9400 && z > -22000 && x > -13700 && x < 11200
                 let maritime = z>4300 && z<12700 && x < -3200
-                if !highland && !maritime { continue }
-                let site = map.sites.min { simd_distance_squared($0.center,Point(x+256,z+256)) <
+                if !streaming && !highland && !maritime { continue }
+                let site = map.activeSites.min { simd_distance_squared($0.center,Point(x+256,z+256)) <
                                            simd_distance_squared($1.center,Point(x+256,z+256)) }!
                 let alpine = site.geo=="mountains" || site.geo=="snow" || site.geo=="coast"
-                let spacing = alpine ? 14.5:19.5
+                let spacing = streaming ? (alpine ? 26.0:37.0):alpine ? 14.5:19.5
+                if streaming && site.geo=="desert" && simd_distance(site.center,Point(x,z))<4200 { continue }
                 let rows = Int(512/spacing)
                 var instances = [Float]()
                 instances.reserveCapacity(rows*rows*8)
@@ -62,7 +68,8 @@ enum Woodlands {
                         if rim < -440 && site.geo != "mountains" { continue }
                         let p = Point(u,v), h = map.ground(p)
                         if h<64 || h>1790 || clear.contains(p) { continue }
-                        let n = map.noise(u/496,v/496)+0.54*map.noise(u/119,v/119)
+                        let east = u+(map.cruise?.east ?? 0)
+                        let n = map.noise(east/496,v/496)+0.54*map.noise(east/119,v/119)
                         let grove = fade(-0.73,0.24,n+0.26)
                         let timberline = fade(1760,1200,h+n*175)
                         let high = fade(175,395,h)
@@ -87,7 +94,7 @@ enum Woodlands {
                         // decision does not reshuffle neighbouring forests.
                         let edge = highland ? min(u+13700,11200-u,v+22000,-9400-v) :
                                               min(-3200-u,v-4300,12700-v)
-                        let feather = fade(0,1710+750*n,edge)
+                        let feather = fade(0,1710+750*n,streaming ? 10240-abs(v):edge)
                         if rotation<feather { instances.append(contentsOf:data) }
                     }
                 }

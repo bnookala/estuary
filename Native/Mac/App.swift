@@ -2,12 +2,16 @@ import AppKit
 import MetalKit
 
 private final class FlightView: MTKView {
-    enum Mode { case world, city, channel, creek, free }
+    enum Mode { case world, city, channel, creek, cruise, free }
     private let renderer: EstuaryRenderer
     private let queue: MTLCommandQueue
     private var world: EstuaryScene { renderer.scene }
     private var camera: WorldCamera
-    private var mode: Mode = .world
+    private var cruise: EstuaryCruise?
+    private var east = -12000.0
+    private var mode: Mode = .world {
+        didSet { if mode != .cruise { cruise = nil } }
+    }
     private var last = CACurrentMediaTime()
     private var elapsed: Float = 0, seconds: Float = 0, speed: Float = 1
     private var running = true
@@ -74,21 +78,30 @@ private final class FlightView: MTKView {
             selection = 5
             mode = .creek
             running = true
+        case 23: // 5 continues east along a streamed corridor
+            guard mode != .cruise else { return }
+            keys.removeAll()
+            cruise = EstuaryCruise(scene:world)
+            mode = .cruise
+            running = true
         case 49: if !event.isARepeat { running.toggle() }
         case 24: speed = min(4,speed*2)
         case 27: speed = max(0.5,speed/2)
         case 0,1,2,13,12,14:
+            if mode == .cruise { return }
             mode = .free
             keys.insert(event.keyCode)
         default: super.keyDown(with:event)
         }
     }
     override func mouseDragged(with event: NSEvent) {
+        if mode == .cruise { return }
         mode = .free
         camera.azimuth += Float(event.deltaX)*0.004
         camera.tilt = min(1.54,max(-1.45,camera.tilt + Float(event.deltaY)*0.004))
     }
     override func scrollWheel(with event: NSEvent) {
+        if mode == .cruise { return }
         mode = .free
         camera.eye += camera.forward * (Float(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 1 : 12))
     }
@@ -117,6 +130,8 @@ private final class FlightView: MTKView {
             label = "Col du Lys · North fork"
             camera = world.creekCamera(seconds:elapsed)
             if elapsed>=42 { mode = .free }
+        case .cruise:
+            label = "Cruise · \(Int((east+12000)/1000)) km"
         case .free:
             func axis(_ a:UInt16,_ b:UInt16) -> Float {
                 (keys.contains(a) ? 1:0) - (keys.contains(b) ? 1:0)
@@ -135,12 +150,18 @@ private final class FlightView: MTKView {
             selection = d.stops.indices.min { distance(d.stops[$0]) < distance(d.stops[$1]) } ?? 0
             label = d.stops[selection].name + " · Free flight"
         }
-        let title = "Estuary    /    \(label)    ·    \(running ? String(format:"%g×", speed) : "Paused")      |      1  World     2  City     3  Channel     4  Creek     ←  Towns  →     Space  Pause     − / +  Speed"
+        let title = "Estuary    /    \(label)    ·    \(running ? String(format:"%g×", speed) : "Paused")      |      1  World     2  City     3  Channel     4  Creek     5  Cruise     ←  Towns  →     Space  Pause     − / +  Speed"
         if window?.title != title { window?.title = title }
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
               let command = queue.makeCommandBuffer() else { return }
         do {
-            try renderer.encode(command:command,target:pass,camera:camera,seconds:seconds)
+            if let cruise {
+                guard try renderer.encodeCruise(cruise,command:command,target:pass,east:east,seconds:seconds)
+                    else { return }
+                if running { east += 250*Double(speed*dt) }
+            } else {
+                try renderer.encode(command:command,target:pass,camera:camera,seconds:seconds)
+            }
             command.present(drawable)
             command.commit()
         } catch { NSLog("Render error %@", String(describing:error)) }
@@ -191,7 +212,7 @@ enum Main {
         let scene = try EstuaryScene(device:device,url:folder.appendingPathComponent("Port.esk"),seed:seed)
         let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
         let arguments = CommandLine.arguments
-        if arguments.count == 3 && ["--check","--flight","--creek","--approaches"].contains(arguments[1]) {
+        if arguments.count == 3 && ["--check","--flight","--creek","--approaches","--cruise"].contains(arguments[1]) {
             try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),mode:arguments[1])
             return
         }
@@ -274,6 +295,17 @@ enum Main {
                 shots.append((String(format:"Channel-%04d",i),camera,d.crossingTime-13+t*1.42))
             }
         }
+        let stream = EstuaryCruise(scene:renderer.scene)
+        if mode=="--cruise" {
+            shots.removeAll()
+            for i in 0..<1152 {
+                shots.append((String(format:"Cruise-%04d",i),WorldCamera(d.channel),Float(i)/24))
+            }
+        } else if mode=="--check" {
+            for i in [0,340,341,740,1120] {
+                shots.append(("Cruise-\(i)",WorldCamera(d.channel),Float(i)/24))
+            }
+        }
         print(renderer.scene.forestTreeCount,"conifers,",renderer.scene.creeks.count,"creeks")
         for site in d.stops.dropFirst() {
             let a = renderer.scene.addresses.filter { $0.site==site.i }
@@ -283,7 +315,14 @@ enum Main {
         for (name,cam,t) in shots {
             try autoreleasepool {
                 guard let command = queue.makeCommandBuffer() else { throw WorldError.renderFailed }
-                try renderer.encode(command:command,target:target,camera:cam,seconds:t)
+                if name.hasPrefix("Cruise-") {
+                    let east = -12000+2000*Double(t)
+                    try stream.prepare(east:east)
+                    guard try renderer.encodeCruise(stream,command:command,target:target,east:east,seconds:t)
+                        else { throw WorldError.renderFailed }
+                } else {
+                    try renderer.encode(command:command,target:target,camera:cam,seconds:t)
+                }
                 command.commit()
                 command.waitUntilCompleted()
                 if let error = command.error { throw error }

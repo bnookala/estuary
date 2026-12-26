@@ -1,6 +1,6 @@
 #include <metal_stdlib>
 using namespace metal;
-struct Camera { float4 eye, right, up, forward, shadow; };
+struct Camera { float4 eye, right, up, forward, shadow, pattern; };
 struct Instance { float4 origin, size, tint, skew; };
 struct Vertex { packed_float3 point, normal; float slot; };
 struct Varying {
@@ -114,6 +114,7 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     constexpr sampler ss(filter::linear,compare_func::less_equal,address::clamp_to_edge);
     float lit=shadow.sample_compare(ss,st.xy*float2(.5,-.5)+.5,st.z);
     lit=mix(lit,1.,smoothstep(.86,1.,max(abs(st.x),abs(st.y))));
+    p.x=p.x*cam.pattern.x+cam.pattern.y;
     float coarse=noise2(p.xz/113.)-.5,grain=noise2(p.xz/9.)-.5;
     uint k=v.kind;
     bool side=abs(v.local.x)*v.size.z>abs(v.local.z)*v.size.x;
@@ -129,12 +130,12 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         // The cultivated floodplain straddles sea level. Mix the same
         // parcels into its meadows, independent of the port asset bounds.
         float reach=length(p.xz*float2(1.,1.1));
-        float valley=(1.-smoothstep(4370.,6030.,reach))*smoothstep(420.,1060.,abs(p.x));
+        float valley=(1.-cam.pattern.z)*(1.-smoothstep(4370.,6030.,reach))*smoothstep(420.,1060.,abs(p.x));
         float tilled=smoothstep(8.,27.,p.y)*(1.-smoothstep(350.,580.,p.y));
         field*=max(tilled,valley);
         float group=noise2(p.xz/528.)+.24*coarse;
         field=max(field,valley*(1.-smoothstep(.29,.71,group))*.88*(1.-smoothstep(.009,.059,1.-n.y)));
-        float furrows=.038*sin(v.local.x*1.7+v.local.z*.32)*(1.-smoothstep(410.,1210.,dist));
+        float furrows=.038*sin(p.x*1.7+p.z*.32)*(1.-smoothstep(410.,1210.,dist));
         crop*=1.+furrows;
         float3 meadow=mix(float3(.595,.597,.34),float3(.16,.32,.175),smoothstep(.28,.62,lush));
         float rock=smoothstep(.045,.34,1.-n.y+.139*coarse);

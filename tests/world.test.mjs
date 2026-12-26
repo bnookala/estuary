@@ -157,3 +157,18 @@ test('the approach loops and clears the bridge towers and buildings',()=>{
     }
   }
 })
+
+test('port retains narrow market plots among later assemblies on both banks',()=>{
+  const p=plan(1847)
+  const lots=period=>p.buildings.filter(b=>b.period===period)
+  const average=period=>lots(period).reduce((n,b)=>n+b.lot,0)/lots(period).length
+  assert.ok(average('founding')<average('expansion'))
+  assert.ok(average('expansion')<average('outskirts'))
+  assert.ok(average('renewal')>average('outskirts'))
+  for(const s of [-1,1]){
+    for(const period of ['founding','renewal','outskirts']){
+      assert.ok(lots(period).some(b=>b.x*s>0))
+    }
+    assert.ok(p.blocks.some(b=>b.s===s && new Set(b.parcels.map(h=>h.period)).size>1))
+  }
+})
