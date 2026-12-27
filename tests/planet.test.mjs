@@ -88,3 +88,16 @@ test('vehicles follow each bridge deck with no water-level shortcut',()=>{
     assert.ok(cars>0)
   }
 })
+
+test('the preview prices detours and measures grades on actual road and rail segments',()=>{
+  const {regional,parts}=buildPlanet(1847)
+  for(const path of regional.connections){
+    for(let i=1;i<path.length;i++){
+      const a=path[i-1],b=path[i]
+      assert.ok(Math.abs(b.y-a.y)<=.07*Math.hypot(b.x-a.x,b.z-a.z)+1e-6)
+    }
+  }
+  for(const p of parts.filter(q=>q.mesh==='surface'&&(q.m===5||q.m===7))){
+    assert.ok(Math.abs(p.slope)<=p.d*(p.m===7?.03:.07)+1e-6)
+  }
+})

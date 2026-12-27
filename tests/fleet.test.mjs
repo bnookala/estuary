@@ -84,3 +84,16 @@ test('sampled hulls clear one another, banks, marina piers, quays and bridges in
     }
   }
 })
+
+test('port approaches gain blocks where required without lowering the shipping deck',()=>{
+  let extensions=0
+  for(let seed=0;seed<100;seed++){
+    for(const s of crossings(plan(seed))){
+      assert.ok(s.deck-.169<=(s.left-s.from.x)*.07)
+      assert.ok(s.deck-.169<=(s.to.x-s.right)*.07)
+      assert.equal(s.height(s.mid),s.deck)
+      if(s.shipping&&(s.from.i>6||s.to.i>6))extensions++
+    }
+  }
+  assert.ok(extensions>0)
+})

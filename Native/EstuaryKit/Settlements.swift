@@ -87,6 +87,10 @@ final class Settlements {
     private func line(_ a: Point,_ b: Point,_ w: Double,_ y: Double,_ end: Double,_ tint: Int,
                       _ kind: Int,_ h: Double = 0,_ extra: Double = 0) {
         let dir = b-a
+        if kind==5 || kind==7 || (28...33).contains(kind) {
+            let mode: Alignment = kind==7 ? .railway:.road
+            if abs(end-y)>mode.grade*simd_length(dir)+1e-6 { validGrades = false }
+        }
         part(h>0 ? "block":"surface",(a+b)/2,y,w,h>0 ? h:1,simd_length(dir)+extra,tint,kind,0,-atan2(dir.x,dir.y),end-y)
     }
     private func tree(_ p: Point,_ h: Double,_ level: Int = 1) {
@@ -307,7 +311,7 @@ final class Settlements {
             for k in 0...n {
                 let p = k==n ? v:lerp(u,v,Double(k)/Double(n))
                 if map.ground(p)<1.5 || map.creeks.contains(where:{$0.site==s.i && $0.bankDistance(p)<39}) { return }
-                if let prev = path.last,abs(map.ground(p)-map.ground(prev))>2.45 { return }
+                if let prev = path.last,abs(map.ground(p)-map.ground(prev))>Alignment.road.grade*simd_distance(p,prev) { return }
                 path.append(p)
             }
             lines.append(path)
@@ -361,6 +365,7 @@ final class Settlements {
     }
 
     private func homestead(_ gate: Point,_ p: Point,_ angle: Double,_ h: Double,_ farm: Bool) {
+        guard abs(h-map.ground(gate)+0.04)<=Alignment.road.grade*simd_distance(gate,p) else { return }
         let w = farm ? 23.0:13, d = farm ? 15.0:11, high = farm ? 5.0:3.4
         let shade = farm ? 0x954731:color([0xf1e5cf,0xbda78d,0xb2bcbc,0xd0b7a0])
         line(gate,p,3.7,map.ground(gate)+0.1,h+0.14,0xad9c7f,6)
@@ -762,7 +767,15 @@ final class Settlements {
             for cell in used {
                 reserve.reserve((corner(cell.x,cell.y)+corner(cell.x+1,cell.y+1))/2,95)
             }
-            map.restoreMarsh(s,reserve)
+            // The town stands on a dry shelf. Preserve the approach levees
+            // while carving inlets, so the decks can climb from their streets.
+            let gates = map.cruise == nil ?
+                [(corner(n/2,0),Point(0,-1)),(corner(n/2,m),Point(0,1))] :
+                [(corner(0,m/2),Point(-1,0)),(corner(n,m/2),Point(1,0))]
+            for (gate,direction) in gates {
+                for j in 0...12 { reserve.reserve(gate+direction*Double(j*25),86) }
+            }
+            map.restoreMarsh(s,reserve,gates)
         }
         return Gates(west:corner(0,m/2),east:corner(n,m/2),north:corner(n/2,0),south:corner(n/2,m))
     }
@@ -787,7 +800,7 @@ final class Settlements {
             let west = ribbon(440,316,-810), east = ribbon(440,316,810)
             for (a,k) in [(west.east,-1.0),(east.west,1.0)] {
                 let dock = s.center+Point(k*95,0), hall = s.center+Point(k*128,0)
-                let access = s.center+Point(k*238,0)
+                let access = s.center+Point(k*266,0)
                 line(a,access,12,8.21,8.21,asphalt,5,1)
                 line(access,hall,12,8.21,-0.78,asphalt,5,1)
                 line(hall,dock,17,-2.68,-2.68,light,6,1.9)
@@ -827,61 +840,46 @@ final class Settlements {
         return gates
     }
 
-    // Grade limits propagate from both ends and across the approaches to
-    // each viaduct. Sample along the entire span, including both banks.
-    private func connect(_ a: Point,_ b: Point,express: Bool = false) {
-        let len = simd_distance(a,b), n = Int(ceil(len/32)), angle = atan2(b.y-a.y,b.x-a.x)
-        var points = [Point](), height = [Double](), level = [Double]()
-        var noPier = Set<Int>()
-        let step = len/Double(n)*0.113
-        func surface(_ p: Point) -> Double {
-            if map.cruise==nil && abs(p.x)<3300 && abs(p.y)<2960 { return -0.03 }
-            return map.ground(p)
+    private var validGrades = true
+    private var reservation = RoadReserve()
+    private var reserved = 0
+
+    private func connect(_ start: Point,_ end: Point,express: Bool = false,
+                         alternatives: [(Point,Point)] = []) throws {
+        for e in roads[reserved...] { reservation.add(e.a,e.b) }
+        reserved = roads.count
+        let planner = RoutePlanner(creeks:map.creeks,reserve:reservation,
+                                   limit:map.cruise==nil ? 27648:CruiseColumn.width/2,ground:map.ground)
+        func junction(_ p: Point) -> Double {
+            if map.cruise==nil && outward[p]==nil { return 0.169 }
+            return map.ground(p)+0.24
         }
-        for i in 0...n {
-            let t = Double(i)/Double(n)
-            let bend = pow(sin(t * .pi),2)*(148*sin(6.28*t+map.phase)+60*cos(12.56*t))
-            let axis = (b-a)/len
-            var p = offset(a,angle,t*len,bend)
-            // Leave town perpendicular to the boundary before turning
-            // toward the next valley. This keeps through roads out of yards.
-            let r = t*len, left = len-r
-            if let v = outward[a] { p += (v-axis)*min(r,480)*fade(1420,300,r) }
-            if let v = outward[b] { p += (v+axis)*min(left,480)*fade(1420,300,left) }
-            if i==0 { p = a }
-            if i==n { p = b }
-            let h = surface(p)
-            points.append(p)
-            height.append(h)
-            level.append(h+(i==0 || i==n ? 0.24:0.62))
+        func exit(_ p: Point) -> Point {
+            if let direction = outward[p] { return direction }
+            let east = p.x<0 ? -1.0:1.0
+            return Point(map.cruise==nil ? east:-east,0)
         }
+        // Price alternative approaches at existing town junctions. A lake
+        // between two gates need not divide the towns they serve.
+        var selected: Route?
+        for (a,b) in [(start,end)]+alternatives {
+            if simd_distance(a,b)>=(selected?.cost ?? .infinity) { continue }
+            guard let option = planner.route(a,b,start:junction(a),end:junction(b),
+                                             depart:exit(a),arrive:exit(b)) else { continue }
+            if option.cost<(selected?.cost ?? .infinity) { selected = option }
+        }
+        guard let route = selected else { throw WorldError.invalidScene }
+        let a = route.samples.first!.point, b = route.samples.last!.point
+        let samples = route.samples
+        let n = samples.count-1
         for i in 1...n {
-            let remaining = step*Double(n-i)
-            let proposed = min(level[i-1]+step,max(level[i-1]-step,level[i]))
-            level[i] = min(level[n]+remaining,max(level[n]-remaining,proposed))
-        }
-        for i in 1...n {
-            let wet = (0...4).contains { j in surface(lerp(points[i-1],points[i],Double(j)/4)) < -1 }
-            let mid = (points[i-1]+points[i])/2
-            for creek in map.creeks where creek.bankDistance(mid)<32 {
-                let water = creek.level(simd_dot(mid-creek.origin,creek.direction))
-                for j in max(0,i-2)...min(n,i+1) {
-                    level[j] = max(level[j],water+8)
-                    noPier.insert(j)
-                }
-            }
-            if wet {
-                waterSpans += 1
-                for j in max(0,i-2)...min(n,i+1) { level[j] = max(24,level[j]) }
-            }
-        }
-        for i in 1...n { level[i] = max(level[i],level[i-1]-step) }
-        for i in (0..<n).reversed() { level[i] = max(level[i],level[i+1]-step) }
-        for i in 1...n {
-            let u = points[i-1], v = points[i], y = level[i-1], end = level[i]
-            let from = map.cruise != nil && outward[a]==nil ? n:i-1
-            let to = map.cruise != nil && outward[b]==nil ? n:n-i
-            let run = Double(min(from,to))*len/Double(n)
+            let first = samples[i-1], last = samples[i]
+            let u = first.point, v = last.point, y = first.level, end = last.level
+            let angle = atan2(v.y-u.y,v.x-u.x)
+            let from = map.cruise != nil && outward[a]==nil ? route.length:first.distance
+            let to = map.cruise != nil && outward[b]==nil ? route.length:route.length-last.distance
+            let run = min(from,to)
+            if last.water { waterSpans += 1 }
             let form: RoadForm
             if run<104 { form = .distributor }
             else if express && run>670 { form = .expressway }
@@ -889,8 +887,8 @@ final class Settlements {
             else { form = .country }
             let width = form.width
             roads.append(.init(a:u,b:v,form:form))
-            if height[i-1]>y+4 && height[i]>end+4 { continue }
-            if (height[i-1]>y) != (height[i]>end) {
+            if first.ground>y+4 && last.ground>end+4 { continue }
+            if (first.ground>y+4) != (last.ground>end+4) {
                 let p = (u+v)/2
                 part("block",p,(y+end)/2,width+4.7,7.8,3.6,0x85847c,6,0,angle + .pi/2)
                 part("block",p,(y+end)/2,width+1.1,6.1,3.9,0x27282b,0,0,angle + .pi/2)
@@ -900,8 +898,8 @@ final class Settlements {
             if form == .divided || form == .expressway {
                 line(u,v,form == .expressway ? 3.9:2.2,y,end,0x707b50,4,0.24,1.4)
             }
-            if y-height[i-1]>5 && i%3==1 && !noPier.contains(i-1) {
-                let low = max(-5,height[i-1]-2)
+            if y-first.ground>5 && i%3==1 && !first.creek && !last.creek {
+                let low = max(-5,first.ground-2)
                 part("block",u,low,3.1,y-low-0.7,5,light,6,0,angle)
             }
         }
@@ -950,6 +948,7 @@ final class Settlements {
     }
 
     private func flush(to bytes: inout Data,directory d: inout Directory) throws {
+        guard validGrades else { throw WorldError.invalidScene }
         for tile in order {
             guard let values = batches[tile], d.meshes[tile.mesh] != nil else { throw WorldError.invalidScene }
             d.draws.append(.init(x:Float(tile.i*1024+512),z:Float(tile.j*1024+512),mesh:tile.mesh,
@@ -968,10 +967,10 @@ final class Settlements {
             let gates = try town()
             outward[gates.west] = Point(-1,0)
             outward[gates.east] = Point(1,0)
-            connect(previous,gates.west)
+            try connect(previous,gates.west)
             previous = gates.east
         }
-        connect(previous,Point(half,0))
+        try connect(previous,Point(half,0))
         for parcel in fringe { growFringe(parcel) }
         let clear = banks()
         marshPlanting(clear)
@@ -999,19 +998,22 @@ final class Settlements {
             outward[g.north] = Point(0,-1)
             outward[g.south] = Point(0,1)
         }
-        connect(port(0),towns[0].east)
-        connect(port(1),towns[11].north)
-        connect(port(2),towns[6].west,express:true)
+        try connect(port(0),towns[0].east)
+        try connect(port(1),towns[11].north,alternatives:[(port(1),towns[11].east)])
+        try connect(port(2),towns[6].west,express:true)
         for i in 0..<9 {
             let p = towns[i], q = towns[i+1]
             switch i {
-            case 0: connect(p.west,q.south)
-            case 1: connect(p.north,q.south)
-            case 5: connect(p.east,q.north)
-            case 2: connect(p.east,q.west,express:true)
-            case 6,7: connect(p.south,q.north,express:true)
-            case 8: connect(p.west,q.east)
-            default: connect(p.east,q.west)
+            case 0: try connect(p.west,q.south,alternatives:[(p.west,q.east)])
+            case 1: try connect(p.north,q.south)
+            case 5: try connect(p.east,q.north)
+            case 2: try connect(p.east,q.west,express:true,alternatives:[
+                (p.north,q.west),(p.east,q.south),(p.north,q.south)])
+            case 6: try connect(p.south,q.north,express:true,alternatives:[
+                (p.south,q.west),(p.east,q.north),(p.east,q.west)])
+            case 7: try connect(p.south,q.north,express:true)
+            case 8: try connect(p.west,q.east)
+            default: try connect(p.east,q.west)
             }
         }
         for parcel in fringe { growFringe(parcel) }

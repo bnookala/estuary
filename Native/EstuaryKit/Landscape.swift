@@ -115,7 +115,7 @@ final class Landscape {
     // The embankments occupy only part of the flat survey. Reopen tidal
     // inlets on the remaining low ground before grading regional highways.
     // Protect a full grid diagonal around the built parcels and approaches.
-    func restoreMarsh(_ site: Directory.Stop,_ reserve: Clearing) {
+    func restoreMarsh(_ site: Directory.Stop,_ reserve: Clearing,_ gates: [(Point,Point)]) {
         let cx = Int((site.x+half)/step), cz = Int((site.z+half)/step)
         let r = Int(ceil(1840/step))
         for j in max(0,cz-r)...min(side-1,cz+r) {
@@ -124,6 +124,17 @@ final class Landscape {
                 let p = Point(Double(grid[k]),Double(grid[k+2]))
                 let v = p-site.center
                 let weight = fade(1590,1100,abs(v.x))*fade(1620,1140,abs(v.y))
+                // Retain the dry embankment only where a road leaves town.
+                // Leave enough run for a legal ramp before the first inlet.
+                for (gate,outward) in gates {
+                    let along = simd_dot(p-gate,outward)
+                    let q = gate+outward*min(330,max(0,along))
+                    let shoulder = fade(111,step,simd_distance(p,q))
+                    if shoulder>0 {
+                        let h = Double(grid[k+1])
+                        grid[k+1] = Float(blend(h,max(h,site.y),shoulder))
+                    }
+                }
                 if weight==0 || reserve.contains(p) { continue }
                 let n = noise(p.x/320,p.y/320)+0.32*noise(p.x/88,p.y/88)
                 let side = v.y>0 ? 1.0:-1.0

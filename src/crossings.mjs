@@ -1,13 +1,24 @@
 // Heights are measured from the city datum. The shipping reach leads to the
 // freight berths. Approach traffic joins the street network at inland nodes.
+export const roadGrade=.07, railGrade=.03
 export function crossings(p){
   return p.bridges.map(j=>{
     const west=p.nodes.get('-1/0/'+j),east=p.nodes.get('1/0/'+j)
     const shipping=j>=7, deck=shipping?62:21, thick=shipping?3.16:2.04
     const mid=(west.x+east.x)/2,z=west.z
     const half=(east.x-west.x)*(shipping?.39:.35)
-    const end=s=>p.nodes.get([s,shipping?6:3,j].join('/'))
-    const from=end(-1),to=end(1),left=mid-half,right=mid+half
+    const left=mid-half,right=mid+half
+    // Narrow blocks may need an extra approach block on just one bank.
+    // Retain the level deck throughout the navigation opening.
+    const end=s=>{
+      const head=s<0?left:right
+      for(let i=shipping?6:3;i<=15;i++){
+        const n=p.nodes.get([s,i,j].join('/'))
+        if(n && (n.x-head)*s*roadGrade>=deck-.169)return n
+      }
+      throw Error("Insufficient approach run at "+j)
+    }
+    const from=end(-1),to=end(1)
     const height=x=>.169+(deck-.169)*Math.max(0,Math.min(1,(x-from.x)/(left-from.x),(to.x-x)/(to.x-right)))
     const opening=shipping?65:48
     return {j,z,from,to,deck,thick,mid,half,left,right,opening,height,shipping}
@@ -46,7 +57,7 @@ export function spanParts(p,{strip,box,make}){
       const tower=mid+side*opening
       // Locate each land pier inside a block, clear of the cross streets
       // and railway. No intermediate support enters the navigable channel.
-      const nodes=[...p.nodes.values()].filter(n=>n.j===j&&n.s===side&&n.i<=from.i).sort((a,b)=>a.i-b.i)
+      const nodes=[...p.nodes.values()].filter(n=>n.j===j&&n.s===side&&n.i<=(side<0?from:to).i).sort((a,b)=>a.i-b.i)
       for(let i=1;i<nodes.length;i++){
         const a=nodes[i-1],b=nodes[i]
         for(const t of [.21,.5,.79]){

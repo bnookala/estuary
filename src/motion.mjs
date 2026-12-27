@@ -58,11 +58,16 @@ export function makeTraffic(plan){
   for(let j=0;j<spans.length-1;j++){
     const south=spans[j+1],north=spans[j],loop=[]
     for(const s of [1,-1]){
-      const a=s===1?north:south,b=s===1?south:north,i=Math.max(a.from.i,b.from.i)
+      const a=s===1?north:south,b=s===1?south:north,i=a.shipping||b.shipping?6:3
       const point=(col,row)=>trafficNodes.get([s,col,row].join('/'))
-      for(let k=a.from.i;k<i;k++)if(point(k,a.j))loop.push(point(k,a.j))
+      const start=(s<0?a.from:a.to).i,end=(s<0?b.from:b.to).i
+      for(let k=start;k!==i;k+=Math.sign(i-start))if(point(k,a.j))loop.push(point(k,a.j))
       for(let row=a.j;row!==b.j;row+=s)loop.push(point(i,row))
-      for(let k=i;k>=b.from.i;k--)if(point(k,b.j))loop.push(point(k,b.j))
+      loop.push(point(i,b.j))
+      for(let k=i;k!==end;){
+        k+=Math.sign(end-i)
+        if(point(k,b.j))loop.push(point(k,b.j))
+      }
     }
     for(const path of [loop,[...loop].reverse()]){
       const route=line(path,true)

@@ -1,6 +1,7 @@
 import districtData from '../research/layouts.json' with {type:'json'}
 import {mix,dice,clamp} from './plan.mjs'
 import {stops} from './land.mjs'
+import {roadGrade,railGrade} from './crossings.mjs'
 import {waterLevel} from './marine.mjs'
 
 export function districts(p,land,parts){
@@ -17,6 +18,8 @@ export function districts(p,land,parts){
     parts.push({mesh,x:at.x,y,z:at.z,w,h,d,c,m,level,a,l:0,r:0,slope,q:rnd(),group:0})
   }
   function line(a,b,w,y,end,c,m=0,h=0,detail=0,extra=0){
+    if((m===5||m===7)&&Math.abs(end-y)>delta(a,b)*(m===7?railGrade:roadGrade)+1e-6)
+      throw Error("Regional alignment exceeds grade limit")
     part(h?'block':'surface',lerp(a,b,.5),y,w,h||1,delta(a,b)+extra,c,m,detail,-Math.atan2(b.x-a.x,b.z-a.z),end-y)
   }
   function tree(at,y,size,s,level=1){
@@ -363,7 +366,7 @@ export function districts(p,land,parts){
         const l=west[4][8],r=east[4][0]
         for(const [a,dir] of [[l,-1],[r,1]]){
           const dock=at(dir*95,0),h=at(dir*128,0)
-          const access=at(dir*238,0)
+          const access=at(dir*266,0)
           line(a,access,12,8.21,8.21,pave,5,1)
           line(access,h,12,8.21,waterLevel+2.4,pave,5,1)
           line(h,dock,17,waterLevel+.5,waterLevel+.5,light,6,1.9)
@@ -479,45 +482,101 @@ export function districts(p,land,parts){
   // County roads meet actual perimeter junctions. The islands are served
   // by water. Elevate viaducts above inlets before smoothing the approaches.
   rnd=dice(p.seed^91242)
+  // The optional browser preview has a separate terrain mesh. Search
+  // transverse offsets on that mesh, then fit each candidate to the two
+  // junctions using actual segment lengths, including bends.
   function connect(a,b){
-    const u=delta(a,b),n=Math.ceil(u/32),bearing=Math.atan2(b.z-a.z,b.x-a.x)
-    const grade=[]
-    for(let i=0;i<=n;i++){
-      const t=i/n
-      const q=offset(a,bearing,t*u,Math.sin(t*pi)**2*(148*Math.sin(6.28*t+p.phase)+60*Math.cos(12.56*t)))
-      const core=Math.abs(q.x)<3300&&Math.abs(q.z)<2960
-      const landY=core?-.03:ground(q.x,q.z)
-      const y=core?.23:Math.max(landY+.62,landY< -1?24:landY+.62)
-      grade.push({...q,landY,y})
+    const distance=delta(a,b),bearing=Math.atan2(b.z-a.z,b.x-a.x)
+    const groundAt=q=>Math.abs(q.x)<3300&&Math.abs(q.z)<2960?-.03:ground(q.x,q.z)
+    const count=Math.ceil(distance/145),step=distance/count
+    const at=(i,k)=>offset(a,bearing,step*i,step*k*.71)
+    const cap=roadGrade-.0001
+    let grade,best=Infinity
+    function consider(points){
+      for(let j=0;j<2;j++){
+        const next=[a]
+        for(let i=1;i<points.length;i++){
+          const u=points[i-1],v=points[i]
+          next.push(lerp(u,v,.25),lerp(u,v,.75))
+        }
+        points=next.concat(b)
+      }
+      const list=[{...a,landY:groundAt(a),min:-Infinity}]
+      for(let j=1;j<points.length;j++){
+        const u=points[j-1],v=points[j],n=Math.ceil(delta(u,v)/22)
+        for(let k=1;k<=n;k++){
+          const q=k===n?v:lerp(u,v,k/n),prev=list.at(-1)
+          const landY=groundAt(q),rise=cap*delta(prev,q)
+          const wet=[0,.25,.5,.75,1].some(t=>groundAt(lerp(prev,q,t))<waterLevel+1)
+          if(wet)prev.min=24
+          list.push({...q,landY,rise,wet,min:wet?24:-Infinity})
+        }
+      }
+      const n=list.length-1,first=list[0],last=list[n]
+      for(const q of [first,last])q.min=Math.max(q.min,q.landY+.24)
+      for(let i=1;i<=n;i++)list[i].min=Math.max(list[i].min,list[i-1].min-list[i].rise)
+      for(let i=n-1;i>=0;i--)list[i].min=Math.max(list[i].min,list[i+1].min-list[i+1].rise)
+      if(first.min>first.landY+.24001||last.min>last.landY+.24001)return
+      first.y=first.min
+      for(let i=1;i<=n;i++){
+        const q=list[i]
+        q.y=Math.min(list[i-1].y+q.rise,Math.max(q.min,q.landY+.62))
+      }
+      last.y=last.min
+      let cost=0
+      for(let i=n;i>0;i--){
+        const q=list[i],prev=list[i-1]
+        prev.y=Math.min(prev.y,q.y+q.rise)
+        const gap=(q.y+prev.y)/2-groundAt(lerp(prev,q,.5))
+        cost+=delta(q,prev)*(q.wet||gap< -4?10:gap>5?2+.16*(gap-5):1)
+      }
+      if(cost<best){best=cost;grade=list}
     }
-    // A route over high relief follows a cut or passes into the slope.
-    // Constrain the profile in both directions from real street junctions,
-    // then propagate minimum clearances outward from navigable water.
-    const climb=u/n*.113
-    grade[0].y=grade[0].landY+.24
-    grade[n].y=grade[n].landY+.24
-    for(let i=1;i<n;i++){
-      const q=grade[i],v=grade[i-1].y
-      q.y=clamp(q.y,v-climb,v+climb)
-      const limit=grade[n].y
-      q.y=clamp(q.y,limit-climb*(n-i),limit+climb*(n-i))
+    consider([a,b])
+    for(const contour of [true,false]){
+      let row=new Map([[0,{price:0,q:a,y:groundAt(a),turn:0}]])
+      for(let i=1;i<=count;i++){
+        const next=new Map(),width=Math.min(i*2,(count-i)*2,38)
+        for(let k=-width;k<=width;k++){
+          const q=i===count?b:at(i,k),y=groundAt(q)
+          let winner
+          for(let j=k-2;j<=k+2;j++){
+            const last=row.get(j)
+            if(!last)continue
+            const run=delta(last.q,q),turn=Math.atan((k-j)*.71)
+            const slope=Math.abs(y-last.y)/run
+            const wet=Math.min(y,groundAt(lerp(last.q,q,.5)))<waterLevel+1
+            const rate=wet?10:1+(contour?Math.min(9,Math.max(0,slope-cap)*38):0)
+            const price=last.price+run*rate+120*(turn-last.turn)**2
+            if(!winner||price<winner.price)winner={q,y,turn,price,last}
+          }
+          next.set(k,winner)
+        }
+        row=next
+      }
+      let points=[]
+      for(let node=row.get(0);node;node=node.last)points.push(node.q)
+      consider(points.reverse())
     }
-    for(let i=0;i<=n;i++)if(grade[i].landY< -1){
-      for(let k=Math.max(0,i-1);k<=Math.min(n,i+1);k++)grade[k].y=Math.max(grade[k].y,24)
+    if(!grade||best>distance*2)for(const shift of [-.25,.25,-.5,.5,-.8,.8]){
+      const route=Array.from({length:count+1},(_,i)=>offset(a,bearing,step*i,shift*distance*Math.sin(pi*i/count)))
+      route[0]=a
+      route[count]=b
+      consider(route)
     }
-    for(let i=1;i<=n;i++)grade[i].y=Math.max(grade[i].y,grade[i-1].y-climb)
-    for(let i=n-1;i>=0;i--)grade[i].y=Math.max(grade[i].y,grade[i+1].y-climb)
+    if(!grade)throw Error("Insufficient approach length")
+    const n=grade.length-1
     for(let i=1;i<=n;i++){
-      const from=grade[i-1],to=grade[i]
+      const from=grade[i-1],to=grade[i],angle=Math.atan2(to.z-from.z,to.x-from.x)
       if(from.landY>from.y+4&&to.landY>to.y+4)continue
-      if((from.landY>from.y)!==(to.landY>to.y)){
+      if((from.landY>from.y+4)!==(to.landY>to.y+4)){
         const mouth=lerp(from,to,.5),h=(from.y+to.y)/2
-        part('block',mouth,h,14,7.8,3.6,0x85847c,6,0,bearing+pi/2)
-        part('block',mouth,h,10.4,6.1,3.9,0x27282b,0,0,bearing+pi/2)
+        part('block',mouth,h,14,7.8,3.6,0x85847c,6,0,angle+pi/2)
+        part('block',mouth,h,10.4,6.1,3.9,0x27282b,0,0,angle+pi/2)
       }
       line(from,to,11.9,from.y-1.66,to.y-1.66,0x8e8e80,6,1.64,0,.55)
       line(from,to,9.3,from.y,to.y,pave,5,0,0,.24)
-      if(from.y-from.landY>5&&i%3===1)part('block',from,Math.max(-5,from.landY-2),3.1,from.y-Math.max(-5,from.landY-2)-.7,5,light,6,0,bearing)
+      if(from.y-from.landY>5&&i%3===1)part('block',from,Math.max(-5,from.landY-2),3.1,from.y-Math.max(-5,from.landY-2)-.7,5,light,6,0,angle)
       if(Math.min(from.landY,to.landY)<-3.18)crossWater.push({from,to})
     }
     connections.push(grade)

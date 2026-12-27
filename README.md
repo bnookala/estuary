@@ -72,7 +72,7 @@ The **Destinations** menu shows the fictional catchment population, size class a
 
 ![Forested creek and hillside town](previews/Creek.jpg)
 
-At seed 1847 the native generator produces 11,617 building volumes, 4,286 town and fringe street segments, 12 streams and 580,981 forest conifers beyond the original port asset. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
+At seed 1847 the native generator produces 11,605 building volumes, 4,286 town and fringe street segments, 12 streams and 581,062 forest conifers beyond the original port asset. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
 
 ## Continuous cruise
 
@@ -84,7 +84,22 @@ Press **5** to follow an eastbound corridor. The flight starts at 250 m/s, with 
 
 The current camera fades scenery into haze at 13.8 km. A new forward square is requested 32.768 km from its nearest edge. At 250 m/s that leaves about 76 seconds before it can appear. Both neighbours stay available for reversals. Cruise supports movement along one axis. A turning route would need a two-dimensional set of visible and predicted regions. A higher, clearer view would also need cheaper distant terrain and skyline levels.
 
-A release-build test on an M3 Max advanced 1,048.576 km in 32 steps. For seed 1847 the 33 sampled centre squares averaged about 91 ms each to generate and the three resident scenery buffers peaked at 69.1 MiB. The fixed viewer scene retains a separate 111.5 MiB Metal buffer. These counts exclude temporary CPU storage, render targets, command buffers in flight and driver overhead. They measure generation and cache size, independent of the display frame rate. See [CruiseTests.swift](Native/Tests/CruiseTests.swift) for boundary comparisons, release checks and replay.
+A release-build test on an M3 Max advanced 1,048.576 km in 32 steps. For seed 1847 the 33 sampled centre squares averaged about 166 ms each to generate and the three resident scenery buffers peaked at 69.4 MiB. The fixed viewer scene retains a separate 111.8 MiB Metal buffer. These counts exclude temporary CPU storage, render targets, command buffers in flight and driver overhead. They measure generation and cache size, independent of the display frame rate. See [CruiseTests.swift](Native/Tests/CruiseTests.swift) for boundary comparisons, release checks and replay.
+
+## Terrain and transport
+
+[RoutePlanner.swift](Native/EstuaryKit/RoutePlanner.swift) samples the same terrain triangles used for rendering. For each regional link it compares the direct line with routes that follow contours, approach from a different town junction where available, or take a longer climb. It rounds bends before measuring horizontal distance, slope and cost. It also reserves existing streets and the winning routes as it goes. This is a bounded search and can miss a cheaper alignment outside its search corridor.
+
+| Constraint | Planning rule |
+| --- | --- |
+| Ordinary ground | 1 cost unit per metre |
+| Water crossing or tunnel | 10 units per metre |
+| Roads | Maximum 7% grade |
+| Rail | Maximum 3% grade |
+
+The planner adds costs for tall supports and substantial earthworks. It treats cuts deeper than 4 m as tunnels. Each candidate must meet its junctions at their original height and clear crossings within the grade limit. The existing port and Northglass railways are level. Both the native generator and the port authoring tools check the limits. The optional browser preview uses a smaller search on its separate terrain mesh.
+
+In the original seed, the road to Reedbank enters from the west, and the Wheatland road turns inland at Lake Orra. The regional roads between towns now cover about 97 km, including about 314 m over open water. The six port bridges, local streets and narrow streams are outside this figure. The previous regional network covered about 81 km with 5.9 km over open water. [RouteTests.swift](Native/Tests/RouteTests.swift) checks the rendered grades, detours, unavoidable crossings and the default route’s open-water distance.
 
 ## Water crossings
 
@@ -238,4 +253,4 @@ The second command reads the existing FootprintPack decoder from the supplied ch
 
 ## Current scope
 
-The terrain is finite and generated at startup. Geometry is culled by distance and tile. This version keeps the region in memory. Clusters of repeating buildings, stylised vegetation and abrupt detail transitions are visible at low altitude. Traffic follows illustrative routes and can overlap. The large ships remain at their berths. Free flight follows terrain but can enter structures. The native renderer uses daylight, with additional lighting modes and finer street animation available in the web preview.
+The fixed route loads at startup and remains in memory. Cruise streams additional terrain along the east-west corridor. Geometry is culled by distance and tile. Clusters of repeating buildings, stylised vegetation and abrupt detail transitions are visible at low altitude. Traffic follows illustrative routes and can overlap. The large ships remain at their berths. Free flight follows terrain but can enter structures. The native renderer uses daylight, with additional lighting modes and finer street animation available in the web preview.

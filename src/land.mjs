@@ -10,7 +10,7 @@ export const stops=[
   ['Lake Orra','basin','basin_corridors',-14300,-7600,34,1750,940,0,146],
   ['Azhar','desert','courtyard_blocks',-15800,-14500,205,932,780,0,28],
   ['Northglass','snow','station_chain',-9200,-18200,680,1730,780,0,-25],
-  ['Col du Lys','mountains','hillside_steps',-1170,-16700,544,1240,650,-.083,18],
+  ['Col du Lys','mountains','hillside_steps',-1170,-16700,544,1240,650,-.064,18],
   ['Alder Fell','hills','high_streets',6380,-12900,263,1790,810,-.018,-20],
   ['Belrive','valley','boulevard_cuts',12160,-7100,62,1230,1050,0,25],
   ['Reedbank','wetland','lane_grid',14580,990,5,1230,770,0,-23],

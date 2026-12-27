@@ -1,4 +1,4 @@
-import {spanParts} from './crossings.mjs'
+import {crossings,spanParts,roadGrade,railGrade} from './crossings.mjs'
 import {harbour,waterLevel,makeFleet} from './marine.mjs'
 import {dice,mix,clamp,plan} from './plan.mjs'
 
@@ -34,6 +34,8 @@ export function buildWorld(seed=1847) {
   // Yaw rotates local +X towards +Z. Longitudinal strip runs along local +Z.
   function strip(a,b,w,y,c,m=0,level=0,h=0,slope=0,extra=0) {
     const dx=b.x-a.x,dz=b.z-a.z
+    if((m===5||m===7)&&Math.abs(slope)>Math.hypot(dx,dz)*(m===7?railGrade:roadGrade)+1e-6)
+      throw Error("Port alignment exceeds grade limit")
     make(h?'block':'surface',(a.x+b.x)/2,y,(a.z+b.z)/2,w,h||1,Math.hypot(dx,dz)+extra,c,m,level,-Math.atan2(dx,dz),0,0,slope)
   }
   function land(x1,x2,x3,x4,z1,z2,y,c,m=4) {
@@ -491,11 +493,13 @@ export function buildWorld(seed=1847) {
     box(x+2*s,-.79,z,4,.44,14,0xe6b33f)
     box(x+14*s,-.8,z,12,4.8,10,0x7298aa,14,1)
     box(x+14*s,4,z,15,.32,13,0x2d777d)
-    strip({x:x+20*s,z},{x:x+31*s,z},6,-.76,concrete,6,1,.18,.79)
+    strip({x:x+20*s,z},{x:x+32*s,z},6,-.76,concrete,6,1,.18,.79)
     for(const dz of [-8,8])make('drum',x+s,-3.95,z+dz,.67,5.5,.67,steel,0,1)
   }
   pad(0,waterLevel,0,88000,88000,0x34616c,10)
   spanParts(p,{strip,box,make})
+  const spansByRow=new Map(crossings(p).map(s=>[s.j,s]))
+  const approach=n=>spansByRow.get(n.j)[n.s<0?'from':'to'].i
   for(const e of edges.values()){
     const {a,b,w,kind}=e
     if(kind==='bridge')continue
@@ -503,7 +507,7 @@ export function buildWorld(seed=1847) {
     const ang=-Math.atan2(b.x-a.x,b.z-a.z),nx=Math.cos(ang),nz=Math.sin(ang)
     strip(a,b,w+4.8,.127,0xb5b2a9,6,0,0,0,4)
     strip(a,b,w,main?.169:.155,asphalt,5,0,0,0,.1)
-    if(a.j===b.j&&p.bridges.includes(a.j)&&Math.max(a.i,b.i)<=(a.j>=7?6:3))continue
+    if(a.j===b.j&&p.bridges.includes(a.j)&&Math.max(a.i,b.i)<=approach(a))continue
     if(main||len>118){
       for(const k of [-1,1])for(let u=17;u<len-10;u+=38){
         make('lamp',mix(a.x,b.x,u/len)+nx*k*(w/2+1),.17,mix(a.z,b.z,u/len)+nz*k*(w/2+1),1.3,8.3,2.2,steel,0,2,ang+k*pi/2)
@@ -515,7 +519,7 @@ export function buildWorld(seed=1847) {
     const main=p.bridges.includes(n.j),q=[0,3,6,10].includes(n.i)
     const w=q?15:n.i>11?6:7.5,d=main?15:Math.abs(n.j)>11?6:7.5
     pad(n.x,.19,n.z,w+.34,d+.34,asphalt,0)
-    if(main&&n.i<(n.j>=7?6:3))continue
+    if(main&&n.i<approach(n))continue
     if((q||main)&&n.links.length>=3){
       for(const id of n.links){
         const to=p.nodes.get(id),dx=to.x-n.x,dz=to.z-n.z
