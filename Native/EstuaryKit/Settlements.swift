@@ -136,7 +136,7 @@ final class Settlements {
     }
     private func tree(_ p: Point,_ h: Double,_ level: Int = 1) {
         let y = map.ground(p)
-        if y<(s.i==0 ? -0.15:0.12) || y>1330 || map.creeks.contains(where:{$0.site==s.i && $0.bankDistance(p)<2}) { return }
+        if y<(s.i==0 ? -0.15:0.12) || y>1330 || map.isWet(p) || map.creeks.contains(where:{$0.site==s.i && $0.bankDistance(p)<2}) { return }
         let conifer = snow || steep || (s.geo=="hills" && rand()<0.54)
         let palm = sand || (s.geo=="beach" && rand()<0.55)
         let mesh = conifer ? "spruce":palm ? "fanpalm":"crown"
@@ -403,7 +403,7 @@ final class Settlements {
             var path = [Point]()
             for k in 0...n {
                 let p = k==n ? v:lerp(u,v,Double(k)/Double(n))
-                if railway.near(p) || map.ground(p)<1.5 || map.creeks.contains(where:{$0.site==s.i && $0.bankDistance(p)<39}) { return }
+                if railway.near(p) || map.isWet(p) || map.ground(p)<1.5 || map.creeks.contains(where:{$0.site==s.i && $0.bankDistance(p)<39}) { return }
                 if let prev = path.last,abs(map.ground(p)-map.ground(prev))>Alignment.road.grade*simd_distance(p,prev) { return }
                 path.append(p)
             }
@@ -451,7 +451,7 @@ final class Settlements {
                 let span: Point = along*0.42
                 let half: Point = out*size/2
                 let corners: [Point] = [center+span,center-span,center+half,center-half]
-                if corners.allSatisfy({abs(map.ground($0)-s.elevation($0))<0.04}) {
+                if !map.isWet(center) && corners.allSatisfy({ !map.isWet($0) && abs(map.ground($0)-s.elevation($0))<0.04 }) {
                     groundPlate(center,size-2,width-12,angle,color([0xac9e53,0x9aa150,0xb6a46a,0x70803c]),34,0.075)
                 }
             }
@@ -459,8 +459,14 @@ final class Settlements {
     }
 
     private func homestead(_ gate: Point,_ p: Point,_ angle: Double,_ h: Double,_ farm: Bool) {
-        guard abs(h-map.ground(gate)+0.04)<=Alignment.road.grade*simd_distance(gate,p) else { return }
+        guard !map.isWet(p), abs(h-map.ground(gate)+0.04)<=Alignment.road.grade*simd_distance(gate,p) else { return }
         let w = farm ? 23.0:13, d = farm ? 15.0:11, high = farm ? 5.0:3.4
+        if map.hydrology != nil {
+            for t in [0.0,0.25,0.5,0.75] where map.isWet(lerp(gate,p,t)) { return }
+            for x in [-w/2,w/2] {
+                for z in [-d/2,d/2] where map.isWet(offset(p,angle,x,z)) { return }
+            }
+        }
         let shade = farm ? 0x954731:color([0xf1e5cf,0xbda78d,0xb2bcbc,0xd0b7a0])
         line(gate,p,3.7,map.ground(gate)+0.1,h+0.14,0xad9c7f,6)
         part("block",p,h-1.45,w+0.5,1.7,d+0.5,0x847b70,6,0,angle)
@@ -469,6 +475,7 @@ final class Settlements {
         if farm {
             for k in [-4.0,4] {
                 let q = offset(p,angle,k,14)
+                if map.isWet(q) { continue }
                 part("cistern",q,map.ground(q)-0.3,7,11,7,0xe0dacd)
             }
         }
@@ -895,11 +902,15 @@ final class Settlements {
         for e in roads[reserved...] { reservation.add(e.a,e.b) }
         reserved = roads.count
         let planner = RoutePlanner(creeks:map.creeks,reserve:reservation,
-                                   limit:map.cruise==nil ? 27648:CruiseColumn.width/2,ground:map.ground)
+                                   limit:map.cruise==nil ? 27648:CruiseColumn.width/2,waterLevel:map.waterLevel,ground:map.ground)
         func junction(_ p: Point) -> Double {
             if let h = junctionHeights[p] { return h }
             if map.cruise==nil && outward[p]==nil { return 0.169 }
-            return map.ground(p)+0.24
+            let datum = map.ground(p)+0.24
+            if map.cruise?.procedural == true && max(abs(p.x),abs(p.y))>=CruiseColumn.width/2 {
+                return max(datum,map.crossingDatum(p))
+            }
+            return datum
         }
         func exit(_ p: Point) -> Point {
             if let direction = outward[p] { return direction }
@@ -941,11 +952,11 @@ final class Settlements {
             let from = map.cruise != nil && outward[a]==nil ? route.length:first.distance
             let to = map.cruise != nil && outward[b]==nil ? route.length:route.length-last.distance
             let run = min(from,to)
-            if last.water { waterSpans += 1 }
+            if last.water || last.creek { waterSpans += 1 }
             // On flat urban ground an old county route becomes a public
             // avenue. Keep grade-separated bridges and cuttings protected.
             let avenue = map.cruise.map {
-                run>=350 && !express && !last.water && !first.water &&
+                run>=350 && !express && !last.water && !first.water && !last.creek && !first.creek &&
                 abs(y-first.ground)<1.1 && abs(end-last.ground)<1.1 &&
                 $0.metro.sample((u+v)/2+$0.origin,elevation:first.ground).density>0.26
             } ?? false
@@ -956,11 +967,12 @@ final class Settlements {
             else if express || run<350 { form = .divided }
             else { form = .country }
             let width = form.width
-            if map.cruise != nil && run>480 && form != .expressway && !first.creek &&
+            if map.cruise != nil && run>480 && form != .expressway &&
+                !first.creek && !last.creek && !first.water && !last.water &&
                 first.ground>1 && abs(y-first.ground)<1 && i%5==0 {
                 turnoffs.append((u,Point(-sin(angle),cos(angle)),y))
             }
-            roads.append(.init(a:u,b:v,form:form,boulevard:avenue))
+            roads.append(.init(a:u,b:v,form:form,boulevard:avenue,levels:Point(y,end)))
             if first.ground>y+4 && last.ground>end+4 { continue }
             if (first.ground>y+4) != (last.ground>end+4) {
                 let p = (u+v)/2
@@ -1008,7 +1020,7 @@ final class Settlements {
                     let gate = lerp(e.a,e.b,(Double(i)+0.46+0.18*(rand()-0.5))/Double(n))
                     let p = gate+side.normal*(24+rand()*10)
                     let drift = map.noise(p.x/233,p.y/217)
-                    if clear.contains(p) || map.ground(p)<1 || abs(map.ground(p)-s.elevation(p))>0.04 { continue }
+                    if clear.contains(p) || map.isWet(p) || map.ground(p)<1 || abs(map.ground(p)-s.elevation(p))>0.04 { continue }
                     let shore = (s.geo=="coast" || s.geo=="beach") && side.normal.y>0.42
                     let rate = 0.17+0.26*profile.mass+drift*0.47
                     if !shore && rand()<rate && !industrial.contains(where:{simd_distance($0.point,p)<80}) &&
@@ -1120,7 +1132,8 @@ final class Settlements {
             if ["crown","spruce","fanpalm","reeds"].contains(tile.mesh) {
                 var write = 0
                 for start in stride(from:0,to:values.count,by:16) {
-                    if railway.near(Point(Double(values[start]),Double(values[start+2]))) { continue }
+                    let p = Point(Double(values[start]),Double(values[start+2]))
+                    if railway.near(p) || (map.hydrology != nil && map.isWet(p)) { continue }
                     if write != start { for i in 0..<16 { values[write+i] = values[start+i] } }
                     write += 16
                 }
@@ -1168,6 +1181,7 @@ final class Settlements {
             state = region.seed ^ UInt32(site.i*21859)
             links.removeAll(keepingCapacity:true)
             let gates = try town()
+            for gate in [gates.west,gates.east,gates.north,gates.south] { map.protectApproach(gate) }
             towns.append(gates)
             outward[gates.west] = Point(-1,0)
             outward[gates.east] = Point(1,0)
@@ -1619,7 +1633,7 @@ private extension Settlements {
             let seed = planKey(c,planSeed)
             let site = PublicSpace.fit(edges,center:c,seed:seed,jobs:field.activity,density:density,town:s,
                 ground:{ self.s.elevation($0) },blocked:{ p in
-                    self.s.i != 0 && (abs(self.map.ground(p)-self.s.elevation(p))>0.17 ||
+                    self.s.i != 0 && (self.map.isWet(p) || abs(self.map.ground(p)-self.s.elevation(p))>0.17 ||
                         self.map.creeks.contains { $0.site==self.s.i && $0.bankDistance(p)<4 })
                 })
             guard let site else { continue }
@@ -1715,6 +1729,7 @@ private extension Settlements {
                     i = j
                     guard lot.depth>=12.6 && lot.width>=7.5 else { continue }
                     let p = lot.door+walk.normal*((reserve+rear)/2)
+                    if map.hydrology != nil && (map.isWet(p) || lot.corners.contains(where:map.isWet)) { continue }
                     if let yard, !works && simd_distance(yard,p)<153 { continue }
                     if snow && abs(p.y-s.z)<55 && abs((p.x-s.x).remainder(dividingBy:984))<88 { continue }
                     if id=="boulevard_cuts" && face.sides.contains(where:{simd_distance($0.a,p)<24}) { continue }

@@ -7,6 +7,7 @@ enum Alignment {
     var grade: Double { self == .road ? 0.07:0.03 }
     static let sea = -3.18
     static let deck = 24.0
+    static let inlandClearance = 8.0
     static let structureCost = 10.0
 }
 
@@ -52,11 +53,13 @@ struct RoutePlanner {
     let mode: Alignment
     let limit: Double
     // A shared deck must satisfy the shorter, inside rail on curves.
+    let waterLevel: ((Point) -> Double?)?
     var trackOffset = 0.0
     var minimumLevel: ((Point)->Double)?
 
     init(mode: Alignment = .road, creeks: [Creek] = [], reserve: RoadReserve = RoadReserve(),
-         limit: Double = 27648, ground: @escaping (Point) -> Double) {
+         limit: Double = 27648, waterLevel: ((Point) -> Double?)? = nil, ground: @escaping (Point) -> Double) {
+        self.waterLevel = waterLevel
         self.mode = mode
         self.creeks = creeks
         self.reserve = reserve
@@ -75,6 +78,11 @@ struct RoutePlanner {
         if s.y < Alignment.sea+1 {
             s.water = true
             s.deck = Alignment.deck
+        }
+        // Inland water has its own falling profile above the sea datum.
+        if let stage = waterLevel?(p), stage>Alignment.sea {
+            s.deck = max(s.deck,stage+Alignment.inlandClearance)
+            s.creek = true
         }
         for creek in creeks {
             let q = p-creek.origin
@@ -130,14 +138,33 @@ struct RoutePlanner {
                 let a = points[i-1]
                 run += simd_distance(a,p)
                 // A stream or a sliver of open water may lie between vertices.
+                var previous = a, priorCreek = false
+                var deck = -Double.infinity
                 for j in 0...4 {
-                    let probe = survey(a+(p-a)*(Double(j)/4))
-                    if !probe.water && !probe.creek { continue }
+                    let at = a+(p-a)*(Double(j)/4)
+                    let probe = survey(at)
+                    // The highest point on a falling river can be just
+                    // inside the bank, between two regular probes. Locate
+                    // the wet edge to within 1.4 mm on a 22 m span.
+                    if j>0 && priorCreek != probe.creek, let waterLevel {
+                        var wet = probe.creek ? at:previous
+                        var dry = probe.creek ? previous:at
+                        for _ in 0..<12 {
+                            let mid = (wet+dry)*0.5
+                            if let h = waterLevel(mid), h>Alignment.sea {
+                                wet = mid
+                                deck = max(deck,h+Alignment.inlandClearance+0.002)
+                            } else { dry = mid }
+                        }
+                    }
+                    previous = at
+                    priorCreek = probe.creek
                     water = water || probe.water
                     creek = creek || probe.creek
-                    floor[i] = max(floor[i],probe.deck)
-                    floor[i-1] = max(floor[i-1],probe.deck)
+                    deck = max(deck,probe.deck)
                 }
+                floor[i] = max(floor[i],deck)
+                floor[i-1] = max(floor[i-1],deck)
             }
             if let level = minimumLevel { floor[i] = max(floor[i],level(p)) }
             stations.append(RouteSample(point:p,distance:run,ground:h,level:h+0.62,water:water,creek:creek))

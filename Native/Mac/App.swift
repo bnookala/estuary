@@ -423,7 +423,7 @@ enum Main {
               let folder = Bundle.main.resourceURL else { throw WorldError.deviceUnavailable }
         let setting = try String(contentsOf:folder.appendingPathComponent("Seed.txt"),encoding:.utf8)
         let arguments = CommandLine.arguments
-        let wild = arguments.count == 1 || ["--explore","--survey"].contains(arguments[1])
+        let wild = arguments.count == 1 || ["--journey","--inspect","--explore","--survey"].contains(arguments[1])
         let raw = ProcessInfo.processInfo.environment["ESTUARY_SEED"] ??
             (wild ? String(UInt32.random(in:1...UInt32.max)):setting.trimmingCharacters(in:.whitespacesAndNewlines))
         guard let seed = UInt32(raw) else { throw WorldError.invalidScene }
@@ -431,7 +431,7 @@ enum Main {
         let scene = try wild ? EstuaryScene(device:device,cruiseAssets:asset,seed:seed) :
             EstuaryScene(device:device,url:asset,seed:seed)
         let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
-        if arguments.count == 3 && ["--explore","--survey","--check","--flight","--creek","--approaches","--cruise","--districts","--scout","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(arguments[1]) {
+        if arguments.count == 3 && ["--journey","--inspect","--explore","--survey","--check","--flight","--creek","--approaches","--cruise","--districts","--scout","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(arguments[1]) {
             try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),mode:arguments[1])
             return
         }
@@ -453,7 +453,7 @@ enum Main {
     private static func check(_ renderer:EstuaryRenderer,_ queue:MTLCommandQueue,_ output:URL,mode:String) throws {
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
         let d = renderer.scene.directory
-        let hd = ["--explore","--survey","--districts","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
+        let hd = ["--journey","--inspect","--explore","--survey","--districts","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
         let w = hd ? 1920:1280, h = hd ? 1080:720
         func texture(_ format:MTLPixelFormat,_ mode:MTLStorageMode) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:w,height:h,mipmapped:false)
@@ -470,7 +470,7 @@ enum Main {
         target.depthAttachment.texture = depth
         target.depthAttachment.loadAction = .clear
         target.depthAttachment.clearDepth = 1
-        let wild = mode=="--explore" || mode=="--survey"
+        let wild = mode=="--journey" || mode=="--inspect" || mode=="--explore" || mode=="--survey"
         var shots = [(String,WorldCamera,Float)]()
         if !wild {
             shots = d.stops.enumerated().map { ("Town-\($0.offset)",WorldCamera($0.element.camera),Float(0)) }
@@ -532,7 +532,26 @@ enum Main {
         }
         if mode=="--districts" || mode=="--scout" { shots = ReviewPasses.shots(d,scout:mode=="--scout") }
         var coordinates = [String:Point]()
-        if wild {
+        var journey: IntercityFlight?
+        var roads = [(origin:Point,network:StreetNetworkMap)]()
+        if mode=="--journey" {
+            let env = ProcessInfo.processInfo.environment
+            let trip = try IntercityFlight(seed:UInt32(d.seed),pair:env["ESTUARY_PAIR"])
+            journey = trip
+            let views = try trip.shots(Int(env["ESTUARY_FRAMES"] ?? "1920") ?? 1920)
+            print("Seed",d.seed,trip.a.name,"to",trip.b.name,trip.a.location,trip.b.location)
+            try JSONEncoder().encode(views).write(to:output.appendingPathComponent("cameras.json"))
+            for view in views {
+                shots.append((view.id,view.camera,view.seconds))
+                coordinates[view.id] = view.point
+            }
+        } else if mode=="--inspect" {
+            guard let path = ProcessInfo.processInfo.environment["ESTUARY_CAMERAS"] else { throw WorldError.invalidScene }
+            for shot in try FlightCapture.load(path) {
+                shots.append((shot.id,shot.camera,shot.seconds))
+                coordinates[shot.id] = shot.point
+            }
+        } else if wild {
             let requested = ProcessInfo.processInfo.environment["ESTUARY_SUBJECT"] ?? "city"
             guard let subject = Exploration.Subject(rawValue:requested) else { throw WorldError.invalidScene }
             let path = try Exploration(seed:UInt32(d.seed),subject:subject)
@@ -646,6 +665,14 @@ enum Main {
                     try stream.prepare(east:p.x,south:p.y)
                     if wild {
                         for tile in stream.snapshot() where reported.insert(tile.column.index).inserted {
+                            if let trip = journey, let network = tile.directory.streetNetwork,
+                               tile.column.index==EstuaryCruise.index(trip.a.location) ||
+                               tile.column.index==EstuaryCruise.index(trip.b.location) {
+                                roads.append((tile.column.origin,network))
+                                print("Street graph",tile.column.index,network.regionalJunctions,"junctions",
+                                      network.connectors,"links",network.bridgeConnectors,"inland bridges",
+                                      network.servedMetres,"of",network.metroMetres,"metres served")
+                            }
                             print("Loaded",tile.column.index,tile.buildings,"buildings",tile.column.populations,
                                   "airport",tile.column.airport != nil,"repairs",tile.repairs,"warnings",tile.validation.warnings)
                         }
@@ -679,6 +706,15 @@ enum Main {
                     else { throw WorldError.renderFailed }
                 try jpeg.write(to:output.appendingPathComponent(name+".jpg"))
             }
+        }
+        if let trip = journey {
+            guard let path = StreetNetworkMap.route(from:trip.a.location,to:trip.b.location,tiles:roads),
+                  let first = path.first, let last = path.last,
+                  simd_distance(first,trip.a.location)<250, simd_distance(last,trip.b.location)<250
+            else { throw WorldError.invalidScene }
+            let length = zip(path,path.dropFirst()).reduce(0.0) { $0+simd_distance($1.0,$1.1) }
+            print("Road route",path.count,"vertices",length,"metres. Cache",stream.statistics)
+            try JSONEncoder().encode(path).write(to:output.appendingPathComponent("road.json"))
         }
         print("Verified",shots.count,"frames on",queue.device.name,"for seed",d.seed)
     }

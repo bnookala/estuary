@@ -123,6 +123,9 @@ struct RoadEdge {
     let a, b: Point
     let form: RoadForm
     var boulevard = false
+    /// Actual deck heights at the two ends of graded roads. A projected
+    /// crossing can be joined only when its decks meet at grade.
+    var levels: Point? = nil
 }
 enum LandUse: String {
     case detached, row, apartment, mixed, office, industry, civic, farm

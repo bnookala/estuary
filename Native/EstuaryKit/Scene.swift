@@ -77,6 +77,9 @@ struct Directory: Decodable {
     var farCity: FarCity? = nil
     var regionalRail: RegionalRail? = nil
     var metroRail: MetroRail? = nil
+    var streetNetwork: StreetNetworkMap? = nil
+    var waterfront: Waterfront.Summary? = nil
+    var inlandWater: InlandWater? = nil
     var publicSpaces = [PublicSpace]()
     var draws: [Batch]
     var tracks: [Track]
@@ -146,6 +149,7 @@ extension Directory {
         AirportPlan.installMeshes(to:&bytes,directory:&dir)
         RegionalRail.installMeshes(to:&bytes,directory:&dir)
         UrbanFabric.installMeshes(to:&bytes,directory:&dir)
+        Waterfront.installMeshes(to:&bytes,directory:&dir)
         let fir = Woodlands.firMesh()
         dir.meshes["conifer"] = .init(offset:bytes.store(fir),count:fir.count/7)
         dir.development = nil
@@ -208,6 +212,7 @@ public final class EstuaryScene {
         AirportPlan.installMeshes(to:&bytes,directory:&dir)
         RegionalRail.installMeshes(to:&bytes,directory:&dir)
         UrbanFabric.installMeshes(to:&bytes,directory:&dir)
+        Waterfront.installMeshes(to:&bytes,directory:&dir)
         profiles = Dictionary(uniqueKeysWithValues:dir.stops.map { site in
             let defaults = SettlementProfile.defaults(site,seed:seed)
             return (site.name,site.i==0 ? defaults:overrides[site.name] ?? defaults)

@@ -1,0 +1,80 @@
+[
+  {
+    "id": "hydrology",
+    "name": "Rivers and lakes",
+    "question": "Can you trace the channel through the valley and see where the water collects?",
+    "tags": ["Connected streams", "Level pools", "Broken channel", "Perched water", "Flooded lots"]
+  },
+  {
+    "id": "waterfront",
+    "name": "Urban waterfront",
+    "question": "Could someone walk from a city block onto a promenade, beach or pier?",
+    "tags": ["Street access", "Inviting shore", "Detached pier", "Blocked fairway", "Empty frontage"]
+  },
+  {
+    "id": "coast",
+    "name": "Wild coastline",
+    "question": "Do rocky points and stretches of sand fit the exposed coast and sheltered bays?",
+    "tags": ["Varied shoreline", "Natural headlands", "Uniform band", "Stray structures", "Ocean beach inland"]
+  },
+  {
+    "id": "roads",
+    "name": "Road connections",
+    "question": "Can you follow a local street through a collector to a regional route?",
+    "tags": ["Clear hierarchy", "Joined streets", "Near misses", "Unexplained dead ends", "Parallel waves"]
+  },
+  {
+    "id": "crossings",
+    "name": "Bridges and grades",
+    "question": "Do the approaches climb gradually and leave room for traffic beneath the deck?",
+    "tags": ["Smooth approach", "Clear channel", "Steep ramp", "Submerged deck", "Unnecessary span"]
+  },
+  {
+    "id": "rail",
+    "name": "Rail corridors",
+    "question": "Does the line follow the terrain and serve recognizable stations or freight yards?",
+    "tags": ["Station district", "Freight access", "Sharp bend", "Severed track", "Steep alignment"]
+  },
+  {
+    "id": "airport",
+    "name": "Airfields",
+    "question": "Can you follow an aircraft from a gate along a taxiway to a clear runway?",
+    "tags": ["Connected apron", "Convincing scale", "Obstructed strip", "Isolated gate", "Missing road access"]
+  },
+  {
+    "id": "city",
+    "name": "City growth",
+    "question": "Do distinct neighborhoods and job centers thin out naturally toward the countryside?",
+    "tags": ["Distinct centers", "Gradual outskirts", "Uniform density", "Abrupt edge", "Repeated districts"]
+  },
+  {
+    "id": "buildings",
+    "name": "Buildings and lots",
+    "question": "Do varied buildings face their streets and sit firmly on their lots?",
+    "tags": ["Varied rooflines", "Street frontage", "Repeated towers", "Lot overlap", "Floating foundations"]
+  },
+  {
+    "id": "parks",
+    "name": "Parks and recreation",
+    "question": "Do paths, sports grounds and green spaces fit the surrounding blocks and entrances?",
+    "tags": ["Usable paths", "Distinct activities", "Inaccessible park", "Empty rectangle", "Clipped field"]
+  },
+  {
+    "id": "terrain",
+    "name": "Landforms and fields",
+    "question": "Do ridges, valley floors and cultivated land fit together across the view?",
+    "tags": ["Readable relief", "Varied fields", "Artificial terrace", "Checkerboard", "Sudden biome change"]
+  },
+  {
+    "id": "vegetation",
+    "name": "Forests and banks",
+    "question": "Does tree cover respond to elevation, water and human clearing?",
+    "tags": ["Wooded slopes", "Streamside growth", "Bare ridges", "Repeated patches", "Trees in traffic"]
+  },
+  {
+    "id": "lod",
+    "name": "Distance and seams",
+    "question": "Do streets, roofs, woods and water stay continuous across tile edges and changes in viewing distance?",
+    "tags": ["Stable silhouette", "Seamless coverage", "Straight seam", "Vanishing roads", "Visible pop-in"]
+  }
+]

@@ -169,6 +169,11 @@ public final class EstuaryRenderer {
                                                     indexBuffer:buf,indexBufferOffset:d.indices+p.start*4)
                     }
                 }
+                if !sun, let water = d.inlandWater {
+                    encoder.setVertexBuffer(buf,offset:water.vertices,index:0)
+                    encoder.setVertexBuffer(buf,offset:water.instance,index:1)
+                    encoder.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:water.count)
+                }
                 for (i,g) in d.draws.enumerated() {
                     var limit = ranges[g.level]
                     if !tiles.isEmpty && g.skyline != nil {

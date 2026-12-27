@@ -72,7 +72,7 @@ enum Woodlands {
                         let rim = map.activeSites.isEmpty ? 10000 : max(abs(u-site.x)-site.w,abs(v-site.z)-site.d)
                         if rim < -440 && site.geo != "mountains" { continue }
                         let p = Point(u,v), h = map.ground(p)
-                        if h<(ecology == nil ? 64 : 0) || h>1790 || clear.contains(p) || map.airport?.contains(p,margin:48)==true { continue }
+                        if h<(ecology == nil ? 64 : 0) || map.isWet(p) || h>1790 || clear.contains(p) || map.airport?.contains(p,margin:48)==true { continue }
                         if d.metroRail?.near(p)==true { continue }
                         let east = u+(map.cruise?.east ?? 0)
                         let south = v+(map.cruise?.south ?? 0)
@@ -83,7 +83,9 @@ enum Woodlands {
                         let transition = fade(-380,210,rim+190*n)
                         let garden = site.geo=="mountains" ? 0.32:0.13
                         let wet = ecology.map { (0.39+0.89*$0.moisture)*(1-$0.arid) } ?? 1
-                        let cover = wet*grove*timberline*(0.14+0.79*high+0.46*(ecology?.river ?? 0))*blend(garden,1,transition)
+                        let trees = wet*grove*(0.14+0.79*high+0.46*(ecology?.river ?? 0))
+                        let riparian = map.riparian(p)*(0.24+0.59*grove)
+                        let cover = max(trees,riparian)*timberline*blend(garden,1,transition)
                         if rand()>cover { continue }
                         let slope = abs(map.ground(p+Point(8,0))-h)+abs(map.ground(p+Point(0,8))-h)
                         if let tile = map.cruise, slope<1.4,

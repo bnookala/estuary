@@ -75,7 +75,7 @@ struct RegionalRail {
     static func boundary(_ tile:CruiseColumn, east:Bool, map:Landscape) -> Stop {
         if tile.procedural, let p = east ? tile.railEast:tile.railWest {
             return Stop(name:east ? "East pass":"West pass",role:.boundary,p:p,axis:Point(1,0),
-                        level:max(Alignment.deck,map.ground(p)+1.1))
+                        level:max(Alignment.deck,map.ground(p)+1.1,map.crossingDatum(p)))
         }
         let pass = east ? tile.eastPass:tile.westPass
         var best = Double.infinity, p = pass
@@ -122,6 +122,7 @@ struct RegionalRail {
                     let p = center+axis*(sign*(half+d))
                     if reserve.contains(p) { return false }
                     if map.ground(p)<Alignment.sea+1 && level+d*0.028<Alignment.deck { return false }
+                    if let stage = map.waterLevel(p), level+d*0.028<stage+Alignment.inlandClearance { return false }
                     for creek in map.creeks where creek.bankDistance(p)<15 {
                         if level+d*0.028<creek.level(simd_dot(p-creek.origin,creek.direction))+8 { return false }
                     }
@@ -150,7 +151,7 @@ struct RegionalRail {
                             for w in (goods ? [-32.0,0,35,66,94]:[-32.0,0,12]) {
                                 let p = center+axis*(Double(k*half)/5)+side*w
                                 let h = map.ground(p)
-                                if h<0.1 || reserve.contains(p) || crosses(p) != nil ||
+                                if h<0.1 || map.isWet(p) || reserve.contains(p) || crosses(p) != nil ||
                                     map.creeks.contains(where:{ $0.bankDistance(p)<19 }) {
                                     valid = false; break survey
                                 }
@@ -175,7 +176,7 @@ struct RegionalRail {
                 for j in -3...3 {
                     let center = site.center+side*(330+Double(i)*83)+axis*Double(j*120)
                     let span = (-6...6).map { center+axis*Double(20*$0) }
-                    if span.contains(where:{ reserve.contains($0) || map.ground($0)<0 }) { continue }
+                    if span.contains(where:{ reserve.contains($0) || map.isWet($0) || map.ground($0)<0 }) { continue }
                     let level = max(Alignment.deck,span.map(map.ground).max()!+9)
                     if level>map.ground(center)+25 || !approach(center,axis,110,level) { continue }
                     return Stop(name:site.name,role:.passenger,p:center,axis:axis,level:level)
@@ -200,7 +201,7 @@ struct RegionalRail {
                     if tile.procedural && max(abs(q.x),abs(q.y))>limit-550 { continue }
                     if proposed.contains(where:{ abs($0.p.x-q.x)<3200 }) { continue }
                     let span = (-4...4).map { q+east*Double($0*40) }
-                    if span.contains(where:{ reserve.contains($0) || crosses($0) != nil || map.ground($0)<2 }) { continue }
+                    if span.contains(where:{ reserve.contains($0) || crosses($0) != nil || map.isWet($0) || map.ground($0)<2 }) { continue }
                     let heights = span.map(map.ground)
                     if heights.max()!-heights.min()!>4 || !approach(q,east,110,heights.max()!+10) { continue }
                     proposed.append(Stop(name:"Union",role:.passenger,p:q,axis:east,level:heights.max()!+10))
@@ -235,7 +236,7 @@ struct RegionalRail {
                                 let tangent = Point(-shore.y,shore.x)
                                 for d in stride(from:150.0,through:330,by:20) {
                                     let bank = [-75.0,0,75].map { q+shore*d+tangent*$0 }
-                                    if bank.allSatisfy({ map.ground($0)<Alignment.sea-3 }) {
+                                    if bank.allSatisfy({ map.ground($0)<Alignment.sea-3 && (!tile.procedural || map.oceanShore($0)) }) {
                                         berth = d; axis = tangent; normal = shore
                                         break
                                     }
@@ -248,7 +249,7 @@ struct RegionalRail {
                         survey: for z in [0.0,45,96] {
                             for dx in stride(from:-225.0,through:225,by:45) {
                                 let p = q+axis*dx+normal*z, y = map.ground(p)
-                                if y<0 || reserve.contains(p) || crosses(p) != nil ||
+                                if y<0 || map.isWet(p) || reserve.contains(p) || crosses(p) != nil ||
                                     map.creeks.contains(where:{ $0.bankDistance(p)<20 }) {
                                     ok = false; break survey
                                 }
@@ -293,7 +294,7 @@ struct RegionalRail {
             dock = Self.quay(port)
         }
 
-        var planner = RoutePlanner(mode:.railway,creeks:map.creeks,reserve:reserve,limit:limit,ground:map.ground)
+        var planner = RoutePlanner(mode:.railway,creeks:map.creeks,reserve:reserve,limit:limit,waterLevel:map.waterLevel,ground:map.ground)
         planner.trackOffset = Self.gaugeOffset
         func fit(_ previous:Stop,_ next:Stop) -> Link? {
             let a = previous.at(previous.half), b = next.at(-next.half)
@@ -416,7 +417,7 @@ struct RegionalRail {
     private(set) var shops = [Point]()
 
     mutating func approaches(map:Landscape,streets:[RoadEdge],obstacles:Clearing,roads:RailCrossings) {
-        let planner = RoutePlanner(creeks:map.creeks,ground:map.ground)
+        let planner = RoutePlanner(creeks:map.creeks,waterLevel:map.waterLevel,ground:map.ground)
         for s in stops where s.half>0 {
             for passenger in [true,false] where passenger ? s.passenger:s.freight {
                 let side = passenger ? -s.side:s.side
@@ -461,8 +462,8 @@ struct RegionalRail {
                     let corners: [Point] = [left-depth,left+depth,right-depth,right+depth]
                     let heights = corners.map(map.ground)
                     guard heights.min()!>0, heights.max()!-heights.min()!<2.65,
-                          !corners.contains(where:{ obstacles.contains($0) || roads.deck($0) != nil }),
-                          roads.deck(p)==nil, !obstacles.contains(p),
+                          !corners.contains(where:{ map.isWet($0) || obstacles.contains($0) || roads.deck($0) != nil }),
+                          !map.isWet(p), roads.deck(p)==nil, !obstacles.contains(p),
                           !approaches.contains(where:{ $0.route.samples.contains(where:{ simd_distance($0.point,p)<22 }) })
                     else { continue }
                     shops.append(p)

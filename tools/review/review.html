@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Estuary · World review</title>
+<style>
+:root {color-scheme:dark;--ink:#f1f5f4;--dim:#abc0c4;--line:#34464c;--sea:#8af2d8;--deep:#112125}
+*{box-sizing:border-box}body{margin:auto;max-width:1860px;background:#0c161a;color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:0 clamp(16px,3vw,58px) 35px}
+header,nav,.row,.group{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,nav{justify-content:space-between}header{border-bottom:1px solid var(--line);padding:20px 0}nav{margin:20px 0 16px}
+strong{font-size:20px;letter-spacing:-.5px}strong span{color:var(--dim);font-weight:400}svg{color:var(--sea)}
+button,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--deep);padding:9px 14px;cursor:pointer}
+button{font-weight:550}button:hover,select:hover{border-color:var(--sea)}:focus-visible{outline:3px solid #ffce85;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}button[aria-pressed=true]{border-color:var(--sea);color:var(--sea);background:#173b38}
+.primary{background:var(--sea);color:#0b3430;border-color:transparent}.primary:hover{background:#b0ffe9}select{max-width:min(80vw,490px)}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,26vw,425px);gap:clamp(20px,2.4vw,42px)}
+small,#status,.help{color:var(--dim);font-size:13px}#count{font-variant-numeric:tabular-nums}
+dialog{width:min(98vw,166vh);max-width:none;max-height:98vh;margin:auto;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--deep)}
+dialog::backdrop{background:#000d}
+figure{margin:0}#stage{position:relative;overflow:hidden;aspect-ratio:16/9;background:#040909;border-radius:10px;--cut:50%}
+img,#mask,#wipe{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none}
+#mask{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}#wipe{opacity:0;cursor:ew-resize;margin:0;z-index:3;touch-action:pan-y}
+#stage:has(#wipe:focus-visible){outline:3px solid #ffce85}
+#divider{position:absolute;background:white;top:0;height:100%;width:2px;left:var(--cut);box-shadow:0 0 4px #000}
+#divider:after{content:"‹ ›";font-size:20px;text-align:center;color:#112125;background:white;position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);width:32px;line-height:32px;border-radius:50%}
+.badge{position:absolute;top:14px;left:14px;background:#081014d9;padding:6px 12px;font-weight:650;border-radius:6px}
+#tagB{left:auto;right:14px}figcaption{margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.group{gap:5px}.group button{font-size:14px;padding:7px 12px}
+aside{min-width:0}h1{font-size:clamp(23px,2vw,34px);letter-spacing:-.7px;line-height:1.12;margin:7px 0 12px}p{margin:0 0 14px}
+.eyebrow{font:600 11px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.6px;color:var(--sea)}
+#votes{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+label,h2{display:block;font-size:14px;font-weight:600;margin:18px 0 8px}#tags{display:flex;gap:6px;flex-wrap:wrap}
+#tags button{font-size:13px;font-weight:450;padding:5px 10px;border-radius:18px}
+textarea{resize:vertical;cursor:text;width:100%;min-height:70px;padding:9px}textarea::placeholder{color:#94aeb2}
+#next{flex:1}#actions{margin-top:10px}#reveal{padding:16px 0;margin-top:17px;border-top:1px solid var(--line);color:#c9dcde;overflow-wrap:anywhere;font-size:14px;white-space:pre-line}
+#reveal b{display:block;color:var(--sea);margin-bottom:5px}#status{margin-top:12px;min-height:20px}
+progress{width:110px;height:7px;accent-color:var(--sea)}
+@media(max-width:960px){main{grid-template-columns:100%}header{padding:13px 0}nav{margin:12px 0}.help{display:none}#votes{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:520px){#votes{grid-template-columns:1fr 1fr}button,select{padding:8px 10px}select{max-width:calc(100vw - 137px)}body{font-size:14px}nav .row:first-child{width:100%;justify-content:space-between}progress{flex:1}}
+</style>
+<header>
+ <div class="row"><svg width="32" height="30" viewBox="0 0 32 30" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M1 14Q11 14 15 6L18 1M1 21Q16 21 22 9L26 1M1 28Q21 28 29 12L31 8"/></svg><strong>Estuary <span> / World review</span></strong></div>
+ <div class="row"><button id="load">Import votes</button><input id="file" type="file" accept=".json,application/json" hidden><button class="primary" id="save">Export feedback ↓</button></div>
+</header>
+<nav>
+ <div class="row"><button id="prev" aria-label="Previous scene">←</button><select id="jump" aria-label="Jump to scene"></select><button id="forward" aria-label="Next scene">→</button></div>
+ <div class="row"><progress id="bar" aria-label="Scenes reviewed"></progress><span id="count"></span></div>
+</nav>
+<main>
+<figure>
+ <div id="viewer">
+ <div id="stage">
+  <img id="B" alt="View B"><div id="mask"><img id="A" alt="View A"></div>
+  <div id="divider"></div><span id="tagA" class="badge">A</span><span id="tagB" class="badge">B</span>
+  <input type="range" id="wipe" min="0" max="100" value="50" aria-label="Move the comparison divider">
+ </div>
+ <figcaption><div id="modes" class="group"><button data-mode="A">View A</button><button data-mode="split">Split</button><button data-mode="B">View B</button></div><small id="seed"></small><button id="expand">Enlarge ↗</button></figcaption>
+ </div>
+ <p class="help" style="margin-top:15px">Drag across the scene to compare. Press Space to flip views and ← or → to change scenes.</p>
+ <p id="reveal" hidden><b id="variants"></b><span id="evaluation"></span></p>
+</figure>
+<aside>
+ <div class="eyebrow" id="feature"></div><h1 id="title"></h1>
+ <p id="question"></p>
+ <h2>Which view feels more believable?</h2>
+ <div id="votes"><button data-vote="A">A</button><button data-vote="B">B</button><button data-vote="tie">Tie</button><button data-vote="neither">Neither</button></div>
+ <h2>What influenced your choice?</h2>
+ <div id="tags"></div>
+ <label for="note">What would you change?</label>
+ <textarea id="note" rows="2" maxlength="4000" placeholder="Mention A or B and the detail you noticed."></textarea>
+ <div class="row" id="actions"><button id="clear">Reset scene</button><button id="next" class="primary">Skip →</button></div>
+ <div id="status" role="status"></div>
+ <small>Vote to reveal the versions and first review. Export your feedback and attach the JSON in chat to guide the next pass. Nothing is sent automatically.</small>
+</aside>
+</main>
+<dialog id="large" aria-label="Enlarged views"></dialog>
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const {set,cards}=JSON.parse($('data').textContent);
+$('data').remove();
+const key='estuary.review.'+set;
+const answers=new Map();
+const choice=['baseline','candidate','tie','neither'];
+let index=0,mode='split';
+function card(){return cards[index]}
+function side(c,label){
+ if(label==='A')return c.left;
+ if(label==='B')return c.left==='baseline'?'candidate':'baseline';
+ return label;
+}
+function label(c,p){return p==='baseline'||p==='candidate'?(p===c.left?'A':'B'):p}
+function vote(){return answers.get(card().id)}
+function serialize(withDrafts){
+ const votes=cards.filter(c=>answers.has(c.id)&&(withDrafts||answers.get(c.id).preferred))
+   .map(c=>({id:c.id,feature:c.feature.id,seed:c.seed,left:c.left,...answers.get(c.id)}));
+ return JSON.stringify({version:1,set,votes},null,2);
+}
+function restore(text,withDrafts){
+ const parsed=JSON.parse(text);
+ if(parsed.version!==1||parsed.set!==set||!Array.isArray(parsed.votes))throw Error('Choose a feedback file from this review.');
+ const updates=new Map();
+ for(const v of parsed.votes){
+   const c=cards.find(c=>c.id===v.id);
+   if(!c||updates.has(v.id)||c.feature.id!==v.feature||(!choice.includes(v.preferred)&&!(withDrafts&&v.preferred===null))||
+      typeof v.note!=='string'||!Array.isArray(v.tags)||!v.tags.every(t=>c.feature.tags.includes(t)))throw Error('Invalid feedback file.');
+   updates.set(v.id,{preferred:v.preferred,note:v.note.slice(0,4000),tags:[...new Set(v.tags)]});
+ }
+ updates.forEach((v,id)=>answers.set(id,v));
+}
+function persist(){
+ try{localStorage.setItem(key,serialize(true));$('status').textContent=vote()&&!vote().preferred?'Draft saved. Choose a view to include it in your export.':'Saved in this browser.'}
+ catch{$('status').textContent='Local storage unavailable. Export before closing.'}
+}
+function update(fields){
+ answers.set(card().id,{preferred:null,tags:[],note:'',...vote(),...fields});
+ persist();refresh();
+}
+function view(m){
+ mode=m;
+ for(const b of $('modes').children)b.setAttribute('aria-pressed',b.dataset.mode===mode);
+ $('mask').hidden=m==='B';
+ $('tagA').hidden=m==='B';$('tagB').hidden=m==='A';
+ $('wipe').hidden=$('divider').hidden=m!=='split';
+ $('stage').style.setProperty('--cut',(m==='split'?$('wipe').value:100)+'%');
+}
+function refresh(){
+ const c=card(),v=vote(),winner=v?.preferred;
+ const total=cards.filter(item=>answers.get(item.id)?.preferred).length;
+ $('count').textContent=total+' / '+cards.length+' reviewed';
+ $('bar').max=cards.length;$('bar').value=total;
+ $('save').disabled=!total;
+ cards.forEach((item,i)=>$('jump').options[i].text=(answers.get(item.id)?.preferred?'✓ ':'')+(i+1)+' · '+item.feature.name);
+ $('clear').disabled=!v;
+ $('next').textContent=total===cards.length?'Export feedback ↓':winner?'Next unrated →':'Skip →';
+ for(const b of $('votes').children)b.setAttribute('aria-pressed',side(c,b.dataset.vote)===winner);
+ for(const b of $('tags').children)b.setAttribute('aria-pressed',!!v?.tags.includes(b.textContent));
+ $('reveal').hidden=!winner;
+ if(winner){
+   $('variants').textContent='A · '+side(c,'A')+'   /   B · '+side(c,'B');
+   const a=c.assessment;
+   $('evaluation').textContent=a?['First review · '+label(c,a.preferred)+'   /   Candidate realism '+a.score+' of 5',a.note,a.tags?.join(' · ')].filter(Boolean).join('\n'):'';
+ }
+}
+function show(i){
+ index=(i+cards.length)%cards.length;
+ const c=card();$('jump').selectedIndex=index;
+ for(const s of ['A','B'])$(s).src=c[side(c,s)];
+ $('title').textContent=c.title;$('question').textContent=c.feature.question;$('feature').textContent=c.feature.name;
+ $('seed').textContent='Seed '+c.seed;
+ $('note').value=vote()?.note||'';
+ $('tags').replaceChildren();
+ for(const tag of c.feature.tags){
+   const b=document.createElement('button');b.textContent=tag;
+   b.onclick=()=>{const tags=new Set(vote()?.tags);if(!tags.delete(tag))tags.add(tag);update({tags:[...tags]})};
+   $('tags').append(b);
+ }
+ $('wipe').value=50;view('split');refresh();
+ if(window.scrollY>100)document.querySelector('nav').scrollIntoView();
+}
+for(const c of cards)$('jump').add(new Option());
+$('jump').onchange=()=>show($('jump').selectedIndex);
+$('prev').onclick=()=>show(index-1);$('forward').onclick=()=>show(index+1);
+$('next').onclick=()=>{
+ if($('bar').value===cards.length){$('save').click();return}
+ if(!vote()?.preferred){show(index+1);return}
+ for(let i=1;i<=cards.length;i++)if(!answers.get(cards[(index+i)%cards.length].id)?.preferred){show(index+i);return}
+};
+$('wipe').oninput=()=>view('split');
+$('expand').onclick=()=>{
+ if($('large').open){$('large').close();return}
+ $('large').append($('viewer'));$('expand').textContent='Close ×';
+ $('large').showModal();
+};
+$('large').onclose=()=>{
+ document.querySelector('figure').prepend($('viewer'));$('expand').textContent='Enlarge ↗';
+ $('expand').focus();
+};
+for(const b of $('modes').children)b.onclick=()=>view(b.dataset.mode);
+for(const b of $('votes').children)b.onclick=()=>update({preferred:side(card(),b.dataset.vote)});
+$('note').oninput=()=>update({note:$('note').value});
+$('clear').onclick=()=>{answers.delete(card().id);show(index);persist()};
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('textarea,select,input'))return;
+ if($('large').open){
+  if(e.key==='ArrowLeft')view('A');
+  if(e.key==='ArrowRight')view('B');
+  return;
+ }
+ if(e.key==='ArrowLeft')show(index-1);
+ if(e.key==='ArrowRight')show(index+1);
+ if(e.key===' '&&!e.target.matches('button')){e.preventDefault();view(mode==='A'?'B':'A')}
+});
+$('save').onclick=()=>{
+ const file=new Blob([serialize(false)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='Estuary-feedback-'+set+'.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+ $('status').textContent='Export includes voted scenes only.';
+};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+ const file=$('file').files[0];if(!file)return;
+ try{
+  if(file.size>5000000)throw Error('Choose a smaller file.');
+  const text=await file.text();
+  if(answers.size&&!confirm('Replace answers for the scenes in this file?'))return;
+  restore(text,false);show(index);persist();
+ }catch(e){$('status').textContent='Import failed. '+e.message}
+ finally{$('file').value=''}
+};
+try{restore(localStorage.getItem(key)||'',true)}catch{}
+show(0);
+</script>
+</html>

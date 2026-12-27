@@ -92,6 +92,12 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
         uint side=v.normal.x>0. ? 1u:2u;
         if((uint(-obj.tint.w)&side)!=0) kind=6;
     }
+    // Carry signed water depth explicitly. Distant water and bank
+    // fragments can otherwise round to the same depth-buffer value.
+    if(kind==54) {
+        o.local.x=v.normal.x;
+        o.n=float3(0,1,0);
+    }
     if(kind==27) {
         o.color=float3((slot>>16)&255,(slot>>8)&255,slot&255)/255.;
         o.size.y=0;
@@ -99,8 +105,9 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
         if(abs(cam.pattern.w)>.5) {
             o.color=float3((slot>>18)&63,(slot>>13)&31,(slot>>8)&31)/float3(63,31,31);
             if(cam.right.w>.5) {
-                o.color=float3((slot>>20)&15,(slot>>12)&15,(slot>>8)&15)/15.;
-                o.size.x=float((slot>>16)&15)/15.;
+                o.color=float3((slot>>19)&7,(slot>>11)&15,(slot>>8)&7)/float3(7,15,7);
+                o.size.x=float((slot>>15)&15)/15.;
+                o.local.xy=float2((slot>>22)==1u?1.:0.,(slot>>22)==2u?1.:0.);
             }
             o.size.y=float(slot&255)/255.;
         }
@@ -260,6 +267,7 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     if(streaming>.5) p.xz=p.xz*cam.pattern.zw+cam.pattern.xy;
     float coarse=noise2(p.xz/113.)-.5,grain=noise2(p.xz/9.)-.5;
     uint k=v.kind;
+    if(k==54 && v.local.x<=0.) discard_fragment();
     bool side=abs(v.local.x)*v.size.z>abs(v.local.z)*v.size.x;
     float2 wall=float2(side?v.local.z:v.local.x,v.local.y);
     float ao=1.;
@@ -347,6 +355,15 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             urban=mix(urban,ground,.88*openSpace*borderFade);
         }
         c=mix(c,urban,smoothstep(.06,.51,v.size.y+.16*coarse));
+        if(cam.right.w>.5 && p.y<8.) {
+            float tide=p.y+3.18+.68*grain+.94*(stands-.5);
+            float shore=1.-smoothstep(.5,6.4,tide);
+            float wet=1.-smoothstep(.1,1.6,tide);
+            float3 beach=mix(float3(.849,.753,.558),float3(.523,.468,.346),wet);
+            float3 ledge=mix(float3(.345,.337,.303),float3(.638,.603,.533),crowns);
+            c=mix(c,beach,shore*v.local.x);
+            c=mix(c,ledge*(1.-.35*wet),shore*v.local.y);
+        }
         c*=1.+.21*coarse+.12*grain;
         float grass=smoothstep(.06,.94,v.size.z+.15*coarse);
         float cut=.019*cos(dot(p.xz,float2(.078,.198)));
@@ -482,11 +499,12 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     float3 indirect=float3(.465,.535,.649)*(.85+.15*n.y);
     float3 direct=float3(.86,.801,.689)*lit*max(0.,dot(n,sun));
     c*=ao*(indirect+direct);
-    if(k==10) {
+    if(k==10||k==54) {
         float2 q=p.xz/float2(6.,1.61)+cam.eye.w*float2(.27,-.62);
         float f=noise2(q)-.5,b=noise2(q*.49+4.3)-.5;
         float3 r=reflect(ray,normalize(float3(.145*f,1,.172*b)));
-        c=mix(float3(.106,.315,.375)+.06*f+.03*b,skyColor(r),.076+.56*pow(1.-saturate(-ray.y),3.));
+        float3 water=k==54 ? float3(.109,.331,.314) : float3(.106,.315,.375);
+        c=mix(water+.06*f+.03*b,skyColor(r),.076+.56*pow(1.-saturate(-ray.y),3.));
         c=(c+float3(1,.83,.54)*pow(max(0.,dot(r,sun)),270.))*(.58+.42*lit);
     }
     float haze=max(smoothstep(9400.,13800.,mix(dist,length(rel.xz),streaming)),1.-exp(-dist*mix(.000119,.000049,smoothstep(650.,2100.,cam.eye.y))));

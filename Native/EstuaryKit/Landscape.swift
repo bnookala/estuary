@@ -34,9 +34,29 @@ final class Landscape {
     private let reach: [Double]
     private let side: Int, step: Double, half: Double
     private var grid: [Float]
+    let hydrology: Hydrology?
+    private var stages = [Float]()
+    private var coast = [UInt8]()
+    private var banks = [UInt8]()
 
     init(directory d: Directory, cruise: CruiseColumn? = nil) {
         self.cruise = cruise
+        if let region = cruise, region.procedural {
+            var pads = region.towns.map { i -> Hydrology.Embankment in
+                let site = d.stops[i]
+                return .init(center:site.center+region.origin,radius:Point(site.w,site.d)+520,yaw:0)
+            }
+            if let field = region.airport {
+                pads.append(.init(center:field.center+region.origin,radius:field.halfSize+570,yaw:field.yaw))
+            }
+            // Deformations must have compact support inside the tile.
+            // Reserve an extra diagonal for the off-tile normal stencil.
+            pads.removeAll { pad in
+                let q = simd_abs(pad.center-region.origin)
+                return max(q.x,q.y)+simd_length(pad.radius)*1.2>14550
+            }
+            hydrology = Hydrology(seed:UInt32(d.seed),around:region.origin,embankments:pads)
+        } else { hydrology = nil }
         if let cruise { airport = cruise.airport }
         else { airport = AirportPlan(center:Point(-7600,2380),elevation:62,yaw:Double.pi+0.12,seed:UInt32(d.seed),family:.piers) }
         seed = UInt32(d.seed)
@@ -54,6 +74,11 @@ final class Landscape {
         step = Double(d.step)
         half = Double(side-1)*step/2
         grid = [Float](repeating:0,count:side*side*7)
+        if hydrology != nil {
+            stages = [Float](repeating:-.infinity,count:side*side)
+            coast = [UInt8](repeating:0,count:side*side)
+            banks = coast
+        }
         for i in sites.indices where activeSites.contains(where: { $0.i == i }) {
             sites[i].relief = StreetRelief(site:sites[i],minimumDatum:cruise?.procedural == true ? 1.5:nil,sample:naturalGround)
         }
@@ -62,7 +87,7 @@ final class Landscape {
             for i in 0..<side {
                 let k = (j*side+i)*7
                 let x = Double(i)*step-half, z = Double(j)*step-half
-                let (h,ink) = sample(x,z)
+                let (h,ink) = sample(x,z,record:k/7)
                 grid[k] = Float(x)
                 grid[k+1] = Float(h)
                 grid[k+2] = Float(z)
@@ -80,10 +105,35 @@ final class Landscape {
                     let q = simd_max(simd_abs(airport.local(p))-airport.halfSize,Point.zero)
                     let dist = simd_length(q)
                     if dist>1180 { continue }
-                    let f = fade(step*1.6+100,1180,dist)
+                    let drain = riparian(p)*fade(210,360,dist)
+                    let f = max(drain,fade(step*1.6+100,1180,dist))
                     grid[k+1] = Float(blend(airport.elevation,Double(grid[k+1]),f))
+                    if !stages.isEmpty && f == 0 { stages[k/7] = -.infinity }
                     let old = Int(grid[k+6])
                     grid[k+6] = Float(Int(blend(118,Double(old>>16),f)) << 16 | Int(Double(old & 0xff00)*f) & 0xff00 | (old & 255))
+                }
+            }
+            protectApproach(airport.world(Point(0,1280)))
+        }
+    }
+
+    // A fixed junction cannot climb onto an eight-metre bridge in its first
+    // few metres. Bound the local fill apron before surveying approaches.
+    // Keep the tide and the actual channel outside the apron unchanged.
+    func protectApproach(_ gate: Point) {
+        guard !stages.isEmpty else { return }
+        let extent = 360.0
+        let base = ground(gate)
+        let cx = Int(((gate.x+half)/step).rounded()), cy = Int(((gate.y+half)/step).rounded())
+        let r = Int(ceil(extent/step))
+        for y in max(1,cy-r)...min(side-2,cy+r) {
+            for x in max(1,cx-r)...min(side-2,cx+r) {
+                let i = y*side+x
+                let offset = Point(Double(x),Double(y))*step-half-gate
+                let run = simd_length(offset)
+                let roof = base+0.065*max(0,run-step*sqrt(2)-24)
+                if run<=extent, Double(stages[i])+Alignment.inlandClearance>roof {
+                    stages[i] = -.infinity
                 }
             }
         }
@@ -248,29 +298,42 @@ final class Landscape {
                 let maxChange = max(0,d-reach)*gradient
                 let shift = 0.87+0.22*noise(p.x/310,p.y/310)
                 let height = base+min(maxChange,max(-maxChange,natural-base))*fade(reach,reach+apron*shift,d)
-                grid[k+1] = Float(blend(old,height,strength))
+                let drainage = riparian(p)*fade(reach,reach+110,d)
+                grid[k+1] = Float(blend(blend(old,height,strength),natural,drainage))
+                if !stages.isEmpty && d<reach { stages[k/7] = -.infinity }
             }
         }
     }
 
-    private func sample(_ x: Double, _ z: Double, natural: Bool = false) -> (Double,Int) {
+    private func sample(_ x: Double, _ z: Double, natural: Bool = false, record: Int? = nil) -> (Double,Int) {
         let pos = Point(x,z)
         if let region = cruise, region.procedural {
             let land = WorldGeography(seed:seed).sample(pos+region.origin)
-            var level = land.level
+            let world = pos+region.origin
+            let water = hydrology!.sample(world,ground:land.level)
+            var level = water.bed
             if !natural {
                 // Only grade occupied land. restoreRelief releases the gaps
                 // between streets once the road survey has finished.
                 for site in activeSites {
                     let border = max(abs(x-site.x)-site.w,abs(z-site.z)-site.d)
                     if border < 780 {
-                        level = blend(site.elevation(pos),level,fade(150,780,border))
+                        let drain = water.bank*fade(120,265,border)
+                        level = blend(site.elevation(pos),level,max(drain,fade(150,780,border)))
                     }
                 }
             }
-            let world = pos + region.origin
-            let sand = fade(2,-2.8,level)*(1-land.wetland)
-                * fade(-0.6,0.3,noise(world.x/1500,world.y/1660))
+            if let i = record {
+                banks[i] = UInt8(min(255,max(0,water.bank*255)))
+                if let surface = water.stage, surface>Alignment.sea {
+                    // Carry a lake's horizontal stage through the dry lip
+                    // instead of stepping it at the nearest wet vertex.
+                    stages[i] = Float(water.surface == nil ? min(level-0.02,surface) : surface)
+                }
+                if water.oceanic {
+                    coast[i] = Waterfront.sand(world,map:self)>0.5 ? 1:2
+                }
+            }
             func byte(_ v: Double) -> Int { Int((255*min(1,max(0,v))).rounded()) }
             // Keep 4 bits for a continuous cultivation mask. Market access
             // fades independently of the municipal and streaming boundaries.
@@ -283,9 +346,9 @@ final class Landscape {
                 let local = fade(5200,1550,distance)*fade(-320,260,edge)
                 access = blend(access,1,local)
             }
-            let crop = access * fade(0.22,0.72,land.fertility) * (1-land.river)
-            let moisture = (byte(land.moisture+0.16*land.river) & 0xf0) | (byte(crop)>>4)
-            let dry = byte(max(land.arid,0.75*sand))
+            let crop = access * fade(0.22,0.72,land.fertility) * (1-max(land.river,water.bank))
+            let moisture = (byte(land.moisture+0.16*land.river+0.38*water.bank) & 0xf0) | (byte(crop)>>4)
+            let dry = byte(land.arid)
             return (level, (moisture << 16) | (dry << 8) | byte(land.snow))
         }
         var s = activeSites[0], distance = simd_distance_squared(pos,activeSites[0].center)
@@ -444,7 +507,78 @@ final class Landscape {
         return height(i+1,j+1)*(u+v-1)+q*(1-v)+r*(1-u)
     }
 
+    private func stage(_ i:Int) -> Float {
+        let bed = grid[i*7+1]
+        let level = stages[i]
+        // Dry vertices extend the surface a short distance below the bank.
+        // Keep water off engineered pads where the terrain has been raised.
+        return level.isFinite ? max(level,bed-12) : bed-3
+    }
+
+    func waterLevel(_ p:Point) -> Double? {
+        let bed = ground(p)
+        var h = Alignment.sea
+        if !stages.isEmpty {
+            let a = min(Double(side-1),max(0,(p.x+half)/step))
+            let b = min(Double(side-1),max(0,(p.y+half)/step))
+            let x = min(side-2,Int(a)), y = min(side-2,Int(b))
+            let i = y*side+x, j = i+side, u = a-Double(x), v = b-Double(y)
+            let r = Double(stage(i+1)), s = Double(stage(j))
+            if u+v<=1 { h = max(h,Double(stage(i))*(1-u-v)+r*u+s*v) }
+            else { h = max(h,Double(stage(j+1))*(u+v-1)+r*(1-v)+s*(1-u)) }
+        }
+        return h>bed ? h:nil
+    }
+
+    func riparian(_ p:Point) -> Double {
+        guard !banks.isEmpty else { return 0 }
+        let x = min(side-1,max(0,Int(((p.x+half)/step).rounded())))
+        let y = min(side-1,max(0,Int(((p.y+half)/step).rounded())))
+        return Double(banks[y*side+x])/255
+    }
+
+    func isWet(_ p:Point) -> Bool { waterLevel(p) != nil }
+
+    func oceanShore(_ p:Point) -> Bool {
+        guard let region = cruise, let hydrology, ground(p)<Alignment.sea else { return false }
+        let world = region.origin+p
+        let h = WorldGeography(seed:seed).height(world)
+        let kind = hydrology.sample(world,ground:h).kind
+        return kind == .ocean || kind == .estuary
+    }
+
+    // Both sides of a through route must agree on the height at a pass,
+    // including when a channel on the far side needs a bridge approach.
+    func crossingDatum(_ p:Point) -> Double {
+        guard let region = cruise, let hydrology else { return -Double.infinity }
+        let terrain = WorldGeography(seed:seed)
+        let axis = abs(p.x)>abs(p.y) ? Point(1,0) : Point(0,1)
+        let tangent = Point(-axis.y,axis.x)
+        var h = -Double.infinity
+        // Bound the adjoining triangles, not just the centreline. Reserve
+        // the first 110 m for one diagonal and a full 22 m deck piece.
+        // Both neighbours use the same absolute survey and slope budget.
+        for k in -16...16 {
+            let center = region.origin+p+axis*(Double(k)*step)
+            for offset in -1...1 {
+                let world = center+tangent*(Double(offset)*step)
+                let w = hydrology.sample(world,ground:terrain.height(world))
+                var deck = w.bed<Alignment.sea+1 ? Alignment.deck : -Double.infinity
+                if let level = w.surface, level>Alignment.sea {
+                    deck = max(deck,level+Alignment.inlandClearance)
+                }
+                let run = max(0,Double(abs(k))*step-110)
+                h = max(h,deck+0.15-run*0.025)
+            }
+        }
+        return h
+    }
+
     func write(to bytes: inout Data,directory d: inout Directory) {
+        if !stages.isEmpty {
+            for i in stages.indices { stages[i] = stage(i) }
+            d.inlandWater = InlandWater.emit(grid,side:side,stages:stages,to:&bytes)
+        }
         d.stops = sites
         normals()
         if let region = cruise {
@@ -455,10 +589,11 @@ final class Landscape {
                 let slope = hypot(Double(grid[i+3]),Double(grid[i+5]))/max(0.001,Double(grid[i+4]))
                 let f = region.metro.sample(p+region.origin,elevation:Double(grid[i+1]),slope:slope)
                 let old = Int(grid[i+6])
-                // A procedural vertex uses 4 bits each for humidity, crops,
-                // sand and snow, plus the same 8-bit metropolitan density.
+                // 2 marine shore bits, then humidity/crops/aridity/snow
+                // in 3/4/4/3 bits, and eight bits for urban coverage.
                 let biome = region.procedural ?
-                    ((old>>16)<<8) | (((old>>12)&15)<<4) | ((old>>4)&15) :
+                    (Int(coast[i/7])<<14) | ((old>>21)<<11) | (((old>>16)&15)<<7)
+                    | (((old>>12)&15)<<3) | ((old>>5)&7) :
                     ((old>>18)<<10) | (((old>>11)&31)<<5) | ((old>>3)&31)
                 grid[i+6] = Float((biome<<8) | Int((255*f.density).rounded()))
             }

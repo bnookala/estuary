@@ -15,6 +15,10 @@ struct WorldSweep {
     // Keep minimized reproductions that exposed publication or planning defects.
     // The full set runs in CI in addition to the variable seed batch.
     static let regressions = [
+        Case(seed: 2766653016, x: 27596, y: -32211), // airfield exit too close to a lake
+        Case(seed: 1034618469, x: 80356, y: -40341), // constrained road approach
+        Case(seed: 3731638583, x: 1164, y: -27006),
+        Case(seed: 93180043, x: 0, y: -1), // inland river immediately beyond a rail pass
         Case(seed: 230572107, x: 245, y: -265),  // no exposed land triangles
         Case(seed: 2567798687, x: 225, y: -284), // airfield without a local town
         Case(seed: 911549083, x: 553, y: -553), // hillside distributor below the tide line
@@ -94,6 +98,50 @@ struct WorldSweep {
 
     var failures = 0, surveys = 0, empty = 0, towns = 0, accepted = 0, revised = 0, warned = 0
     var roadGrade = 0.0, railGrade = 0.0
+    var features = Features()
+
+    struct Features {
+        var junctions = 0, connectors = 0, metrosWithPass = 0
+        var served = 0.0, surveyed = 0.0
+        var inlandTiles = 0, waterTriangles = 0, piers = 0
+        var urban = 0.0, wild = 0.0
+
+        mutating func record(_ tile: CruiseBake) throws {
+            let d = tile.directory, c = tile.column
+            guard let roads = d.streetNetwork, let coast = d.waterfront,
+                  roads.metroMetres.isFinite, roads.servedMetres >= 0,
+                  roads.servedMetres <= roads.metroMetres + 0.001,
+                  coast.urbanMetres.isFinite, coast.wildMetres.isFinite,
+                  coast.urbanMetres >= 0, coast.wildMetres >= 0,
+                  coast.piers == 0 || coast.urbanMetres > 0
+            else { throw Problem("Missing or inconsistent street or shoreline survey") }
+            junctions += roads.regionalJunctions
+            connectors += roads.connectors
+            // Measure street length on tiles with an intercity pass. Include
+            // even a completely disconnected metro in the denominator.
+            let intercity = c.roadWest != nil || c.roadEast != nil || c.northPass != nil || c.southPass != nil
+            if intercity && roads.metroMetres > 0 {
+                metrosWithPass += 1
+                served += roads.servedMetres
+                surveyed += roads.metroMetres
+            }
+            if let water = d.inlandWater {
+                inlandTiles += 1
+                waterTriangles += water.count / 3
+            }
+            urban += coast.urbanMetres
+            wild += coast.wildMetres
+            piers += coast.piers
+        }
+
+        var summary: String {
+            let coverage = surveyed > 0 ? String(format: "%.2f%%", 100 * served / surveyed) : "n/a"
+            return "junctions=\(junctions) connectors=\(connectors) metroTilesWithPass=\(metrosWithPass)" +
+                " servedMetres=\(Int(served)) metroMetres=\(Int(surveyed)) served=\(coverage)" +
+                " inlandTiles=\(inlandTiles) waterTriangles=\(waterTriangles)" +
+                " urbanShoreMetres=\(Int(urban)) wildShoreMetres=\(Int(wild)) piers=\(piers)"
+        }
+    }
 
     /// Stream a replay command *before* work, including in the event of a trap.
     static func log(_ message: String) {
@@ -105,10 +153,12 @@ struct WorldSweep {
     static func checkRim(_ tile: CruiseBake, terrain: WorldGeography) throws {
         let d = tile.directory
         let last = d.side - 1
+        let water = Hydrology(seed:UInt32(d.seed),around:tile.column.origin)
         try tile.bytes.withUnsafeBytes { (data: UnsafeRawBufferPointer) in
             func check(_ i: Int, _ j: Int) throws {
                 let local = Point(Double(i), Double(j)) * Double(d.step) - CruiseColumn.width / 2
-                let expected = Float(terrain.height(tile.column.origin + local))
+                let world = tile.column.origin + local
+                let expected = Float(water.sample(world,ground:terrain.height(world)).bed)
                 let offset = d.vertices + ((j * d.side + i) * 7 + 1) * MemoryLayout<Float>.stride
                 let actual = data.loadUnaligned(fromByteOffset: offset, as: Float.self)
                 if expected != actual { throw Problem("Terrain seam at vertex \(i),\(j)") }
@@ -153,6 +203,7 @@ struct WorldSweep {
                   check.isValid, check.maxRoadGrade <= 0.070001, check.maxRailGrade <= 0.030001
             else { throw Problem("Invalid published tile \(check.failures)") }
             try Self.checkRim(tile, terrain: terrain)
+            try features.record(tile)
             accepted += 1
             roadGrade = max(roadGrade, check.maxRoadGrade)
             railGrade = max(railGrade, check.maxRailGrade)
@@ -185,6 +236,7 @@ struct WorldSweep {
                     autoreleasepool { sweep.run(bake.sample(i), assets: assets) }
                 }
             }
+            if sweep.accepted > 0 { log("Features \(sweep.features.summary)") }
             log("Surveys=\(sweep.surveys) noTowns=\(sweep.empty) towns=\(sweep.towns) accepted=\(sweep.accepted) revised=\(sweep.revised) warned=\(sweep.warned) maxRoadGrade=\(sweep.roadGrade) maxRailGrade=\(sweep.railGrade) failures=\(sweep.failures)")
             if sweep.failures != 0 { exit(1) }
         } catch {

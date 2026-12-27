@@ -110,13 +110,18 @@ extension RegionalRail {
             }
             guard index<links.count else { continue }
             let route = links[index].route, nodes = route.samples
-            // Keep the middle of each wet reach open. Over broad water
-            // use approach piers and a pair of deep side trusses.
-            var navigation = Set<Int>(), first = 0
+            // Wet flags describe the preceding segment. Keep 114 m open
+            // around mid-channel, including on the new inland rivers.
+            // Short creeks need neither in-water piers nor deep trusses.
+            let inland = map.cruise?.procedural == true
+            var navigation = Set<Int>(), longRiver = Set<Int>(), first = 0
             for j in 1...nodes.count {
-                if j<nodes.count && nodes[j].water { continue }
+                if j<nodes.count && (nodes[j].water || (inland && nodes[j].creek)) { continue }
                 if first<j-1 {
                     let center = (nodes[first].distance+nodes[j-1].distance)/2
+                    if nodes[j-1].distance-nodes[first].distance>=90 {
+                        for k in first+1..<j where nodes[k].creek { longRiver.insert(k) }
+                    }
                     for k in first..<j where abs(nodes[k].distance-center)<57 { navigation.insert(k) }
                 }
                 first = j
@@ -154,7 +159,7 @@ extension RegionalRail {
                         kit.add("block",q,a.level-0.2,yaw,0.29,0.89,simd_distance(p,a.point)+0.25,
                                 0xc9c5b9,rise:node.level-a.level)
                     }
-                    if navigation.contains(i) && node.water {
+                    if navigation.contains(i) && (node.water || longRiver.contains(i)) {
                         for sign in [-1.0,1] {
                             let beam = side*(sign*5.38)
                             let x = Node(p:a.point+beam,y:a.level+7.5), y = Node(p:p+beam,y:node.level+7.5)
@@ -166,8 +171,9 @@ extension RegionalRail {
                             strip(l,r,width:0.4,depth:0.49,color:0x616964)
                         }
                     }
-                    if gap>2 && node.distance-lastPier>(node.water ? 56:34) && !navigation.contains(i) &&
-                        !node.creek && crossings.deck(p)==nil {
+                    let approach = longRiver.contains(i)
+                    if gap>2 && node.distance-lastPier>((node.water || approach) ? 56:34) &&
+                        !navigation.contains(i) && (!node.creek || approach) && crossings.deck(p)==nil {
                         kit.add("block",p,node.ground-1,yaw,3.8,gap-0.38,2.75,0x98998d,6)
                         kit.add("block",p,node.level-2.4,yaw,9.8,1,2.9,0xaea99c,6)
                         lastPier = node.distance

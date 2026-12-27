@@ -22,6 +22,8 @@ struct WorldValidation {
                         addresses: [Address], directory d: Directory, bytes: Data,
                         plots: [BuildingPlan] = []) -> Self {
         var result = Self()
+        if tile.procedural && d.streetNetwork?.isValid != true { result.fail("Street graph contract") }
+        if let water = d.inlandWater, !water.valid(in:bytes) { result.fail("Invalid inland water mesh") }
         if !RouteContinuity.servesTowns(tile,roads:roads) {
             result.fail("Road network fails to connect its destinations")
         }
@@ -116,6 +118,16 @@ struct WorldValidation {
                 checkGrade(.railway, run:simd_distance(u.point,v.point), rise:v.level-u.level)
                 if tile.airport?.contains(u.point)==true || tile.airport?.contains(v.point)==true {
                     fail("Regional rail on airfield")
+                }
+                if v.creek && !v.water {
+                    waterSpans += 1
+                    for t in [0.0,0.5,1.0] {
+                        let p = u.point+(v.point-u.point)*t
+                        if let stage = map.waterLevel(p), stage>Alignment.sea,
+                           blend(u.level,v.level,t)<stage+Alignment.inlandClearance-0.01 {
+                            fail("Low inland rail bridge")
+                        }
+                    }
                 }
                 // RoutePlanner records open water on the downstream sample.
                 if v.water {
@@ -274,7 +286,7 @@ struct WorldValidation {
                                 fail("Road outside survey")
                                 continue
                             }
-                            if map.ground(p)<Alignment.sea { waterSpans += 1 }
+                            if map.isWet(p) { waterSpans += 1 }
                             let start = Double(f[k+1])
                             if start+min(0,rise)<Alignment.deck-0.01 {
                                 let yaw = Double(f[k+3])

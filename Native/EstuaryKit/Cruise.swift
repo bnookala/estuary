@@ -148,6 +148,9 @@ struct CruiseColumn {
         d.tracks = []
         d.publicSpaces = []
         d.metroRail = nil
+        d.streetNetwork = nil
+        d.waterfront = nil
+        d.inlandWater = nil
         d.regionalRail = nil
         d.farCity = nil
         d.draws = []
@@ -230,6 +233,10 @@ struct CruiseBake {
                     clear.reserve(park.point(x,z),18)
                 }
             }
+        }
+        if procedural {
+            let coast = Waterfront.emit(region,terrain,clear:&clear,to:&bytes,directory:&d)
+            d.waterfront = coast
         }
         _ = Woodlands.plant(map:terrain,clear:clear,to:&bytes,directory:&d)
         terrain.write(to:&bytes,directory:&d)
@@ -419,6 +426,21 @@ public final class EstuaryCruise {
             }
         }
         return visible
+    }
+
+    /// Find a connected path through the currently streamed regional and
+    /// metropolitan street centrelines. Coordinates are east/south metres.
+    /// Returns nil on gaps, distant endpoints or a trip outside loaded tiles.
+    /// This builds an adjacency index on demand. Call off the render thread.
+    public func streetRoute(from: SIMD2<Double>, to: SIMD2<Double>,
+                            maxSnap: Double = 200) -> [SIMD2<Double>]? {
+        let graphs = snapshot().compactMap { tile in
+            tile.directory.streetNetwork.map { (origin:tile.column.origin,network:$0) }
+        }
+        guard let path = StreetNetworkMap.route(from:from,to:to,tiles:graphs),
+              let start = path.first, let end = path.last,
+              simd_distance(from,start)<=maxSnap, simd_distance(to,end)<=maxSnap else { return nil }
+        return path
     }
 
     public var statistics: (resident:Int, bytes:Int, evicted:Int) {

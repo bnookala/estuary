@@ -60,7 +60,10 @@ enum UrbanFabric {
 
     static func emit(_ tile: CruiseColumn,_ map: Landscape,roads: [RoadEdge],addresses: [Address],
                      to bytes: inout Data,directory d: inout Directory) -> Int {
-        guard tile.metro.urbanWeight > 0 else { return 0 }
+        guard tile.metro.urbanWeight > 0 else {
+            if tile.procedural { d.streetNetwork = StreetNetworkMap(regional:roads) }
+            return 0
+        }
         let m = tile.metro, origin = tile.origin, half = CruiseColumn.width/2
         let u = Point(cos(m.angle),sin(m.angle)), v = Point(-u.y,u.x)
         let compact = m.profile==4 || m.profile==5
@@ -81,11 +84,21 @@ enum UrbanFabric {
                 mask.add(creek.point(i),creek.point(min(creek.length,i+32)))
             }
         }
-        // The detailed town surveys and their fields take precedence.
+        // Protect actual developed frontages and recreation grounds.
+        // Allow later infill into the empty corners of a town survey.
+        var commons = Clearing()
+        if tile.procedural {
+            for park in d.publicSpaces where park.town != nil {
+                commons.reserve(park.point(0,0),hypot(park.width,park.depth)*0.5+18)
+            }
+        }
         func reserved(_ p: Point) -> Bool {
-            if mask.contains(p) { return true }
+            if mask.contains(p) || commons.contains(p) { return true }
             for site in map.activeSites {
-                if abs(p.x-site.x)<site.w+35 && abs(p.y-site.z)<site.d+35 { return true }
+                if tile.procedural {
+                    let delta = (p-site.center)/Point(site.w,site.d)
+                    if simd_length_squared(delta)<0.48 { return true }
+                } else if abs(p.x-site.x)<site.w+35 && abs(p.y-site.z)<site.d+35 { return true }
             }
             return false
         }
@@ -125,16 +138,26 @@ enum UrbanFabric {
             guard length>0.05 else { return true }
             let n = max(1,Int(ceil(length/24)))
             var h = height(a)
-            if h<0.65 || reserved(a) || regional.facilities.contains(a) { return false }
+            if h<0.65 || (tile.procedural && map.isWet(a)) || reserved(a) || regional.facilities.contains(a) { return false }
             for k in 1...n {
                 let p = a+(b-a)*(Double(k)/Double(n))
                 let y = height(p)
-                if y<0.65 || abs(y-h)>0.067*length/Double(n) || reserved(p) || regional.facilities.contains(p) { return false }
+                if y<0.65 || (tile.procedural && map.isWet(p)) || abs(y-h)>0.067*length/Double(n) || reserved(p) || regional.facilities.contains(p) { return false }
                 h = y
             }
             return true
-        },available:{ !reserved($0) })
+        },available:{ !reserved($0) && (!tile.procedural || !map.isWet($0)) })
         var civic = CivicBatch()
+        if tile.procedural {
+            var existingLots = Clearing()
+            for a in addresses {
+                existingLots.reserve(a.point,a.use == .industry || a.use == .civic ? 44:21)
+            }
+            d.streetNetwork = StreetNetworkMap(regional:roads,survey:survey,graph:graph,map:map,blocked:{ p in
+                track(p) || commons.contains(p) || existingLots.contains(p) || map.airport?.contains(p,margin:55)==true ||
+                map.activeSites.contains { abs(p.x-$0.x)<$0.w-290 && abs(p.y-$0.z)<$0.d-290 }
+            },reserve:&avenue,kit:&civic)
+        }
         // In the metropolis the local street graph is only available now.
         // Bridge the remaining gap from a concourse or loading lane to a
         // real curb and keep that route clear when grants are occupied.
@@ -152,7 +175,7 @@ enum UrbanFabric {
                 choices.append((distance,q))
             }
             for (_,q) in choices.sorted(by:{ $0.0<$1.0 }).prefix(32) {
-                let planner = RoutePlanner(creeks:map.creeks,ground:height)
+                let planner = RoutePlanner(creeks:map.creeks,waterLevel:map.waterLevel,ground:height)
                 guard let route = planner.profile([origin,q],start:y,end:height(q)+0.28),
                       !route.usesStructure, route.samples.allSatisfy({ p in
                           !reserved(p.point) && !rail.near(p.point) &&
@@ -343,6 +366,8 @@ enum UrbanFabric {
                     if !owns(foot) || reserved(foot) || avenue.contains(foot) { continue }
                     let dx = axis*wide/2, dz = normal*deep/2
                     if tile.procedural {
+                        if map.isWet(foot) || map.isWet(foot-dx-dz) || map.isWet(foot+dx-dz)
+                            || map.isWet(foot+dx+dz) || map.isWet(foot-dx+dz) { continue }
                         // Adjacent grants own disjoint spans on a convex block.
                         // Check the complete rotated footprint at acute corners.
                         if edges.contains(where:{ wall in

@@ -55,7 +55,7 @@ struct MetroRail {
                 let q = simd_abs(field.local(p))
                 if q.x<5900 && q.y<1410 { return false }
             }
-            return terrain.ground(p)>1.5
+            return terrain.ground(p)>1.5 && !terrain.isWet(p)
         }
         // Locate the interchange at a buildable job centre. Reject sites
         // with steep approaches or an occupied station throat.
