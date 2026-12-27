@@ -40,7 +40,7 @@ struct RegionalRail {
         enum Role { case boundary, passenger, terminal, yard, junction }
         let name:String, role:Role
         let p,axis:Point
-        let level:Double
+        var level:Double
         var wharf:Double? = nil
         // The goods road is on the left looking along the line.
         var side:Point { Point(axis.y,-axis.x) }
@@ -362,6 +362,30 @@ struct RegionalRail {
             }
         }
         if links.isEmpty { stops.removeAll() }
+        if tile?.procedural == true {
+            // A flat terminal can force its departing track through a low
+            // knoll even at maximum grade. Try modest fill at the platform
+            // and refit both approaches, keeping the original pass contracts.
+            for i in stops.indices {
+                let s = stops[i]
+                guard s.half>0, s.wharf==nil else { continue }
+                let range = max(0,i-1)..<min(i+1,links.count)
+                var lift = 0.0
+                for j in range {
+                    lift = max(lift,links[j].shallowCutLift(fromStart:j==i))
+                }
+                guard lift>0.05, lift<=4.8, s.level+lift<map.ground(s.p)+6.8 else { continue }
+                var raised = s
+                raised.level += lift
+                let replacements = range.compactMap { j in
+                    links[j].reprofile(using:planner,from:j==i ? raised:stops[j],
+                                       to:j==i ? stops[j+1]:raised)
+                }
+                guard replacements.count==range.count else { continue }
+                stops[i] = raised
+                links.replaceSubrange(range,with:replacements)
+            }
+        }
         for stop in stops {
             if stop.passenger { access.add(stop.at(0,-15)) }
             guard stop.half>0 else { continue }
@@ -416,6 +440,73 @@ struct RegionalRail {
     private(set) var approaches = [Approach]()
     private(set) var shops = [Point]()
 
+    /// The first survey knows only the county network. At the urban pass,
+    /// prefer a nearby existing curb on the same side of the station. Never
+    /// cross a nearer road to reach a more distant one.
+    mutating func attachApproaches(map:Landscape,network:inout StreetNetworkMap,
+                                   kit:inout CivicBatch,blocked:(Point)->Bool) {
+        let planner = RoutePlanner(creeks:map.creeks,waterLevel:map.waterLevel,ground:map.ground)
+        var fitted = [Approach]()
+        for lane in approaches {
+            let a = lane.route.samples[0], b = lane.route.samples.last!
+            guard let stop = stops.min(by:{
+                simd_distance_squared($0.p,a.point)<simd_distance_squared($1.p,a.point)
+            }) else { continue }
+            let out = lane.passenger ? -stop.side:stop.side
+            var choices = [(Double,Int,Point)](), roads = [Int]()
+            for (i,e) in network.edges.enumerated() {
+                let ab = e.b-e.a
+                let t = min(1,max(0,simd_dot(a.point-e.a,ab)/simd_length_squared(ab)))
+                let end = e.a+ab*t
+                if simd_distance_squared(a.point,end)>pow(lane.route.length+3,2) { continue }
+                roads.append(i)
+                if e.kind == .regional {
+                    let u = min(1,max(0,simd_dot(b.point-e.a,ab)/simd_length_squared(ab)))
+                    if simd_distance_squared(b.point,e.a+ab*u)<0.01 {
+                        choices.append((lane.route.length,i,b.point))
+                    }
+                } else if e.kind == .metro {
+                    for q in [end,e.a,e.b] {
+                        let v = q-a.point, run = simd_length(v)
+                        guard run>12, run<min(lane.route.length,350), simd_dot(v,out)>run*0.4,
+                              abs(simd_dot(v,simd_normalize(ab)))<run*0.88 else { continue }
+                        choices.append((run,i,q))
+                    }
+                }
+            }
+            for (_,i,q) in choices.sorted(by:{ $0.0<$1.0 }) {
+                let route:Route
+                if q==b.point {
+                    route = lane.route
+                } else {
+                    guard let path = planner.profile([a.point,q],start:a.level,end:map.ground(q)+0.24),
+                          !path.usesStructure,path.samples.allSatisfy({
+                            !blocked($0.point) && ($0.distance<24 || !facilities.contains($0.point)) &&
+                            $0.level>$0.ground && $0.level-$0.ground<6
+                          }) else { continue }
+                    route = path
+                }
+                if roads.contains(where:{ j in
+                    let e = network.edges[j]
+                    for (p,r) in zip(route.samples,route.samples.dropFirst()) {
+                        if let (t,_) = StreetNetworkMap.intersection(p.point,r.point,e.a,e.b) {
+                            let d = blend(p.distance,r.distance,t)
+                            if d>0.1 && route.length-d>0.1 { return true }
+                        }
+                    }
+                    return false
+                }) { continue }
+                let drive = Approach(route:route,passenger:lane.passenger)
+                fitted.append(drive)
+                for n in route.samples { land.reserve(n.point,13) }
+                network.attachStation(route,at:i)
+                emitApproach(drive,kit:&kit)
+                break
+            }
+        }
+        approaches = fitted
+    }
+
     mutating func approaches(map:Landscape,streets:[RoadEdge],obstacles:Clearing,roads:RailCrossings) {
         let planner = RoutePlanner(creeks:map.creeks,waterLevel:map.waterLevel,ground:map.ground)
         for s in stops where s.half>0 {
@@ -437,13 +528,26 @@ struct RegionalRail {
                 }
                 let exits = candidates.sorted { $0.0<$1.0 }
                 var drive:Route?
-                for (_,end) in exits.prefix(56) {
-                    guard let path = planner.profile([origin,end],start:y,end:map.ground(end)+0.24),
-                          !path.usesStructure, !path.samples.contains(where:{
-                              obstacles.contains($0.point) || abs($0.level-$0.ground)>6
-                          }) else { continue }
-                    drive = path
-                    break
+                search: for (_,end) in exits.prefix(56) {
+                    var paths = [[origin,end]]
+                    // A raised platform next to a parallel street may
+                    // need more run than a direct drive permits. Use the
+                    // far end of the drop-off bay and ramp along its wall.
+                    let width = simd_dot(end-origin,side)
+                    if passenger && !high && map.cruise?.procedural==true && width>24 && width<75 {
+                        let axis = simd_dot(end-origin,s.axis)>0 ? s.axis:-s.axis
+                        let start = origin-axis*66
+                        let mid = start+side*(width*0.5)
+                        paths.append([start,mid+axis*13,end-side*(width*0.5)-axis*13,end])
+                    }
+                    for path in paths {
+                        guard let route = planner.profile(path,start:y,end:map.ground(end)+0.24),
+                              !route.usesStructure, !route.samples.contains(where:{
+                                  obstacles.contains($0.point) || abs($0.level-$0.ground)>6
+                              }) else { continue }
+                        drive = route
+                        break search
+                    }
                 }
                 if let path = drive {
                     approaches.append(Approach(route:path,passenger:passenger))
@@ -472,5 +576,39 @@ struct RegionalRail {
                 }
             }
         }
+    }
+}
+
+
+extension RegionalRail.Link {
+    /// Recover the grade budget on the inside rail, as in RoutePlanner.
+    /// Only an endpoint which constrains a shallow cut needs raising.
+    /// Genuine tunnels and contract elevations on shared edges are fixed.
+    func shallowCutLift(fromStart:Bool) -> Double {
+        let nodes = route.samples
+        var ceiling = fromStart ? from.level : to.level
+        var lift = 0.0
+        for i in 1..<nodes.count {
+            let j = fromStart ? i : nodes.count-1-i
+            let k = fromStart ? j-1 : j+1
+            let a = min(j,k), b = max(j,k)
+            let u = simd_normalize(nodes[b].point-nodes[max(a-1,0)].point)
+            let v = simd_normalize(nodes[min(b+1,nodes.count-1)].point-nodes[a].point)
+            let inside = nodes[b].distance-nodes[a].distance-RegionalRail.gaugeOffset*simd_length(v-u)
+            ceiling += (Alignment.railway.grade-0.0001)*inside
+            let cut = nodes[j].ground-nodes[j].level
+            if cut>4 || ceiling-nodes[j].level>5 { break }
+            if cut > -0.2 { lift = max(lift,nodes[j].ground+0.71-ceiling) }
+        }
+        return lift
+    }
+
+    /// The proposed profile cannot lower previously surveyed crossings.
+    func reprofile(using planner:RoutePlanner,from a:RegionalRail.Stop,to b:RegionalRail.Stop) -> Self? {
+        var survey = planner
+        let floor = Dictionary(route.samples.map { ($0.point,$0.level) },uniquingKeysWith:max)
+        survey.minimumLevel = { floor[$0] ?? -.infinity }
+        guard let revised = survey.profile(route.samples.map(\.point),start:a.level,end:b.level) else { return nil }
+        return Self(from:a,to:b,route:revised)
     }
 }

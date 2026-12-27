@@ -2,6 +2,18 @@ import Foundation
 import simd
 
 extension RegionalRail {
+    func emitApproach(_ lane:Approach,kit:inout CivicBatch) {
+        let path = lane.route.samples
+        for (a,b) in zip(path,path.dropFirst()) {
+            let step = b.point-a.point
+            let fill = max(0.65,max(a.level-a.ground,b.level-b.ground)+0.4)
+            let yaw = -atan2(step.x,step.y), run = simd_length(step), mid = a.point+step/2
+            kit.add("block",mid,a.level-fill,yaw,lane.passenger ? 12:9,fill,run+0.2,
+                    0xa19d93,6,rise:b.level-a.level)
+            kit.add("surface",mid,a.level+0.05,yaw,7.3,1,run+0.1,0x525456,5,rise:b.level-a.level)
+        }
+    }
+
     /// Both static track and vehicle paths are emitted from the same pair
     /// of polylines. A goods service takes the outer loading road at yards.
     func emit(map:Landscape,crossings:RailCrossings,bytes:inout Data,directory d:inout Directory) {
@@ -14,16 +26,10 @@ extension RegionalRail {
             kit.add(depth==0 ? "surface":"block",(a.p+b.p)/2,a.y-depth,yaw,width,max(0.01,depth),
                     distance+0.2,color,depth==0 ? 7:6,rise:b.y-a.y)
         }
-        for lane in approaches {
-            let path = lane.route.samples
-            for (a,b) in zip(path,path.dropFirst()) {
-                let u = Node(p:a.point,y:a.level), v = Node(p:b.point,y:b.level)
-                let fill = max(0.65,max(a.level-a.ground,b.level-b.ground)+0.4)
-                strip(u,v,width:lane.passenger ? 12:9,depth:fill,color:0xa19d93)
-                let step = b.point-a.point
-                kit.add("surface",a.point+step/2,a.level+0.05,-atan2(step.x,step.y),7.3,1,
-                        simd_length(step)+0.1,0x525456,5,rise:b.level-a.level)
-            }
+        // Metropolitan streets are surveyed later. Do not render a long
+        // preliminary drive through the blocks those streets will serve.
+        if map.cruise?.procedural != true || (map.cruise?.metro.urbanWeight ?? 0)<=0 {
+            for lane in approaches { emitApproach(lane,kit:&kit) }
         }
         for shop in shops {
             guard let stop = stops.min(by:{ simd_distance_squared($0.p,shop)<simd_distance_squared($1.p,shop) }) else { continue }

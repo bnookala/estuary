@@ -4,6 +4,18 @@ import simd
 @testable import EstuaryKit
 
 final class StreetNetworkMapTests: XCTestCase {
+    func testRampSubdivisionsDoNotPenalizeShorterRoute() {
+        let ramp = (0...12).map { Point(Double($0)*15,0) }
+        let detour = Point(90,360)
+        let roads = [RoadEdge(a:ramp[0],b:detour,form:.avenue),
+                     RoadEdge(a:detour,b:ramp[12],form:.avenue)]
+            + zip(ramp,ramp.dropFirst()).map { RoadEdge(a:$0.0,b:$0.1,form:.avenue) }
+        let network = StreetNetworkMap(regional:roads)
+        XCTAssertEqual(network.route(from:ramp[0],to:ramp[12]),ramp)
+        XCTAssertEqual(network.route(from:ramp[12],to:ramp[0]),Array(ramp.reversed()))
+        XCTAssertEqual(network.route(from:detour,to:detour),[detour])
+    }
+
     func testSeamRouteAndOverpass() throws {
         let h = CruiseColumn.width/2
         let a = Point(h-130,4), b = Point(h+270,4), shift = Point(2*h,0)

@@ -71,25 +71,34 @@ final class ThroughStreetTests: XCTestCase {
 
     private func checkDraws(_ tile:CruiseBake,_ network:StreetNetworkMap) {
         // Recover both endpoints from the Metal instances, removing the
-        // 12 cm joint overlap. Index by start X to bound the search.
-        var surfaces = [Int:[(Point,Point)]]()
+        // joint overlap of the corresponding road design. Index by start X.
+        var surfaces = [Int:[(Point,Point,StreetNetworkMap.Kind)]]()
         tile.bytes.withUnsafeBytes { (bytes:UnsafeRawBufferPointer) in
             for draw in tile.directory.draws where draw.mesh == "surface" {
                 let p = bytes.baseAddress!.advanced(by:draw.offset).assumingMemoryBound(to:Float.self)
-                for i in stride(from:0,to:draw.count*16,by:16) where p[i+7]==30 && p[i+4]==10 {
+                for i in stride(from:0,to:draw.count*16,by:16) {
+                    let kind: StreetNetworkMap.Kind
+                    let overlap: Double
+                    if p[i+7]==30 && p[i+4]==10 {
+                        kind = .connector
+                        overlap = 0.12
+                    } else if p[i+7]==5 && p[i+4]==7.3 {
+                        kind = .stationDrive
+                        overlap = 0.10
+                    } else { continue }
                     let mid = Point(Double(p[i]),Double(p[i+2]))
                     let yaw = Double(p[i+3])
-                    let half = Point(-sin(yaw),cos(yaw)) * ((Double(p[i+6])-0.12)/2)
+                    let half = Point(-sin(yaw),cos(yaw)) * ((Double(p[i+6])-overlap)/2)
                     let a = mid-half
-                    surfaces[Int(floor(a.x)),default:[]].append((a,mid+half))
+                    surfaces[Int(floor(a.x)),default:[]].append((a,mid+half,kind))
                 }
             }
         }
-        for edge in network.edges where edge.kind == .connector {
+        for edge in network.edges where edge.kind == .connector || edge.kind == .stationDrive {
             let x = Int(floor(edge.a.x))
             let found = (x-1...x+1).contains { bin in
                 surfaces[bin,default:[]].contains { pair in
-                    simd_distance(edge.a,pair.0)<0.015 && simd_distance(edge.b,pair.1)<0.015
+                    pair.2 == edge.kind && simd_distance(edge.a,pair.0)<0.015 && simd_distance(edge.b,pair.1)<0.015
                 }
             }
             if !found { return XCTFail("Missing road surface for \(edge.a) to \(edge.b)") }

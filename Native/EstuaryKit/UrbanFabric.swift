@@ -133,7 +133,7 @@ enum UrbanFabric {
                 size:.init(Float(w),Float(h),Float(depth),Float(material)),tint:tint,
                 skew:.init(0,0,Float(rise),Float(cross))))
         }
-        let regional = d.regionalRail ?? RegionalRail()
+        var regional = d.regionalRail ?? RegionalRail()
         let rail = MetroRail(tile,map,blocked:{ reserved($0) || regional.near($0) })
         var access = regional.access
         for line in rail.lines {
@@ -179,6 +179,13 @@ enum UrbanFabric {
                     return simd_length_squared(q)<0.14
                 }
             },reserve:&avenue,kit:&civic,railDeck:railSurvey.deck,railCeiling:railSurvey.ceiling,crossTown:true)
+            if d.regionalRail != nil {
+                regional.attachApproaches(map:map,network:&d.streetNetwork!,kit:&civic,blocked:{
+                    rail.near($0) || existingLots.contains($0) || commons.contains($0) ||
+                    map.airport?.contains($0,margin:55)==true
+                })
+                d.regionalRail = regional
+            }
             streets = avenue
         }
         // In the metropolis the local street graph is only available now.
@@ -186,6 +193,9 @@ enum UrbanFabric {
         // real curb and keep that route clear when grants are occupied.
         for stop in regional.stops where stop.name=="Union" || stop.role == .yard {
             let origin = stop.passenger ? stop.at(0,-26):stop.at(18,94)
+            if tile.procedural && regional.approaches.contains(where:{
+                $0.passenger==stop.passenger && simd_distance($0.route.samples[0].point,origin)<12
+            }) { continue }
             let out = stop.passenger ? -stop.side:stop.side
             let y = stop.passenger ? height(origin)+0.24:stop.level-0.03
             var choices = [(Double,Point)]()

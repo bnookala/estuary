@@ -5,7 +5,7 @@ import simd
 /// tile. Quantisation welds roundoff at surveyed T junctions and tile seams.
 /// Crossing a line in projection alone never creates an edge in this graph.
 struct StreetNetworkMap {
-    enum Kind: UInt8 { case regional, metro, connector }
+    enum Kind: UInt8 { case regional, metro, connector, stationDrive }
     private typealias Key = SIMD2<Int32>
     private static func key(_ p: Point) -> Key {
         Key(Int32((p.x*100).rounded()),Int32((p.y*100).rounded()))
@@ -43,6 +43,20 @@ struct StreetNetworkMap {
         if edge.valid { edges.append(edge) }
     }
 
+    /// A terminal drive joins the street at a real, routable tee. Reuse
+    /// the same centimetre key for both halves and the last driveway strip.
+    mutating func attachStation(_ lane:Route, at i:Int) {
+        let road = edges[i], tip = lane.samples.last!.point
+        if Self.key(road.a) != Self.key(tip) && Self.key(road.b) != Self.key(tip) {
+            edges[i] = Edge(road.a,tip,road.kind)
+            append(tip,road.b,road.kind)
+        }
+        junctions.append(tip)
+        for (a,b) in zip(lane.samples,lane.samples.dropFirst()) {
+            append(a.point,b.point,.stationDrive)
+        }
+    }
+
     func route(from: Point, to: Point) -> [Point]? {
         Self.route(from:from,to:to,tiles:[(.zero,self)])
     }
@@ -66,10 +80,27 @@ struct StreetNetworkMap {
             }
         }
         guard !links.isEmpty else { return nil }
-        var queue = [start], parent = [start:start], cursor = 0
-        while cursor<queue.count {
-            let p = queue[cursor]
-            cursor += 1
+        // A long road can be a single graph edge, while a short bridge
+        // has many ramp samples. Minimize metres, independent of those
+        // subdivisions. Straight-line distance is a lower bound to the goal.
+        typealias Visit = (p:Point, metres:Double, estimate:Double)
+        var heap: [Visit] = [(start,0,simd_distance(start,goal))]
+        var parent = [start:start], best = [start:0.0]
+        while let next = heap.first {
+            let last = heap.removeLast()
+            if !heap.isEmpty {
+                var i = 0
+                while 2*i+1 < heap.count {
+                    var child = 2*i+1
+                    if child+1 < heap.count && heap[child+1].estimate < heap[child].estimate { child += 1 }
+                    if heap[child].estimate >= last.estimate { break }
+                    heap[i] = heap[child]
+                    i = child
+                }
+                heap[i] = last
+            }
+            let p = next.p
+            guard next.metres == best[p] else { continue }
             if p==goal {
                 var points = [goal], node = goal
                 while node != start {
@@ -79,9 +110,19 @@ struct StreetNetworkMap {
                 }
                 return points.reversed()
             }
-            for q in links[p] ?? [] where parent[q]==nil {
+            for q in links[p] ?? [] {
+                let length = next.metres+simd_distance(p,q)
+                guard length < (best[q] ?? .infinity) else { continue }
+                best[q] = length
                 parent[q] = p
-                queue.append(q)
+                let hop: Visit = (q,length,length+simd_distance(q,goal))
+                var i = heap.count
+                heap.append(hop)
+                while i>0 && hop.estimate < heap[(i-1)/2].estimate {
+                    heap[i] = heap[(i-1)/2]
+                    i = (i-1)/2
+                }
+                heap[i] = hop
             }
         }
         return nil
@@ -114,6 +155,31 @@ struct StreetNetworkMap {
         let x = cross(c-a,v)/det, y = cross(c-a,u)/det
         guard x>=0,x<=1,y>=0,y<=1 else { return nil }
         return (x,y)
+    }
+
+    /// Compare the actual wet run against shorter cross-sections of
+    /// this same channel. Long dry ramps can be necessary for grade,
+    /// but following a bank under a navigation deck is poor value.
+    static func crossesChannel(_ a:Point, _ b:Point, wet:(Point)->Bool) -> Bool {
+        let mid = (a+b)/2, axis = simd_normalize(b-a)
+        func reach(_ p:Point,_ direction:Point,_ cap:Double) -> Double {
+            var distance = 0.0
+            while distance<cap && wet(p+direction*distance) { distance += 8 }
+            return distance
+        }
+        let half = simd_distance(a,b)/2
+        let u = reach(mid,axis,half), v = reach(mid,-axis,half)
+        guard u+v>96 else { return true }
+        let center = mid+axis*((u-v)/2)
+        let side = Point(-axis.y,axis.x)
+        let minimum = (u+v-16)/1.42
+        for angle in [-60.0,-30,30,60,90] {
+            let r = angle*Double.pi/180
+            let normal = axis*cos(r)+side*sin(r)
+            let width = reach(center,normal,minimum)+reach(center,-normal,minimum)
+            if width<minimum { return false }
+        }
+        return true
     }
 
     private struct Districts {
@@ -203,6 +269,10 @@ struct StreetNetworkMap {
             }
         }
         let components = Self.componentIDs(graph)
+        // Keep the original street hierarchy through clipping and junction
+        // splits. The index is needed only during this bridge survey.
+        var frontages = [Int]()
+        if crossTown { frontages.reserveCapacity(graph.segments.count) }
         var visited = [Int](repeating:-1,count:roads.count)
         var shared = Set<Key>()
         edges.reserveCapacity(graph.segments.count+roads.count)
@@ -241,6 +311,9 @@ struct StreetNetworkMap {
                 previous = q
             }
             append(previous,b,.metro)
+            if crossTown {
+                while frontages.count < edges.count { frontages.append(s.road) }
+            }
         }
         for (i,e) in roads.enumerated() {
             var previous = e.a
@@ -589,7 +662,7 @@ struct StreetNetworkMap {
         // neighbours on opposite banks. Keep a few local crossings where
         // every existing path exits a generous neighbourhood of the span.
         if crossTown && !obstacles.isEmpty {
-            func nearbyPath(_ f:Offer, spacing:Double) -> Bool {
+            func nearbyPath(_ f:Offer, spacing:Double, byLand:Bool = false) -> Bool {
                 let mid = (f.a.p+f.b.p)/2
                 let r = max(spacing,f.length*1.17)
                 let goal = Self.key(f.b.p)
@@ -603,6 +676,7 @@ struct StreetNetworkMap {
                         if Self.key(edge.a)==key { q = edge.b }
                         else if Self.key(edge.b)==key { q = edge.a }
                         else { continue }
+                        if byLand && edge.kind == .connector && map.isWet(q) { continue }
                         if Self.key(q)==goal { return true }
                         if simd_distance_squared(q,mid)<r*r && seen.insert(Self.key(q)).inserted {
                             queue.append(q)
@@ -610,6 +684,33 @@ struct StreetNetworkMap {
                     }
                 }
                 return false
+            }
+            // A bridge is a through street. Evaluate its two junctions in
+            // the actual clipped graph, favouring a continuation of a
+            // collector over cutting diagonally into a residential block.
+            func approach(_ p:Point,_ axis:Point, straight:Bool = false) -> Double? {
+                let endpoint = Self.key(p)
+                var count = 0, best = Double.infinity
+                for i in obstacles[cell(p)] ?? [] {
+                    let e = edges[i], q:Point
+                    if Self.key(e.a)==endpoint { q = e.b }
+                    else if Self.key(e.b)==endpoint { q = e.a }
+                    else { continue }
+                    count += 1
+                    let cosine = simd_dot(simd_normalize(q-p),axis)
+                    // No five-way intersection or shallow overlapping fork.
+                    if count>3 || cosine>0.83 { return nil }
+                    if straight && cosine > -0.944 { continue }
+                    let wide = i<frontages.count && survey.roads[frontages[i]].width>=9.5
+                    let turn = 0.32*(1+cosine)
+                    best = min(best,turn + (wide ? 0:0.42))
+                }
+                return best.isFinite ? best:nil
+            }
+            func junctionCost(_ f:Offer) -> Double? {
+                let axis = (f.b.p-f.a.p)/f.length
+                guard let a = approach(f.a.p,axis),let b = approach(f.b.p,-axis) else { return nil }
+                return 1+a+b
             }
             // The ramps to a sea-level river may each need over 300 m
             // before the road reaches its navigable deck. A landing can
@@ -695,7 +796,15 @@ struct StreetNetworkMap {
                             }
                             let field = map.cruise.map { $0.metro.sample(mid+$0.origin) }
                             let demand = 0.74*(field?.density ?? 0)+0.26*(field?.jobs ?? 0)
-                            possible.append((f,path,path.cost/(1+2*demand),1400-620*demand,tidal))
+                            let spacing = wet ? 1090-380*demand:1400-620*demand
+                            guard let junctions = wet ? junctionCost(f):1 else { continue }
+                            // Narrow creeks have many cheap alternatives. Give wider
+                            // waterways some representation without removing the
+                            // structure cost or the test for a nearby alternative.
+                            let channel = path.samples.reduce(0) { $0 + ($1.creek || $1.water ? 1:0) }
+                            let scarcity = 1 + min(0.7,0.06*Double(channel))
+                            let priority = path.cost*junctions/((1+2*demand)*scarcity)
+                            possible.append((f,path,priority,spacing,tidal))
                         }
                     }
                 }
@@ -705,8 +814,10 @@ struct StreetNetworkMap {
             // upstream of a wide river. Allow extra links to a peninsula
             // where two nearby bridges serve independent banks. A walk
             // through all existing roads still rules out needless spans.
-            var built = [Point](), tidalSpans = 0
+            var banksToServe = [Anchor]()
+            var built = [Point](), tidalSpans = 0, inlandSpans = 0
             let tidalLimit = max(3,limit/5)
+            let inlandLimit = limit+limit/2
             // Reserve the scarce approaches to high navigation decks
             // before laying smaller links that could sever their ramps.
             let ranked = possible.sorted { a,b in
@@ -716,19 +827,56 @@ struct StreetNetworkMap {
             for (f,path,_,spacing,major) in ranked {
                 let mid = (f.a.p+f.b.p)/2
                 let water = map.isWet(mid)
-                if major ? tidalSpans>=tidalLimit : built.count-tidalSpans>=limit { continue }
+                if major {
+                    if tidalSpans>=tidalLimit { continue }
+                } else if water {
+                    if inlandSpans>=inlandLimit { continue }
+                } else if built.count-tidalSpans-inlandSpans>=limit { continue }
                 let separation = water ? max(410,f.length*0.65):spacing
                 if built.contains(where:{simd_distance_squared($0,mid)<separation*separation}) ||
                    obstructed(f) || nearbyPath(f,spacing:spacing) { continue }
+                if water && (junctionCost(f)==nil || !Self.crossesChannel(f.a.p,f.b.p,wet:map.isWet)) { continue }
                 connect(f,path,bridge:true)
                 built.append(mid)
-                if major { tidalSpans += 1 }
+                if water { banksToServe += [f.a,f.b] }
+                if major { tidalSpans += 1 } else if water { inlandSpans += 1 }
                 bridgeConnectors += 1
                 crossTownLinks += 1
-                if built.count>=limit+tidalLimit { break }
+                if built.count>=limit+tidalLimit+inlandLimit { break }
+            }
+            // A bridge may leave two streets on its own bank facing each
+            // other across an unbuilt strip. Complete only aligned ends
+            // where the existing local trip would have to leave the bank.
+            // The dry route must fit the ground without any new structure.
+            for a in banksToServe {
+                let c = cell(a.p)
+                var choice:(Offer,Route)?
+                for x in -7...7 {
+                    for y in -7...7 {
+                        for i in bins[c &+ Cell(x,y)] ?? [] {
+                            let b = landings[i], length = simd_distance(a.p,b.p)
+                            guard length>170, length<(choice?.1.cost ?? 1260),
+                                  abs(a.y-b.y)<length*0.07 else { continue }
+                            let axis = (b.p-a.p)/length
+                            guard approach(a.p,axis,straight:true) != nil,
+                                  approach(b.p,-axis,straight:true) != nil else { continue }
+                            let f = Offer(a:a,b:b,length:length)
+                            guard !obstructed(f),
+                                  let route = planner.profile([a.p,b.p],start:a.y,end:b.y),
+                                  route.cost<(choice?.1.cost ?? 1260),
+                                  route.samples.allSatisfy({ allowed($0) && !$0.creek && $0.level-$0.ground<2.7 }),
+                                  !nearbyPath(f,spacing:780,byLand:true) else { continue }
+                            choice = (f,route)
+                        }
+                    }
+                }
+                if let (offer,path) = choice {
+                    connect(offer,path,bridge:false)
+                    crossTownLinks += 1
+                }
             }
             Self.localContinuity(roads:roads,anchors:anchors,map:map,planner:planner,
-                                 blocked:blocked,allowed:{ allowed($0) },neighbours:{ p in
+                                 graph:graph,components:components,blocked:blocked,allowed:{ allowed($0) },neighbours:{ p in
                 let key = Self.key(p)
                 return (obstacles[cell(p)] ?? []).compactMap { i in
                     let e = edges[i]
@@ -736,7 +884,7 @@ struct StreetNetworkMap {
                     if Self.key(e.b)==key { return e.a }
                     return nil
                 }
-            },obstructed:obstructed,nearby:nearbyPath) { offer,path in
+            },obstructed:obstructed,nearby:{ nearbyPath($0,spacing:$1) }) { offer,path in
                 let elevated = path.samples.contains { $0.level-$0.ground>2.7 }
                 connect(offer,path,bridge:elevated)
                 if elevated { bridgeConnectors += 1 }
