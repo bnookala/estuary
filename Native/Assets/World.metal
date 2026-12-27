@@ -98,6 +98,10 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
         o.size.z=v.slot<0. ? 1.:0.;
         if(abs(cam.pattern.w)>.5) {
             o.color=float3((slot>>18)&63,(slot>>13)&31,(slot>>8)&31)/float3(63,31,31);
+            if(cam.right.w>.5) {
+                o.color=float3((slot>>20)&15,(slot>>12)&15,(slot>>8)&15)/15.;
+                o.size.x=float((slot>>16)&15)/15.;
+            }
             o.size.y=float(slot&255)/255.;
         }
         o.kind=27;
@@ -284,6 +288,16 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         field*=max(tilled,valley);
         float group=noise2(p.xz/528.)+.24*coarse;
         field=max(field,valley*(1.-smoothstep(.29,.71,group))*.88*(1.-smoothstep(.009,.059,1.-n.y)));
+        if(cam.right.w>.5) {
+            // Arable lowlands break into pasture, winter grain, fallow strips
+            // and riparian woodland. Farm edges follow a warped survey.
+            float share=smoothstep(.17,.81,v.size.x+.34*(group-.5));
+            float level=1.-smoothstep(.001,.018,1.-n.y);
+            field=share*level*smoothstep(2.,11.,p.y)*(1.-smoothstep(300.,465.,p.y));
+            float fallow=random2(floor(farm)-7.);
+            crop=mix(crop,float3(.55,.412,.247),.67*smoothstep(.81,.94,fallow));
+            crop=mix(crop,float3(.18,.277,.119),.64*strip);
+        }
         float furrows=.038*sin(p.x*1.7+p.z*.32)*(1.-smoothstep(410.,1210.,dist));
         crop*=1.+furrows;
         float3 meadow=mix(float3(.595,.597,.34),float3(.16,.32,.175),smoothstep(.28,.62,lush));
@@ -294,6 +308,10 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         // An unbroken canopy survives the transition to individual trees.
         float stands=noise2(p.xz/405.)*.55+noise2(p.xz/113.)*.29+noise2(p.xz/42.)*.16;
         float canopy=smoothstep(.39,.62,stands+.22*(lush-.42))*smoothstep(180.,425.,p.y);
+        if(cam.right.w>.5) {
+            float grove=smoothstep(.45,.71,stands+.14*(lush-.5));
+            canopy=max(canopy,grove*(1.-field)*smoothstep(0.,25.,p.y)*.83);
+        }
         canopy*=(1.-smoothstep(1090.,1680.,p.y+110.*coarse))*(1.-rock*.54)*(1.-smoothstep(.1,.6,v.color.g));
         float3 woodland=mix(float3(.113,.226,.142),float3(.254,.372,.179),stands);
         woodland+=v.color.b*float3(.22,.22,.31);

@@ -53,8 +53,18 @@ struct Directory: Decodable {
         let mesh: String
         let tint, offset, count: Int
         let w, h, d, period: Float
+        // A car's position belongs to one tile at a time. Timed segments
+        // include the shared endpoint to interpolate the last second.
+        var departure: Float? = nil
+        func playback(_ seconds: Float) -> (time:Float,period:Float)? {
+            guard let departure else { return (seconds,period) }
+            let relative = seconds-departure
+            let t = relative-floor(relative/period)*period
+            return t < Float(count-1) ? (t,Float(count)):nil
+        }
     }
-    let version, land: Int
+    let version: Int
+    var land: Int
     var seed, bytes: Int
     let phase: Double
     var development: PortPlan?
@@ -96,28 +106,8 @@ struct Directory: Decodable {
     }
 }
 
-// Scene creation is CPU work. The host may prepare a seed on a worker queue.
-public final class EstuaryScene {
-    let directory: Directory
-    let buffer: MTLBuffer
-
-    public let profiles: [String:SettlementProfile]
-    public let forestTreeCount: Int
-    let airport: AirportPlan
-    let creeks: [Creek]
-    let roads: [RoadEdge]
-    let addresses: [Address]
-    let buildingsByLot: [BuildingPlan]
-    var parcels: [Parcel] { buildingsByLot.map(\.lot) }
-    public let regionalBuildingCount, regionalStreetCount: Int
-    public var seed: Int { directory.seed }
-    public var destinations: [String] { directory.stops.map(\.name) }
-    public var duration: Float { Float(directory.tour.count) / 10 }
-    public func overlook(at index: Int) -> WorldCamera? {
-        guard directory.stops.indices.contains(index) else { return nil }
-        return WorldCamera(directory.stops[index].camera)
-    }
-    public init(device: MTLDevice, url: URL, seed: UInt32 = 1847, profiles overrides: [String:SettlementProfile] = [:]) throws {
+extension Directory {
+    static func load(url: URL, seed: UInt32) throws -> (Directory,Data,Int) {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard data.count >= 8, data.prefix(4) == Data("ESK1".utf8) else { throw WorldError.invalidScene }
         let end = 8 + data.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 4, as: UInt32.self)) }
@@ -129,10 +119,92 @@ public final class EstuaryScene {
               dir.stops.enumerated().allSatisfy({ $0.offset == $0.element.i && $0.element.camera.count == 6 })
             else { throw WorldError.invalidScene }
         dir.seed = Int(seed)
+        return (dir,data,offset)
+    }
+
+    /// Retain the reusable mesh library and the terrain material only.
+    /// There are no preplaced roads, buildings, camera paths or port batches
+    /// in this GPU buffer. Terrain and instances are owned by streamed tiles.
+    static func cruiseAssets(url: URL, seed: UInt32) throws -> (Directory,Data) {
+        let (asset,source,offset) = try load(url:url,seed:seed)
+        var dir = asset
+        var bytes = Data()
+        func copy(_ start:Int,_ count:Int,_ stride:Int) throws -> Int {
+            guard start>=0, start<=asset.bytes, count>0, count<=(asset.bytes-start)/stride else {
+                throw WorldError.invalidScene
+            }
+            let at = bytes.count
+            bytes.append(source[(offset+start)..<(offset+start+count*stride)])
+            bytes.append(contentsOf:repeatElement(UInt8(0),count:(256-bytes.count%256)%256))
+            return at
+        }
+        dir.land = try copy(asset.land,1,64)
+        for name in asset.meshes.keys.sorted() {
+            let mesh = asset.meshes[name]!
+            dir.meshes[name] = .init(offset:try copy(mesh.offset,mesh.count,28),count:mesh.count)
+        }
+        AirportPlan.installMeshes(to:&bytes,directory:&dir)
+        RegionalRail.installMeshes(to:&bytes,directory:&dir)
+        UrbanFabric.installMeshes(to:&bytes,directory:&dir)
+        let fir = Woodlands.firMesh()
+        dir.meshes["conifer"] = .init(offset:bytes.store(fir),count:fir.count/7)
+        dir.development = nil
+        dir.draws = []
+        dir.tracks = []
+        dir.bytes = bytes.count
+        return (dir,bytes)
+    }
+}
+
+// Scene creation is CPU work. The host may prepare a seed on a worker queue.
+public final class EstuaryScene {
+    let directory: Directory
+    let buffer: MTLBuffer
+
+    public let profiles: [String:SettlementProfile]
+    public let forestTreeCount: Int
+    let referenceAirport: AirportPlan?
+    public var cruiseOnly: Bool { referenceAirport == nil }
+    let creeks: [Creek]
+    let roads: [RoadEdge]
+    let addresses: [Address]
+    let buildingsByLot: [BuildingPlan]
+    var parcels: [Parcel] { buildingsByLot.map(\.lot) }
+    public let regionalBuildingCount, regionalStreetCount: Int
+    public var seed: Int { directory.seed }
+    public var destinations: [String] { cruiseOnly ? [] : directory.stops.map(\.name) }
+    public var duration: Float { Float(directory.tour.count) / 10 }
+    public func overlook(at index: Int) -> WorldCamera? {
+        guard !cruiseOnly, directory.stops.indices.contains(index) else { return nil }
+        return WorldCamera(directory.stops[index].camera)
+    }
+    /// Start a procedural flight without constructing the reference world.
+    public init(device: MTLDevice, cruiseAssets url: URL, seed: UInt32) throws {
+        let (dir,bytes) = try Directory.cruiseAssets(url:url,seed:seed)
+        directory = dir
+        referenceAirport = nil
+        profiles = [:]
+        forestTreeCount = 0
+        creeks = []
+        roads = []
+        addresses = []
+        buildingsByLot = []
+        regionalBuildingCount = 0
+        regionalStreetCount = 0
+        guard let gpu = bytes.withUnsafeBytes({ raw in
+            device.makeBuffer(bytes:raw.baseAddress!,length:raw.count,options:.storageModeShared)
+        }) else { throw WorldError.allocationFailed }
+        buffer = gpu
+    }
+
+    public init(device: MTLDevice, url: URL, seed: UInt32 = 1847, profiles overrides: [String:SettlementProfile] = [:]) throws {
+        let (asset,data,offset) = try Directory.load(url:url,seed:seed)
+        var dir = asset
         var bytes = data.subdata(in:offset..<data.count)
         bytes.reserveCapacity(84_000_000)
         let map = Landscape(directory:dir)
-        airport = map.airport!
+        guard let field = map.airport else { throw WorldError.invalidScene }
+        referenceAirport = field
         AirportPlan.installMeshes(to:&bytes,directory:&dir)
         RegionalRail.installMeshes(to:&bytes,directory:&dir)
         UrbanFabric.installMeshes(to:&bytes,directory:&dir)
@@ -143,7 +215,7 @@ public final class EstuaryScene {
         let port = try PortGround(directory:dir,data:bytes)
         let builder = Settlements(map:map,profiles:profiles,port:port)
         try builder.generate(to:&bytes,directory:&dir)
-        airport.emit(to:&bytes,directory:&dir)
+        field.emit(to:&bytes,directory:&dir)
         map.write(to:&bytes,directory:&dir)
         forestTreeCount = builder.forestCount
         creeks = map.creeks
@@ -168,6 +240,7 @@ public final class EstuaryScene {
     }
 
     public func ground(x: Float, z: Float) -> Float {
+        if cruiseOnly { return Float(WorldGeography(seed:UInt32(seed)).height(Point(Double(x),Double(z)))) }
         let d = directory, n = d.side
         let data = buffer.contents().advanced(by: d.vertices).assumingMemoryBound(to: Float.self)
         func sample(_ x: Int, _ z: Int) -> Float { data[(x + z * n) * 7 + 1] }
@@ -199,6 +272,7 @@ public final class EstuaryScene {
 
     /// Eastbound window view of the forest and north fork above Col du Lys.
     public func creekCamera(seconds: Float) -> WorldCamera {
+        if cruiseOnly { return EstuaryCruise.camera(heading:0) }
         let creek = creeks[4]
         let t = max(0,min(1,Double(seconds)/42))
         let run = 365.0 + 4090*t
@@ -217,6 +291,7 @@ public final class EstuaryScene {
     }
 
     public func camera(seconds: Float, city: Bool = false) -> WorldCamera {
+        if cruiseOnly { return EstuaryCruise.camera(heading:0) }
         let path = city ? directory.city : directory.tour
         return WorldCamera(sample(offset: path.offset, count: path.count, time: seconds,
                                   period: Float(path.count) / 10, stride: 6))
@@ -225,6 +300,12 @@ public final class EstuaryScene {
 
 #if SWIFT_PACKAGE
 public extension EstuaryScene {
+    convenience init(device: MTLDevice, cruiseSeed: UInt32) throws {
+        guard let asset = Bundle.module.url(forResource:"Port",withExtension:"esk",subdirectory:"Assets") else {
+            throw WorldError.invalidScene
+        }
+        try self.init(device:device,cruiseAssets:asset,seed:cruiseSeed)
+    }
     convenience init(device: MTLDevice, seed: UInt32 = 1847, profiles: [String:SettlementProfile] = [:]) throws {
         guard let asset = Bundle.module.url(forResource:"Port",withExtension:"esk",subdirectory:"Assets") else {
             throw WorldError.invalidScene

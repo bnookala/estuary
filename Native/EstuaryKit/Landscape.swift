@@ -40,10 +40,10 @@ final class Landscape {
         if let cruise { airport = cruise.airport }
         else { airport = AirportPlan(center:Point(-7600,2380),elevation:62,yaw:Double.pi+0.12,seed:UInt32(d.seed),family:.piers) }
         seed = UInt32(d.seed)
-        phase = d.phase
+        phase = cruise?.procedural == true ? Double(UInt32(d.seed) &* 2654435761)/4294967296*2*Double.pi : d.phase
         sites = d.stops
         activeSites = cruise?.towns.map { d.stops[$0] } ?? d.stops
-        creeks = Creek.network(d.stops,seed:cruise?.seed ?? UInt32(d.seed)).filter {
+        creeks = cruise?.procedural == true ? [] : Creek.network(d.stops,seed:cruise?.seed ?? UInt32(d.seed)).filter {
             cruise?.towns.contains($0.site) ?? true
         }
         reach = d.stops.map { a in
@@ -55,7 +55,7 @@ final class Landscape {
         half = Double(side-1)*step/2
         grid = [Float](repeating:0,count:side*side*7)
         for i in sites.indices where activeSites.contains(where: { $0.i == i }) {
-            sites[i].relief = StreetRelief(site:sites[i],sample:naturalGround)
+            sites[i].relief = StreetRelief(site:sites[i],minimumDatum:cruise?.procedural == true ? 1.5:nil,sample:naturalGround)
         }
         activeSites = cruise?.towns.map { sites[$0] } ?? sites
         for j in 0..<side {
@@ -255,6 +255,39 @@ final class Landscape {
 
     private func sample(_ x: Double, _ z: Double, natural: Bool = false) -> (Double,Int) {
         let pos = Point(x,z)
+        if let region = cruise, region.procedural {
+            let land = WorldGeography(seed:seed).sample(pos+region.origin)
+            var level = land.level
+            if !natural {
+                // Only grade occupied land. restoreRelief releases the gaps
+                // between streets once the road survey has finished.
+                for site in activeSites {
+                    let border = max(abs(x-site.x)-site.w,abs(z-site.z)-site.d)
+                    if border < 780 {
+                        level = blend(site.elevation(pos),level,fade(150,780,border))
+                    }
+                }
+            }
+            let world = pos + region.origin
+            let sand = fade(2,-2.8,level)*(1-land.wetland)
+                * fade(-0.6,0.3,noise(world.x/1500,world.y/1660))
+            func byte(_ v: Double) -> Int { Int((255*min(1,max(0,v))).rounded()) }
+            // Keep 4 bits for a continuous cultivation mask. Market access
+            // fades independently of the municipal and streaming boundaries.
+            let basin = fade(-0.48,0.69,noise(world.x/9100,world.y/8600))
+            var access = basin * 0.72
+            for site in activeSites {
+                let q = pos-site.center
+                let edge = max(abs(q.x)-site.w,abs(q.y)-site.d)
+                let distance = simd_length(q)
+                let local = fade(5200,1550,distance)*fade(-320,260,edge)
+                access = blend(access,1,local)
+            }
+            let crop = access * fade(0.22,0.72,land.fertility) * (1-land.river)
+            let moisture = (byte(land.moisture+0.16*land.river) & 0xf0) | (byte(crop)>>4)
+            let dry = byte(max(land.arid,0.75*sand))
+            return (level, (moisture << 16) | (dry << 8) | byte(land.snow))
+        }
         var s = activeSites[0], distance = simd_distance_squared(pos,activeSites[0].center)
         for a in activeSites.dropFirst() {
             let r = simd_distance_squared(a.center,pos)
@@ -422,7 +455,11 @@ final class Landscape {
                 let slope = hypot(Double(grid[i+3]),Double(grid[i+5]))/max(0.001,Double(grid[i+4]))
                 let f = region.metro.sample(p+region.origin,elevation:Double(grid[i+1]),slope:slope)
                 let old = Int(grid[i+6])
-                let biome = ((old>>18)<<10) | (((old>>11)&31)<<5) | ((old>>3)&31)
+                // A procedural vertex uses 4 bits each for humidity, crops,
+                // sand and snow, plus the same 8-bit metropolitan density.
+                let biome = region.procedural ?
+                    ((old>>16)<<8) | (((old>>12)&15)<<4) | ((old>>4)&15) :
+                    ((old>>18)<<10) | (((old>>11)&31)<<5) | ((old>>3)&31)
                 grid[i+6] = Float((biome<<8) | Int((255*f.density).rounded()))
             }
         }

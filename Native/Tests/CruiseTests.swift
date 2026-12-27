@@ -14,7 +14,7 @@ final class CruiseTests: XCTestCase {
     func testRollingWorld() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Requires Metal") }
         let scene = try EstuaryScene(device:device)
-        let stream = EstuaryCruise(scene:scene)
+        let stream = EstuaryCruise(scene:scene,generation:.reference)
         let width = CruiseColumn.width
         var times = [Double](), peak = 0, buildings = 0
         var families = Set<String>()
@@ -73,7 +73,7 @@ extension CruiseTests {
     func testLiveHandoff() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Requires Metal") }
         let scene = try EstuaryScene(device:device)
-        let stream = EstuaryCruise(scene:scene)
+        let stream = EstuaryCruise(scene:scene,generation:.reference)
         let renderer = try EstuaryRenderer(scene:scene)
         let queue = try XCTUnwrap(device.makeCommandQueue())
         let pass = MTLRenderPassDescriptor()

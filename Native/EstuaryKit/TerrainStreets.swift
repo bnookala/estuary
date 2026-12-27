@@ -10,7 +10,7 @@ struct StreetRelief {
     let curvature: Point
     private static let radius = 530.0
 
-    init?(site: Directory.Stop, sample: (Point) -> Double) {
+    init?(site: Directory.Stop, minimumDatum: Double? = nil, sample: (Point) -> Double) {
         // The ferry platforms, original port and marsh levees have fixed
         // hydraulic datums. Never raise one side of a landing independently.
         guard site.w>0 && site.d>0 && site.i != 0 && site.geo != "wetland" && site.geo != "islands" else { return nil }
@@ -56,7 +56,21 @@ struct StreetRelief {
         // by |curvature| / radius, including at a sharp natural crest.
         k *= min(1,0.025/max(1e-9,simd_length(k)))
         t *= min(1,0.049/max(1e-9,simd_length(t)))
-        let scale = min(1,maximum/max(1e-9,simd_length(simd_abs(t)+simd_abs(k))))
+        var scale = min(1,maximum/max(1e-9,simd_length(simd_abs(t)+simd_abs(k))))
+        if let minimumDatum {
+            // A transect on a coastal hill can extrapolate through the sea
+            // beyond the last probe. Each axis is a line plus a rounded arc.
+            // Its lowest point is at the downhill end or at a stationary
+            // point of a convex arc. Preserve the centre and both gradients
+            // in proportion, including one mesh diagonal beyond the lots.
+            func descent(_ slope: Double, _ bend: Double, _ reach: Double) -> Double {
+                let r = Self.radius, grade = abs(slope)
+                let x = bend > grade ? min(reach, r*grade/sqrt(bend*bend-grade*grade)) : reach
+                return grade*x - bend*(hypot(x,r)-r)
+            }
+            let drop = descent(t.x,k.x,site.w+150) + descent(t.y,k.y,site.d+150)
+            if drop > 0 { scale = min(scale,max(0,site.y-minimumDatum)/drop) }
+        }
         tangent = t * scale
         curvature = k * scale
     }

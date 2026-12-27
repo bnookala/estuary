@@ -36,6 +36,10 @@ struct RegionalRelief {
     }
 
     func height(_ world: Point, _ detail: Detail, metro: MetroScale) -> (level: Double, hills: Double) {
+        if metro.atlas != nil {
+            let terrain = WorldGeography(seed: seed).sample(world, detail: detail)
+            return (terrain.level, terrain.hills)
+        }
         let easting = world.x
         let southing = world.y
         let m = detail.m

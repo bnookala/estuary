@@ -1045,7 +1045,7 @@ final class Settlements {
             s = map.sites[plan.lot.site]
             let reach = railway.access.strength(plan.lot.door)
             plan.addStationFloors(reach,limit:profile.limit)
-            if map.cruise==nil { buildingsByLot.append(plan) }
+            if map.cruise?.procedural != false { buildingsByLot.append(plan) }
             occupy(plan)
         }
         pending.removeAll()
@@ -1159,7 +1159,7 @@ final class Settlements {
 
     @discardableResult
     func corridor(_ region: CruiseColumn,to bytes: inout Data,directory d: inout Directory) throws -> Clearing {
-        var previous = region.westPass
+        var previous = region.roadWest
         var towns = [Gates]()
         for site in map.activeSites {
             s = site
@@ -1169,10 +1169,12 @@ final class Settlements {
             towns.append(gates)
             outward[gates.west] = Point(-1,0)
             outward[gates.east] = Point(1,0)
-            try connect(previous,gates.west)
+            if let previous { try connect(previous,gates.west) }
             previous = gates.east
         }
-        try connect(previous,region.eastPass)
+        if let previous, let east = region.roadEast { try connect(previous,east) }
+        if towns.isEmpty && region.procedural && (region.roadWest != nil || region.roadEast != nil ||
+            region.northPass != nil || region.southPass != nil) { throw WorldError.invalidScene }
         try airportAccess(towns)
         for (pass,sign) in [(region.northPass,-1.0),(region.southPass,1.0)] {
             guard let pass else { continue }
@@ -1737,6 +1739,19 @@ private extension Settlements {
             }
             // Give deep through-blocks and awkward remnants a planted interior.
             if !works { grove(face,excluding:claimed,count:min(46,Int(face.area/580))) }
+        }
+        // Preserve the freight side of the block. At the residential edge
+        // keep a planted setback instead of putting homes beside the works.
+        if map.cruise?.procedural == true {
+            let works = program.filter { $0.style=="industry" }.map { $0.center }
+            if !works.isEmpty {
+                program.removeAll { plan in
+                    guard !["industry","office","school","shop","podium"].contains(plan.style),
+                          works.contains(where:{ simd_distance_squared($0,plan.center)<70*70 }) else { return false }
+                    tree(plan.center,10)
+                    return true
+                }
+            }
         }
         BuildingPlan.allocate(&program,profile)
         pending.append(contentsOf:program)

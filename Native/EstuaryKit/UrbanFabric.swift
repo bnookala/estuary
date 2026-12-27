@@ -60,6 +60,7 @@ enum UrbanFabric {
 
     static func emit(_ tile: CruiseColumn,_ map: Landscape,roads: [RoadEdge],addresses: [Address],
                      to bytes: inout Data,directory d: inout Directory) -> Int {
+        guard tile.metro.urbanWeight > 0 else { return 0 }
         let m = tile.metro, origin = tile.origin, half = CruiseColumn.width/2
         let u = Point(cos(m.angle),sin(m.angle)), v = Point(-u.y,u.x)
         let compact = m.profile==4 || m.profile==5
@@ -341,6 +342,14 @@ enum UrbanFabric {
                     let foot = start+normal*(deep/2+setback)
                     if !owns(foot) || reserved(foot) || avenue.contains(foot) { continue }
                     let dx = axis*wide/2, dz = normal*deep/2
+                    if tile.procedural {
+                        // Adjacent grants own disjoint spans on a convex block.
+                        // Check the complete rotated footprint at acute corners.
+                        if edges.contains(where:{ wall in
+                            let reach = abs(simd_dot(dx,wall.inward))+abs(simd_dot(dz,wall.inward))
+                            return simd_dot(foot-wall.a,wall.inward)-reach < wall.margin-0.001
+                        }) { continue }
+                    }
                     if !rail.lines.isEmpty || !regional.links.isEmpty {
                         let bounds = [foot,foot-dx-dz,foot+dx-dz,foot-dx+dz,foot+dx+dz,
                                       foot-dx,foot+dx,foot-dz,foot+dz]

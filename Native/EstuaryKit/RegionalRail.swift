@@ -73,6 +73,10 @@ struct RegionalRail {
     /// surveying only the shared row of terrain vertices. Independent of
     /// local revisions, travel direction and which neighbour loaded first.
     static func boundary(_ tile:CruiseColumn, east:Bool, map:Landscape) -> Stop {
+        if tile.procedural, let p = east ? tile.railEast:tile.railWest {
+            return Stop(name:east ? "East pass":"West pass",role:.boundary,p:p,axis:Point(1,0),
+                        level:max(Alignment.deck,map.ground(p)+1.1))
+        }
         let pass = east ? tile.eastPass:tile.westPass
         var best = Double.infinity, p = pass
         for i in -14...14 where abs(i)>=3 {
@@ -182,7 +186,7 @@ struct RegionalRail {
         var proposed = [Stop]()
         let east = Point(1,0)
         if let tile {
-            proposed.append(Self.boundary(tile,east:false,map:map))
+            if tile.railWest != nil { proposed.append(Self.boundary(tile,east:false,map:map)) }
             for site in map.activeSites {
                 if let stop = station(site,axis:east) { proposed.append(stop) }
             }
@@ -193,6 +197,7 @@ struct RegionalRail {
                 for i in 0..<72 {
                     let a = Double(i)*2.399963, radius = 190*sqrt(Double(i))
                     let q = center+Point(cos(a),sin(a))*radius
+                    if tile.procedural && max(abs(q.x),abs(q.y))>limit-550 { continue }
                     if proposed.contains(where:{ abs($0.p.x-q.x)<3200 }) { continue }
                     let span = (-4...4).map { q+east*Double($0*40) }
                     if span.contains(where:{ reserve.contains($0) || crosses($0) != nil || map.ground($0)<2 }) { continue }
@@ -202,7 +207,7 @@ struct RegionalRail {
                     break
                 }
             }
-            proposed.append(Self.boundary(tile,east:true,map:map))
+            if tile.railEast != nil { proposed.append(Self.boundary(tile,east:true,map:map)) }
             proposed.sort { $0.p.x<$1.p.x }
             // Sites with short passenger platforms can share a separate
             // transfer yard. Prefer a low, broad shore with deep water
@@ -218,6 +223,7 @@ struct RegionalRail {
                     if min(chord.x-a.p.x,b.p.x-chord.x)<2100 { continue }
                     for j in -25...25 {
                         let q = chord+Point(0,Double(j*128))
+                        if tile.procedural && max(abs(q.x),abs(q.y))>limit-670 { continue }
                         let h = map.ground(q)
                         if h<1 || h>180 { continue }
                         var axis = east, normal = Point(0,-1), berth:Double?
@@ -301,7 +307,8 @@ struct RegionalRail {
                                            depart:previous.axis,arrive:-next.axis) else { return nil }
             return Link(from:previous,to:next,route:path)
         }
-        stops = [proposed[0]]
+        guard let first = proposed.first else { return }
+        stops = [first]
         for next in proposed.dropFirst() {
             // If a steep town can be reached from only one side, withdraw
             // the branch and try the through route from the preceding hub.
@@ -314,6 +321,43 @@ struct RegionalRail {
                 if next.role != .boundary || links.isEmpty { break }
                 links.removeLast()
                 stops.removeLast()
+            }
+        }
+        // A branch ends at a real station, not a free-standing transfer
+        // yard. In particular an east-only branch can lose its compulsory
+        // pass if an earlier station is unreachable. Refit directly from
+        // that pass, trying nearby stations and alternate survey bearings.
+        // Every alternative uses the same graded, obstacle-aware planner.
+        if let tile, tile.procedural, (tile.railWest != nil) != (tile.railEast != nil),
+           let pass = proposed.first(where:{ $0.role == .boundary }),
+           !stops.contains(where:{ $0.role == .boundary }) ||
+           !stops.contains(where:{ $0.passenger || $0.wharf != nil }) {
+            links.removeAll()
+            stops.removeAll()
+            let incoming = tile.railWest != nil
+            func direct(_ destination:Stop) -> Link? {
+                incoming ? fit(pass,destination) : fit(destination,pass)
+            }
+            let candidates = proposed.filter { $0.passenger || $0.wharf != nil }.sorted {
+                simd_distance_squared($0.p,pass.p) < simd_distance_squared($1.p,pass.p)
+            }
+            var recovered = candidates.lazy.compactMap(direct).first
+            if recovered == nil {
+                let sites = map.activeSites.sorted {
+                    simd_distance_squared($0.center,pass.p) < simd_distance_squared($1.center,pass.p)
+                }
+                search: for angle in [0.36,-0.36,0.74,-0.74] {
+                    let axis = Point(cos(angle),sin(angle))
+                    for site in sites {
+                        guard let stop = station(site,axis:axis), let link = direct(stop) else { continue }
+                        recovered = link
+                        break search
+                    }
+                }
+            }
+            if let link = recovered {
+                stops = [link.from,link.to]
+                links = [link]
             }
         }
         if links.isEmpty { stops.removeAll() }

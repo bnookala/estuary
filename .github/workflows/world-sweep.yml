@@ -1,0 +1,48 @@
+name: Procedural worlds
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Native/**'
+      - 'tools/WorldSweep.swift'
+      - 'tools/sweep-worlds.sh'
+      - '.github/workflows/world-sweep.yml'
+  pull_request:
+    paths:
+      - 'Native/**'
+      - 'tools/WorldSweep.swift'
+      - 'tools/sweep-worlds.sh'
+      - '.github/workflows/world-sweep.yml'
+  schedule:
+    - cron: '37 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Survey random regions and bake complete tiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          budget=(--plans 512 --tiles 8)
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            budget=(--plans 16384 --tiles 128)
+          fi
+          tools/sweep-worlds.sh --regressions "${budget[@]}" 2>&1 |
+            tee world-sweep.log | awk '!/^plan  /'
+      - name: Retain replay commands and failure details
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: world-sweep-${{ github.run_id }}-${{ github.run_attempt }}
+          path: world-sweep.log
+          retention-days: 14

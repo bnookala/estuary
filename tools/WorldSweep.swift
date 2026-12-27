@@ -1,0 +1,195 @@
+import Foundation
+import simd
+
+/// Exercise the same CPU planner, terrain, geometry and publication gate that feed
+/// Metal. No drawable, GPU, app bundle, fixed tour or preselected flight is involved.
+@main
+struct WorldSweep {
+    struct Case {
+        let seed: UInt32
+        let x, y: Int
+        var origin: Point { Point(Double(x), Double(y)) * CruiseColumn.width }
+        var replay: String { "tools/sweep-worlds.sh --replay \(seed) \(x) \(y)" }
+    }
+
+    // Keep minimized reproductions that exposed publication or planning defects.
+    // The full set runs in CI in addition to the variable seed batch.
+    static let regressions = [
+        Case(seed: 230572107, x: 245, y: -265),  // no exposed land triangles
+        Case(seed: 2567798687, x: 225, y: -284), // airfield without a local town
+        Case(seed: 911549083, x: 553, y: -553), // hillside distributor below the tide line
+        Case(seed: 4029975910, x: 6165, y: -445), // coastal approach in an airport region
+        Case(seed: 199378803, x: -34471, y: 14404), // industry setback across the block
+        Case(seed: 2829207999, x: 29401, y: -9406), // infeasible first survey, accepted second pass
+        Case(seed: 2787697317, x: 315, y: -196), // two settlements, four road passes
+    ]
+
+    struct Problem: Error, CustomStringConvertible {
+        let description: String
+        init(_ message: String) { description = message }
+    }
+
+    struct Options {
+        var seed = UInt64.random(in: .min ... .max)
+        var plans = 1024, tiles = 12
+        var regressions = false
+        var replay: Case?
+
+        init() throws {
+            let args = Array(CommandLine.arguments.dropFirst())
+            let usage = "Usage: tools/sweep-worlds.sh [--seed N] [--plans N] [--tiles N] [--regressions] | --replay WORLD_SEED X Y"
+            if args.first == "--replay" {
+                guard args.count == 4, let world = UInt32(args[1]), let x = Int(args[2]), let y = Int(args[3]),
+                      (-30_000_000...30_000_000).contains(x), (-30_000_000...30_000_000).contains(y)
+                else { throw Problem(usage) }
+                replay = Case(seed: world, x: x, y: y)
+                plans = 0
+                tiles = 0
+                return
+            }
+            var iterator = args.makeIterator()
+            while let flag = iterator.next() {
+                if flag == "--regressions" {
+                    regressions = true
+                    continue
+                }
+                guard let value = iterator.next(), let number = UInt64(value) else { throw Problem(usage) }
+                switch flag {
+                case "--seed": seed = number
+                case "--plans" where number <= 1_000_000: plans = Int(number)
+                case "--tiles" where number <= 1_000_000: tiles = Int(number)
+                default: throw Problem(usage)
+                }
+            }
+            guard plans + tiles > 0 || regressions else { throw Problem(usage) }
+        }
+    }
+
+    // Separate streams keep the Nth full tile stable when the survey budget changes.
+    struct Draw {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9e37_79b9_7f4a_7c15
+            var h = state
+            h = (h ^ (h >> 30)) &* 0xbf58_476d_1ce4_e5b9
+            h = (h ^ (h >> 27)) &* 0x94d0_49bb_1331_11eb
+            return h ^ (h >> 31)
+        }
+
+        mutating func sample(_ index: Int) -> Case {
+            let seed = UInt32(truncatingIfNeeded: next())
+            let x = Int(next() % 200_001) - 100_000
+            let y = Int(next() % 200_001) - 100_000
+            let random = Case(seed: seed, x: x, y: y)
+            // Half the draws are unconditional. Also stress the expensive end
+            // of the distribution without requesting any particular city type.
+            if index % 4 >= 2 { return random }
+            let atlas = SettlementAtlas(seed: seed, around: random.origin)
+            guard atlas.urbanWeight > 0 else { return random }
+            let site = index % 4 == 1 && atlas.hasAirport ? atlas.airport : atlas.center
+            let k = EstuaryCruise.index(site)
+            return Case(seed: seed, x: k.x, y: k.y)
+        }
+    }
+
+    var failures = 0, surveys = 0, empty = 0, towns = 0, accepted = 0, revised = 0, warned = 0
+    var roadGrade = 0.0, railGrade = 0.0
+
+    /// Stream a replay command *before* work, including in the event of a trap.
+    static func log(_ message: String) {
+        FileHandle.standardOutput.write(Data((message + "\n").utf8))
+    }
+
+    // Verify against the original terrain function, independently of the planner's
+    // own validation. A town, runway or connector must never reshape a shared rim.
+    static func checkRim(_ tile: CruiseBake, terrain: WorldGeography) throws {
+        let d = tile.directory
+        let last = d.side - 1
+        try tile.bytes.withUnsafeBytes { (data: UnsafeRawBufferPointer) in
+            func check(_ i: Int, _ j: Int) throws {
+                let local = Point(Double(i), Double(j)) * Double(d.step) - CruiseColumn.width / 2
+                let expected = Float(terrain.height(tile.column.origin + local))
+                let offset = d.vertices + ((j * d.side + i) * 7 + 1) * MemoryLayout<Float>.stride
+                let actual = data.loadUnaligned(fromByteOffset: offset, as: Float.self)
+                if expected != actual { throw Problem("Terrain seam at vertex \(i),\(j)") }
+            }
+            for i in 0...last {
+                try check(0, i)
+                try check(last, i)
+                try check(i, 0)
+                try check(i, last)
+            }
+        }
+    }
+
+    mutating func run(_ sample: Case, assets: Directory?) {
+        Self.log("\(assets == nil ? "plan" : "bake")  \(sample.replay)")
+        do {
+            let p = sample.origin
+            let terrain = WorldGeography(seed: sample.seed)
+            let atlas = SettlementAtlas(seed: sample.seed, around: p)
+            let sites = atlas.towns(around: p)
+            let second = SettlementAtlas(seed: sample.seed, around: p + Point(-1, 1))
+            guard sites == second.towns(around: p), atlas.center == second.center,
+                  atlas.hints == second.hints, atlas.airport == second.airport,
+                  atlas.urbanWeight == second.urbanWeight else { throw Problem("Non-repeatable settlement") }
+            guard atlas.urbanWeight > 0 ? terrain.height(atlas.center) > 0 :
+                    (!atlas.hasAirport && atlas.hints.isEmpty) else { throw Problem("Invalid capital") }
+            guard Set(sites.map(\.name)).count == sites.count,
+                  Set(sites.map(\.template)).count == sites.count else { throw Problem("Duplicate settlement") }
+            for site in sites {
+                guard site.population > 0, site.elevation > 0, site.elevation == terrain.height(site.location),
+                      EstuaryCruise.index(site.location) == RegionIndex(sample.x, sample.y)
+                else { throw Problem("Invalid settlement placement") }
+            }
+            surveys += 1
+            towns += sites.count
+            if sites.isEmpty { empty += 1 }
+            guard var base = assets else { return }
+            base.seed = Int(sample.seed)
+            let tile = try CruiseBake(sample.x, row: sample.y, directory: base)
+            let check = tile.validation
+            guard tile.column.procedural, tile.column.origin == p, tile.directory.seed == base.seed,
+                  check.isValid, check.maxRoadGrade <= 0.070001, check.maxRailGrade <= 0.030001
+            else { throw Problem("Invalid published tile \(check.failures)") }
+            try Self.checkRim(tile, terrain: terrain)
+            accepted += 1
+            roadGrade = max(roadGrade, check.maxRoadGrade)
+            railGrade = max(railGrade, check.maxRailGrade)
+            if !tile.repairs.isEmpty { revised += 1 }
+            if !check.warnings.isEmpty { warned += 1 }
+            Self.log("  towns=\(tile.column.towns.count) buildings=\(tile.buildings) roads=\(check.roadPieces) rail=\(check.railPieces) repairs=\(tile.repairs) warnings=\(check.warnings)")
+        } catch {
+            failures += 1
+            Self.log("FAIL \(sample.replay)   \(error)")
+        }
+    }
+
+    static func main() {
+        do {
+            let options = try Options()
+            let url = URL(fileURLWithPath: "Native/Assets/Port.esk")
+            let (assets, _) = try Directory.cruiseAssets(url: url, seed: 1)
+            var sweep = Self()
+            var survey = Draw(state: options.seed)
+            var bake = Draw(state: options.seed ^ 0xdf93_a165_d731_149b)
+            if let replay = options.replay {
+                sweep.run(replay, assets: assets)
+            } else {
+                log("Batch seed=\(options.seed) plans=\(options.plans) tiles=\(options.tiles) regressions=\(options.regressions)")
+                for i in 0..<options.plans { sweep.run(survey.sample(i), assets: nil) }
+                if options.regressions {
+                    for item in regressions { sweep.run(item, assets: assets) }
+                }
+                for i in 0..<options.tiles {
+                    autoreleasepool { sweep.run(bake.sample(i), assets: assets) }
+                }
+            }
+            log("Surveys=\(sweep.surveys) noTowns=\(sweep.empty) towns=\(sweep.towns) accepted=\(sweep.accepted) revised=\(sweep.revised) warned=\(sweep.warned) maxRoadGrade=\(sweep.roadGrade) maxRailGrade=\(sweep.railGrade) failures=\(sweep.failures)")
+            if sweep.failures != 0 { exit(1) }
+        } catch {
+            log("ERROR \(error)")
+            exit(2)
+        }
+    }
+}

@@ -24,7 +24,7 @@ final class CompassTests: XCTestCase {
     func testCornerCrossingAndReversal() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Requires Metal") }
         let scene = try EstuaryScene(device:device)
-        let stream = EstuaryCruise(scene:scene)
+        let stream = EstuaryCruise(scene:scene,generation:.reference)
         let renderer = try EstuaryRenderer(scene:scene)
         let queue = try XCTUnwrap(device.makeCommandQueue())
         let pass = MTLRenderPassDescriptor()
@@ -87,7 +87,7 @@ final class CompassTests: XCTestCase {
     func testLongJumpAndCornerOfPlanningRegions() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Requires Metal") }
         let scene = try EstuaryScene(device:device)
-        let stream = EstuaryCruise(scene:scene)
+        let stream = EstuaryCruise(scene:scene,generation:.reference)
         let p = Point(-2.5,2.5)*CruiseColumn.width
         func fingerprint() throws -> Data {
             try stream.prepare(east:p.x,south:p.y)

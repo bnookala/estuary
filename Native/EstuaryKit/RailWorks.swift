@@ -175,11 +175,103 @@ extension RegionalRail {
                 }
             }
         }
+        if let tile = map.cruise, tile.procedural, tile.railWest != nil || tile.railEast != nil {
+            let branch = Branch(tile,seed:map.seed)
+            branch.emit(express,freight:false,bytes:&bytes,directory:&d)
+            branch.emit(freight,freight:true,bytes:&bytes,directory:&d)
+            kit.write(to:&bytes,directory:&d)
+            return
+        }
         let through = stops.first?.role == .boundary && stops.last?.role == .boundary
         express.emit(freight:false,through:through,bytes:&bytes,directory:&d)
         freight.emit(freight:true,through:through,bytes:&bytes,directory:&d)
         kit.write(to:&bytes,directory:&d)
     }
+    /// Survey just the neighbouring pass contracts. No neighbour's terrain mesh
+    /// or population geometry is built or retained. A bidirectional train owns
+    /// a single operating interval on each side of every pass.
+    struct Branch {
+        let west, east: Int
+
+        init(_ tile:CruiseColumn, seed:UInt32) {
+            func span(_ direction:Double,_ edge:Point?) -> Int {
+                guard edge != nil else { return 0 }
+                for count in 1...64 {
+                    let p = tile.origin+Point(direction*Double(count)*CruiseColumn.width,0)
+                    let atlas = SettlementAtlas(seed:seed,around:p)
+                    let pass = WatershedRoutes(seed:seed,tile:p,atlas:atlas)
+                    if (direction<0 ? pass.westRail:pass.eastRail)==nil { return count }
+                }
+                return 64
+            }
+            west = span(-1,tile.railWest)
+            east = span(1,tile.railEast)
+        }
+
+        func emit(_ train:Service,freight:Bool,bytes:inout Data,directory d:inout Directory) {
+            guard let run = train.run.last, run>200 else { return }
+            let step = freight ? 16.0:20.25, cars = freight ? 5:3
+            let duration = freight ? 1920:1260
+            let cycle = 2*(west+east+1)*duration
+            // Terminate at the centre of the station even when it is a
+            // passenger-only terminus and this train has no loading call.
+            let a = west == 0 ? max(99,train.calls.first.flatMap { $0<260 ? $0:nil } ?? 99) : 0
+            let b = east == 0 ? min(run-99,train.calls.last.flatMap { run-$0<260 ? $0:nil } ?? run-99) : run
+            let calls = [a]+train.calls.filter { $0>a+15 && $0<b-15 }+[b]
+            let dwell = freight ? 36:20
+            let travel = duration-dwell*(calls.count-2)-(west==0 ? dwell/2:0)-(east==0 ? dwell/2:0)
+            var timetable = [Double]()
+            if west==0 { timetable.append(contentsOf:repeatElement(a,count:dwell/2)) }
+            var previous = 0
+            for i in 1..<calls.count {
+                let x = calls[i-1], y = calls[i]
+                let end = Int((Double(travel)*(y-a)/(b-a)).rounded())
+                let time = Double(end-previous)
+                let ramp = min(20,time/4)
+                let entering = i==1 && west>0, leaving = i==calls.count-1 && east>0
+                let lead = entering ? Double(cars+1):0, tail = leaving ? Double(cars+1):0
+                let speed = (y-x-step*(lead+tail+0.5*ramp*((entering ? 1:0)+(leaving ? 1:0))))/(time-lead-tail-ramp)
+                func distance(_ t:Double,_ span:Double) -> Double {
+                    let v = span==0 ? 0:step
+                    let r = max(0,t-span)
+                    return min(span,t)*v+v*r+0.5*(speed-v)*r*r/ramp
+                }
+                for j in previous..<end {
+                    let t = Double(j-previous), left = time-t
+                    if t<lead+ramp { timetable.append(x+distance(t,lead)) }
+                    else if left<tail+ramp { timetable.append(y-distance(left,tail)) }
+                    else { timetable.append(x+distance(lead+ramp,lead)+(t-lead-ramp)*speed) }
+                }
+                if i<calls.count-1 { timetable.append(contentsOf:repeatElement(y,count:dwell)) }
+                previous = end
+            }
+            if east==0 { timetable.append(contentsOf:repeatElement(b,count:dwell/2)) }
+            // Budget turnaround dwell only at termini.
+            let actual = timetable.count
+            timetable.append(b)
+            let colors = [0xaa4c32,0x457c87,0x957355,0x516379,0xe2d1a4,0x984230]
+            for car in -cars...cars {
+                let locomotive = abs(car)==cars
+                let mesh = freight ? (locomotive ? "diesel":"flatcar"):"express"
+                let color = freight ? (locomotive ? 0xe5a138:colors[(car+cars)%colors.count]):0xa93428
+                let first = west==0 ? 0:-car
+                let last = east==0 ? actual:actual-car
+                var data = [SIMD4<Float>]()
+                for index in first...last {
+                    let x = index<0 ? Double(index)*step : index>actual ? run+Double(index-actual)*step:timetable[index]
+                    data.append(train.sample(x+Double(car)*step))
+                }
+                for back in [false,true] {
+                    let departure = back ? cycle-west*duration-last:west*duration+first
+                    if back { data.reverse() }
+                    d.tracks.append(.init(mesh:mesh,tint:color,offset:bytes.store(data),count:data.count,
+                        w:freight ? 1:3.08,h:freight ? 1:3.7,d:freight ? 1:19.7,period:Float(cycle),
+                        departure:Float(departure)))
+                }
+            }
+        }
+    }
+
 }
 
 extension RegionalRail.Stop {

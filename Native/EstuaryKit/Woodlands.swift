@@ -53,10 +53,15 @@ enum Woodlands {
                 let maritime = z>4300 && z<12700 && x < -3200
                 if !streaming && !highland && !maritime { continue }
                 let site = map.activeSites.min { simd_distance_squared($0.center,Point(x+256,z+256)) <
-                                           simd_distance_squared($1.center,Point(x+256,z+256)) }!
-                let alpine = site.geo=="mountains" || site.geo=="snow" || site.geo=="coast"
-                let spacing = streaming ? (alpine ? 26.0:37.0):alpine ? 14.5:19.5
-                if streaming && site.geo=="desert" && simd_distance(site.center,Point(x,z))<4200 { continue }
+                                           simd_distance_squared($1.center,Point(x+256,z+256)) } ?? map.sites[0]
+                let ecology = map.cruise.flatMap { tile in
+                    tile.procedural ? WorldGeography(seed:map.seed).sample(tile.origin+Point(x+256,z+256)) : nil
+                }
+                if let land = ecology, land.level < -85 || land.arid > 0.96 { continue }
+                let alpine = ecology.map { $0.level>255 || $0.river>0.55 } ?? (site.geo=="mountains" || site.geo=="snow" || site.geo=="coast")
+                let spacing = ecology != nil ? (alpine ? 19.0:34.0) :
+                    streaming ? (alpine ? 26.0:37.0):alpine ? 14.5:19.5
+                if streaming && ecology == nil && site.geo=="desert" && simd_distance(site.center,Point(x,z))<4200 { continue }
                 let rows = Int(512/spacing)
                 var instances = [Float]()
                 instances.reserveCapacity(rows*rows*8)
@@ -64,20 +69,21 @@ enum Woodlands {
                     for ix in 0..<rows {
                         let u = x+(Double(ix)+rand())*512/Double(rows)
                         let v = z+(Double(iz)+rand())*512/Double(rows)
-                        let rim = max(abs(u-site.x)-site.w,abs(v-site.z)-site.d)
+                        let rim = map.activeSites.isEmpty ? 10000 : max(abs(u-site.x)-site.w,abs(v-site.z)-site.d)
                         if rim < -440 && site.geo != "mountains" { continue }
                         let p = Point(u,v), h = map.ground(p)
-                        if h<64 || h>1790 || clear.contains(p) || map.airport?.contains(p,margin:48)==true { continue }
+                        if h<(ecology == nil ? 64 : 0) || h>1790 || clear.contains(p) || map.airport?.contains(p,margin:48)==true { continue }
                         if d.metroRail?.near(p)==true { continue }
                         let east = u+(map.cruise?.east ?? 0)
                         let south = v+(map.cruise?.south ?? 0)
                         let n = map.noise(east/496,south/496)+0.54*map.noise(east/119,south/119)
-                        let grove = fade(-0.73,0.24,n+0.26)
+                        let grove = ecology == nil ? fade(-0.73,0.24,n+0.26) : fade(-0.17,0.47,n+0.12)
                         let timberline = fade(1760,1200,h+n*175)
                         let high = fade(175,395,h)
                         let transition = fade(-380,210,rim+190*n)
                         let garden = site.geo=="mountains" ? 0.32:0.13
-                        let cover = grove*timberline*(0.14+0.79*high)*blend(garden,1,transition)
+                        let wet = ecology.map { (0.39+0.89*$0.moisture)*(1-$0.arid) } ?? 1
+                        let cover = wet*grove*timberline*(0.14+0.79*high+0.46*(ecology?.river ?? 0))*blend(garden,1,transition)
                         if rand()>cover { continue }
                         let slope = abs(map.ground(p+Point(8,0))-h)+abs(map.ground(p+Point(0,8))-h)
                         if let tile = map.cruise, slope<1.4,
@@ -86,7 +92,7 @@ enum Woodlands {
                         let size = (11+rand()*15+max(0,4*n))*(0.66+0.34*transition)
                         let w = size*(0.41+0.23*rand()), foot = min(5,1.2+slope*0.49)
                         let tint = Float(0.75+0.42*rand()+0.11*n)
-                        let snow = Float(max(fade(965,1340,h),site.geo=="snow" ? 0.71:0))
+                        let snow = Float(max(fade(965,1340,h),ecology?.snow ?? (site.geo=="snow" ? 0.71:0)))
                         let r = (0.172+snow*0.26)*tint
                         let g = (0.328+snow*0.22)*tint
                         let b = (0.182+snow*0.32)*tint

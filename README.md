@@ -2,7 +2,7 @@
 
 Estuary is a standalone Swift and Metal scenery engine for fictional flights. Its [Swift package](Package.swift) exposes **EstuaryKit** for a host such as Window Seat. A Mac viewer runs the engine locally. The package and app work offline. Neither requires a web view, Node, Blender or a map service.
 
-![Estuary from the south bank in Metal](previews/Skyline.jpg)
+![The procedural market town of Northmere and its station, seed 853347809](previews/Northmere.jpg)
 
 ## Fly on the Mac
 
@@ -13,18 +13,21 @@ bash tools/build-mac.sh
 open .native/Estuary.app
 ```
 
-The app starts a continuous **6 minute 4 second** circuit. It descends over each centre and climbs across the terrain between them. Open **Destinations** in the menu bar to inspect any town. For a different landscape and street plan, run `ESTUARY_SEED=2026 .native/Estuary.app/Contents/MacOS/Estuary` or build with `bash tools/build-mac.sh 2026`.
+The viewer opens in **procedural cruise** with a fresh seed. The first camera searches for a metropolis in that world. **⌘N** rolls a new world. **Destinations → Unfiltered location** takes the first random coordinate, including wilderness or open water. The seed appears in the window title. To return to a world, set `ESTUARY_SEED` when launching the executable.
+
+The original port and its 6 minute 4 second circuit are available under **Destinations → Load reference port and tours** or key **1**. Press **5** to return to the procedural seed. Run `.native/Estuary.app/Contents/MacOS/Estuary --reference` to start directly in the reference build. The optional seed argument to `build-mac.sh` sets that build's default.
 
 | Mac control | Action |
 | --- | --- |
-| 1 | Start the world flight from the selected town |
+| ⌘N | Generate a new procedural world |
+| 1 | Load the reference flight from the selected town |
 | 2 | Fly the 102-second port approach |
 | 3 | Watch the tug reach the bridge in twelve seconds |
 | 4 | Fly the 42-second north fork approach over the forest at Col du Lys |
 | 5 | Start or resume continuous cruise at 250 m/s |
 | 6 | Visit the port region airport in free flight |
 | Destinations → Parks and recreation | Visit a generated recreation site on the fixed route |
-| Destinations → Cruise | Jump to the core, airport or station of a fictional region at one of nine real-world scales |
+| Reference destinations → Cruise | Jump to the core, airport or station of a fictional region at one of nine real-world scales |
 | 5 from a station view | Resume the flight. Time advances while the aircraft holds at the station |
 | A / D or left / right in cruise | Steer the aircraft |
 | W / S and Q / E in cruise | Tilt the view and change altitude. Drag for an independent view and scroll to change height |
@@ -34,7 +37,7 @@ The app starts a continuous **6 minute 4 second** circuit. It descends over each
 | Drag or scroll | Look around or move along the view direction |
 | W A S D, Q / E | On the fixed route, fly freely, descend or climb. Hold Shift for triple speed |
 
-## Fixed route
+## Reference tour
 
 The original port and twelve additional settlements coexist on a single 55.3 km square terrain mesh. The outer shelf falls away into open water. The geography and itinerary are fictional, with fixed regional anchors. Swift varies the relief, surveyed blocks, individual buildings and vegetation with the seed. The original port comes from a separate asset and stays recognisable when the region changes.
 
@@ -110,7 +113,55 @@ The seed 1847 fixed route receives 69 new sites. These include three athletics g
 
 ![A lakefront metro from the streamed flight](previews/Metro.jpg)
 
-Press **5** to fly on any heading. A/D or the arrow keys turn the aircraft. Drag to look out either side. Under **Destinations**, the Cruise submenus take you to a city centre, an airport or a commuter station. These bookmarks are coordinates in one deterministic world. Press **1** to return to the port and twelve original settlements.
+Fly on any heading. A/D or the arrow keys turn the aircraft. Drag to look out either side. The six procedural destinations scout existing geography in the current world. They only set the camera. The reference tour has a separate set of benchmark flights.
+
+### What a seed controls
+
+1. [WorldGeography](Native/EstuaryKit/WorldGeography.swift) evaluates continent shelves, mountain belts, watershed divides, descending trunks and tributary beds, moisture, snow, aridity, fertility and mineral potential in global metres. The terrain exists before a settlement is proposed. Tidal water uses a shared sea plane. Inland channels shape relief and vegetation. There is no inland water flow solver.
+2. [SettlementAtlas](Native/EstuaryKit/SettlementAtlas.swift) compares viable sites, resource access, gradient and competition from neighbouring basins. A region can have no capital. A tile can have no towns, one town or two. The origin uses the same rules. City scale influences the density envelope and architectural vocabulary. Regional job centres, settlement names, local populations and possible airfields come from the seed and site. An airfield needs a town connection to be built.
+3. [WatershedRoutes](Native/EstuaryKit/WatershedRoutes.swift) surveys passes from both sides using the original settlement bids. Terrain cost, demand and local access determine which passes exist. [RouteContinuity](Native/EstuaryKit/RouteContinuity.swift) checks the graph from boundary and airport gates to a local street in each town. Metropolitan blocks have a separate service check. Neither check implies a single routable street graph for the entire world.
+4. [WorldValidation](Native/EstuaryKit/WorldValidation.swift) inspects the CPU bake before the Metal buffer is allocated. It checks tile slices, finite geometry, 7% road and 3% rail grades, bridge clearance, promised passes, rail endpoints, surveyed parcel access and overlap, runway grades and approach heights. A 70 m industrial setback is a planning target and is reported separately. A rejected layout can be surveyed again deterministically. Four failed attempts reject the tile with the seed, coordinates and reasons. An unresolved pass cannot silently become a dead end.
+
+### Replay a flight or a failure
+
+```sh
+app=.native/Estuary.app/Contents/MacOS/Estuary
+ESTUARY_SEED=853347809 "$app"
+ESTUARY_SUBJECT=anywhere "$app" --explore .native/unfiltered
+ESTUARY_SEED=853347809 ESTUARY_SUBJECT=town "$app" --survey .native/northmere
+tools/sweep-worlds.sh --plans 16384 --tiles 128 --regressions
+tools/sweep-worlds.sh --replay 911549083 553 -553
+```
+
+The native capture modes log the world seed, aim, tile indices and validation results. `--survey` saves the first, middle and last views. `--explore` writes 192 full HD frames for an eight-second pass at 24 fps. A fresh seed is chosen unless one is provided. To replay these flights, set both environment variables.
+
+| ESTUARY_SUBJECT | ESTUARY_SEED | Camera |
+| --- | --- | --- |
+| coast | 3450153905 | Metropolitan waterfront |
+| city | 193191903 | Downtown and commuter rail |
+| town | 853347809 | Northmere and its fields |
+| mountains | 2660494992 | Snow line |
+| airport | 4029975910 | Terminal approach |
+| anywhere | 2612334771 | Open water |
+
+[WorldSweep](tools/WorldSweep.swift) exercises the same native generator without a GPU. Half the fresh draws are unfiltered and the others seek populated sites when possible. It reruns the settlement survey, checks the completed tile and compares every edge height with the original geography. The [workflow](.github/workflows/world-sweep.yml) runs shorter checks on relevant pushes and pull requests and a larger daily batch. It preserves replay commands and failure logs. Add a failing seed and both tile indices to the regression list before changing the planner. Random sweeps provide evidence for the sampled cases, with no guarantee for all inputs.
+
+### Checks from the procedural release
+
+Four local batches of 16,384 surveys and 144 fresh bakes covered 65,536 random planning cases and 576 random full tiles. Each batch also ran the six regression tiles then in the suite. All 600 bakes passed publication, one on its second survey. Maximum measured grades were approximately 6.99% on roads and 2.99% on rail. The retry is now a seventh regression case. Reproduce a batch with `--seed` and one of the following batch seeds.
+
+| Batch seed | Fresh bakes | Retries | Warnings | Rejected tiles |
+| --- | ---: | ---: | ---: | ---: |
+| 16747612148698015849 | 144 | 1 | 0 | 0 |
+| 6310485225744253118 | 144 | 0 | 0 | 0 |
+| 1801026832593080721 | 144 | 0 | 0 | 0 |
+| 15824317228218037881 | 144 | 0 | 0 | 0 |
+
+[ExplorationTests](Native/Tests/ExplorationTests.swift) renders a sea-only tile and verifies a populated tile regenerates byte-for-byte after eviction. [WildSeamTests](Native/Tests/WildSeamTests.swift) compares independently built terrain and infrastructure at a planning-region corner. [BranchServiceTests](Native/Tests/BranchServiceTests.swift) compares the clocks and positions of train cars passing from a terminating branch to the next square.
+
+The four consecutive unfiltered flyovers used `ESTUARY_SUBJECT=anywhere` with seeds `4241397839`, `2248145559`, `4003454202` and `3355866405`, in that order.
+
+### Streaming and eviction
 
 [Cruise.swift](Native/EstuaryKit/Cruise.swift) stores the aircraft in double-precision metres east and south. Each 32.768 km square has a local Metal origin. A serial background worker prioritises visible squares within a 13.8 km horizontal horizon, keeps a 3.4 km margin for turns and looks up to 22 seconds or 12 km along the velocity vector. The candidate set stays inside a 3 × 3 neighbourhood. A turn or jump supersedes queued work. Eviction removes the cache's strong reference, while submitted commands retain the memory they still need. Revisit a coordinate to regenerate the same scenery. Inputs are bounded to ±10¹² m on either axis.
 
@@ -140,7 +191,7 @@ Use **Destinations → Intercity and freight** for the quayside, original elevat
 
 [RegionalRail.swift](Native/EstuaryKit/RegionalRail.swift) surveys after street grading and marsh restoration. An inland terminal needs 450 m of dry, nearly level ground. Where that fails a shorter passenger platform or elevated station can fit. An industrial yard can also occupy a separate reach with a wharf where the deep-water survey allows. The planner skips infeasible stops. Coastal yards follow local contours, with a sloped apron leading down to the quay and a moored coaster when the berth has enough depth. [RoutePlanner.swift](Native/EstuaryKit/RoutePlanner.swift) charges tenfold for tunnels and water, fits the profile between fixed levels and budgets the shorter inside rail on turns. Open-water decks use the same 24 m datum as highway bridges. [RailWorks.swift](Native/EstuaryKit/RailWorks.swift) uses the accepted track positions for both the rendered rails and rolling stock.
 
-Cruise uses east–west trunks. Each pair of adjacent squares independently selects its pass on shared terrain. The approach heading, level and timetable agree on each side. If the last climb is infeasible, the planner retries from an earlier hub. A square with no feasible alignment omits the line. [RailService.swift](Native/EstuaryKit/RailService.swift) interpolates car positions in metres and schedules platform dwell times. These are visual services with no signals, cargo economy or passenger simulation.
+Regional rail uses east–west trunks and branches. Moving trains coordinate over a bounded search of up to 64 connected tiles in either direction. Longer continuous lines can lose timetable synchronisation. Each pair of adjacent squares independently selects its pass on shared terrain. The approach heading, level and timetable agree on each side. If the last climb is infeasible, the planner retries from an earlier hub. A proposed branch with one pass must reach a terminal. A promised crossing that cannot be served fails validation. [RailService.swift](Native/EstuaryKit/RailService.swift) interpolates car positions in metres and schedules platform dwell times. These are visual services with no signals, cargo economy or passenger simulation.
 
 Only passenger entrances increase development pressure. The effect is strongest inside 110 m and fades smoothly to zero by 900 m in straight-line distance. The nearest stop controls the boost, so transfer stations never double it. The detailed towns retain their existing grants, mills, older buildings and protected uses. Metropolitan blocks can pick up more shopfronts, apartments and occupied lots within the airport height limits. [RegionalRailTests.swift](Native/Tests/RegionalRailTests.swift) checks both rendered and surveyed grades, switches, train paths, water clearance and a moving handoff between two squares.
 
@@ -152,7 +203,7 @@ Press **6** for the airport near Wheatland. Read the [airport map study](researc
 
 [Research and measurements](research/Next/README.md) includes roof coverage and height measurements from the survey build before public spaces and commuter rail, across three seeds, followed by proposed tests of street connectivity, plot history and skyline continuity.
 
-### Validation on an M3 Max
+### Reference measurements on an M3 Max
 
 The seed 1847 release run covered 1,048.576 km in 32 eastbound steps. Its 33 centre squares averaged 0.85 seconds per square on an M3 Max. The peak three-square scenery budget was 306.1 MiB. A separate four-way crossing used 340.0 MiB for four squares. The fixed route keeps a separate 114.0 MiB buffer. These are measurements of scenery buffers, excluding CPU temporaries, render targets, commands in flight and driver overhead. Generation time is independent of display frame rate. See [CruiseTests](Native/Tests/CruiseTests.swift) and [CompassTests](Native/Tests/CompassTests.swift) for two-axis boundary comparisons, corner reversals, eviction, long jumps and deterministic replay.
 
@@ -185,16 +236,11 @@ Add this checkout as a local Swift package and link the EstuaryKit product. The 
 import EstuaryKit
 import Metal
 
-let scene = try EstuaryScene(device: device, seed: 1847)
+let scene = try EstuaryScene(device: device, cruiseSeed: worldSeed)
 let renderer = try EstuaryRenderer(scene: scene, format: .bgra8Unorm)
-
-// For each frame, with a host-owned render pass and command buffer
-let camera = scene.camera(seconds: elapsed)
-try renderer.encode(command: commandBuffer, target: renderPass,
-                    camera: camera, seconds: elapsed)
 ```
 
-For continuous flight, retain one stream per route. Pass the aircraft position in metres and velocity in metres per second, east then south. The default camera looks out the side of the aircraft. A custom camera supplies a local offset from the aircraft. On a cold start or a jump, keep the previous drawable until the visible regions are ready. The earlier east-only overload remains available.
+Pass a UInt32 world seed and retain one stream per flight. The cruise initializer uploads only reusable meshes and the terrain material from the asset library. It skips the authored port, its street layout and the entire tour bake. `EstuaryCruise(scene:)` defaults to procedural generation. Use `generation: .reference` only for the earlier benchmark generator. Pass the aircraft position in metres and velocity in metres per second, east then south. The default camera looks out the side of the aircraft. A custom camera supplies a local offset from the aircraft. On a cold start or a jump, keep the previous drawable until the visible regions are ready. The earlier east-only overload remains available.
 
 ```swift
 let stream = EstuaryCruise(scene: scene)
@@ -210,7 +256,7 @@ if ready {
 }
 ```
 
-To compare a different settlement size at the same location, pass a profile when creating the scene. Profiles are art direction for the catchment, independent of time. The original port remains fixed. The twelve generated towns accept overrides by name.
+For reference tours, use `EstuaryScene(device:seed:profiles:)` and `renderer.encode` with the tour camera. To compare a different settlement size at the same location, pass a profile when creating the scene. Profiles are art direction for the catchment, independent of time. The original port remains fixed. The twelve generated towns accept overrides by name.
 
 ```swift
 let largerTown = SettlementProfile(population: 85_000, density: .compact)

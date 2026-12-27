@@ -3,7 +3,8 @@ import MetalKit
 
 private final class FlightView: MTKView {
     enum Mode { case world, city, channel, creek, cruise, free }
-    private let renderer: EstuaryRenderer
+    private var renderer: EstuaryRenderer
+    private var explorationSeed: UInt32
     private let queue: MTLCommandQueue
     private var world: EstuaryScene { renderer.scene }
     private var camera: WorldCamera
@@ -27,6 +28,7 @@ private final class FlightView: MTKView {
 
     init(_ renderer: EstuaryRenderer, _ queue: MTLCommandQueue) {
         self.renderer = renderer
+        explorationSeed = UInt32(renderer.scene.seed)
         self.queue = queue
         camera = renderer.scene.camera(seconds:0)
         super.init(frame: NSRect(x:0,y:0,width:1280,height:720),device:queue.device)
@@ -34,6 +36,7 @@ private final class FlightView: MTKView {
         preferredFramesPerSecond = 60
         colorPixelFormat = .bgra8Unorm
         autoResizeDrawable = true
+        if world.cruiseOnly { beginExploration(.city) }
     }
     required init(coder: NSCoder) { fatalError("No storyboards") }
     override var acceptsFirstResponder: Bool { true }
@@ -42,6 +45,54 @@ private final class FlightView: MTKView {
         return super.resignFirstResponder()
     }
     override func keyUp(with event: NSEvent) { keys.remove(event.keyCode) }
+    private func beginExploration(_ subject: Exploration.Subject) {
+        do {
+            let path = try Exploration(seed:explorationSeed,subject:subject)
+            if !world.cruiseOnly || world.seed != Int(explorationSeed) {
+                guard let folder = Bundle.main.resourceURL else { throw WorldError.invalidScene }
+                let scene = try EstuaryScene(device:queue.device,cruiseAssets:folder.appendingPathComponent("Port.esk"),
+                                             seed:explorationSeed)
+                renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
+                cruise = nil
+                NSApp.mainMenu?.item(withTitle:"Destinations")?.submenu = destinationMenu()
+            }
+            (aircraft,camera) = path.view(at:-3)
+            heading = path.bearing + .pi/2
+            look = camera.azimuth-Float(heading)
+            altitude = camera.eye.y
+            pitch = camera.tilt
+            pendingStation = nil
+            stationView = false
+            if cruise?.generation != .procedural { cruise = EstuaryCruise(scene:world) }
+            keys.removeAll()
+            mode = .cruise
+            running = true
+        } catch { NSSound.beep() }
+    }
+    @objc private func explore(_ item: NSMenuItem) {
+        beginExploration(Exploration.Subject.allCases[item.tag])
+    }
+    @objc private func newWorld(_ item: NSMenuItem) {
+        explorationSeed = UInt32.random(in:1...UInt32.max)
+        beginExploration(.city)
+    }
+
+    // The old tour and its regression bookmarks are opt-in. Load their
+    // geometry only on demand and keep them independent of the flight seed.
+    @objc private func referenceTour(_ item:NSMenuItem) {
+        if loadReference() { visit(0) }
+    }
+    private func loadReference() -> Bool {
+        if !world.cruiseOnly { return true }
+        do {
+            guard let folder = Bundle.main.resourceURL else { throw WorldError.invalidScene }
+            let scene = try EstuaryScene(device:queue.device,url:folder.appendingPathComponent("Port.esk"))
+            renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
+            cruise = nil
+            NSApp.mainMenu?.item(withTitle:"Destinations")?.submenu = destinationMenu()
+            return true
+        } catch { NSApp.presentError(error); return false }
+    }
     private func visit(_ i: Int) {
         let stops = world.directory.stops
         selection = (i + stops.count) % stops.count
@@ -52,7 +103,8 @@ private final class FlightView: MTKView {
     @objc private func chooseStop(_ item: NSMenuItem) { visit(item.tag) }
     @objc private func flyTo(_ item: NSMenuItem) {
         if item.tag<0 {
-            camera = world.airport.camera(from:Point(-880,1350),height:520,target:Point(0,220))
+            guard let field = world.referenceAirport else { return }
+            camera = field.camera(from:Point(-880,1350),height:520,target:Point(0,220))
             mode = .free
         } else {
             stationView = item.tag>=100
@@ -72,7 +124,7 @@ private final class FlightView: MTKView {
                 pitch = 0.52
                 altitude = 810
             }
-            if cruise==nil { cruise = EstuaryCruise(scene:world) }
+            if cruise?.generation != .reference { cruise = EstuaryCruise(scene:world,generation:.reference) }
             mode = .cruise
         }
         keys.removeAll()
@@ -86,7 +138,7 @@ private final class FlightView: MTKView {
         running = true
     }
     @objc private func chooseHarbor(_ item:NSMenuItem) {
-        if cruise==nil { cruise = EstuaryCruise(scene:world) }
+        if cruise?.generation != .reference { cruise = EstuaryCruise(scene:world,generation:.reference) }
         aircraft = RailPass.harborRegion
         pendingStation = aircraft
         stationView = true
@@ -105,6 +157,18 @@ private final class FlightView: MTKView {
     }
     func destinationMenu() -> NSMenu {
         let menu = NSMenu(title:"Destinations")
+        menu.addItem(withTitle:"New random world",action:#selector(newWorld(_:)),keyEquivalent:"n").target = self
+        let labels = ["Metropolis","Waterfront","Mountain range","Airfield","Market town","Unfiltered location"]
+        for (index,label) in labels.enumerated() {
+            let item = menu.addItem(withTitle:label,action:#selector(explore(_:)),keyEquivalent:"")
+            item.target = self
+            item.tag = index
+        }
+        menu.addItem(.separator())
+        if world.cruiseOnly {
+            menu.addItem(withTitle:"Load reference port and tours",action:#selector(referenceTour(_:)),keyEquivalent:"").target = self
+            return menu
+        }
         for (i,s) in world.directory.stops.enumerated() {
             let profile = world.profiles[s.name]!
             let label = s.name + "    ·    " + profile.scale.rawValue.capitalized + "  /  " +
@@ -137,7 +201,7 @@ private final class FlightView: MTKView {
         let field = menu.addItem(withTitle:"Port region airport",action:#selector(flyTo(_:)),keyEquivalent:"6")
         field.target = self
         field.tag = -1
-        // A bookmark is a position in this same continuous world.
+        // Historic benchmark flights use the reference generator.
         metros = MetroScale.destinations(seed:UInt32(world.seed))
         for (label,offset) in [("Cruise — metro regions",0),("Cruise — airports",1),("Cruise — rail stations",2)] {
             let group = menu.addItem(withTitle:label,action:nil,keyEquivalent:"")
@@ -152,6 +216,7 @@ private final class FlightView: MTKView {
         return menu
     }
     override func keyDown(with event: NSEvent) {
+        if [18,19,20,21,22].contains(event.keyCode) && !loadReference() { return }
         let d = world.directory
         switch event.keyCode {
         case 123,124:
@@ -175,6 +240,11 @@ private final class FlightView: MTKView {
             selection = 5
             mode = .creek
             running = true
+        case 22: // 6
+            if let field = world.referenceAirport {
+                camera = field.camera(from:Point(-880,1350),height:520,target:Point(0,220))
+                mode = .free
+            }
         case 23: // 5 resumes the streamed flight
             if stationView {
                 stationView = false
@@ -182,11 +252,7 @@ private final class FlightView: MTKView {
                 running = true
                 return
             }
-            guard mode != .cruise else { return }
-            keys.removeAll()
-            cruise = EstuaryCruise(scene:world)
-            mode = .cruise
-            running = true
+            if cruise?.generation != .procedural { beginExploration(.city) }
         case 49: if !event.isARepeat { running.toggle() }
         case 24: speed = min(4,speed*2)
         case 27: speed = max(0.5,speed/2)
@@ -276,6 +342,7 @@ private final class FlightView: MTKView {
             camera.tilt = pitch + max(0,atan2(altitude,7600)-0.64)*(1.54-pitch)/0.90
             let degrees = (Int((heading*180 / .pi).rounded())+360)%360
             label = stationView ? "Rail station · 5 to resume flight" : String(format:"Cruise · %03d° · %.1f km E  %.1f km S · %.0f m",degrees,aircraft.x/1000,aircraft.y/1000,altitude)
+            if cruise?.generation == .procedural { label = "Seed \(world.seed)  ·  " + label }
         case .free:
             func axis(_ a:UInt16,_ b:UInt16) -> Float {
                 (keys.contains(a) ? 1:0) - (keys.contains(b) ? 1:0)
@@ -355,12 +422,16 @@ enum Main {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
               let folder = Bundle.main.resourceURL else { throw WorldError.deviceUnavailable }
         let setting = try String(contentsOf:folder.appendingPathComponent("Seed.txt"),encoding:.utf8)
-        let raw = ProcessInfo.processInfo.environment["ESTUARY_SEED"] ?? setting.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard let seed = UInt32(raw), seed > 0 else { throw WorldError.invalidScene }
-        let scene = try EstuaryScene(device:device,url:folder.appendingPathComponent("Port.esk"),seed:seed)
-        let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
         let arguments = CommandLine.arguments
-        if arguments.count == 3 && ["--check","--flight","--creek","--approaches","--cruise","--districts","--scout","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(arguments[1]) {
+        let wild = arguments.count == 1 || ["--explore","--survey"].contains(arguments[1])
+        let raw = ProcessInfo.processInfo.environment["ESTUARY_SEED"] ??
+            (wild ? String(UInt32.random(in:1...UInt32.max)):setting.trimmingCharacters(in:.whitespacesAndNewlines))
+        guard let seed = UInt32(raw) else { throw WorldError.invalidScene }
+        let asset = folder.appendingPathComponent("Port.esk")
+        let scene = try wild ? EstuaryScene(device:device,cruiseAssets:asset,seed:seed) :
+            EstuaryScene(device:device,url:asset,seed:seed)
+        let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
+        if arguments.count == 3 && ["--explore","--survey","--check","--flight","--creek","--approaches","--cruise","--districts","--scout","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(arguments[1]) {
             try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),mode:arguments[1])
             return
         }
@@ -382,7 +453,7 @@ enum Main {
     private static func check(_ renderer:EstuaryRenderer,_ queue:MTLCommandQueue,_ output:URL,mode:String) throws {
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
         let d = renderer.scene.directory
-        let hd = ["--districts","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
+        let hd = ["--explore","--survey","--districts","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
         let w = hd ? 1920:1280, h = hd ? 1080:720
         func texture(_ format:MTLPixelFormat,_ mode:MTLStorageMode) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:w,height:h,mipmapped:false)
@@ -399,17 +470,21 @@ enum Main {
         target.depthAttachment.texture = depth
         target.depthAttachment.loadAction = .clear
         target.depthAttachment.clearDepth = 1
-        var shots = d.stops.enumerated().map { ("Town-\($0.offset)",WorldCamera($0.element.camera),Float(0)) }
-        shots.append(("Channel",WorldCamera(d.channel),d.crossingTime))
-        shots.append(("Passage",renderer.scene.camera(seconds:135),135))
-        shots.append(("City",renderer.scene.camera(seconds:21,city:true),21))
-        for t: Float in [0,8,16,25,36] {
-            shots.append(("Creek-\(Int(t))",renderer.scene.creekCamera(seconds:t),t))
-        }
-        // Fixed flight positions for comparing both port fringes and Reedbank.
-        for index in [32,36,853,861,1401] {
-            let t = Float(index)*renderer.scene.duration/1440
-            shots.append(("Approach-\(index)",renderer.scene.camera(seconds:t),t+16))
+        let wild = mode=="--explore" || mode=="--survey"
+        var shots = [(String,WorldCamera,Float)]()
+        if !wild {
+            shots = d.stops.enumerated().map { ("Town-\($0.offset)",WorldCamera($0.element.camera),Float(0)) }
+            shots.append(("Channel",WorldCamera(d.channel),d.crossingTime))
+            shots.append(("Passage",renderer.scene.camera(seconds:135),135))
+            shots.append(("City",renderer.scene.camera(seconds:21,city:true),21))
+            for t: Float in [0,8,16,25,36] {
+                shots.append(("Creek-\(Int(t))",renderer.scene.creekCamera(seconds:t),t))
+            }
+            // Fixed flight positions for comparing both port fringes and Reedbank.
+            for index in [32,36,853,861,1401] {
+                let t = Float(index)*renderer.scene.duration/1440
+                shots.append(("Approach-\(index)",renderer.scene.camera(seconds:t),t+16))
+            }
         }
         if mode=="--approaches" {
             shots.removeAll()
@@ -444,7 +519,7 @@ enum Main {
                 shots.append((String(format:"Channel-%04d",i),camera,d.crossingTime-13+t*1.42))
             }
         }
-        let stream = EstuaryCruise(scene:renderer.scene)
+        let stream = EstuaryCruise(scene:renderer.scene,generation:wild ? .procedural:.reference)
         if mode=="--cruise" {
             shots.removeAll()
             for i in 0..<1152 {
@@ -457,9 +532,23 @@ enum Main {
         }
         if mode=="--districts" || mode=="--scout" { shots = ReviewPasses.shots(d,scout:mode=="--scout") }
         var coordinates = [String:Point]()
+        if wild {
+            let requested = ProcessInfo.processInfo.environment["ESTUARY_SUBJECT"] ?? "city"
+            guard let subject = Exploration.Subject(rawValue:requested) else { throw WorldError.invalidScene }
+            let path = try Exploration(seed:UInt32(d.seed),subject:subject)
+            let key = EstuaryCruise.index(path.target)
+            print("Seed",d.seed,subject.rawValue,"aim",path.target,"key",key)
+            fflush(stdout)
+            for i in mode=="--survey" ? [0,96,191] : Array(0..<192) {
+                let (p,cam) = path.view(at:Double(i)/24-4)
+                let name = String(format:"World-%04d",i)
+                shots.append((name,cam,Float(i)/24+42))
+                coordinates[name] = p
+            }
+        }
         if mode=="--compass" || mode=="--airfields" || mode=="--crossing" || mode=="--turn" {
             shots.removeAll()
-            let airport = renderer.scene.airport
+            guard let airport = renderer.scene.referenceAirport else { throw WorldError.invalidScene }
             if mode=="--compass" {
                 for (index,shot) in [(Point(-920,1330),530.0),(Point(500,3090),1880),
                                      (Point(100,625),157),(Point(-2120,-840),223)].enumerated() {
@@ -541,17 +630,26 @@ enum Main {
                 shots.append((name,camera,time+Float(k)/24))
             }
         }
-        print(renderer.scene.forestTreeCount,"conifers,",renderer.scene.creeks.count,"creeks")
-        for site in d.stops.dropFirst() {
-            let a = renderer.scene.addresses.filter { $0.site==site.i }
-            print(site.name,a.count,"addresses, up to",a.map(\.floors).max() ?? 0,"floors")
+        if !wild {
+            print(renderer.scene.forestTreeCount,"conifers,",renderer.scene.creeks.count,"creeks")
+            for site in d.stops.dropFirst() {
+                let a = renderer.scene.addresses.filter { $0.site==site.i }
+                print(site.name,a.count,"addresses, up to",a.map(\.floors).max() ?? 0,"floors")
+            }
+            print(renderer.scene.regionalBuildingCount,"regional building volumes,",renderer.scene.regionalStreetCount,"streets")
         }
-        print(renderer.scene.regionalBuildingCount,"regional building volumes,",renderer.scene.regionalStreetCount,"streets")
+        var reported = Set<RegionIndex>()
         for (name,cam,t) in shots {
             try autoreleasepool {
                 guard let command = queue.makeCommandBuffer() else { throw WorldError.renderFailed }
                 if let p = coordinates[name] {
                     try stream.prepare(east:p.x,south:p.y)
+                    if wild {
+                        for tile in stream.snapshot() where reported.insert(tile.column.index).inserted {
+                            print("Loaded",tile.column.index,tile.buildings,"buildings",tile.column.populations,
+                                  "airport",tile.column.airport != nil,"repairs",tile.repairs,"warnings",tile.validation.warnings)
+                        }
+                    }
                     if mode=="--compass",let tile = stream.snapshot().first {
                         print(name,tile.column.index,tile.metroBuildings,"metro buildings",tile.generationTime,"s",stream.statistics)
                     }

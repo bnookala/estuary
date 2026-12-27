@@ -96,6 +96,9 @@ struct MetroScale {
         let generation: Int
         let jobs, reach2, draw: Double
     }
+    let atlas: SettlementAtlas?
+    private let geography: WorldGeography
+    private let regionOrigin: Point
     let profile: Int
     let reference: String
     let targetArea, radius: Double
@@ -108,13 +111,45 @@ struct MetroScale {
     private let phase, intensity, irregularity: Double
     private(set) var links = [Link]()
 
-    init(seed: UInt32, around position: Point, profile override: Int? = nil) {
+    init(seed: UInt32, around position: Point, profile override: Int? = nil, procedural: Bool = false) {
         let ix = Int(floor(position.x / Self.span + 0.5))
         let iz = Int(floor(position.y / Self.span + 0.5))
         let home = ix == 0 && iz == 0
         let origin = Point(Double(ix), Double(iz)) * Self.span
         var state = Self.regionSeed(seed, ix, iz)
         func random() -> Double { Self.next(&state) }
+        regionOrigin = origin
+        geography = WorldGeography(seed: seed)
+        atlas = procedural ? SettlementAtlas(seed: seed, around: origin) : nil
+        if let atlas {
+            // In a wild world the model contributes only area, aspect ratio
+            // and density. The watershed supplies every position and axis.
+            let model = Self.models[atlas.profile]
+            profile = atlas.profile
+            reference = model.name
+            targetArea = model.km2
+            radius = sqrt(model.km2 / Double.pi) * 1000
+            let a = sqrt(model.aspect)
+            axes = Point(radius * a, radius / a) * model.scale
+            angle = atlas.angle
+            e = Point(cos(angle), sin(angle))
+            s = Point(-e.y, e.x)
+            center = atlas.center
+            airport = atlas.airport
+            airportAngle = atlas.airportAngle
+            urbanWeight = atlas.urbanWeight
+            intensity = sqrt(model.peoplePerKm2 / 5000)
+            irregularity = model.irregularity
+            envelopeOffset = .zero
+            phase = random() * 2 * .pi
+            if urbanWeight > 0 {
+                let growth = RegionalGrowth(metro: self, seed: seed, hints: atlas.hints)
+                hubs = growth.hubs
+                centers = hubs.map { $0.location }
+                links = growth.links
+            }
+            return
+        }
         let index = override ?? (home ? 4 : Int(random() * Double(Self.models.count)))
         let model = Self.models[index]
         let phi = home ? 0 : (random() - 0.5) * 2 * Double.pi
@@ -248,6 +283,7 @@ struct MetroScale {
     /// Suggested elevation cap around inner harbours. Physical erosion and
     /// the independent regional relief can leave additional channels.
     func coastalLevel(_ global: Point) -> Double {
+        if atlas != nil { return geography.height(global) }
         let p = global - center
         let range2 = simd_length_squared(p)
         if range2 >= 76_000 * 76_000 { return 2048 }
@@ -323,7 +359,7 @@ struct MetroScale {
     /// Occupancy, employment and inherited survey bearing vary independently.
     /// Cutoffs are soft apart from the explicit water and slope exclusions.
     func sample(_ global: Point, elevation: Double = 20, slope: Double = 0) -> Sample {
-        guard elevation > -0.4, abs(slope) < 0.30 else { return .rural }
+        guard urbanWeight > 0, elevation > -0.4, abs(slope) < 0.30 else { return .rural }
         let p = global - center
         let range2 = simd_length_squared(p)
         if range2 >= 76_000 * 76_000 { return .rural }
@@ -353,7 +389,9 @@ struct MetroScale {
         let r = sqrt(radius2) + folds * (0.137 + 0.16 * irregularity) + 0.071 * grain + 0.09 * patch.x
         let rim = fade(1.26, 0.56, r)
         let suitability = fade(-0.4, 4.6, elevation) * fade(0.30, 0.052, abs(slope))
-        let falloff = occupied * suitability * fade(76_000 * 76_000, 66_000 * 66_000, range2)
+        let edge = simd_abs(global - regionOrigin)
+        let margin = atlas == nil ? 1 : fade(Self.span/2-1000, Self.span/2-15500, max(edge.x, edge.y))
+        let falloff = margin * occupied * suitability * fade(76_000 * 76_000, 66_000 * 66_000, range2)
         let route = spine(at: global)
         let theta = route.bearing
         let corridor = route.influence

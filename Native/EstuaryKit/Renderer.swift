@@ -51,6 +51,7 @@ public final class EstuaryRenderer {
 
     public func encode(command: MTLCommandBuffer, target: MTLRenderPassDescriptor,
                 camera: WorldCamera, seconds: Float) throws {
+        guard !scene.cruiseOnly else { throw WorldError.invalidScene }
         try render(command,target,camera,seconds,[],.zero)
     }
 
@@ -136,7 +137,8 @@ public final class EstuaryRenderer {
         var actors: [(Directory.Slice,Instance)] = []
         func collectTracks(_ directory: Directory,_ buffer: MTLBuffer,_ delta: Point) {
             for t in directory.tracks {
-                let s = scene.sample(offset:t.offset,count:t.count,time:seconds,period:t.period,
+                guard let clock = t.playback(seconds) else { continue }
+                let s = scene.sample(offset:t.offset,count:t.count,time:clock.time,period:clock.period,
                                      stride:4,source:buffer)
                 let x = s[0]+Float(delta.x), z = s[2]+Float(delta.y)
                 guard near(x,z,t.mesh=="airliner" ? 9100:4300), let mesh = d.meshes[t.mesh] else { continue }
@@ -209,6 +211,7 @@ public final class EstuaryRenderer {
                     }
                     let a = fold(tile.column.key), b = fold(tile.column.row)
                     local.pattern = Vector(a.0,b.0,a.1,b.1)
+                    local.right.w = tile.column.procedural ? 1 : 0
                     if let atlas = tile.directory.farCity {
                         local.atlas = atlas.bounds
                         local.forward.w = proxyEnd

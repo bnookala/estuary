@@ -17,16 +17,19 @@ struct CruiseColumn {
     let seed: UInt32
     let revision: Int
     let towns: [Int]
+    var procedural: Bool { metro.atlas != nil }
+    let roadWest, roadEast, railWest, railEast: Point?
+    let populations: [String:Int]
     let westPass,eastPass: Point
     let northPass,southPass: Point?
     var east: Double { Double(key)*Self.width }
 
-    init(_ key: Int, row: Int = 0, revision: Int = 0, directory d: inout Directory) {
+    init(_ key: Int, row: Int = 0, revision: Int = 0, directory d: inout Directory, procedural: Bool = false) {
         self.revision = revision
         self.key = key
         self.row = row
         let tileCenter = Point(Double(key),Double(row))*Self.width
-        let plan = MetroScale(seed:UInt32(d.seed),around:tileCenter)
+        let plan = MetroScale(seed:UInt32(d.seed),around:tileCenter,procedural:procedural)
         metro = plan
         // Adjacent squares agree on a crossing without loading one
         // another. Prefer a dry pass. Secondary links avoid open sea.
@@ -52,10 +55,26 @@ struct CruiseColumn {
             if lateral && bestScore<14 { return nil }
             return best
         }
-        westPass = pass(Point(-half,0))!
-        eastPass = pass(Point(half,0))!
-        northPass = pass(Point(0,-half))
-        southPass = pass(Point(0,half))
+        if let atlas = plan.atlas {
+            let routes = WatershedRoutes(seed:worldSeed,tile:tileCenter,atlas:atlas)
+            roadWest = routes.west
+            roadEast = routes.east
+            northPass = routes.north
+            southPass = routes.south
+            railWest = routes.westRail
+            railEast = routes.eastRail
+            westPass = routes.west ?? Point(-half,0)
+            eastPass = routes.east ?? Point(half,0)
+        } else {
+            westPass = pass(Point(-half,0))!
+            eastPass = pass(Point(half,0))!
+            roadWest = westPass
+            roadEast = eastPass
+            railWest = westPass
+            railEast = eastPass
+            northPass = pass(Point(0,-half))
+            southPass = pass(Point(0,half))
+        }
         // Mix both halves of the signed coordinate so flying west and
         // revisiting an evicted square have the same cost and result.
         var state = UInt64(bitPattern:Int64(key)) ^ UInt64(d.seed)
@@ -68,46 +87,62 @@ struct CruiseColumn {
             return UInt32(truncatingIfNeeded:h ^ (h >> 31))
         }
         seed = bits()
+        let candidates = plan.atlas?.towns(around:tileCenter,revision:revision)
         let field = plan.airport-tileCenter
-        if max(abs(field.x),abs(field.y))<Self.width/2-3700 {
+        if max(abs(field.x),abs(field.y))<Self.width/2-3700 && candidates?.isEmpty != true {
             let bearing = plan.airportAngle
             let towardsTown = simd_dot(field,Point(-sin(bearing),cos(bearing)))>0
             let family: AirportPlan.Family = plan.urbanWeight<1 ? .regional:
                 plan.profile==4 ? .satellites:AirportPlan.Family.allCases[plan.profile%4]
-            airport = AirportPlan(center:field,elevation:33,yaw:bearing+(towardsTown ? Double.pi:0),
+            let level = procedural ? WorldGeography(seed:worldSeed).height(plan.airport) : 33
+            airport = AirportPlan(center:field,elevation:level,yaw:bearing+(towardsTown ? Double.pi:0),
                                   seed:seed,family:family)
         } else { airport = nil }
-        // The harbour islands require a ferry connection. This through
-        // route uses only settlements with two independent road gateways.
-        var templates = d.stops.indices.filter { $0 != 0 && d.stops[$0].geo != "islands" }
-        // Retrying an infeasible town never changes neighbouring passes,
-        // the airport, the regional shore or the world seed.
-        state &+= UInt64(revision) &* 0x3b9a2ace56388357
-        let safety = revision>=3
-        let count = safety || bits()%5 == 0 ? 1:2
-        var indices = [Int]()
-        for j in 0..<count {
-            let i = safety ? 1:templates.remove(at:Int(bits())%templates.count)
-            let site = d.stops[i]
-            var x = (count==1 ? 0.0:j==0 ? -7950:7950)+Double(bits()%4801)-2400
-            // Keep the authored mountain and desert transects away from
-            // the main business district and its low, dense catchment.
-            if airport != nil {
-                if count==1 { x = plan.center.x>tileCenter.x ? -8680:8680 }
-                let delta = plan.center.x-tileCenter.x
-                if abs(x-delta)<6100 { x = x<delta ? max(-10250,delta-6100):min(10250,delta+6100) }
+        if let sites = candidates {
+            var counts = [String:Int]()
+            for town in sites {
+                let i = town.template, site = d.stops[i], p = town.location-tileCenter
+                d.stops[i] = .init(name:town.name,geo:site.geo,family:site.family,x:p.x,y:town.elevation,z:p.y,
+                                   grade:site.grade,w:site.w,d:site.d,i:i,camera:site.camera)
+                counts[town.name] = town.population
             }
-            if safety { x = 0 }
-            var z = Double(bits()%2701)-1350
-            if let airport,abs(x-airport.center.x)<6300 {
-                z = airport.center.y>0 ? -950:950
+            populations = counts
+            towns = sites.map { $0.template }
+        } else {
+            populations = [:]
+            // The harbour islands require a ferry connection. This through
+            // route uses only settlements with two independent road gateways.
+            var templates = d.stops.indices.filter { $0 != 0 && d.stops[$0].geo != "islands" }
+            // Retrying an infeasible town never changes neighbouring passes,
+            // the airport, the regional shore or the world seed.
+            state &+= UInt64(revision) &* 0x3b9a2ace56388357
+            let safety = revision>=3
+            let count = safety || bits()%5 == 0 ? 1:2
+            var indices = [Int]()
+            for j in 0..<count {
+                let i = safety ? 1:templates.remove(at:Int(bits())%templates.count)
+                let site = d.stops[i]
+                var x = (count==1 ? 0.0:j==0 ? -7950:7950)+Double(bits()%4801)-2400
+                // Keep the authored mountain and desert transects away from
+                // the main business district and its low, dense catchment.
+                if airport != nil {
+                    if count==1 { x = plan.center.x>tileCenter.x ? -8680:8680 }
+                    let delta = plan.center.x-tileCenter.x
+                    if abs(x-delta)<6100 { x = x<delta ? max(-10250,delta-6100):min(10250,delta+6100) }
+                }
+                if safety { x = 0 }
+                var z = Double(bits()%2701)-1350
+                if let airport,abs(x-airport.center.x)<6300 {
+                    z = airport.center.y>0 ? -950:950
+                }
+                if safety { z = 0 }
+                d.stops[i] = .init(name:site.name,geo:site.geo,family:site.family,x:x,y:site.y,z:z,
+                                   grade:site.grade,w:site.w,d:site.d,i:i,camera:site.camera)
+                indices.append(i)
             }
-            if safety { z = 0 }
-            d.stops[i] = .init(name:site.name,geo:site.geo,family:site.family,x:x,y:site.y,z:z,
-                               grade:site.grade,w:site.w,d:site.d,i:i,camera:site.camera)
-            indices.append(i)
+            towns = indices
         }
-        towns = indices
+        d.development = nil
         d.side = 513
         d.step = 64
         d.tracks = []
@@ -120,40 +155,71 @@ struct CruiseColumn {
     }
 }
 
-struct CruiseTile {
+struct TileRejection: Error, CustomStringConvertible {
+    let seed: Int
+    let key: RegionIndex
+    let issues: [String]
+    var description: String {
+        "Rejected seed \(seed) at (\(key.x), \(key.y)) after \(issues.count) surveys. " +
+            issues.joined(separator:" / ")
+    }
+}
+
+struct CruiseBake {
     let column: CruiseColumn
     let directory: Directory
-    let buffer: MTLBuffer
-    let buildings: Int
-    let generationTime: TimeInterval
-    let metroBuildings: Int
+    let bytes: Data
+    let validation: WorldValidation
+    let buildings, metroBuildings: Int
+    let repairs: [String]
 
-    init(_ key: Int, row: Int = 0, scene: EstuaryScene) throws {
-        let start = ProcessInfo.processInfo.systemUptime
-        var revision = 0
-        var clear: Clearing
-        var d: Directory, bytes: Data
-        var region: CruiseColumn, terrain: Landscape, builder: Settlements
-        while true {
-            d = scene.directory
-            region = CruiseColumn(key,row:row,revision:revision,directory:&d)
-            terrain = Landscape(directory:d,cruise:region)
-            let profiles = Dictionary(uniqueKeysWithValues:terrain.activeSites.map {
-                ($0.name,SettlementProfile.defaults($0,seed:region.seed))
-            })
-            builder = Settlements(map:terrain,profiles:profiles)
-            bytes = Data()
-            bytes.reserveCapacity(18_000_000)
+    init(_ key: Int, row: Int = 0, directory source: Directory, procedural: Bool = true) throws {
+        var issues = [String]()
+        for revision in 0...3 {
             do {
-                clear = try builder.corridor(region,to:&bytes,directory:&d)
-                break
-            } catch WorldError.invalidScene where revision<3 {
-                revision += 1
+                let candidate = try Self.attempt(key,row:row,directory:source,procedural:procedural,
+                                                 revision:revision,repairs:issues)
+                if procedural && !candidate.validation.isValid {
+                    issues.append(candidate.validation.failures.joined(separator:", "))
+                    continue
+                }
+                self = candidate
+                return
+            } catch WorldError.invalidScene {
+                issues.append("infeasible transport or town survey")
             }
         }
+        throw TileRejection(seed:source.seed,key:RegionIndex(key,row),issues:issues)
+    }
+
+    private init(column: CruiseColumn, directory: Directory, bytes: Data, validation: WorldValidation,
+                 buildings: Int, metroBuildings: Int, repairs: [String]) {
+        self.column = column
+        self.directory = directory
+        self.bytes = bytes
+        self.validation = validation
+        self.buildings = buildings
+        self.metroBuildings = metroBuildings
+        self.repairs = repairs
+    }
+
+    private static func attempt(_ key:Int,row:Int,directory source: Directory,procedural:Bool,
+                                revision:Int,repairs:[String]) throws -> Self {
+        var d = source
+        let region = CruiseColumn(key,row:row,revision:revision,directory:&d,procedural:procedural)
+        let terrain = Landscape(directory:d,cruise:region)
+        let profiles = Dictionary(uniqueKeysWithValues:terrain.activeSites.map { site in
+            let base = SettlementProfile.defaults(site,seed:region.seed)
+            let population = region.populations[site.name] ?? base.population
+            return (site.name,SettlementProfile(population:population,density:base.density))
+        })
+        let builder = Settlements(map:terrain,profiles:profiles)
+        var bytes = Data()
+        bytes.reserveCapacity(18_000_000)
+        var clear = try builder.corridor(region,to:&bytes,directory:&d)
         region.airport?.emit(to:&bytes,directory:&d)
         let cityStart = d.draws.count
-        metroBuildings = UrbanFabric.emit(region,terrain,roads:builder.roads,addresses:builder.addresses,
+        let metroBuildings = UrbanFabric.emit(region,terrain,roads:builder.roads,addresses:builder.addresses,
                                           to:&bytes,directory:&d)
         FarCity.bake(from:cityStart,bytes:&bytes,directory:&d)
         // Plant after accepting the city. Fixed-town reservations are
@@ -168,14 +234,39 @@ struct CruiseTile {
         _ = Woodlands.plant(map:terrain,clear:clear,to:&bytes,directory:&d)
         terrain.write(to:&bytes,directory:&d)
         d.bytes = bytes.count
+        let report = procedural ? WorldValidation.inspect(region,terrain,roads:builder.roads,
+            addresses:builder.addresses,directory:d,bytes:bytes,plots:builder.buildingsByLot) : WorldValidation()
+        return Self(column:region,directory:d,bytes:bytes,validation:report,
+                    buildings:builder.buildings+metroBuildings,metroBuildings:metroBuildings,repairs:repairs)
+    }
+}
+
+struct CruiseTile {
+    let column: CruiseColumn
+    let directory: Directory
+    let buffer: MTLBuffer
+    let buildings: Int
+    let generationTime: TimeInterval
+    let metroBuildings: Int
+
+    let validation: WorldValidation
+    let repairs: [String]
+
+    init(_ key: Int, row: Int = 0, scene: EstuaryScene, procedural: Bool = false) throws {
+        let start = ProcessInfo.processInfo.systemUptime
+        let bake = try CruiseBake(key,row:row,directory:scene.directory,procedural:procedural)
+        let bytes = bake.bytes
         guard let gpu = bytes.withUnsafeBytes({ raw in
             scene.buffer.device.makeBuffer(bytes:raw.baseAddress!,length:raw.count,options:.storageModeShared)
         }) else { throw WorldError.allocationFailed }
         gpu.label = "Cruise \(key), \(row)"
         buffer = gpu
-        column = region
-        buildings = builder.buildings + metroBuildings
-        directory = d
+        column = bake.column
+        validation = bake.validation
+        repairs = bake.repairs
+        buildings = bake.buildings
+        metroBuildings = bake.metroBuildings
+        directory = bake.directory
         generationTime = ProcessInfo.processInfo.systemUptime-start
     }
 }
@@ -192,7 +283,12 @@ public final class EstuaryCruise {
     private var failure: (RegionIndex,Error)?
     private var released = 0
 
-    public init(scene: EstuaryScene) { self.scene = scene }
+    public enum Generation { case procedural, reference }
+    public let generation: Generation
+    public init(scene: EstuaryScene, generation: Generation = .procedural) {
+        self.scene = scene
+        self.generation = generation
+    }
 
     static let horizon = 13800.0
     static func index(_ p: Point) -> RegionIndex {
@@ -270,7 +366,7 @@ public final class EstuaryCruise {
             }
             lock.unlock()
             do {
-                let tile = try autoreleasepool { try CruiseTile(k.x,row:k.y,scene:scene) }
+                let tile = try autoreleasepool { try CruiseTile(k.x,row:k.y,scene:scene,procedural:generation == .procedural) }
                 lock.lock()
                 if wanted.contains(k) { tiles[k] = tile }
                 lock.unlock()
