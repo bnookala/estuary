@@ -276,8 +276,10 @@ enum UrbanFabric {
         let roofs = [0x625f59,0x7c7468,0x54595d,0x918c7e,0x685949,0x755744,0x9b9084,0xa36850]
         let walls = [0xc4b9a5,0xa49a8d,0xe2ddd0,0x9f9d93,0xa48975,0x887c71,0xb4afa5,0xdbd4c3]
         let glass = [0x698691,0x456577,0x679299,0x778891,0x344d5c,0x8c9fa6]
+        let edgeSurvey = tile.procedural ? DistrictEdge(survey,graph):nil
+        let outskirts = edgeSurvey?.frontages.keys.sorted() ?? []
         var buildings = 0
-        for blockIndex in graph.occupied {
+        for blockIndex in graph.occupied + outskirts {
             if selected.contains(blockIndex), let park = sites[blockIndex] {
                 if owns(park.center) {
                     d.publicSpaces.append(park)
@@ -288,7 +290,8 @@ enum UrbanFabric {
             let block = survey.blocks[blockIndex]
             let poly = block.outline, p = block.center
             let f = block.field, world = p+origin
-            let peak = skyline(m,world,u,v)*m.urbanWeight*fade(0.28,0.90,f.jobs)
+            let remnant = edgeSurvey?.frontages[blockIndex]
+            let peak = remnant == nil ? skyline(m,world,u,v)*m.urbanWeight*fade(0.28,0.90,f.jobs):0
             let vertical = [0.33,0.14,0.24,0.21,0.17,0.154,0.25,0.23,0.45][m.profile]
             let landmark = [386.0,294,302,276,255,216,287,304,437][m.profile]
             let heightBias = [0.81,0.55,0.7,0.66,1.12,0.95,0.73,0.76,1.31][m.profile]
@@ -304,7 +307,12 @@ enum UrbanFabric {
             let vintage = random()
             let industry = block.industry || regional.goods(p)
             let walk = industry ? 0:access.strength(p)
-            let terrace = !industry && (compact || m.profile==8 || vintage<(original ? 0.51:0.18)) && f.density>0.49
+            // Thin the last few streets irregularly. A station, employment
+            // centre or historic main street can still sustain a denser node.
+            let exposure = edgeSurvey?.exposure(p) ?? 0
+            let demand = max(walk,fade(0.12,0.51,f.jobs),0.42*f.corridor)
+            let fringe = remnant == nil ? exposure*(1-0.83*demand):1
+            let terrace = fringe<0.55 && !industry && (compact || m.profile==8 || vintage<(original ? 0.51:0.18)) && f.density>0.49
             let grain = f.density+0.18*walk+0.12*map.noise(world.x/870,world.y/780)
             let level = (compact ? 1.0:0.69)*f.jobs
             let baseStoreys = 1+floor(vintage*2+level*3)
@@ -333,8 +341,8 @@ enum UrbanFabric {
             // The two longest parallel frontages face away from each other.
             // Wedges have a single street and taper into a garden.
             let candidates = edges.indices.filter { abs(simd_dot(edges[$0].axis,block.direction))>0.999999 }
-            let primary = (candidates.isEmpty ? Array(edges.indices):candidates).max { edges[$0].length<edges[$1].length }!
-            let reverse = candidates.first { simd_dot(edges[$0].axis,edges[primary].axis) < -0.99999 }
+            let primary = remnant?.side ?? (candidates.isEmpty ? Array(edges.indices):candidates).max { edges[$0].length<edges[$1].length }!
+            let reverse = remnant != nil ? nil:candidates.first { simd_dot(edges[$0].axis,edges[primary].axis) < -0.99999 }
             for side in [primary,reverse].compactMap({ $0 }) {
                 let edge = edges[side], axis = edge.axis, normal = edge.inward
                 let angle = atan2(axis.y,axis.x)
@@ -342,10 +350,10 @@ enum UrbanFabric {
                 let row = Double(side)
                 rng.state = planKey(Point(row,-1),blockSeed)
                 let main = edge.age<=1
-                let shop = industry || random()<0.26*walk+0.68*peak+0.28*f.jobs+(main ? 0.21:0.035)*f.corridor
+                let shop = industry || (remnant == nil && random()<0.26*walk+0.68*peak+0.28*f.jobs+(main ? 0.21:0.035)*f.corridor)
                 let typical = industry ? 50.0:shop ? 24.0:terrace ? 16.5:compact ? 19:24
                 let pressure = industry ? 0.2:shop ? 0.25+0.48*f.jobs:0.025+0.12*f.jobs
-                let inset = edge.margin+(shop || terrace ? 1.35:yard)
+                let inset = edge.margin+(shop || terrace ? 1.35:yard)+fringe*(1+4*vintage)
                 let depthLimit = reverse.map { rear in
                     let opposite = edges[side==primary ? rear:primary]
                     return simd_dot(opposite.a-edge.a,normal)*0.5-1.0
@@ -353,17 +361,37 @@ enum UrbanFabric {
                 let streetLine = edge.a+normal*inset
                 // Intersect the frontage with each of the other setbacks.
                 // A diagonal corner takes real land out of the adjacent lots.
-                var lo = 0.0, hi = edge.length
+                var lo = remnant?.lo ?? 0, hi = remnant?.hi ?? edge.length
                 for wall in edges {
                     let k = simd_dot(axis,wall.inward)
                     let distance = wall.margin-simd_dot(streetLine-wall.a,wall.inward)
                     if k>0.001 { lo = max(lo,distance/k) }
                     if k < -0.001 { hi = min(hi,distance/k) }
                 }
-                let grants = CitySurvey.frontage(hi-lo,pitch:typical*rhythm,pressure:pressure,seed:rng.state)
+                let pitch = typical*rhythm*(1+fringe*(industry ? 0.13:0.52))
+                let grants = CitySurvey.frontage(hi-lo,pitch:pitch,pressure:pressure*(1-fringe),seed:rng.state)
                 for grant in grants {
                     rng.state = grant.id
-                    guard random()<min(1,0.32+grain*1.22) else { continue }
+                    let midpoint = lo+(grant.lo+grant.hi)*0.5
+                    let live = min(1,0.32+grain*1.22)*(1-fringe*(0.35+0.29*vintage))
+                    guard random()<live else {
+                        // Some titles remain as orchards and wooded gardens.
+                        // Use only the interior of this grant, away from rails,
+                        // new connectors and neighbouring street corners.
+                        if fringe>0.07 && random()<fringe*0.83 {
+                            for _ in 0..<3 {
+                                let t = midpoint+(random()-0.5)*grant.span*0.64
+                                let distance = inset+random()*16+3
+                                let q = edge.a+axis*t+normal*distance
+                                if distance>depthLimit-4 || !owns(q) || track(q) || reserved(q)
+                                    || avenue.contains(q) || map.isWet(q) || height(q)<1 { continue }
+                                if edges.contains(where:{ simd_dot(q-$0.a,$0.inward)<$0.margin+4 }) { continue }
+                                let h = 7+random()*7
+                                add(2,q,height(q)-0.4,angle,h*0.68,h,h*0.68,9,random()<0.5 ? 0x455d34:0x667847)
+                            }
+                        }
+                        continue
+                    }
                     let replacement = grant.parents>1
                     let tower = shop && !industry && random()<vertical*peak*(replacement ? 0.99:original ? 0.19:0.52)
                     let heightZone = max(peak,0.66*f.jobs)*heightBias*m.urbanWeight
@@ -371,7 +399,7 @@ enum UrbanFabric {
                     let tight = terrace || shop || replacement
                     let share = tight ? 0.9+0.09*random():0.61+0.24*random()
                     let wide = min(slot*share,tower ? 48:industry ? 69:replacement ? 52:shop ? 39:23)
-                    let start = streetLine+axis*(lo+(grant.lo+grant.hi)*0.5)
+                    let start = streetLine+axis*midpoint
                     let setback = tight ? random()*0.62:random()*2.2
                     var depth = depthLimit-inset
                     for wall in edges {
@@ -388,6 +416,17 @@ enum UrbanFabric {
                     let foot = start+normal*(deep/2+setback)
                     if !owns(foot) || reserved(foot) || avenue.contains(foot) { continue }
                     let dx = axis*wide/2, dz = normal*deep/2
+                    if remnant != nil {
+                        // Only the face along the surviving curb has access.
+                        // Verify foundations and the short driveway separately
+                        // because this block failed the whole-block survey.
+                        let curb = edge.a+axis*midpoint
+                        let checks = [foot-dx-dz,foot+dx-dz,foot+dx+dz,foot-dx+dz,
+                                      curb+normal*(inset*0.5),start,foot]
+                        if checks.contains(where:{ reserved($0) || avenue.contains($0) || track($0)
+                            || map.isWet($0) || regional.facilities.contains($0) }) { continue }
+                        if abs(height(start)-height(curb))>inset*0.07 { continue }
+                    }
                     if tile.procedural {
                         if map.isWet(foot) || map.isWet(foot-dx-dz) || map.isWet(foot+dx-dz)
                             || map.isWet(foot+dx+dz) || map.isWet(foot-dx+dz) { continue }
@@ -431,7 +470,7 @@ enum UrbanFabric {
                     let low = min(h0,h1,h2,h3), high = max(h0,h1,h2,h3)
                     if low<1 || high-low>3.6 { continue }
                     var h = industry ? 7+random()*9:3.2*(baseStoreys+floor(random()*1.58))+0.5
-                    let apartment = shop || replacement || (grain>0.55 && random()<f.jobs*0.6+(compact ? 0.31:0.08))
+                    let apartment = shop || replacement || (fringe<0.58 && grain>0.55 && random()<f.jobs*0.6+(compact ? 0.31:0.08))
                     if apartment && !industry {
                         let addition = replacement ? 5.0:1.0
                         h = 7+floor(random()*random()*(addition+heightZone*14)+baseStoreys*0.6)*3.25
@@ -441,6 +480,9 @@ enum UrbanFabric {
                         // buildings. Heights are still capped by the airfield.
                         let floors = apartment ? 3+Double(blockSeed%4):1
                         h += floor(walk*floors+0.5)*3.25
+                    }
+                    if !apartment && !industry && fringe>0.12 {
+                        h = min(h,3.7+3.2*floor(1.15+vintage*1.95-1.1*fringe))
                     }
                     if tower { h = 46+pow(random(),2.28)*(landmark-46)*(0.28+0.72*peak) }
                     var ceiling = Double.infinity

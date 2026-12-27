@@ -154,12 +154,12 @@ struct StreetNetworkMap {
         return parent
     }
 
-    private struct Anchor {
+    struct Anchor {
         let p: Point
         let y: Double
         let district: Int  // -1 is the regional road system
     }
-    private struct Offer {
+    struct Offer {
         let a, b: Anchor
         let length: Double
     }
@@ -299,8 +299,8 @@ struct StreetNetworkMap {
         var planner = RoutePlanner(creeks:map.creeks,waterLevel:map.waterLevel,ground:map.ground)
         // Reserve headroom across the whole profile interval that touches
         // the railway. The rail survey includes the lateral track offsets.
-        func allowed(_ sample:RouteSample) -> Bool {
-            if sample.water || sample.level<=sample.ground+0.05 || blocked(sample.point) { return false }
+        func allowed(_ sample:RouteSample, allowWater:Bool = false) -> Bool {
+            if (sample.water && !allowWater) || sample.level<=sample.ground+0.05 || blocked(sample.point) { return false }
             if let ceiling = railCeiling?(sample.point), sample.level>ceiling { return false }
             return true
         }
@@ -361,7 +361,7 @@ struct StreetNetworkMap {
                         kit.add("block",mid+side*(sign*6.66),u.level+0.12,yaw,
                                 0.23,1.04,run,0x98978f,6,rise:rise)
                     }
-                    if !u.creek && !v.creek && railDeck?(u.point)==nil && u.level-u.ground>2.1 {
+                    if !u.water && !v.water && !u.creek && !v.creek && railDeck?(u.point)==nil && u.level-u.ground>2.1 {
                         kit.add("block",u.point,u.ground-0.8,yaw,8.8,u.level-u.ground-0.2,1.25,
                                 0x857f75,6)
                     }
@@ -591,7 +591,7 @@ struct StreetNetworkMap {
         if crossTown && !obstacles.isEmpty {
             func nearbyPath(_ f:Offer, spacing:Double) -> Bool {
                 let mid = (f.a.p+f.b.p)/2
-                let r = max(spacing,f.length*1.55)
+                let r = max(spacing,f.length*1.17)
                 let goal = Self.key(f.b.p)
                 var queue = [f.a.p], seen: Set<Key> = [Self.key(f.a.p)]
                 var cursor = 0
@@ -611,54 +611,136 @@ struct StreetNetworkMap {
                 }
                 return false
             }
-            var bins = [Cell:[Int]](), occupied = Set<Cell>()
+            // The ramps to a sea-level river may each need over 300 m
+            // before the road reaches its navigable deck. A landing can
+            // therefore be several blocks back from the actual bank.
+            // Cache a conservative shore survey once per occupied cell.
+            var banks = [Cell:Bool]()
+            func closeToWater(_ c:Cell) -> Bool {
+                if let found = banks[c] { return found }
+                let center = (Point(Double(c.x),Double(c.y))+0.5)*180
+                for dx in -4...4 {
+                    for dy in -4...4 where dx*dx+dy*dy<=20 {
+                        if map.isWet(center+Point(Double(dx),Double(dy))*144) {
+                            banks[c] = true
+                            return true
+                        }
+                    }
+                }
+                banks[c] = false
+                return false
+            }
+            // Survey a secondary landing on the last ordinary street
+            // of a peninsula. The collector grid often stops a block too
+            // early, leaving a whole bank inaccessible for short trips.
+            // These local approaches are only for bank-to-bank links.
+            var landings = anchors
+            var shoreline = Set<Cell>()
+            for (i,e) in graph.segments.enumerated() where !e.footpath && survey.roads[e.road].width<8 {
+                let district = components[i]
+                if groups.root(district) != -1 { continue }
+                for p in [e.a,e.b] {
+                    guard max(abs(p.x),abs(p.y))<CruiseColumn.width/2-85,
+                          !seen.contains(Self.key(p)), closeToWater(cell(p)) else { continue }
+                    let lane = Cell(Int(floor(p.x/65)),Int(floor(p.y/65)))
+                    guard shoreline.insert(lane).inserted else { continue }
+                    landings.append(Anchor(p:p,y:map.ground(p)+0.265,district:district))
+                }
+            }
+            var bins = [Cell:[Int]](), occupied = Set<SIMD3<Int>>()
             // Spend the crossing budget first where employment and homes
             // generate the most local trips. The engineering cost (including
             // the water multiplier) still breaks ties within each district.
             let limit = min(64,14+Int(districts.sorted().reduce(0.0) { $0+metres[$1,default:0] }/275000))
-            var possible = [(span:Offer, path:Route, priority:Double, spacing:Double)]()
-            for i in anchors.indices {
-                let a = anchors[i]
+            var possible = [(span:Offer, path:Route, priority:Double, spacing:Double, tidal:Bool)]()
+            for i in landings.indices {
+                let a = landings[i]
                 if a.district == -1 || groups.root(a.district) != -1 { continue }
                 let c = cell(a.p)
-                let bucket = Cell(Int(floor(a.p.x/90)),Int(floor(a.p.y/90)))
+                let shore = closeToWater(c)
+                let spacing = shore ? 52.0:90.0
+                let bucket = SIMD3(Int(floor(a.p.x/spacing)),Int(floor(a.p.y/spacing)),shore ? 1:0)
                 if !occupied.insert(bucket).inserted { continue }
-                let nearBarrier = [Point(155,0),Point(0,155),Point(110,110),Point(110,-110),
-                                   Point(260,0),Point(0,260)].contains { step in
+                let nearBarrier = shore || [Point(155,0),Point(0,155),Point(110,110),Point(110,-110),
+                                            Point(260,0),Point(0,260)].contains { step in
                     map.isWet(a.p+step) || map.isWet(a.p-step) ||
                     railDeck?(a.p+step) != nil || railDeck?(a.p-step) != nil
                 }
                 if !nearBarrier { continue }
-                for x in -4...4 {
-                    for y in -4...4 {
+                let reach = shore ? 9:4
+                for x in -reach...reach {
+                    for y in -reach...reach {
                         for j in bins[c &+ Cell(x,y)] ?? [] {
-                            let b = anchors[j], mid = (a.p+b.p)/2
+                            let b = landings[j], mid = (a.p+b.p)/2
                             let length = simd_distance(a.p,b.p)
-                            guard length>180 && length<715,
-                                  map.isWet(mid) || railDeck?(mid) != nil else { continue }
+                            guard length>180, length<1550, abs(a.y-b.y)<length*0.07 else { continue }
+                            let wet = map.isWet(mid)
+                            guard wet || (i<anchors.count && length<715 && railDeck?(mid) != nil) else { continue }
                             let f = Offer(a:a,b:b,length:length)
                             guard !obstructed(f), let path = planner.profile([a.p,b.p],start:a.y,end:b.y),
-                                  path.cost<4700, path.samples.allSatisfy({ p in
-                                      allowed(p) && p.level-p.ground<22
-                                  }) else { continue }
+                                  path.cost<(wet ? 8800:4700) else { continue }
+                            let tidal = wet && path.samples.contains { $0.water }
+                            guard path.samples.allSatisfy({ p in
+                                allowed(p,allowWater:tidal) && p.level-p.ground<(tidal ? 36:22)
+                            }) else { continue }
+                            // A long chord is justified only over a single
+                            // channel, with room for both approaches. Avoid
+                            // open water or roads trailing along the shore.
+                            if tidal || length>=715 {
+                                let channel = path.samples.filter { $0.water || $0.creek }
+                                guard let first = channel.first, let last = channel.last,
+                                      first.distance>70, length-last.distance>70,
+                                      last.distance-first.distance<min(length*0.64,720),
+                                      last.distance-first.distance<Double(channel.count+2)*22 else { continue }
+                            }
                             let field = map.cruise.map { $0.metro.sample(mid+$0.origin) }
                             let demand = 0.74*(field?.density ?? 0)+0.26*(field?.jobs ?? 0)
-                            possible.append((f,path,path.cost/(1+2*demand),1400-620*demand))
+                            possible.append((f,path,path.cost/(1+2*demand),1400-620*demand,tidal))
                         }
                     }
                 }
                 bins[c,default:[]].append(i)
             }
-            var built = [Point]()
-            for (f,path,_,spacing) in possible.sorted(by:{ $0.priority < $1.priority }) {
+            // Do not spend the whole budget on inexpensive rail crossings
+            // upstream of a wide river. Allow extra links to a peninsula
+            // where two nearby bridges serve independent banks. A walk
+            // through all existing roads still rules out needless spans.
+            var built = [Point](), tidalSpans = 0
+            let tidalLimit = max(3,limit/5)
+            // Reserve the scarce approaches to high navigation decks
+            // before laying smaller links that could sever their ramps.
+            let ranked = possible.sorted { a,b in
+                if a.tidal != b.tidal { return a.tidal }
+                return a.priority<b.priority
+            }
+            for (f,path,_,spacing,major) in ranked {
                 let mid = (f.a.p+f.b.p)/2
-                if built.contains(where:{simd_distance_squared($0,mid)<spacing*spacing}) ||
+                let water = map.isWet(mid)
+                if major ? tidalSpans>=tidalLimit : built.count-tidalSpans>=limit { continue }
+                let separation = water ? max(410,f.length*0.65):spacing
+                if built.contains(where:{simd_distance_squared($0,mid)<separation*separation}) ||
                    obstructed(f) || nearbyPath(f,spacing:spacing) { continue }
                 connect(f,path,bridge:true)
                 built.append(mid)
+                if major { tidalSpans += 1 }
                 bridgeConnectors += 1
                 crossTownLinks += 1
-                if built.count>=limit { break }
+                if built.count>=limit+tidalLimit { break }
+            }
+            Self.localContinuity(roads:roads,anchors:anchors,map:map,planner:planner,
+                                 blocked:blocked,allowed:{ allowed($0) },neighbours:{ p in
+                let key = Self.key(p)
+                return (obstacles[cell(p)] ?? []).compactMap { i in
+                    let e = edges[i]
+                    if Self.key(e.a)==key { return e.b }
+                    if Self.key(e.b)==key { return e.a }
+                    return nil
+                }
+            },obstructed:obstructed,nearby:nearbyPath) { offer,path in
+                let elevated = path.samples.contains { $0.level-$0.ground>2.7 }
+                connect(offer,path,bridge:elevated)
+                if elevated { bridgeConnectors += 1 }
+                crossTownLinks += 1
             }
         }
         for id in districts.sorted() {
