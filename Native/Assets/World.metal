@@ -506,6 +506,18 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float3 water=k==54 ? float3(.109,.331,.314) : float3(.106,.315,.375);
         c=mix(water+.06*f+.03*b,skyColor(r),.076+.56*pow(1.-saturate(-ray.y),3.));
         c=(c+float3(1,.83,.54)*pow(max(0.,dot(r,sun)),270.))*(.58+.42*lit);
+        if(k==54) {
+            // At the coarse terrain spacing a spring may cover a whole
+            // triangle in centimetres of water. Expose its grassy bed
+            // through the shallows, following interpolated water depth.
+            float reed=noise2(p.xz/13.)-.5;
+            float edge=.035*grain+.075*reed+.085*coarse;
+            float3 bank=mix(float3(.26,.34,.151),float3(.124,.282,.191),
+                            saturate(.5+coarse+reed*.4));
+            bank=(bank+.074*grain+.042*reed)*(.59+.41*lit);
+            float depth=smoothstep(.018,.62,v.local.x+edge);
+            c=mix(bank,c,depth);
+        }
     }
     float haze=max(smoothstep(9400.,13800.,mix(dist,length(rel.xz),streaming)),1.-exp(-dist*mix(.000119,.000049,smoothstep(650.,2100.,cam.eye.y))));
     return float4(mix(c,skyColor(ray),haze),1);

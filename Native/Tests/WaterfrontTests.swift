@@ -20,6 +20,18 @@ final class WaterfrontTests: XCTestCase {
         }
     }
 
+    func testPromenadeFrontageAdjoinsPathAndRejectsObstructedOrSteepLots() throws {
+        func site(_ slope:Double, _ block:(Point)->Bool) -> PublicSpace? {
+            Waterfront.promenadeLot(at:.zero,axis:Point(1,0),height:0.24,use:.tennis,seed:17,
+                snowy:false,arid:false,ground:{ $0.x*slope },blocked:block)
+        }
+        let court = try XCTUnwrap(site(0.008,{ _ in false }))
+        XCTAssertEqual(court.point(0,-court.depth/2).y,2.14,accuracy:0.001)
+        XCTAssertEqual(court.height(0,-court.depth/2),0.24,accuracy:0.001)
+        XCTAssertNil(site(0.03,{ _ in false }))
+        XCTAssertNil(site(0,{ p in p.x>22 && p.y>30 }))
+    }
+
     func testPromenadesRequireDevelopmentAndRespectRoadsAndBuildings() throws {
         let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Assets/Port.esk")

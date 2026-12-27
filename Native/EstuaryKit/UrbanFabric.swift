@@ -72,13 +72,25 @@ enum UrbanFabric {
         // A public avenue can receive a local street. Reserve the road
         // footprint for crossings and exclude building foundations there.
         var avenue = Clearing()
+        var setbacks = Clearing()
         for edge in roads {
             if edge.boulevard {
                 let n = max(1,Int(ceil(simd_distance(edge.a,edge.b)/12)))
                 for i in 0...n { avenue.reserve(edge.a+(edge.b-edge.a)*(Double(i)/Double(n)),28) }
+            } else if tile.procedural {
+                // The coarse 40 m routing cells include their eight neighbours.
+                // A building setback uses the actual carriageway width instead.
+                let r = edge.form.width/2 + (edge.form.tier == .highway ? 24:10)
+                let count = max(1,Int(ceil(simd_distance(edge.a,edge.b)/14)))
+                for i in 0...count { setbacks.reserve(edge.a+(edge.b-edge.a)*(Double(i)/Double(count)),r) }
             } else { mask.add(edge.a,edge.b) }
         }
-        for a in addresses { mask.add(a.point,a.point) }
+        for a in addresses {
+            if tile.procedural {
+                let big = a.use == .industry || a.use == .civic || a.use == .farm
+                setbacks.reserve(a.point,big ? 52:30)
+            } else { mask.add(a.point,a.point) }
+        }
         for creek in map.creeks {
             for i in stride(from:0.0,to:creek.length,by:32) {
                 mask.add(creek.point(i),creek.point(min(creek.length,i+32)))
@@ -93,7 +105,7 @@ enum UrbanFabric {
             }
         }
         func reserved(_ p: Point) -> Bool {
-            if mask.contains(p) || commons.contains(p) { return true }
+            if mask.contains(p) || commons.contains(p) || setbacks.contains(p) { return true }
             for site in map.activeSites {
                 if tile.procedural {
                     let delta = (p-site.center)/Point(site.w,site.d)
@@ -153,10 +165,21 @@ enum UrbanFabric {
             for a in addresses {
                 existingLots.reserve(a.point,a.use == .industry || a.use == .civic ? 44:21)
             }
+            let railSurvey = RailStreetSurvey(regional)
             d.streetNetwork = StreetNetworkMap(regional:roads,survey:survey,graph:graph,map:map,blocked:{ p in
-                track(p) || commons.contains(p) || existingLots.contains(p) || map.airport?.contains(p,margin:55)==true ||
-                map.activeSites.contains { abs(p.x-$0.x)<$0.w-290 && abs(p.y-$0.z)<$0.d-290 }
-            },reserve:&avenue,kit:&civic)
+                // The metro runs on a high viaduct. Reserve its supports
+                // against all new roads, just as for the original blocks.
+                if rail.station(p) || railSurvey.protected(p) || commons.contains(p) ||
+                    existingLots.contains(p) || map.airport?.contains(p,margin:55)==true { return true }
+                // Allow collector approaches into the gaps between the town's
+                // actual parcels. Existing street geometry guards against
+                // unsplit intersections and a cut through the historic core.
+                return map.activeSites.contains {
+                    let q = (p-$0.center)/Point($0.w,$0.d)
+                    return simd_length_squared(q)<0.14
+                }
+            },reserve:&avenue,kit:&civic,railDeck:railSurvey.deck,railCeiling:railSurvey.ceiling,crossTown:true)
+            streets = avenue
         }
         // In the metropolis the local street graph is only available now.
         // Bridge the remaining gap from a concourse or loading lane to a

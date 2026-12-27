@@ -26,6 +26,7 @@ struct StreetNetworkMap {
     private(set) var regionalJunctions = 0
     private(set) var connectors = 0
     private(set) var bridgeConnectors = 0
+    private(set) var crossTownLinks = 0
     private(set) var metroComponents = 0
     private(set) var servedComponents = 0
     private(set) var metroMetres = 0.0
@@ -167,7 +168,9 @@ struct StreetNetworkMap {
     /// both routes at each shared node. A short collector can then close a
     /// gap across undeveloped land, but never tunnel through occupied lots.
     init(regional roads:[RoadEdge], survey: CitySurvey, graph: CitySurvey.Graph,
-         map: Landscape, blocked:(Point)->Bool, reserve:inout Clearing, kit:inout CivicBatch) {
+         map: Landscape, blocked:(Point)->Bool, reserve:inout Clearing, kit:inout CivicBatch,
+         railDeck: ((Point)->Double?)? = nil, railCeiling: ((Point)->Double?)? = nil,
+         crossTown: Bool = false) {
         typealias Cell = SIMD2<Int>
         func cell(_ p:Point) -> Cell { Cell(Int(floor(p.x/180)),Int(floor(p.y/180))) }
         func cells(_ a:Point,_ b:Point,_ visit:(Cell)->Void) {
@@ -288,22 +291,43 @@ struct StreetNetworkMap {
         }
         // Do not lay a new unsplit crossing over any other street.
         var obstacles = [Cell:[Int]]()
-        if !offers.isEmpty {
+        if !unserved.isEmpty || crossTown {
             for i in edges.indices {
                 cells(edges[i].a,edges[i].b) { obstacles[$0,default:[]].append(i) }
             }
         }
-        let planner = RoutePlanner(creeks:map.creeks,waterLevel:map.waterLevel,ground:map.ground)
+        var planner = RoutePlanner(creeks:map.creeks,waterLevel:map.waterLevel,ground:map.ground)
+        // Reserve headroom across the whole profile interval that touches
+        // the railway. The rail survey includes the lateral track offsets.
+        func allowed(_ sample:RouteSample) -> Bool {
+            if sample.water || sample.level<=sample.ground+0.05 || blocked(sample.point) { return false }
+            if let ceiling = railCeiling?(sample.point), sample.level>ceiling { return false }
+            return true
+        }
+        if let railDeck {
+            planner.minimumLevel = { p in
+                guard let deck = railDeck(p) else { return -.infinity }
+                return deck+8.8
+            }
+        }
         func obstructed(_ offer:Offer) -> Bool {
             let a = offer.a, b = offer.b
             var conflict = false
-            cells(a.p,b.p) { key in
-                if conflict { return }
-                for i in obstacles[key] ?? [] {
-                    let e = edges[i]
-                    if let (t,_) = Self.intersection(a.p,b.p,e.a,e.b),
-                       min(t,1-t)*offer.length>2 { conflict = true; break }
+            // Walk the chord, not its potentially kilometre-wide bounds.
+            let n = max(1,Int(ceil(offer.length/275)))
+            var start = a.p
+            for j in 1...n {
+                let end = j==n ? b.p:a.p+(b.p-a.p)*(Double(j)/Double(n))
+                cells(start,end) { key in
+                    if conflict { return }
+                    for i in obstacles[key] ?? [] {
+                        let e = edges[i]
+                        if let (t,_) = Self.intersection(a.p,b.p,e.a,e.b),
+                           min(t,1-t)*offer.length>2 { conflict = true; break }
+                    }
                 }
+                if conflict { break }
+                start = end
             }
             return conflict
         }
@@ -323,11 +347,21 @@ struct StreetNetworkMap {
                     cells(u.point,v.point) { obstacles[$0,default:[]].append(slot) }
                 }
                 reserve.reserve(mid,19)
-                if bridge {
+                if bridge && max(u.level-u.ground,v.level-v.ground)>1.15 {
                     let yaw = -atan2(delta.x,delta.y)
-                    kit.add("block",mid,u.level-1.1,yaw,10.4,1,simd_length(delta)+0.13,
-                            0x9c9589,6,rise:v.level-u.level)
-                    if !u.creek && !v.creek && u.level-u.ground>2.1 {
+                    let run = simd_length(delta)+0.13
+                    let side = Point(cos(yaw),sin(yaw))
+                    let rise = v.level-u.level
+                    kit.add("block",mid,u.level-1.1,yaw,13.6,1,run,0x9c9589,6,rise:rise)
+                    // Raised pedestrian walks, with continuous parapets
+                    // outside them. Keep the rail and river spans clear.
+                    for sign in [-1.0,1.0] {
+                        kit.add("block",mid+side*(sign*5.85),u.level-0.11,yaw,
+                                1.7,0.29,run,0xd4cabc,6,rise:rise)
+                        kit.add("block",mid+side*(sign*6.66),u.level+0.12,yaw,
+                                0.23,1.04,run,0x98978f,6,rise:rise)
+                    }
+                    if !u.creek && !v.creek && railDeck?(u.point)==nil && u.level-u.ground>2.1 {
                         kit.add("block",u.point,u.ground-0.8,yaw,8.8,u.level-u.ground-0.2,1.25,
                                 0x857f75,6)
                     }
@@ -346,7 +380,7 @@ struct StreetNetworkMap {
             if groups.root(a.district)==groups.root(b.district) || obstructed(offer) { continue }
             guard let path = planner.profile([a.p,b.p],start:a.y,end:b.y),
                   path.samples.allSatisfy({ p in
-                      !blocked(p.point) && !p.water && p.level>p.ground+0.05
+                      allowed(p)
                   }) else { continue }
             if path.usesStructure {
                 let wet = path.samples.indices.filter { path.samples[$0].creek }
@@ -366,6 +400,266 @@ struct StreetNetworkMap {
             if groups.root(offer.a.district)==groups.root(offer.b.district) || obstructed(offer) { continue }
             connect(offer,path,bridge:true)
             bridgeConnectors += 1
+        }
+        // Local grants can be too few to span a channel or a greenway.
+        // Survey a second family of longer chords only for detached pieces.
+        // Retain distinct approaches so a blocked shortest line does not
+        // eliminate the entire district from consideration.
+        var sizes = [Int:Double]()
+        for district in districts.sorted() {
+            sizes[groups.root(district),default:0] += metres[district,default:0]
+        }
+        if !roads.isEmpty && sizes.keys.contains(where:{ $0 != -1 }) {
+            var buckets = [Cell:[Int]](), seen = Set<SIMD3<Int>>()
+            var pool = [Int]()
+            for i in anchors.indices {
+                let a = anchors[i], root = groups.root(a.district)
+                let k = cell(a.p)
+                let step = root == -1 ? 105.0:72.0
+                let q = SIMD3(Int(floor(a.p.x/step)),Int(floor(a.p.y/step)),root)
+                if seen.insert(q).inserted {
+                    buckets[k,default:[]].append(i)
+                    if root != -1 { pool.append(i) }
+                }
+            }
+            var nearby = [SIMD3<Int>:[Offer]]()
+            for i in pool {
+                let a = anchors[i], k = cell(a.p), home = groups.root(a.district)
+                let radius = sizes[home,default:0]>14000 ? 14:6
+                for x in -radius...radius {
+                    for y in -radius...radius {
+                        guard let list = buckets[k &+ Cell(x,y)] else { continue }
+                        for j in list {
+                            let b = anchors[j], other = groups.root(b.district)
+                            guard home != other, other == -1 || j>i else { continue }
+                            let r = simd_distance(a.p,b.p)
+                            guard r>=12, r<=Double(radius*180), abs(a.y-b.y)<r*0.069 else { continue }
+                            let key = SIMD3(min(home,other),max(home,other),Int(r/235))
+                            if let prior = nearby[key], prior.count>=24, r>=prior.last!.length { continue }
+                            let f = Offer(a:a,b:b,length:r)
+                            if obstructed(f) { continue }
+                            nearby[key,default:[]].append(f)
+                            nearby[key]!.sort { $0.length<$1.length }
+                            if nearby[key]!.count>24 { nearby[key]!.removeLast() }
+                        }
+                    }
+                }
+            }
+            let alternatives = nearby.values.flatMap { $0 }.sorted { a,b in
+                if a.length != b.length { return a.length < b.length }
+                if a.a.p.x != b.a.p.x { return a.a.p.x < b.a.p.x }
+                if a.a.p.y != b.a.p.y { return a.a.p.y < b.a.p.y }
+                if a.b.p.x != b.b.p.x { return a.b.p.x < b.b.p.x }
+                return a.b.p.y < b.b.p.y
+            }
+            var links = [(Offer,Route)]()
+            for offer in alternatives {
+                let a = offer.a, b = offer.b
+                if groups.root(a.district)==groups.root(b.district) || obstructed(offer) { continue }
+                guard let path = planner.profile([a.p,b.p],start:a.y,end:b.y),
+                      path.samples.allSatisfy({ p in
+                          allowed(p) && p.level-p.ground<22
+                      }) else { continue }
+                if path.usesStructure || path.samples.contains(where:{ $0.level-$0.ground>2.7 }) {
+                    guard path.cost<8000 else { continue }
+                    links.append((offer,path))
+                } else {
+                    connect(offer,path,bridge:false)
+                }
+            }
+            for (offer,path) in links.sorted(by:{ $0.1.cost<$1.1.cost }) {
+                if groups.root(offer.a.district)==groups.root(offer.b.district) || obstructed(offer) { continue }
+                connect(offer,path,bridge:true)
+                bridgeConnectors += 1
+            }
+        }
+        // A satellite can be kilometres from the nearest subdivision. For
+        // a substantial detached town, compare a few priced interurban
+        // corridors. Keep the same engineering and collision constraints
+        // as local links, including the water penalty and legal ramps.
+        var remaining = [Int:Double]()
+        for id in districts.sorted() {
+            let root = groups.root(id)
+            if root != -1 { remaining[root,default:0] += metres[id,default:0] }
+        }
+        for id in remaining.keys.sorted() where remaining[id,default:0]>18000 && groups.root(id) != -1 {
+            // A large highland district needs finer access sampling to find
+            // the few contour alignments that clear both neighbourhoods.
+            let spacing = remaining[id,default:0]>64000 ? 48.0 : 124
+            var rim = [Anchor](), through = [Anchor](), sites = Set<SIMD3<Int>>()
+            for a in anchors {
+                let root = groups.root(a.district)
+                if root != -1 && root != id { continue }
+                let spot = SIMD3(Int(floor(a.p.x/spacing)),Int(floor(a.p.y/spacing)),root)
+                if sites.contains(spot) || blocked(a.p) { continue }
+                sites.insert(spot)
+                if root == id { rim.append(a) } else { through.append(a) }
+            }
+            guard !through.isEmpty && !rim.isEmpty else { continue }
+            // Restrict the inner search to the part of the through network
+            // within range of each square kilometre of the detached town.
+            func square(_ a:Anchor) -> Cell { Cell(Int(floor(a.p.x/1000)),Int(floor(a.p.y/1000))) }
+            rim.sort { a,b in
+                let u = square(a), v = square(b)
+                return u.x==v.x ? u.y<v.y : u.x<v.x
+            }
+            var options = [Offer](), contour = [Offer]()
+            var previous:Cell?, nearby = [Int]()
+            for a in rim {
+                let block = square(a)
+                if previous != block {
+                    let center = Point(Double(block.x)*1000+500,Double(block.y)*1000+500)
+                    nearby = through.indices.filter { simd_distance_squared(through[$0].p,center)<13710*13710 }
+                    previous = block
+                }
+                var closest = 13000.0*13000.0
+                var landing:Anchor?
+                var sidehill = 6500.0*6500.0
+                var shelf:Anchor?
+                for index in nearby {
+                    let b = through[index]
+                    let r = simd_distance_squared(a.p,b.p)
+                    if r<closest { closest = r; landing = b }
+                    // On a hillside the nearest street is often across the
+                    // fall line. Keep an independent contour alternative
+                    // that can climb over a longer, gently sloping chord.
+                    guard r<sidehill, r>550*550, abs(b.y-a.y)<0.069*sqrt(r) else { continue }
+                    let step = (b.p-a.p)/15, rise = 0.073*sqrt(r)/15
+                    var y = a.y, feasible = true
+                    for k in 1...15 {
+                        let h = map.ground(a.p+step*Double(k))
+                        if abs(h-y)>rise { feasible = false; break }
+                        y = h
+                    }
+                    if feasible {
+                        let test = Offer(a:a,b:b,length:sqrt(r))
+                        if !obstructed(test) { sidehill = r; shelf = b }
+                    }
+                }
+                if let b = shelf { contour.append(Offer(a:a,b:b,length:sqrt(sidehill))) }
+                if let b = landing {
+                    options.append(Offer(a:a,b:b,length:sqrt(closest)))
+                }
+            }
+            var chosen:(Offer, Route)?
+            // The coarse pass only ranks candidates. The full profile is
+            // authoritative for gradients, clearances and water crossings.
+            for f in contour.sorted(by:{ $0.length<$1.length }).prefix(64) {
+                if f.length >= (chosen?.1.cost ?? .infinity) { break }
+                guard let path = planner.profile([f.a.p,f.b.p],start:f.a.y,end:f.b.y),
+                      path.cost < (chosen?.1.cost ?? f.length*1.7),
+                      path.samples.allSatisfy({ p in
+                          allowed(p) &&
+                          p.level-p.ground<22
+                      }) else { continue }
+                chosen = (f,path)
+            }
+            var tested = [Point]()
+            for f in options.sorted(by:{ $0.length<$1.length }).prefix(96) {
+                if f.length<500 || f.length>(chosen?.1.cost ?? .infinity) { continue }
+                if tested.contains(where:{ simd_distance_squared(f.a.p,$0)<210*210 }) { continue }
+                let a = f.a, b = f.b
+                if obstructed(f) { continue }
+                tested.append(a.p)
+                let axis = (b.p-a.p)/f.length
+                if let path = planner.route(a.p,b.p,start:a.y,end:b.y,depart:axis,arrive:-axis),
+                   path.cost < (chosen?.1.cost ?? min(f.length*2.8,17000)),
+                   path.samples.allSatisfy({ p in
+                       allowed(p) &&
+                       p.level-p.ground<22 && max(abs(p.point.x),abs(p.point.y))<CruiseColumn.width/2-20
+                   }) {
+                    var crossing = false
+                    for (u,v) in zip(path.samples,path.samples.dropFirst()) {
+                        let part = Offer(a:Anchor(p:u.point,y:u.level,district:a.district),
+                                         b:Anchor(p:v.point,y:v.level,district:b.district),
+                                         length:simd_distance(u.point,v.point))
+                        if obstructed(part) { crossing = true; break }
+                    }
+                    if !crossing { chosen = (f,path) }
+                }
+                if tested.count>=4 { break }
+            }
+            if let (f,path) = chosen {
+                let elevated = path.usesStructure || path.samples.contains { $0.level-$0.ground>2.7 }
+                connect(f,path,bridge:elevated)
+                if elevated { bridgeConnectors += 1 }
+            }
+        }
+        // Being connected through a remote highway is little help to
+        // neighbours on opposite banks. Keep a few local crossings where
+        // every existing path exits a generous neighbourhood of the span.
+        if crossTown && !obstacles.isEmpty {
+            func nearbyPath(_ f:Offer, spacing:Double) -> Bool {
+                let mid = (f.a.p+f.b.p)/2
+                let r = max(spacing,f.length*1.55)
+                let goal = Self.key(f.b.p)
+                var queue = [f.a.p], seen: Set<Key> = [Self.key(f.a.p)]
+                var cursor = 0
+                while cursor<queue.count {
+                    let p = queue[cursor], key = Self.key(p)
+                    cursor += 1
+                    for i in obstacles[cell(p)] ?? [] {
+                        let edge = edges[i], q:Point
+                        if Self.key(edge.a)==key { q = edge.b }
+                        else if Self.key(edge.b)==key { q = edge.a }
+                        else { continue }
+                        if Self.key(q)==goal { return true }
+                        if simd_distance_squared(q,mid)<r*r && seen.insert(Self.key(q)).inserted {
+                            queue.append(q)
+                        }
+                    }
+                }
+                return false
+            }
+            var bins = [Cell:[Int]](), occupied = Set<Cell>()
+            // Spend the crossing budget first where employment and homes
+            // generate the most local trips. The engineering cost (including
+            // the water multiplier) still breaks ties within each district.
+            let limit = min(64,14+Int(districts.sorted().reduce(0.0) { $0+metres[$1,default:0] }/275000))
+            var possible = [(span:Offer, path:Route, priority:Double, spacing:Double)]()
+            for i in anchors.indices {
+                let a = anchors[i]
+                if a.district == -1 || groups.root(a.district) != -1 { continue }
+                let c = cell(a.p)
+                let bucket = Cell(Int(floor(a.p.x/90)),Int(floor(a.p.y/90)))
+                if !occupied.insert(bucket).inserted { continue }
+                let nearBarrier = [Point(155,0),Point(0,155),Point(110,110),Point(110,-110),
+                                   Point(260,0),Point(0,260)].contains { step in
+                    map.isWet(a.p+step) || map.isWet(a.p-step) ||
+                    railDeck?(a.p+step) != nil || railDeck?(a.p-step) != nil
+                }
+                if !nearBarrier { continue }
+                for x in -4...4 {
+                    for y in -4...4 {
+                        for j in bins[c &+ Cell(x,y)] ?? [] {
+                            let b = anchors[j], mid = (a.p+b.p)/2
+                            let length = simd_distance(a.p,b.p)
+                            guard length>180 && length<715,
+                                  map.isWet(mid) || railDeck?(mid) != nil else { continue }
+                            let f = Offer(a:a,b:b,length:length)
+                            guard !obstructed(f), let path = planner.profile([a.p,b.p],start:a.y,end:b.y),
+                                  path.cost<4700, path.samples.allSatisfy({ p in
+                                      allowed(p) && p.level-p.ground<22
+                                  }) else { continue }
+                            let field = map.cruise.map { $0.metro.sample(mid+$0.origin) }
+                            let demand = 0.74*(field?.density ?? 0)+0.26*(field?.jobs ?? 0)
+                            possible.append((f,path,path.cost/(1+2*demand),1400-620*demand))
+                        }
+                    }
+                }
+                bins[c,default:[]].append(i)
+            }
+            var built = [Point]()
+            for (f,path,_,spacing) in possible.sorted(by:{ $0.priority < $1.priority }) {
+                let mid = (f.a.p+f.b.p)/2
+                if built.contains(where:{simd_distance_squared($0,mid)<spacing*spacing}) ||
+                   obstructed(f) || nearbyPath(f,spacing:spacing) { continue }
+                connect(f,path,bridge:true)
+                built.append(mid)
+                bridgeConnectors += 1
+                crossTownLinks += 1
+                if built.count>=limit { break }
+            }
         }
         for id in districts.sorted() {
             let length = metres[id,default:0]

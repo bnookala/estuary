@@ -214,6 +214,43 @@ struct Hydrology {
             let b = cells[i].receiver
             if b>=0 && (feeder[b]<0 || cells[feeder[b]].flow<cells[i].flow) { feeder[b] = i }
         }
+        // A catchment threshold identifies a perennial reach, not the
+        // spring itself. Trace its dominant feeder up to four cells higher.
+        // Width belongs to the shared node, so a confluence has one throat
+        // regardless of the order in which its reaches are emitted.
+        var radii = [Double](repeating:-1,count:n*n)
+        func perennial(_ i:Int) -> Bool {
+            cells[i].flow*(0.28+cells[i].moisture)>8.5
+        }
+        for i in sources where perennial(i) {
+            let w = width(i)
+            radii[i] = max(radii[i],w)
+            var head = i
+            for step in 1...4 {
+                let a = feeder[head]
+                if a<0 || perennial(a) { break }
+                let taper = feeder[a]<0 ? 0 : fade(4,0.5,Double(step))
+                radii[a] = max(radii[a],min(w,width(a))*taper)
+                head = a
+            }
+            // A short drop in humidity or the bounded accumulation window
+            // must not sever the lower stem. Overlap upstream extensions,
+            // tapering only if this channel truly dissipates inland.
+            var tail = i
+            for step in 1...3 {
+                let b = cells[tail].receiver
+                if b<0 { break }
+                // A receiver on the sea plane is not in the list of land
+                // sources. Its discharge can itself exceed the threshold.
+                if cells[b].receiver<0 {
+                    radii[b] = max(radii[b],w)
+                    break
+                }
+                if perennial(b) { break }
+                radii[b] = max(radii[b],w*fade(3,0,Double(step)))
+                tail = b
+            }
+        }
         var centers = cells.indices.map(point)
         for _ in 0..<2 {
             var next = centers
@@ -258,14 +295,14 @@ struct Hydrology {
                 for k in col-1...col+1 { channels[j*n+k].append(reach) }
             }
         }
-        for i in sources where cells[i].flow*(0.28+cells[i].moisture) > 8.5 {
+        for i in sources where radii[i]>=0 {
             let b = cells[i].receiver
-            if b<0 || cells[i].head-cells[i].ground > 8.5 { continue }
+            if b<0 || radii[b]<0 { continue }
             let a = centers[i], end = centers[b], v = end-a
             let incoming = feeder[i], outgoing = cells[b].receiver
             let m0 = incoming<0 ? v:(end-centers[incoming])*0.5
             let m1 = outgoing<0 ? v:(centers[outgoing]-a)*0.5
-            let w = width(i), widthDelta = width(b)-w
+            let w = radii[i], widthDelta = radii[b]-w
             let level = cells[i].head, rise = cells[b].head-level
             var previous = divert(meander(a))
             for t in 1...4 {
@@ -332,22 +369,32 @@ struct Hydrology {
             let f = min(1,max(0,simd_dot(v,reach.delta)*reach.inverse))
             let distance = simd_length(v-reach.delta*f)
             let width = reach.width+reach.widening*f
-            let border = distance-width
-            if border > 151 || border >= proximity { continue }
+            // A 64 m terrain triangle has a 90.51 m diagonal. Cover at
+            // least one of its endpoints wherever the stream crosses it.
+            // For narrower springs signed depth fades toward the source.
+            let border = distance-max(46,width)
+            if border > 230 || border >= proximity { continue }
             proximity = border
             flow = reach.flow
             bank = max(bank,fade(145,0,border))
             riverLevel = reach.level+reach.rise*f
             riverWidth = width
         }
-        if flow > 0 && ground > Alignment.sea {
-            let depth = (0.95+riverWidth*0.026)*fade(0,-riverWidth,proximity)
+        // Continue the path beneath lakes, retaining the horizontal pool
+        // at the inlet and outlet rather than stamping a river on top.
+        if flow > 0 && ground > Alignment.sea && ground >= stage {
+            let taper = min(1,riverWidth/46)
+            let depth = (0.95+riverWidth*0.026)*fade(0,-max(46,riverWidth),proximity)*taper
             let channel = riverLevel-depth+max(0,proximity)*0.052
-            let incised = blend(ground,channel,fade(121,0,proximity))
-            bed = max(ground-22,min(ground,incised))
+            // A smoothed bend can clip a spur above the coarse spill level.
+            // Capping incision at a fixed depth leaves a dry plug there.
+            // Widen the shoulders of deep gorges and keep the surveyed
+            // watercourse below grade throughout, even on the outer bend.
+            let shoulder = 121 + 109*fade(22,128,ground-channel)
+            bed = min(ground,blend(ground,channel,fade(shoulder,0,proximity)))
             // A coarse segment can cross an incised terrace. Keep the
             // surface within the banks, avoiding perched water walls.
-            let stageLimit = bed+min(3.8,-proximity*0.083)
+            let stageLimit = bed+min(3.8,-proximity*0.083)*(proximity<0 ? taper:1)
             let h = min(riverLevel,stageLimit)
             if h > stage {
                 stage = h

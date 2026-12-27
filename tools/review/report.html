@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Estuary · Review results</title>
+<style>
+:root{color-scheme:dark;--mint:#8af2d8;--dim:#abc0c4;--border:#314448;--bg:#0c161a}
+body{background:var(--bg);color:#f1f5f4;font:15px/1.52 -apple-system,system-ui,sans-serif;margin:0 auto;padding:20px clamp(16px,4vw,84px) 50px;max-width:1150px}
+header,.title,.stats,nav,.row{display:flex;gap:16px;justify-content:space-between;align-items:center}header{padding-bottom:20px;border-bottom:1px solid var(--border)}
+a{color:var(--mint);text-decoration:none}a:hover{text-decoration:underline}h1{font-size:clamp(27px,4vw,45px);letter-spacing:-.05em;margin:0}h2{font-size:21px;letter-spacing:-.035em}h3{margin:2px 0 4px;font-size:17px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);background:#14262c;border-radius:12px;padding:16px 25px;margin-bottom:26px}
+.stats b{display:block;font-size:31px;font-weight:550;color:white;line-height:1.2}.title{margin-top:30px;align-items:baseline;flex-wrap:wrap}.dim,small,.stats{color:var(--dim)}
+section{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+article{display:flex;gap:18px;padding:14px 0;border-top:1px solid var(--border);min-width:0}
+img{display:block;width:130px;aspect-ratio:16/9;height:auto;border-radius:6px}
+.thumbnail{flex:none}article p{overflow-wrap:anywhere;white-space:pre-wrap;margin:7px 0}strong{color:var(--mint);font-weight:550}nav{flex-wrap:wrap}
+#back,select{display:inline-block;font:inherit;border:1px solid #44615f;border-radius:8px;background:#112125;padding:8px 14px}
+@media(max-width:880px){section{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.title{gap:4px}img{width:95px}}
+</style>
+<header><b>Estuary <span class="dim"> / Results</span></b><a id="back" href="/">← Back to review</a></header>
+<div class="title"><h1 id="round"></h1><span class="dim" id="count"></span></div>
+<p class="dim">Saved on this Mac. The next native comparison run prioritizes scenes you flag or annotate. Changes to the generator are reviewed separately.</p>
+<div class="stats"></div>
+<nav><h2>Feedback by scene</h2><select id="filter" aria-label="Filter by feature"><option value="">All features</option></select></nav>
+<section></section>
+<p id="empty">No feedback yet. Your choices and notes will appear here as you review.</p>
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+const {cards,set,live}=JSON.parse(document.getElementById("data").textContent);
+const $=s=>document.querySelector(s),filter=$('#filter'),url='/?round='+set;
+$('#round').textContent=live.rounds.find(r=>r.id===set).name;
+$('#back').href=url;
+const names={candidate:'Newer build',baseline:'Earlier build',tie:'Tie',neither:'Neither'};
+const make=(tag,text,parent)=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n};
+for(const [key,title] of new Map(cards.map(c=>[c.feature.id,c.feature.name])))filter.add(new Option(title,key));
+let state=live.state;
+function draw(){
+ const selected=cards.filter(c=>!filter.value||c.feature.id===filter.value);
+ const rows=state.votes.filter(v=>selected.some(c=>c.id===v.id));
+ $('.stats').replaceChildren();$('section').replaceChildren();
+ $('#empty').hidden=rows.length>0;
+ $('#count').textContent=rows.filter(v=>v.preferred).length+' of '+selected.length+' reviewed';
+ for(const [key,name] of Object.entries(names)){
+   const a=make('div','',$('.stats'));make('b',rows.filter(v=>v.preferred===key).length,a);make('span',name,a);
+ }
+ for(const v of rows){
+   const c=cards.find(c=>c.id===v.id),a=make('article','',$('section'));
+   const link=make('a','',a);link.className='thumbnail';link.href=url+'#'+encodeURIComponent(c.id);
+   const im=make('img','',link);im.src=c[v.preferred in c?v.preferred:'candidate'];im.alt=c.title;
+   const d=make('div','',a);
+   make('small',c.feature.name+' · '+c.seed,d);make('h3',c.title,d);
+   make('strong',(names[v.preferred]||'Draft')+' · '+(v.left==='candidate'?'A newer':'B newer'),d);
+   if(v.note)make('p',v.note,d);
+   make('small',v.tags.join(' · '),d);
+ }
+}
+draw();filter.onchange=draw;
+setInterval(async()=>{if(document.hidden)return;try{const r=await fetch('/api/state?round='+set);if(!r.ok)return;const s=await r.json();if(JSON.stringify(state.revisions)!==JSON.stringify(s.revisions)){state=s;draw()}}catch{}},2500);
+</script>
+</html>

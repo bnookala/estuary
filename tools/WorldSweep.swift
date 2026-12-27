@@ -103,6 +103,7 @@ struct WorldSweep {
     struct Features {
         var junctions = 0, connectors = 0, metrosWithPass = 0
         var served = 0.0, surveyed = 0.0
+        var gradeSeparated = 0, crossTown = 0
         var inlandTiles = 0, waterTriangles = 0, piers = 0
         var urban = 0.0, wild = 0.0
 
@@ -117,6 +118,8 @@ struct WorldSweep {
             else { throw Problem("Missing or inconsistent street or shoreline survey") }
             junctions += roads.regionalJunctions
             connectors += roads.connectors
+            gradeSeparated += roads.bridgeConnectors
+            crossTown += roads.crossTownLinks
             // Measure street length on tiles with an intercity pass. Include
             // even a completely disconnected metro in the denominator.
             let intercity = c.roadWest != nil || c.roadEast != nil || c.northPass != nil || c.southPass != nil
@@ -124,6 +127,8 @@ struct WorldSweep {
                 metrosWithPass += 1
                 served += roads.servedMetres
                 surveyed += roads.metroMetres
+                WorldSweep.log("  metroMetres=\(Int(roads.metroMetres)) unserved=\(Int(roads.metroMetres-roads.servedMetres))" +
+                               " elevated=\(roads.bridgeConnectors) crossTown=\(roads.crossTownLinks)")
             }
             if let water = d.inlandWater {
                 inlandTiles += 1
@@ -138,6 +143,7 @@ struct WorldSweep {
             let coverage = surveyed > 0 ? String(format: "%.2f%%", 100 * served / surveyed) : "n/a"
             return "junctions=\(junctions) connectors=\(connectors) metroTilesWithPass=\(metrosWithPass)" +
                 " servedMetres=\(Int(served)) metroMetres=\(Int(surveyed)) served=\(coverage)" +
+                " elevated=\(gradeSeparated) crossTown=\(crossTown)" +
                 " inlandTiles=\(inlandTiles) waterTriangles=\(waterTriangles)" +
                 " urbanShoreMetres=\(Int(urban)) wildShoreMetres=\(Int(wild)) piers=\(piers)"
         }

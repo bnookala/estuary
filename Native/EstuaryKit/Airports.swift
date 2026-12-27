@@ -627,6 +627,67 @@ private final class Airfield {
         return path
     }
 
+    // The passenger forecourt, tower access and fuel yard stay landside.
+    // The patrol road turns inward at the cargo gates, clear of the runways.
+    private func airsideBoundary() {
+        func fence(_ a: Point, _ b: Point) {
+            let v = b - a
+            let angle = atan2(v.y, v.x)
+            let count = Int(ceil(simd_length(v) / 42))
+            let step = v / Double(count)
+            for i in 0..<count {
+                let p = a + step * Double(i)
+                box(p + step / 2, 0, simd_length(step), 2.2, 0.16, 0x606862, angle, 0, 1)
+                box(p, 0, 0.38, 2.6, 0.38, metal, 0, 0, 1)
+            }
+        }
+        fence(Point(-2330, -1160), Point(2330, -1160))
+        let edge = plan.family == .regional ? 259.0 : 590
+        for s in [-1.0, 1] {
+            func q(_ x: Double, _ z: Double) -> Point { Point(s * x, z) }
+            fence(q(2330, -1160), q(2330, 670))
+            let outerGate = s > 0 ? 1599.0 : 1590
+            fence(q(2330, 670), q(s > 0 ? 1949 : outerGate, 670))
+            if s > 0 { fence(q(1920, 670), q(outerGate, 670)) }
+            fence(q(s > 0 ? 1570 : 1561, 670), q(1140, 670))
+            fence(q(1140, 670), q(1140, 411))
+            fence(q(1140, 411), q(985, 411))
+            fence(q(985, 411), q(985, 450))
+            fence(q(985, 450), q(edge, 450))
+            let path = [q(0, -1110), q(2220, -1110), q(2298, -1032),
+                        q(2298, 563), q(2242, 619), q(1930, 619)]
+            for (a, b) in zip(path, path.dropFirst()) {
+                let v = simd_normalize(b - a) * 2
+                line(a - v, b + v, 13, 0x95958c, 0.18)
+                line(a - v, b + v, 8, asphalt, 0.22)
+            }
+            // Remote hardstands share the freight link, leaving a grass
+            // break between the smaller regional hall and its cargo ramp.
+            let start = plan.family == .regional ? 815.0 : 970
+            let w = 1180 - start
+            pad(q(start + w / 2, 148), w, 480, 0x959892, 0.17)
+            let n = Int(w / 82)
+            for j in 0..<n {
+                let x = start + (Double(j) + 0.5) * w / Double(n)
+                line(q(x, 207), q(x, 46), 1.5, yellow, 0.41)
+                line(q(x - 9, 46), q(x + 9, 46), 1.6, white, 0.42)
+                line(q(x - 38, -36), q(x - 38, 168), 1.1, white, 0.25)
+                if (Int(plan.seed % 3) + j + (s > 0 ? 1 : 0)) % 3 != 0 {
+                    let color = liveries[(Int(plan.seed) + j) % liveries.count]
+                    part("airliner", q(x, 68), 0.28, 1.14, 1.14, 1.14, color, -.pi / 2)
+                }
+                pad(q(x, 317), 76, 103, 0x858987, 0.22)
+                for k in 0..<5 {
+                    let u = x - 28 + Double(k) * 14
+                    line(q(u, 286), q(u, 346), 0.8, white, 0.27, 1)
+                    part("van", q(u + 6, 331), 0.28, 3, 3, 7, white, 0, 0, 1)
+                }
+            }
+            line(q(start + 12, 284), q(1208, 284), 9, asphalt, 0.24)
+            line(q(start + 12, 284), q(start + 12, 332), 9, asphalt, 0.24)
+        }
+    }
+
     private func publicRoads() -> [Point] {
         let x = plan.family == .regional ? 293.0 : 576
         let path = circuit(-x, x, 494, 598, 38)
@@ -652,13 +713,21 @@ private final class Airfield {
             }
         }
         for s in [-1.0, 1] {
-            let u = s * 9
-            line(Point(u, 633), Point(u, 1189.95), 13, asphalt, 0.24)
-            line(Point(u, 637), Point(u, 1186), 0.56, white, 0.29, 1)
+            let u = s * 12
+            line(Point(u, 633), Point(u, 1145), 18, asphalt, 0.24)
+            line(Point(u, 1143), Point(s * 6, 1189), 17, asphalt, 0.24)
+            for lane in [-3.0, 3] {
+                for j in 0..<37 {
+                    let z = 640 + Double(j) * 13
+                    if abs(z - 770) > 14 {
+                        line(Point(u + lane, z), Point(u + lane, z + 6), 0.45, white, 0.29, 1)
+                    }
+                }
+            }
             let ramp = arc(Point(u, 635), Point(u, 598), Point(s * 47, 598))
             for (a, b) in zip(ramp, ramp.dropFirst()) {
                 let v = simd_normalize(b - a)
-                line(a - v, b + v, 13, asphalt, 0.24)
+                line(a - v, b + v, 18, asphalt, 0.24)
                 line(a, b, 0.56, white, 0.29, 1)
             }
             for i in -3...3 {
@@ -668,15 +737,15 @@ private final class Airfield {
                 let v = Double(j) * 34 + 834
                 part("elm", Point(49 * s, v), 0, 12, 12 + Double(j % 3), 12, 0x476737, 0, 0, 1)
                 if j % 3 == 0 {
-                    box(Point(19 * s, v), 0, 0.8, 10, 0.8, metal, 0, 0, 1)
-                    box(Point(16 * s, v), 9.8, 7, 0.6, 0.8, metal, 0, 0, 1)
+                    box(Point(24 * s, v), 0, 0.8, 10, 0.8, metal, 0, 0, 1)
+                    box(Point(21 * s, v), 9.8, 7, 0.6, 0.8, metal, 0, 0, 1)
                 }
             }
             // Overhead entrance boards.
-            box(Point(s * 17, 1105), 0, 1, 7, 1, metal)
-            box(Point(s * 9, 1105), 7, 15, 4, 1, 0x226477)
+            box(Point(s * 23, 1105), 0, 1, 7, 1, metal)
+            box(Point(s * 13, 1105), 7, 21, 4, 1, 0x226477)
             for k in -1...1 {
-                box(Point(s * 9, 1105.6), 8.8 + Double(k) * 0.9, 8 - Double(k), 0.32, 0.2, white, 0, 0, 1)
+                box(Point(s * 13, 1105.6), 8.8 + Double(k) * 0.9, 8 - Double(k), 0.32, 0.2, white, 0, 0, 1)
             }
             // Surface parking and multi-storey decks. Every row has access
             // from a driveway off the distribution road.
@@ -798,6 +867,7 @@ private final class Airfield {
         terminals()
         serviceAreas()
         tower()
+        airsideBoundary()
         let loop = publicRoads()
         serviceTraffic(to: &bytes, directory: &d)
         for (i, r) in plan.runways.enumerated() {

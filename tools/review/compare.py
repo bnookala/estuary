@@ -15,13 +15,35 @@ def main():
     cli.add_argument("baseline", type=Path, help="Baseline .app supporting --inspect")
     cli.add_argument("candidate", type=Path, help="Candidate .app supporting --inspect")
     cli.add_argument("folder", type=Path, help="New folder for cameras, frames and review.html")
-    cli.add_argument("--sites", type=Path, default=HERE / "sites.json")
+    source = cli.add_mutually_exclusive_group()
+    source.add_argument("--sites", type=Path, default=HERE / "sites.json")
+    source.add_argument("--feedback", action="store_true", help="Use the live priority queue")
+    cli.add_argument("--limit", type=int, help="Compare only the first N sites")
     args = cli.parse_args()
     builds = {"baseline": args.baseline, "candidate": args.candidate}
     folder = args.folder.resolve()
+    path = HERE.parents[1] / ".native/reviews/next-sites.json" if args.feedback else args.sites
+    if not path.exists():
+        cli.error(f"Missing camera list {path}")
+    cards = json.loads(path.read_text())[:args.limit]
+    if not cards or (args.limit is not None and args.limit < 1):
+        cli.error("No cameras to compare")
+    used = set()
+    for c in cards:
+        # Captures from different worlds often both start at Flight-0000.
+        # Disambiguate before rendering so a second seed never overwrites
+        # an existing pair. Preserve stable scene IDs for later rounds.
+        key, filename = c["id"], c["camera"]["id"]
+        if key in used or filename in used:
+            key = f"{key}-{c['seed']}"
+            if key in used:
+                cli.error("Repeated camera in the same world")
+            c["camera"]["id"] = c["id"] = key
+        used.update((c["id"], c["camera"]["id"]))
+        # Do not include reviewers' private notes in a shared build.
+        c.pop("review", None)
     folder.mkdir(parents=True)
-    cards = json.loads(args.sites.read_text())
-    for seed in sorted({c["seed"] for c in cards}):
+    for seed in dict.fromkeys(c["seed"] for c in cards):
         subset = [card for card in cards if card["seed"] == seed]
         path = folder / f"{seed}.json"
         path.write_text(json.dumps([c["camera"] for c in subset], indent=2))

@@ -161,6 +161,24 @@ struct CitySurvey {
         return cells
     }
 
+    /// A subdivision inherits one governing frontage. An early estate
+    /// follows an existing boundary, while a market quarter faces the
+    /// nearest centre. Each straight survey persists to the next collector.
+    private static func frontageAngle(_ poly:Polygon, _ fallback:Double) -> Double {
+        var longest = 0.0, theta = fallback
+        for i in poly.indices {
+            let delta = poly[(i+1)%poly.count].p-poly[i].p
+            let length = simd_length_squared(delta)
+            // Opposite edges can be equal. Retain the first when the
+            // difference is only roundoff from a different tile origin.
+            if length>longest+0.0001 {
+                longest = length
+                theta = atan2(delta.y,delta.x)
+            }
+        }
+        return theta
+    }
+
     /// Four passes: early catchment boundaries, the route to the old job
     /// centre, municipal surveys and individual local subdivision.
     init(_ tile:CruiseColumn, _ map:Landscape) {
@@ -225,8 +243,19 @@ struct CitySurvey {
                                   map.apronHeight(c+Point(0,160))-map.apronHeight(c-Point(0,160)))/320
                     let direction = metro.angle
                     var theta = direction
-                    let formalSurvey = r.draw() < (formal ? 0.78:0.21)
-                    if !formalSurvey {
+                    let town = metro.centers.min {
+                        simd_distance_squared(origin+c,$0)<simd_distance_squared(origin+c,$1)
+                    } ?? metro.center
+                    let market = town-origin-c
+                    let marketInfluence = fade(6000,1200,simd_length(market))
+                    let charter = tile.procedural ? (formal ? 0.43:0.13) : (formal ? 0.78:0.21)
+                    let formalSurvey = r.draw()<charter
+                    let radial = tile.procedural && !formalSurvey && r.draw()<0.13+0.57*marketInfluence
+                    if radial {
+                        theta = atan2(market.y,market.x)
+                    } else if tile.procedural && !formalSurvey && r.draw()<0.46 {
+                        theta = Self.frontageAngle(zone,direction)
+                    } else if !formalSurvey {
                         theta += (field.bearing-direction).remainder(dividingBy:.pi/2)*0.54
                         theta += (r.draw()-0.5)*1.42*variance
                         if spine.influence>0.57 && r.draw()<0.72 {
@@ -249,7 +278,7 @@ struct CitySurvey {
                     let cross = simd_normalize(axis+across*lean)
                     let spacing = (compact ? 79.0:94.0)*(0.87+0.35*r.draw())
                     let stretch = (compact ? 156.0:193.0)*(0.8+0.48*r.draw())
-                    let colony = r.draw()<0.36 && !formalSurvey
+                    let colony = r.draw()<0.36 && !formalSurvey && !radial
                     let ribbons: [Polygon]
                     if colony {
                         ribbons = divide(zone,cross,stretch*(2.2+1.5*r.draw()),12.8,1,&r)
@@ -263,16 +292,37 @@ struct CitySurvey {
                         let generation = r.draw()<(early ? 0.74:0.32) ? 1:2
                         let style = r.state
                         let main = colony ? [ribbon]:divide(ribbon,cross,stretch*2.9,10.2,1,&r)
+                        // Separate owners redevelop entire groups of plots
+                        // together. Keep their shared frontage straight even
+                        // when ownership or lot orientation changes next door.
+                        let renewal = tile.procedural && generation==2 && !formalSurvey
+                        let campus = renewal && r.draw()<0.16
+                        let narrow = tile.procedural && generation==1 && r.draw()<0.36
+                        let depth = spacing*(campus ? 1.55:narrow ? 0.84:1)
+                        let module = stretch*(campus ? 1.31:narrow ? 0.83:1)
                         for piece in main {
-                            let bands = divide(piece,across,spacing,compact ? 6.7:7.5,generation,&r,aligned:formalSurvey)
+                            var bearing = theta
+                            if radial && slope<0.036 {
+                                let middle = piece.reduce(Point.zero) { $0+$1.p }/Double(piece.count)
+                                let view = town-origin-middle
+                                let turn = (atan2(view.y,view.x)-theta).remainder(dividingBy:.pi/2)
+                                bearing += max(-0.47,min(0.47,turn))
+                            } else if renewal && slope<0.025 && r.draw()<0.43 {
+                                let inherited = Self.frontageAngle(piece,theta)
+                                bearing = inherited + (r.draw()<0.42 ? .pi/2:0)
+                            }
+                            let local = bearing==theta ? axis:Point(cos(bearing),sin(bearing))
+                            let normal = Point(-local.y,local.x)
+                            let transverse = bearing==theta ? cross:simd_normalize(local+normal*lean)
+                            let bands = divide(piece,normal,depth,compact ? 6.7:7.5,generation,&r,aligned:formalSurvey)
                             var pieces = [Polygon]()
                             if r.draw()<(formalSurvey ? 0.91:early ? 0.23:0.46) {
-                                pieces = crossings(piece,bands,cross,stretch,&r)
+                                pieces = crossings(piece,bands,transverse,module,&r)
                             } else {
                                 for band in bands {
-                                    let tilt = formalSurvey ? 0:(r.draw()-0.5)*0.15
-                                    let secondary = simd_normalize(cross+across*tilt)
-                                    pieces += divide(band,secondary,stretch,6.7,2,&r)
+                                    let tilt = formalSurvey ? 0:(r.draw()-0.5)*(tile.procedural ? 0.34:0.15)
+                                    let secondary = simd_normalize(transverse+normal*tilt)
+                                    pieces += divide(band,secondary,module,6.7,2,&r)
                                 }
                             }
                             for outline in pieces {
@@ -301,7 +351,7 @@ struct CitySurvey {
                                 let grove = map.noise(wp.x/555,wp.y/444+49)
                                 let green = grove>0.72+landscape*0.06 || area<6000
                                 let freight = (estate < -0.51 || f.corridor>0.88 && reuse<0.37) && f.jobs<0.44
-                                blocks.append(Block(outline:outline,seed:blockSeed,era:generation,direction:axis,field:f,
+                                blocks.append(Block(outline:outline,seed:blockSeed,era:generation,direction:local,field:f,
                                                     center:center,style:style,park:green,industry:freight))
                             }
                         }

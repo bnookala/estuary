@@ -670,7 +670,7 @@ enum Main {
                                tile.column.index==EstuaryCruise.index(trip.b.location) {
                                 roads.append((tile.column.origin,network))
                                 print("Street graph",tile.column.index,network.regionalJunctions,"junctions",
-                                      network.connectors,"links",network.bridgeConnectors,"inland bridges",
+                                      network.connectors,"links",network.bridgeConnectors,"elevated links",network.crossTownLinks,"shortcuts",
                                       network.servedMetres,"of",network.metroMetres,"metres served")
                             }
                             print("Loaded",tile.column.index,tile.buildings,"buildings",tile.column.populations,

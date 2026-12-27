@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Estuary · World review</title>
 <style>
 :root {color-scheme:dark;--ink:#f1f5f4;--dim:#abc0c4;--line:#34464c;--sea:#8af2d8;--deep:#112125}
@@ -34,13 +34,23 @@ label,h2{display:block;font-size:14px;font-weight:600;margin:18px 0 8px}#tags{di
 textarea{resize:vertical;cursor:text;width:100%;min-height:70px;padding:9px}textarea::placeholder{color:#94aeb2}
 #next{flex:1}#actions{margin-top:10px}#reveal{padding:16px 0;margin-top:17px;border-top:1px solid var(--line);color:#c9dcde;overflow-wrap:anywhere;font-size:14px;white-space:pre-line}
 #reveal b{display:block;color:var(--sea);margin-bottom:5px}#status{margin-top:12px;min-height:20px}
+[hidden]{display:none!important}
+#liveTools a{color:var(--sea);text-underline-offset:4px}
+#sync{color:var(--sea);font-size:14px}
+#sync.warn,#conflict{color:#ffce85}
+#conflict{border-top:1px solid var(--line);margin:10px 0;padding:10px 0}
+#other{overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
 progress{width:110px;height:7px;accent-color:var(--sea)}
 @media(max-width:960px){main{grid-template-columns:100%}header{padding:13px 0}nav{margin:12px 0}.help{display:none}#votes{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:520px){#votes{grid-template-columns:1fr 1fr}button,select{padding:8px 10px}select{max-width:calc(100vw - 137px)}body{font-size:14px}nav .row:first-child{width:100%;justify-content:space-between}progress{flex:1}}
 </style>
 <header>
  <div class="row"><svg width="32" height="30" viewBox="0 0 32 30" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M1 14Q11 14 15 6L18 1M1 21Q16 21 22 9L26 1M1 28Q21 28 29 12L31 8"/></svg><strong>Estuary <span> / World review</span></strong></div>
- <div class="row"><button id="load">Import votes</button><input id="file" type="file" accept=".json,application/json" hidden><button class="primary" id="save">Export feedback ↓</button></div>
+ <div class="row" id="liveTools" hidden>
+  <span id="sync" role="status"></span><button id="retry" hidden>Retry</button>
+  <select id="round" aria-label="Review round"></select><a id="report" href="/report">Results ↗</a>
+ </div>
+ <div class="row" id="offlineTools"><button id="load">Import votes</button><input id="file" type="file" accept=".json,application/json" hidden><button class="primary" id="save">Export feedback ↓</button></div>
 </header>
 <nav>
  <div class="row"><button id="prev" aria-label="Previous scene">←</button><select id="jump" aria-label="Jump to scene"></select><button id="forward" aria-label="Next scene">→</button></div>
@@ -70,7 +80,8 @@ progress{width:110px;height:7px;accent-color:var(--sea)}
  <textarea id="note" rows="2" maxlength="4000" placeholder="Mention A or B and the detail you noticed."></textarea>
  <div class="row" id="actions"><button id="clear">Reset scene</button><button id="next" class="primary">Skip →</button></div>
  <div id="status" role="status"></div>
- <small>Vote to reveal the versions and first review. Export your feedback and attach the JSON in chat to guide the next pass. Nothing is sent automatically.</small>
+ <div id="conflict" hidden><p id="other"></p><div class="row"><button id="mine">Keep mine</button><button id="theirs">Load saved</button></div></div>
+ <small id="hint">Vote to reveal the versions and first review. Export your feedback and attach the JSON in chat to guide the next pass. Nothing is sent automatically.</small>
 </aside>
 </main>
 <dialog id="large" aria-label="Enlarged views"></dialog>
@@ -78,7 +89,7 @@ progress{width:110px;height:7px;accent-color:var(--sea)}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const {set,cards}=JSON.parse($('data').textContent);
+const {set,cards,live}=JSON.parse($('data').textContent);
 $('data').remove();
 const key='estuary.review.'+set;
 const answers=new Map();
@@ -109,13 +120,14 @@ function restore(text,withDrafts){
  }
  updates.forEach((v,id)=>answers.set(id,v));
 }
-function persist(){
+function persist(typing=false){
+ if(live){queueVote(typing);return}
  try{localStorage.setItem(key,serialize(true));$('status').textContent=vote()&&!vote().preferred?'Draft saved. Choose a view to include it in your export.':'Saved in this browser.'}
  catch{$('status').textContent='Local storage unavailable. Export before closing.'}
 }
 function update(fields){
  answers.set(card().id,{preferred:null,tags:[],note:'',...vote(),...fields});
- persist();refresh();
+ persist("note" in fields);refresh();
 }
 function view(m){
  mode=m;
@@ -133,7 +145,7 @@ function refresh(){
  $('save').disabled=!total;
  cards.forEach((item,i)=>$('jump').options[i].text=(answers.get(item.id)?.preferred?'✓ ':'')+(i+1)+' · '+item.feature.name);
  $('clear').disabled=!v;
- $('next').textContent=total===cards.length?'Export feedback ↓':winner?'Next unrated →':'Skip →';
+ $('next').textContent=total===cards.length?(live?'View results →':'Export feedback ↓'):winner?'Next unrated →':'Skip →';
  for(const b of $('votes').children)b.setAttribute('aria-pressed',side(c,b.dataset.vote)===winner);
  for(const b of $('tags').children)b.setAttribute('aria-pressed',!!v?.tags.includes(b.textContent));
  $('reveal').hidden=!winner;
@@ -157,13 +169,17 @@ function show(i){
    $('tags').append(b);
  }
  $('wipe').value=50;view('split');refresh();
+ if(live){
+   destination=null;syncStatus();
+   history.replaceState(null,'','/?round='+encodeURIComponent(set)+'#'+encodeURIComponent(c.id));
+ }
  if(window.scrollY>100)document.querySelector('nav').scrollIntoView();
 }
 for(const c of cards)$('jump').add(new Option());
 $('jump').onchange=()=>show($('jump').selectedIndex);
 $('prev').onclick=()=>show(index-1);$('forward').onclick=()=>show(index+1);
 $('next').onclick=()=>{
- if($('bar').value===cards.length){$('save').click();return}
+ if($('bar').value===cards.length){$(live?'report':'save').click();return}
  if(!vote()?.preferred){show(index+1);return}
  for(let i=1;i<=cards.length;i++)if(!answers.get(cards[(index+i)%cards.length].id)?.preferred){show(index+i);return}
 };
@@ -209,7 +225,149 @@ $('file').onchange=async()=>{
  }catch(e){$('status').textContent='Import failed. '+e.message}
  finally{$('file').value=''}
 };
-try{restore(localStorage.getItem(key)||'',true)}catch{}
-show(0);
+// The server owns saved answers. Only unacknowledged edits are kept locally.
+// One queue per round lets a note follow its original scene during navigation.
+const pending=new Map(), conflicts=new Map();
+const revisions=new Map(Object.entries(live?.state.revisions||{}));
+const outbox=id=>key+'.pending.'+id;
+let sending=false, timer, retryDelay=1000, failure='', durable=true, destination;
+function cacheEdit(id){
+ try{
+   const item=pending.get(id);
+   if(item)localStorage.setItem(outbox(id),JSON.stringify(item));
+ }catch{durable=false}
+}
+function forgetEdit(item){
+ try{
+   // A newer tab may have a different unsent edit for the same scene.
+   if(localStorage.getItem(outbox(item.id))===JSON.stringify(item))localStorage.removeItem(outbox(item.id));
+ }catch{}
+}
+function queueVote(typing){
+ destination=null;
+ const id=card().id;
+ pending.set(id,{set,id,revision:revisions.get(id)||0,answer:vote()??null});
+ cacheEdit(id);
+ schedule(typing?300:0);
+}
+function syncStatus(){
+ if(failure||conflicts.size)destination=null;
+ const collision=conflicts.get(card().id);
+ $('conflict').hidden=!collision;
+ if(collision){
+   const v=collision.answer;
+   const detail=v?[v.preferred?label(card(),v.preferred):'Draft',...v.tags,v.note].filter(Boolean).join(' · '):'Scene reset';
+   $('other').textContent='Another window changed this scene. Saved version — '+detail;
+ }
+ $('sync').textContent=failure||(conflicts.size?'Resolve edit':pending.size?'Saving…':'✓ Saved to Estuary');
+ $('sync').classList.toggle('warn',!!failure||!!conflicts.size);
+ $('retry').hidden=!failure;
+ $('status').textContent=failure?(durable?'Changes queued on this device. Estuary will retry.':'Keep this tab open until saving succeeds.'):
+   conflicts.size&&!collision?'Another window changed a scene. Open a marked scene to resolve it.':'';
+ for(const [i,c] of cards.entries()){
+   if(conflicts.has(c.id))$('jump').options[i].text='! '+(i+1)+' · '+c.feature.name;
+ }
+}
+function schedule(delay=0){
+ clearTimeout(timer);
+ syncStatus();
+ if(!pending.size){
+   if(destination)location.assign(destination);
+   return;
+ }
+ timer=setTimeout(sendNext,delay);
+}
+async function sendNext(){
+ if(sending)return;
+ const item=[...pending.values()].find(row=>!conflicts.has(row.id));
+ if(!item)return;
+ sending=true;
+ let delay=0;
+ try{
+   const response=await fetch('/api/vote',{method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify(item),keepalive:true,signal:AbortSignal.timeout(12000)});
+   if(!response.ok&&response.status!==409)throw Error();
+   const result=await response.json();
+   if(!Number.isInteger(result.revision))throw Error();
+   failure='';retryDelay=1000;
+   revisions.set(item.id,result.revision);
+   const current=pending.get(item.id);
+   if(response.status===409){
+     conflicts.set(item.id,result);
+   }else if(current===item){
+     forgetEdit(item);pending.delete(item.id);
+   }else{
+     // Typing continued during the request. Rebase the newer answer.
+     current.revision=result.revision;
+     cacheEdit(item.id);
+   }
+ }catch{
+   failure='Waiting to save';
+   delay=retryDelay;retryDelay=Math.min(30000,retryDelay*2);
+ }finally{
+   sending=false;
+   schedule(delay);
+ }
+}
+function resolveEdit(useSaved){
+ const id=card().id, update=conflicts.get(id);
+ if(!update)return;
+ conflicts.delete(id);
+ if(useSaved){
+   forgetEdit(pending.get(id));pending.delete(id);
+   if(update.answer)answers.set(id,update.answer);else answers.delete(id);
+ }else{
+   pending.get(id).revision=update.revision;cacheEdit(id);
+ }
+ show(index);schedule();
+}
+function visit(url){
+ if(conflicts.size){
+   show(cards.findIndex(c=>conflicts.has(c.id)));return;
+ }
+ if(pending.size){
+   destination=url;
+   schedule();return;
+ }
+ location.assign(url);
+}
+if(live){
+ $('offlineTools').hidden=true;$('liveTools').hidden=false;
+ $('hint').textContent='Votes, tags and notes save to this Mac as you review. Vote to reveal the versions.';
+ $('report').href='/report?round='+encodeURIComponent(set);
+ $('report').onclick=e=>{e.preventDefault();visit($('report').href)};
+ for(const r of live.rounds)$('round').add(new Option(r.name,r.id));
+ $('round').value=set;
+ $('round').onchange=()=>{const id=$('round').value;$('round').value=set;visit('/?round='+encodeURIComponent(id))};
+ $('mine').onclick=()=>resolveEdit(false);$('theirs').onclick=()=>resolveEdit(true);
+ $('retry').onclick=()=>schedule();
+ restore(JSON.stringify(live.state),true);
+ for(const c of cards){
+   try{
+     const item=JSON.parse(localStorage.getItem(outbox(c.id)));
+     if(item?.set!==set||item.id!==c.id||!Number.isInteger(item.revision))continue;
+     if(item.answer)restore(JSON.stringify({version:1,set,votes:[{...item.answer,id:c.id,feature:c.feature.id}]}),true);
+     else answers.delete(c.id);
+     pending.set(c.id,item);
+   }catch{}
+ }
+ window.addEventListener('online',()=>schedule());
+ window.addEventListener('pagehide',sendNext);
+ window.addEventListener('beforeunload',event=>{
+   if(!durable&&pending.size){event.preventDefault();event.returnValue=true}
+ });
+ window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)sendNext()});
+ schedule();
+}else{
+ try{restore(localStorage.getItem(key)||'',true)}catch{}
+}
+function openScene(){
+ let id='';
+ if(live){try{id=decodeURIComponent(location.hash.slice(1))}catch{}}
+ show(Math.max(0,cards.findIndex(c=>c.id===id)));
+}
+if(live)window.addEventListener('hashchange',openScene);
+openScene();
 </script>
 </html>

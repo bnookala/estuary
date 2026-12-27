@@ -6,12 +6,14 @@ on:
     paths:
       - 'Native/**'
       - 'tools/WorldSweep.swift'
+      - 'tools/review/**'
       - 'tools/sweep-worlds.sh'
       - '.github/workflows/world-sweep.yml'
   pull_request:
     paths:
       - 'Native/**'
       - 'tools/WorldSweep.swift'
+      - 'tools/review/**'
       - 'tools/sweep-worlds.sh'
       - '.github/workflows/world-sweep.yml'
   schedule:
@@ -29,6 +31,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Test review persistence and replay
+        run: python3 -m unittest discover -s tools/review
       - name: Survey random regions and bake complete tiles
         shell: bash
         run: |

@@ -7,6 +7,7 @@ enum Waterfront {
     struct Summary {
         var urbanMetres = 0.0, wildMetres = 0.0
         var piers = 0, parasols = 0, boulders = 0, approaches = 0
+        var gardens = 0, courts = 0, kiosks = 0
         var walkSite: Point?, pierSite: Point?, wildSite: Point?
         var pierAxis: Point?
     }
@@ -132,10 +133,10 @@ enum Waterfront {
                         let width = Double(f[i+4]), depth = Double(f[i+6])
                         if [1,2,12,13,19,40,41].contains(kind) {
                             homes[c,default:0] += 1
-                            if f[i+1]<10 { occupied.reserve(p,hypot(width,depth)/2+2) }
+                            occupied.reserve(p,hypot(width,depth)/2+2)
                         } else if kind == 42 || kind == 43 {
                             paths[c,default:[]].append(p)
-                            if f[i+1]<7 { occupied.reserve(p,max(width,depth)/2) }
+                            occupied.reserve(p,max(width,depth)/2)
                         }
                     }
                 }
@@ -156,9 +157,9 @@ enum Waterfront {
         func curbs(_ p: Point) -> [Point] {
             let c = Self.cell(p)
             var points = [Point]()
-            for i in -1...1 {
-                for j in -1...1 {
-                    for q in paths[c &+ RegionIndex(i,j),default:[]] where simd_distance_squared(p,q)<236*236 {
+            for i in -2...2 {
+                for j in -2...2 {
+                    for q in paths[c &+ RegionIndex(i,j),default:[]] where simd_distance_squared(p,q)<360*360 {
                         points.append(q)
                     }
                 }
@@ -178,6 +179,7 @@ enum Waterfront {
         // Keep street entrances distinct. Allocate the walking corridors
         // before placing furniture so an adjacent reach cannot block a ramp.
         var entrances = Clearing(), ramps = Clearing()
+        var avenues = [Access]()
         var planters = [(p:Point,angle:Double,palm:Bool,height:Double)]()
         var chairs = [(p:Point,angle:Double,level:Double,tint:Int)]()
         var reservations = [(Point,Double)]()
@@ -268,8 +270,8 @@ enum Waterfront {
                     exclusion.reserve(p,235+120*random())
                 }
             }
-            if length>44 && !entrances.contains(p) {
-                for q in city.curbs(p).prefix(12) {
+            if length>33 && !entrances.contains(p) {
+                for q in city.curbs(p).prefix(24) {
                     let length = simd_distance(p,q), delta = q-p
                     if length<30 || simd_dot(n,delta)<length*0.85 || entrances.contains(q) { continue }
                     let intervals = Int(ceil(length/9)), step = delta/Double(intervals)
@@ -293,6 +295,7 @@ enum Waterfront {
                                 simd_length(step)+0.16,0xd5c7af,4,0,rise:heights[i+1]-heights[i])
                         reservations.append((center,5))
                     }
+                    avenues.append(Access(start:p,step:step,levels:heights))
                     report.approaches += 1
                     break
                 }
@@ -308,9 +311,116 @@ enum Waterfront {
             kit.add("block",seat.p+u*1.1,seat.level+0.02,seat.angle,0.91,0.26,2.35,0xf7efe1,0,1)
             report.parasols += 1
         }
+        // Allocate the land between the actual street entrances and the
+        // strand. These little parks can only grow along a completed path.
+        var sites = Clearing()
+        for chair in chairs { sites.reserve(chair.p,3) }
+        for tree in planters { sites.reserve(tree.p,4) }
+        for (i,access) in avenues.enumerated() {
+            var rng = CitySurvey.Random(state:planKey(tile.origin+access.start,map.seed ^ 0xf36877a0))
+            let climate = land.sample(tile.origin+access.start)
+            var k = 5+Int(rng.draw()*2)
+            while k < access.levels.count-4 {
+                let point = access.start+access.step*Double(k)
+                let axis = simd_normalize(access.step)
+                let direction = rng.draw()<0.5 ? 1.0 : -1.0
+                for sign in [direction,-direction] {
+                    let use = rng.draw()
+                    let kind:PublicSpace.Use = use<0.18 ? .basketball:use<0.34 ? .tennis:use<0.63 ? .square:.garden
+                    let seed = planKey(tile.origin+point,map.seed ^ (sign>0 ? 715:447))
+                    guard let park = promenadeLot(at:point,axis:axis*sign,height:access.levels[k],use:kind,
+                            seed:seed,snowy:climate.snow>0.38,arid:climate.arid>0.28,ground:map.ground,
+                            blocked:{ q in
+                                if blocked(q) || sites.contains(q) || map.isWet(q) { return true }
+                                if ramps.contains(q) {
+                                    for (j,path) in avenues.enumerated() where j != i && path.distance(q)<6 { return true }
+                                }
+                                return false
+                            }) else { continue }
+                    d.publicSpaces.append(park)
+                    if kind == .square {
+                        pavilion(park,&kit)
+                        report.kiosks += 1
+                    } else {
+                        park.emit(to:&kit,ground:map.ground,blocked:blocked)
+                        if kind == .garden { report.gardens += 1 }
+                        else { report.courts += 1 }
+                    }
+                    for x in stride(from:-park.width/2,through:park.width/2,by:6) {
+                        for z in stride(from:-park.depth/2,through:park.depth/2,by:6) {
+                            let q = park.point(x,z)
+                            sites.reserve(q,4)
+                            reservations.append((q,7))
+                        }
+                    }
+                    break
+                }
+                k += 6+Int(rng.draw()*3)
+            }
+        }
         for (p,r) in reservations { clear.reserve(p,r) }
         kit.write(to:&bytes,directory:&d)
         return report
+    }
+
+    private struct Access {
+        let start,step:Point
+        let levels:[Double]
+        func distance(_ p:Point) -> Double {
+            let run = simd_dot(p-start,step)/simd_length_squared(step)
+            return simd_length(p-start-step*min(max(0,run),Double(levels.count-1)))
+        }
+    }
+
+    /// Fit an inclined forecourt flush with its footway. Check the entire
+    /// footprint, including the corners and recesses of irregular shorelines.
+    static func promenadeLot(at walk:Point, axis:Point, height:Double, use:PublicSpace.Use,
+                              seed:UInt32, snowy:Bool, arid:Bool, ground:(Point)->Double,
+                              blocked:(Point)->Bool) -> PublicSpace? {
+        let w:Double = use == .tennis ? 48 : use == .basketball ? 42:38
+        let d:Double = use == .garden ? 36:30
+        let n = Point(-axis.y,axis.x)
+        let center = walk+n*(d/2+2.14)
+        let dx = (ground(center+axis*(w/2))-ground(center-axis*(w/2)))/w
+        let dz = (ground(center+n*(d/2))+0.21-height)/d
+        let sport = use == .tennis || use == .basketball
+        guard hypot(dx,dz)<(sport ? 0.017:0.055) else { return nil }
+        let park = PublicSpace(center:center,axis:axis,width:w,depth:d,datum:height+dz*d/2,
+                               gradeX:dx,gradeZ:dz,use:use,seed:seed,town:nil,
+                               snowy:snowy,arid:arid,exits:[w/2,w/2,d/2,d/2])
+        for i in -4...4 {
+            for j in -3...3 {
+                let x = Double(i)*w/8, z = Double(j)*d/6
+                let q = park.point(x,z)
+                let fill = park.height(x,z)-ground(q)
+                if blocked(q) || fill<0.04 || fill>0.84 { return nil }
+            }
+        }
+        return park
+    }
+
+    private static func pavilion(_ park:PublicSpace,_ kit:inout CivicBatch) {
+        // Cluster small concessions beside the fountain. Preserve the
+        // central promenade axis and shade the seating with fabric awnings.
+        let trim = [0x406c70,0x973f35,0xb98444][Int(park.seed%3)]
+        let angle = park.yaw
+        kit.add("block",park.center,park.datum-park.gradeZ*park.depth/2-1.2,angle,
+                park.width,1.2,park.depth,0xbfa787,45,rise:park.gradeZ*park.depth,bank:park.gradeX*park.width)
+        kit.add("drum",park.center,park.datum-0.2,angle,7,0.88,7,0xe3cfbd)
+        kit.add("drum",park.center,park.datum+0.68,angle,6.3,0.07,6.3,0x589fa7)
+        for x in [-12.0,12] {
+            for offset in [-4.0,4] {
+                let pos = park.point(x+offset,-9)
+                kit.add("planter",pos,park.height(x+offset,-9),angle,2.6,0.8,2.6,0xb7ac96)
+                kit.add(park.arid ? "fanpalm":"crown",pos,park.height(x+offset,-9)+0.4,angle,7.4,10,7.4,0x4e743d,9)
+            }
+            let q = park.point(x,7)
+            let y = park.height(x,7)
+            kit.add("block",q,y-0.35,angle,7.2,4.1,5.8,0xf3deb4,1)
+            kit.add("hip",q,y+3.75,angle,8.6,2.0,7.1,trim)
+            kit.add("block",park.point(x,3.4),y+2.8,angle,7.2,0.3,1.9,trim)
+            kit.add("bench",park.point(x,-3),park.height(x,-3),angle,2.9,1.05,1,0x734935,0,1)
+        }
     }
 
     private static func buildPier(_ p: Point,_ tip: Point,_ u: Point,_ n: Point,
