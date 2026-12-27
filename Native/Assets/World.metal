@@ -338,6 +338,10 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float3 paving=mix(float3(.359,.361,.352),float3(.57,.528,.466),wear);
         float cover=smoothstep(.29,.72,density+district*.46+.20*grain);
         urban=mix(urban,mix(verge,paving,cover),.56);
+        // A planning catchment can include a steep hillside with no
+        // streets. Retain the shade and colour of its underlying ground.
+        float hillside=smoothstep(.027,.096,length(n.xz));
+        float natural=0.;
         // Resolve the coarse zoning value against the roofs and roadbeds
         // that survived the survey. Sparse sites stay green. Fade the
         // correction inside the tile so touching squares share a boundary.
@@ -353,8 +357,25 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             float borderFade=smoothstep(0.,86.,16384.-max(abs(pos.x),abs(pos.y)));
             float3 ground=mix(float3(.231,.344,.198),float3(.497,.537,.307),wear)+.073*grain;
             urban=mix(urban,ground,.88*openSpace*borderFade);
+            natural=openSpace*borderFade;
+        }
+        if(cam.right.w>.5) {
+            // Restore meadow and understory in gaps. Soil wetness and
+            // aspect vary over a longer distance than ordinary yard grass.
+            float coverLoss=max(.8*hillside,natural*(.25+.58*hillside));
+            float margin=smoothstep(.24,.78,stands+.18*coarse);
+            float3 understory=mix(float3(.416,.461,.239),woodland,margin)+.043*grain;
+            float3 open=mix(c,understory,.68*(1.-smoothstep(.15,.65,max(v.color.g,v.color.b))));
+            urban=mix(urban,open,coverLoss);
         }
         c=mix(c,urban,smoothstep(.06,.51,v.size.y+.16*coarse));
+        if(cam.right.w>.5) {
+            // Raking light from the same horizontal direction as the sun.
+            // Limit the extra contrast on cliffs and leave flat ground alone.
+            float facing=dot(n.xz,normalize(sun.xz));
+            float shade=clamp(facing*2.9,-.26,.21);
+            c*=1.+shade*smoothstep(.008,.055,length(n.xz));
+        }
         if(cam.right.w>.5 && p.y<8.) {
             float tide=p.y+3.18+.68*grain+.94*(stands-.5);
             float shore=1.-smoothstep(.5,6.4,tide);

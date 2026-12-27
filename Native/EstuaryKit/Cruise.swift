@@ -224,7 +224,6 @@ struct CruiseBake {
         let cityStart = d.draws.count
         let metroBuildings = UrbanFabric.emit(region,terrain,roads:builder.roads,addresses:builder.addresses,
                                           to:&bytes,directory:&d)
-        FarCity.bake(from:cityStart,bytes:&bytes,directory:&d)
         // Plant after accepting the city. Fixed-town reservations are
         // already in clear. Include metropolitan sports fields and stations.
         for park in d.publicSpaces where park.town==nil {
@@ -237,7 +236,9 @@ struct CruiseBake {
         if procedural {
             let coast = Waterfront.emit(region,terrain,clear:&clear,to:&bytes,directory:&d)
             d.waterfront = coast
+            UrbanGroves.plant(region,terrain,clear,to:&bytes,directory:&d)
         }
+        FarCity.bake(from:cityStart,bytes:&bytes,directory:&d)
         _ = Woodlands.plant(map:terrain,clear:clear,to:&bytes,directory:&d)
         terrain.write(to:&bytes,directory:&d)
         d.bytes = bytes.count

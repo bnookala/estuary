@@ -347,7 +347,8 @@ final class Landscape {
                 access = blend(access,1,local)
             }
             let crop = access * fade(0.22,0.72,land.fertility) * (1-max(land.river,water.bank))
-            let moisture = (byte(land.moisture+0.16*land.river+0.38*water.bank) & 0xf0) | (byte(crop)>>4)
+            let bottomland = fade(12,0,level)*land.river*(1-land.arid)
+            let moisture = (byte(land.moisture+0.16*land.river+0.44*bottomland+0.38*water.bank) & 0xf0) | (byte(crop)>>4)
             let dry = byte(land.arid)
             return (level, (moisture << 16) | (dry << 8) | byte(land.snow))
         }
@@ -535,6 +536,15 @@ final class Landscape {
         let x = min(side-1,max(0,Int(((p.x+half)/step).rounded())))
         let y = min(side-1,max(0,Int(((p.y+half)/step).rounded())))
         return Double(banks[y*side+x])/255
+    }
+
+    /// Cultivation in the original survey, before write() packs the
+    /// urban coverage and coast flags into the same vertex attribute.
+    func cultivation(_ p:Point) -> Double {
+        guard cruise?.procedural == true else { return 0 }
+        let x = min(side-1,max(0,Int(((p.x+half)/step).rounded())))
+        let y = min(side-1,max(0,Int(((p.y+half)/step).rounded())))
+        return Double((Int(grid[(y*side+x)*7+6]) >> 16) & 15)/15
     }
 
     func isWet(_ p:Point) -> Bool { waterLevel(p) != nil }
