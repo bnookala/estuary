@@ -18,8 +18,8 @@ small,#status,.help{color:var(--dim);font-size:13px}#count{font-variant-numeric:
 dialog{width:min(98vw,166vh);max-width:none;max-height:98vh;margin:auto;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--deep)}
 dialog::backdrop{background:#000d}
 figure{margin:0}#stage{position:relative;overflow:hidden;aspect-ratio:16/9;background:#040909;border-radius:10px;--cut:50%}
-img,#mask,#wipe{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none}
-#mask{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}#wipe{opacity:0;cursor:ew-resize;margin:0;z-index:3;touch-action:pan-y}
+img,#mask,#wipe,#underlay,.regions{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none}
+#mask{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}#wipe{opacity:0;margin:0;pointer-events:none}
 #stage:has(#wipe:focus-visible){outline:3px solid #ffce85}
 #divider{position:absolute;background:white;top:0;height:100%;width:2px;left:var(--cut);box-shadow:0 0 4px #000}
 #divider:after{content:"‹ ›";font-size:20px;text-align:center;color:#112125;background:white;position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);width:32px;line-height:32px;border-radius:50%}
@@ -43,6 +43,40 @@ textarea{resize:vertical;cursor:text;width:100%;min-height:70px;padding:9px}text
 progress{width:110px;height:7px;accent-color:var(--sea)}
 @media(max-width:960px){main{grid-template-columns:100%}header{padding:13px 0}nav{margin:12px 0}.help{display:none}#votes{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:520px){#votes{grid-template-columns:1fr 1fr}button,select{padding:8px 10px}select{max-width:calc(100vw - 137px)}body{font-size:14px}nav .row:first-child{width:100%;justify-content:space-between}progress{flex:1}}
+#stage{touch-action:none;user-select:none;-webkit-user-select:none;isolation:isolate;cursor:default}
+#stage img,#mask,#underlay,.badge,#divider{pointer-events:none}#stage img{transform-origin:0 0;-webkit-user-drag:none}
+#underlay{clip-path:inset(0 0 0 var(--cut))}#stage.compare{cursor:ew-resize}#stage.zoomed{cursor:grab}#stage.drawing{cursor:crosshair}#stage.moving{cursor:grabbing}
+#divider{pointer-events:auto;cursor:ew-resize}#divider:before{content:"";inset:0 -12px;position:absolute}
+#viewer{width:100%;min-width:0}figure{min-width:0}#modes,#zoom{gap:0}
+#modes button,#zoom button{border-radius:0;padding:7px 11px}
+#modes button:first-child,#zoom button:first-child{border-radius:8px 0 0 8px}
+#modes button:last-child,#zoom button:last-child{border-radius:0 8px 8px 0}
+#modes button+button,#zoom button+button{margin-left:-1px}#modes [aria-pressed=true]{position:relative}
+#zoom button{font-size:18px;line-height:20px}#zoom #fit{min-width:68px;font-size:14px;font-variant-numeric:tabular-nums}
+#draw,#expand,#conceal{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;font-size:14px}
+#draw{color:var(--sea)}#draw[aria-pressed=true]{background:var(--sea);color:#082720}#draw svg,#conceal svg{color:inherit}
+#tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:12px 0 0}#expand{margin-left:auto}
+#instructions{margin:8px 0 0;color:var(--dim);font-size:13px}#seed{margin-left:auto}#seedline{margin-top:7px}
+#editor{padding:12px;background:#13262a;border-radius:10px;border:1px solid var(--line);margin-top:10px}
+#editor .row{gap:7px}#editor b{margin-right:4px}
+#editor textarea{margin-top:9px;display:block;font-size:14px;min-height:45px}
+#editor button{padding:6px 10px;font-size:13px}#removeBox{margin-left:auto;color:#ffaca5}
+#editor [data-tone][aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,#112125);color:var(--accent)}
+[data-tone="positive"]{--accent:#68f4b0}[data-tone="negative"]{--accent:#ff8c80}[data-tone="neutral"]{--accent:#9dcaff}
+#editor [data-tone]::before{content:"";display:inline-block;border-radius:4px;width:7px;height:7px;background:var(--accent);vertical-align:2px;margin-right:6px}
+#boxList{margin:10px 0 0;display:flex;gap:7px;flex-wrap:wrap}#boxList:empty{display:none}
+#boxList button{font-weight:450;font-size:13px;padding:6px 9px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#boxList b{color:var(--accent)}#boxList button[aria-pressed=true]{border-color:var(--accent)}
+.box{position:absolute;cursor:move;box-shadow:0 0 0 1px #0008,inset 0 0 0 1px #0008;border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent);pointer-events:auto;touch-action:none}
+.box.active{z-index:1;border-style:dashed;background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.box span{position:absolute;left:-2px;top:-2px;background:var(--accent);padding:2px 6px;border-radius:2px;color:#041b20;box-shadow:0 1px 4px #0007;font:650 12px/16px system-ui,sans-serif;white-space:nowrap}
+.box i{position:absolute;width:13px;height:13px;border:2px solid #182225;background:var(--accent);border-radius:50%;transform:translate(-50%,-50%)}
+.box i:before{content:"";position:absolute;inset:-6px}
+#stage.drawing .box{pointer-events:none}
+#large{width:min(98vw,145vh);padding:12px 16px;max-height:98dvh}
+#large:has(#editor:not([hidden])){width:min(98vw,122vh)}
+#large #boxList{max-height:85px;overflow:auto}#large #instructions{margin-top:5px}
+@media(max-width:750px){#tools{gap:7px}#modes button,#zoom button,#draw,#expand,#conceal{padding:6px 9px;font-size:13px}#seed{display:none}#expand{margin-left:0}#editor .row{gap:5px}#editor b{width:100%}#removeBox{margin-left:0}#editor textarea{font-size:16px}#large{padding:7px;width:99vw}}
 </style>
 <header>
  <div class="row"><svg width="32" height="30" viewBox="0 0 32 30" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M1 14Q11 14 15 6L18 1M1 21Q16 21 22 9L26 1M1 28Q21 28 29 12L31 8"/></svg><strong>Estuary <span> / World review</span></strong></div>
@@ -60,13 +94,27 @@ progress{width:110px;height:7px;accent-color:var(--sea)}
 <figure>
  <div id="viewer">
  <div id="stage">
-  <img id="B" alt="View B"><div id="mask"><img id="A" alt="View A"></div>
+  <div id="underlay"><img id="B" alt="View B" draggable="false"><div class="regions" id="regionsB"></div></div>
+  <div id="mask"><img id="A" alt="View A" draggable="false"><div class="regions" id="regionsA"></div></div>
   <div id="divider"></div><span id="tagA" class="badge">A</span><span id="tagB" class="badge">B</span>
   <input type="range" id="wipe" min="0" max="100" value="50" aria-label="Move the comparison divider">
  </div>
- <figcaption><div id="modes" class="group"><button data-mode="A">View A</button><button data-mode="split">Split</button><button data-mode="B">View B</button></div><small id="seed"></small><button id="expand">Enlarge ↗</button></figcaption>
+ <figcaption id="tools"><div id="modes" class="group"><button data-mode="A">View A</button><button data-mode="split">Split</button><button data-mode="B">View B</button></div>
+  <button id="draw" aria-pressed="false" title="Draw a box on A or B (D)"><svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><rect x="1" y="2" width="16" height="14" stroke="currentColor" stroke-width="1.7" fill="none" stroke-dasharray="4 2"/><path d="M6 9h6M9 6v6" stroke="currentColor" stroke-width="1.5"/></svg>Draw box</button>
+  <div class="group" id="zoom"><button id="minus" aria-label="Zoom out">−</button><button id="fit" title="Reset zoom and pan (0)" aria-label="Reset zoom">100%</button><button id="plus" aria-label="Zoom in">+</button></div>
+  <button id="conceal" hidden aria-pressed="false">Hide boxes</button>
+  <button id="expand">Enlarge ↗</button>
+ </figcaption>
+ <div id="seedline" class="row"><span id="instructions"></span><small id="seed"></small></div>
+ <div id="editor" hidden>
+  <div class="row"><b id="whichBox"></b>
+   <button data-tone="positive">Positive</button><button data-tone="negative">Negative</button><button data-tone="neutral">Neutral</button>
+   <button id="removeBox">Delete</button><button class="primary" id="doneBox">Done</button>
+  </div>
+  <textarea aria-label="Box note" id="boxNote" rows="2" maxlength="1500" placeholder="What do you notice inside this box?"></textarea>
  </div>
- <p class="help" style="margin-top:15px">Drag across the scene to compare. Press Space to flip views and ← or → to change scenes.</p>
+ <div id="boxList" aria-label="Marked features"></div>
+ </div>
  <p id="reveal" hidden><b id="variants"></b><span id="evaluation"></span></p>
 </figure>
 <aside>
@@ -103,8 +151,9 @@ function side(c,label){
 }
 function label(c,p){return p==='baseline'||p==='candidate'?(p===c.left?'A':'B'):p}
 function vote(){return answers.get(card().id)}
+const included=v=>!!(v?.preferred||v?.boxes?.length);
 function serialize(withDrafts){
- const votes=cards.filter(c=>answers.has(c.id)&&(withDrafts||answers.get(c.id).preferred))
+ const votes=cards.filter(c=>answers.has(c.id)&&(withDrafts||included(answers.get(c.id))))
    .map(c=>({id:c.id,feature:c.feature.id,seed:c.seed,left:c.left,...answers.get(c.id)}));
  return JSON.stringify({version:1,set,votes},null,2);
 }
@@ -114,36 +163,40 @@ function restore(text,withDrafts){
  const updates=new Map();
  for(const v of parsed.votes){
    const c=cards.find(c=>c.id===v.id);
-   if(!c||updates.has(v.id)||c.feature.id!==v.feature||(!choice.includes(v.preferred)&&!(withDrafts&&v.preferred===null))||
+   if(!c||updates.has(v.id)||c.feature.id!==v.feature||(!choice.includes(v.preferred)&&!((withDrafts||v.boxes?.length)&&v.preferred===null))||
       typeof v.note!=='string'||!Array.isArray(v.tags)||!v.tags.every(t=>c.feature.tags.includes(t)))throw Error('Invalid feedback file.');
-   updates.set(v.id,{preferred:v.preferred,note:v.note.slice(0,4000),tags:[...new Set(v.tags)]});
+   const boxes=parseBoxes(v.boxes);
+   if(boxes.length && (!withDrafts ? v.left!==c.left||c.seed!==v.seed : (v.left && v.left!==c.left)||(v.seed!==undefined && c.seed!==v.seed)))throw Error('Image orientation mismatch.');
+   updates.set(v.id,{preferred:v.preferred,note:v.note.slice(0,4000),tags:[...new Set(v.tags)],boxes});
  }
  updates.forEach((v,id)=>answers.set(id,v));
 }
 function persist(typing=false){
  if(live){queueVote(typing);return}
- try{localStorage.setItem(key,serialize(true));$('status').textContent=vote()&&!vote().preferred?'Draft saved. Choose a view to include it in your export.':'Saved in this browser.'}
+ try{localStorage.setItem(key,serialize(true));$('status').textContent=vote()&&!included(vote())?'Draft saved. Choose a view to include it in your export.':'Saved in this browser.'}
  catch{$('status').textContent='Local storage unavailable. Export before closing.'}
 }
-function update(fields){
+function update(fields,typing="note" in fields){
  answers.set(card().id,{preferred:null,tags:[],note:'',...vote(),...fields});
- persist("note" in fields);refresh();
+ persist(typing);refresh();
 }
 function view(m){
  mode=m;
  for(const b of $('modes').children)b.setAttribute('aria-pressed',b.dataset.mode===mode);
- $('mask').hidden=m==='B';
+ $('mask').hidden=m==='B';$('underlay').hidden=m==='A';
  $('tagA').hidden=m==='B';$('tagB').hidden=m==='A';
  $('wipe').hidden=$('divider').hidden=m!=='split';
- $('stage').style.setProperty('--cut',(m==='split'?$('wipe').value:100)+'%');
+ $('stage').style.setProperty('--cut',(m==='split'?$('wipe').value:m==='B'?0:100)+'%');
+ inspection.viewChanged();
 }
 function refresh(){
  const c=card(),v=vote(),winner=v?.preferred;
  const total=cards.filter(item=>answers.get(item.id)?.preferred).length;
- $('count').textContent=total+' / '+cards.length+' reviewed';
+ const marked=cards.reduce((n,item)=>n+(answers.get(item.id)?.boxes?.length||0),0);
+ $('count').textContent=total+' / '+cards.length+' reviewed'+(marked?' · '+marked+(marked===1?' box':' boxes'):'');
  $('bar').max=cards.length;$('bar').value=total;
- $('save').disabled=!total;
- cards.forEach((item,i)=>$('jump').options[i].text=(answers.get(item.id)?.preferred?'✓ ':'')+(i+1)+' · '+item.feature.name);
+ $('save').disabled=![...answers.values()].some(included);
+ cards.forEach((item,i)=>$('jump').options[i].text=(answers.get(item.id)?.preferred?'✓ ':answers.get(item.id)?.boxes?.length?'▣ ':'')+(i+1)+' · '+item.feature.name);
  $('clear').disabled=!v;
  $('next').textContent=total===cards.length?(live?'View results →':'Export feedback ↓'):winner?'Next unrated →':'Skip →';
  for(const b of $('votes').children)b.setAttribute('aria-pressed',side(c,b.dataset.vote)===winner);
@@ -168,7 +221,7 @@ function show(i){
    b.onclick=()=>{const tags=new Set(vote()?.tags);if(!tags.delete(tag))tags.add(tag);update({tags:[...tags]})};
    $('tags').append(b);
  }
- $('wipe').value=50;view('split');refresh();
+ $('wipe').value=50;inspection.reset();view('split');refresh();
  if(live){
    destination=null;syncStatus();
    history.replaceState(null,'','/?round='+encodeURIComponent(set)+'#'+encodeURIComponent(c.id));
@@ -199,6 +252,7 @@ $('note').oninput=()=>update({note:$('note').value});
 $('clear').onclick=()=>{answers.delete(card().id);show(index);persist()};
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('textarea,select,input'))return;
+ if(inspection.shortcut(e))return;
  if($('large').open){
   if(e.key==='ArrowLeft')view('A');
   if(e.key==='ArrowRight')view('B');
@@ -212,13 +266,13 @@ $('save').onclick=()=>{
  const file=new Blob([serialize(false)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='Estuary-feedback-'+set+'.json';a.click();
  setTimeout(()=>URL.revokeObjectURL(a.href),3000);
- $('status').textContent='Export includes voted scenes only.';
+ $('status').textContent='Export includes votes and marked features.';
 };
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
  const file=$('file').files[0];if(!file)return;
  try{
-  if(file.size>5000000)throw Error('Choose a smaller file.');
+  if(file.size>24000000)throw Error('Choose a smaller file.');
   const text=await file.text();
   if(answers.size&&!confirm('Replace answers for the scenes in this file?'))return;
   restore(text,false);show(index);persist();
@@ -256,7 +310,7 @@ function syncStatus(){
  $('conflict').hidden=!collision;
  if(collision){
    const v=collision.answer;
-   const detail=v?[v.preferred?label(card(),v.preferred):'Draft',...v.tags,v.note].filter(Boolean).join(' · '):'Scene reset';
+   const detail=v?[v.boxes?.length?v.boxes.length+' boxes':'',v.preferred?label(card(),v.preferred):'Draft',...v.tags,v.note].filter(Boolean).join(' · '):'Scene reset';
    $('other').textContent='Another window changed this scene. Saved version — '+detail;
  }
  $('sync').textContent=failure||(conflicts.size?'Resolve edit':pending.size?'Saving…':'✓ Saved to Estuary');
@@ -284,8 +338,9 @@ async function sendNext(){
  sending=true;
  let delay=0;
  try{
+   const body=JSON.stringify(item);
    const response=await fetch('/api/vote',{method:'POST',headers:{'Content-Type':'application/json'},
-     body:JSON.stringify(item),keepalive:true,signal:AbortSignal.timeout(12000)});
+     body,keepalive:new Blob([body]).size<60000,signal:AbortSignal.timeout(12000)});
    if(!response.ok&&response.status!==409)throw Error();
    const result=await response.json();
    if(!Number.isInteger(result.revision))throw Error();
@@ -331,9 +386,10 @@ function visit(url){
  }
  location.assign(url);
 }
+{{INSPECT}}
 if(live){
  $('offlineTools').hidden=true;$('liveTools').hidden=false;
- $('hint').textContent='Votes, tags and notes save to this Mac as you review. Vote to reveal the versions.';
+ $('hint').textContent='Boxes, votes and notes save to this Mac as you review. Vote to reveal the versions.';
  $('report').href='/report?round='+encodeURIComponent(set);
  $('report').onclick=e=>{e.preventDefault();visit($('report').href)};
  for(const r of live.rounds)$('round').add(new Option(r.name,r.id));
@@ -362,10 +418,13 @@ if(live){
 }else{
  try{restore(localStorage.getItem(key)||'',true)}catch{}
 }
+let initialBox=Number(new URLSearchParams(location.search).get('box'));
 function openScene(){
  let id='';
  if(live){try{id=decodeURIComponent(location.hash.slice(1))}catch{}}
  show(Math.max(0,cards.findIndex(c=>c.id===id)));
+ if(live && id===card().id && initialBox>0)inspection.focus(initialBox-1);
+ initialBox=0;
 }
 if(live)window.addEventListener('hashchange',openScene);
 openScene();

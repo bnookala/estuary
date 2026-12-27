@@ -15,6 +15,7 @@ import tempfile
 import threading
 
 import build
+from annotations import checked_boxes
 
 HERE = Path(__file__).resolve().parent
 STORE = HERE.parents[1] / ".native" / "reviews"
@@ -35,7 +36,10 @@ def checked(answer, card):
         raise ValueError("Invalid vote or note")
     if not isinstance(tags, list) or not all(t in card["feature"]["tags"] for t in tags):
         raise ValueError("Unknown tag")
-    return dict(preferred=pref, tags=list(dict.fromkeys(tags)), note=note)
+    result = dict(preferred=pref, tags=list(dict.fromkeys(tags)), note=note)
+    if "boxes" in answer:
+        result["boxes"] = checked_boxes(answer["boxes"])
+    return result
 
 
 class Reviews:
@@ -142,8 +146,14 @@ class Reviews:
                 if card is None:
                     raise KeyError(key)
                 answer = checked(change["answer"], card)
-                payload = compact(answer) if answer else None
                 row = db.execute("SELECT revision,answer FROM votes WHERE round=? AND scene=?", (rid,key)).fetchone()
+                # A tab open before annotation support can still edit a vote.
+                # Only an explicit empty list or reset removes its boxes.
+                if answer and "boxes" not in answer and row and row["answer"]:
+                    existing = json.loads(row["answer"]).get("boxes")
+                    if existing:
+                        answer["boxes"] = existing
+                payload = compact(answer) if answer else None
                 revision = row["revision"] if row else 0
                 if row and row["answer"] == payload:
                     pass  # A lost response may cause the same update to be retried.
@@ -172,6 +182,9 @@ class Reviews:
                 pref = a["preferred"]
                 priority = {"neither": 5, "baseline": 4, "tie": 2, "candidate": 1, None: 0}[pref]
                 priority += 2 * bool(a["note"].strip()) + bool(a["tags"])
+                boxes = a.get("boxes", [])
+                if boxes:
+                    priority += 3 if any(b["sentiment"] == "negative" for b in boxes) else 1
                 s = sites[key]
                 result[(key, s["seed"])] = dict(s, review=dict(a, priority=priority, left=left[key],
                     revision=v["revision"], round=r["id"], changed=v["changed"]))
@@ -216,8 +229,8 @@ def handler(reviews):
             try:
                 if path.path in ("/", "/report"):
                     view = reviews.state(rid, page=True)
-                    filename = "report.html" if path.path == "/report" else "review.html"
-                    body = (HERE / filename).read_text().replace("{{DATA}}", compact(view).replace("<", r"\u003c"))
+                    template = (HERE / "report.html").read_text() if path.path == "/report" else build.template()
+                    body = template.replace("{{DATA}}", compact(view).replace("<", r"\u003c"))
                     return self.reply(200, body.encode(), "text/html; charset=utf-8")
                 if path.path == "/api/state":
                     return self.reply(200, reviews.state(rid))
@@ -242,7 +255,7 @@ def handler(reviews):
                 return self.reply(415, {})
             try:
                 size = int(self.headers.get("Content-Length", 0))
-                if not 0 < size <= 65536:
+                if not 0 < size <= 640 * 1024:
                     return self.reply(413, {})
                 data = json.loads(self.rfile.read(size))
                 status, result = reviews.vote(data)

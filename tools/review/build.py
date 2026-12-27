@@ -47,13 +47,18 @@ def pack(path):
     return dict(set=digest.hexdigest()[:20], cards=cards)
 
 
+def template():
+    # Embed the inspection controls in both live and portable reviews.
+    return (HERE / "review.html").read_text().replace("{{INSPECT}}", (HERE / "inspection.js").read_text())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     payload = json.dumps(pack(args.manifest), separators=(",", ":")).replace("<", r"\u003c")
-    page = (HERE / "review.html").read_text().replace("{{DATA}}", payload)
+    page = template().replace("{{DATA}}", payload)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(page)
 

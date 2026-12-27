@@ -17,6 +17,14 @@ img{display:block;width:130px;aspect-ratio:16/9;height:auto;border-radius:6px}
 .thumbnail{flex:none}article p{overflow-wrap:anywhere;white-space:pre-wrap;margin:7px 0}strong{color:var(--mint);font-weight:550}nav{flex-wrap:wrap}
 #back,select{display:inline-block;font:inherit;border:1px solid #44615f;border-radius:8px;background:#112125;padding:8px 14px}
 @media(max-width:880px){section{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.title{gap:4px}img{width:95px}}
+article>div{min-width:0;flex:1}
+.annotation{border:1px solid var(--line);border-radius:9px;margin:8px 0;padding:8px;display:flex;align-items:center;gap:10px;font-size:13px;color:#f1f5f4;overflow-wrap:anywhere}
+.annotation:hover{border-color:var(--tone);text-decoration:none}
+.annotation b{color:var(--tone);display:block}
+.crop{position:relative;background:#091518;overflow:hidden;flex:none;width:78px;height:56px;border-radius:5px}
+.crop img{position:absolute;border-radius:0;max-width:none}
+.crop i{position:absolute;box-sizing:border-box;border:2px solid var(--tone);box-shadow:0 0 0 1px #0006}
+@media(max-width:500px){article{gap:10px}article:has(.annotation){flex-wrap:wrap}article:has(.annotation)>div{min-width:100%}}
 </style>
 <header><b>Estuary <span class="dim"> / Results</span></b><a id="back" href="/">← Back to review</a></header>
 <div class="title"><h1 id="round"></h1><span class="dim" id="count"></span></div>
@@ -35,12 +43,31 @@ const names={candidate:'Newer build',baseline:'Earlier build',tie:'Tie',neither:
 const make=(tag,text,parent)=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n};
 for(const [key,title] of new Map(cards.map(c=>[c.feature.id,c.feature.name])))filter.add(new Option(title,key));
 let state=live.state;
+function annotation(parent,c,b,index){
+ const link=make('a','',parent);
+ link.className='annotation';
+ link.href=url+'&box='+(index+1)+'#'+encodeURIComponent(c.id);
+ link.style.setProperty('--tone',({positive:'#68f4b0',negative:'#ff8c80',neutral:'#9dcaff'})[b.sentiment]);
+ const crop=make('span','',link);crop.className='crop';
+ const im=make('img','',crop);im.alt='';
+ im.src=c[b.view==='A'?c.left:c.left==='baseline'?'candidate':'baseline'];
+ const [x,y,w,h]=b.rect, zoom=Math.min(10,.77/Math.max(w,h));
+ const width=16*6.25*zoom, height=9*6.25*zoom;
+ const u=39-(x+w/2)*width,v=28-(y+h/2)*height;
+ const style=(el,a,b,w,h)=>Object.assign(el.style,{left:a+'px',top:b+'px',width:w+'px',height:h+'px'});
+ style(im,u,v,width,height);
+ style(make('i','',crop),u+width*x,v+height*y,width*w,height*h);
+ const text=make('span','',link);
+ make('b','Box '+(index+1)+' · '+b.view+' · '+b.sentiment[0].toUpperCase()+b.sentiment.slice(1),text);
+ text.append(b.note||'Inspect feature ↗');
+}
 function draw(){
  const selected=cards.filter(c=>!filter.value||c.feature.id===filter.value);
  const rows=state.votes.filter(v=>selected.some(c=>c.id===v.id));
  $('.stats').replaceChildren();$('section').replaceChildren();
  $('#empty').hidden=rows.length>0;
- $('#count').textContent=rows.filter(v=>v.preferred).length+' of '+selected.length+' reviewed';
+ const marked=rows.reduce((n,v)=>n+(v.boxes?.length||0),0);
+ $('#count').textContent=rows.filter(v=>v.preferred).length+' of '+selected.length+' reviewed'+(marked?' · '+marked+(marked===1?' box':' boxes'):'');
  for(const [key,name] of Object.entries(names)){
    const a=make('div','',$('.stats'));make('b',rows.filter(v=>v.preferred===key).length,a);make('span',name,a);
  }
@@ -50,9 +77,10 @@ function draw(){
    const im=make('img','',link);im.src=c[v.preferred in c?v.preferred:'candidate'];im.alt=c.title;
    const d=make('div','',a);
    make('small',c.feature.name+' · '+c.seed,d);make('h3',c.title,d);
-   make('strong',(names[v.preferred]||'Draft')+' · '+(v.left==='candidate'?'A newer':'B newer'),d);
+   make('strong',(names[v.preferred]||(v.boxes?.length?'Annotated':'Draft'))+' · '+(v.left==='candidate'?'A newer':'B newer'),d);
    if(v.note)make('p',v.note,d);
    make('small',v.tags.join(' · '),d);
+   (v.boxes||[]).forEach((box,i)=>annotation(d,c,box,i));
  }
 }
 draw();filter.onchange=draw;

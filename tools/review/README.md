@@ -16,6 +16,16 @@ Open [the latest round](http://127.0.0.1:8786/) or [its results](http://127.0.0.
 
 The Mac launcher starts a service for the current login. Run it again after logging back in. To stop the service run `launchctl remove local.estuary.review`. For a foreground session on another system use `python3 tools/review/live.py serve`. Keep the service local. There is one shared reviewer account per database.
 
+### Inspect and mark an image
+
+Use **Draw box** or **D**, then drag over a feature in A or B. In Split the box belongs to the image where the drag starts and stops at the divider. Select View A or View B to mark across the entire frame. Set the box to **Positive**, **Negative** or **Neutral** and add its own note. New boxes start neutral. Use Done to dismiss the editor or draw another box. The app can save these observations without an overall preference.
+
+Click a box to edit it. Drag its centre to move it, use a corner to resize it, or choose Delete. Select any numbered entry below the image to centre that feature and switch to its view. Hide boxes clears the overlays temporarily. The Results page shows a crop for each annotation and links to this same location.
+
+Zoom with the wheel, pinch, double-click or the + and − buttons. Both images share a magnification up to 12×. Drag to pan, move the divider to compare the same spot, and click the zoom percentage or press 0 to refit. These controls also work inside Enlarge.
+
+Each vote can include up to 64 `boxes`. Each has a `view` of A or B, a `sentiment`, a `note`, and a normalized `rect` array in left, top, width, height order. Positions are measured from the full image’s top left. The vote’s `left` field identifies the build shown in A. Imports check the image set and A/B assignment. Boxes persist in the live store and portable exports, including box-only reviews. Negative boxes raise the replay priority of that camera.
+
 ### Put the feedback to work
 
 ```sh

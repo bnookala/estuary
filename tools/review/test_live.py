@@ -101,6 +101,44 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.db.vote(dict(stale[1], revision=1)), (200, {"revision": 2}))
         self.assertEqual(live.Reviews(self.db.root).state()["revisions"], {"brook": 2})
 
+    def test_box_only_review_replay_import_and_reset(self):
+        boxes = [
+            dict(view="A", sentiment="positive", rect=[.1, .2, .45, .34], note="Bridge ramp"),
+            dict(view="B", sentiment="negative", rect=[.05, .2, .55, .3], note="Dead end"),
+            dict(view="B", sentiment="neutral", rect=[.4, .4, .6, .6], note=""),
+        ]
+        answer = dict(OTHER, preferred=None, boxes=boxes)
+        self.db.vote(dict(self.change, answer=answer))
+        state = self.db.state()
+        self.assertEqual(state["votes"][0]["boxes"], boxes)
+        review = json.loads(self.queue.read_text())[0]["review"]
+        self.assertEqual(review["boxes"], boxes)
+        self.assertEqual(review["left"], state["votes"][0]["left"])
+        self.assertGreater(review["priority"], 0)
+        saved = self.root / "export.json"
+        saved.write_text(json.dumps(state))
+        restored = live.Reviews(self.root / "copy")
+        restored.add(self.manifest, "Recovered", saved)
+        self.assertEqual(restored.state()["votes"], state["votes"])
+        self.db.vote(dict(self.change, revision=1, answer=OTHER))
+        self.assertEqual(self.db.state()["votes"][0]["boxes"], boxes)
+        self.db.vote(dict(self.change, revision=2, answer=dict(OTHER, boxes=[])))
+        self.assertEqual(self.db.state()["votes"][0]["boxes"], [])
+
+    def test_invalid_annotations_leave_vote_intact(self):
+        self.db.vote(self.change)
+        before = self.db.state()
+        b = dict(view="A", sentiment="neutral", rect=[0, 0, .2, .3], note="")
+        bad = [None, {}, [b]*65, [dict(b, view="candidate")], [dict(b, sentiment="OK")],
+               [dict(b, note="n"*1501)], [dict(b, note=7)]]
+        for rect in ([0, 0, 0, .5], [0, .2, 1, .81], [0, 0, float("nan"), .5],
+                     [0, 0, True, .4], [.3, 0, .71, 1], [.5, .2], [-.2, 0, .4, .6]):
+            bad.append([dict(b, rect=rect)])
+        for boxes in bad:
+            with self.assertRaises(ValueError):
+                self.db.vote(dict(self.change, revision=1, answer=dict(OTHER, boxes=boxes)))
+        self.assertEqual(before, self.db.state())
+
     def test_http_contract(self):
         handler = live.handler(self.db)
         handler.log_message = lambda *args: None
