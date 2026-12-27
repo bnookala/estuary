@@ -448,7 +448,9 @@ final class Settlements {
             let size = min(155.0,length/3)
             for k in 0..<3 {
                 let center = (a+b)/2 + out*(size*(Double(k)+0.5))
-                let corners = [center+along*0.42,center-along*0.42,center+out*size/2,center-out*size/2]
+                let span: Point = along*0.42
+                let half: Point = out*size/2
+                let corners: [Point] = [center+span,center-span,center+half,center-half]
                 if corners.allSatisfy({abs(map.ground($0)-s.elevation($0))<0.04}) {
                     groundPlate(center,size-2,width-12,angle,color([0xac9e53,0x9aa150,0xb6a46a,0x70803c]),34,0.075)
                 }

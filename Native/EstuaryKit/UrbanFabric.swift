@@ -351,8 +351,9 @@ enum UrbanFabric {
                         }) { continue }
                     }
                     if !rail.lines.isEmpty || !regional.links.isEmpty {
-                        let bounds = [foot,foot-dx-dz,foot+dx-dz,foot-dx+dz,foot+dx+dz,
-                                      foot-dx,foot+dx,foot-dz,foot+dz]
+                        let left: Point = foot-dx, right: Point = foot+dx
+                        let corners: [Point] = [left-dz,right-dz,left+dz,right+dz]
+                        let bounds: [Point] = [foot]+corners+[left,right,foot-dz,foot+dz]
                         if bounds.contains(where:regional.near) { continue }
                         if bounds.contains(where:rail.near) {
                             // Retain the cadastral footprint as a paved arcade

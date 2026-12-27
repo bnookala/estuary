@@ -455,7 +455,10 @@ struct RegionalRail {
             for sign in [-1.0,1] {
                 for k in 0..<3 {
                     let p = s.at(sign*(31+Double(k)*23),-57)
-                    let corners = [-1.0,1].flatMap { a in [-1.0,1].map { b in p+s.axis*(a*11)+s.side*(b*13) } }
+                    let left: Point = p-s.axis*11
+                    let right: Point = p+s.axis*11
+                    let depth: Point = s.side*13
+                    let corners: [Point] = [left-depth,left+depth,right-depth,right+depth]
                     let heights = corners.map(map.ground)
                     guard heights.min()!>0, heights.max()!-heights.min()!<2.65,
                           !corners.contains(where:{ obstacles.contains($0) || roads.deck($0) != nil }),
