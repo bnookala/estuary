@@ -5,6 +5,7 @@ import Foundation
 private typealias Vector = SIMD4<Float>
 private struct Uniforms {
     var eye, right, up, forward, shadow, pattern: Vector
+    var atlas: Vector = .zero
 }
 private struct Instance {
     var origin, size, color, skew: Vector
@@ -50,7 +51,7 @@ public final class EstuaryRenderer {
 
     public func encode(command: MTLCommandBuffer, target: MTLRenderPassDescriptor,
                 camera: WorldCamera, seconds: Float) throws {
-        try render(command,target,camera,seconds,[],0)
+        try render(command,target,camera,seconds,[],.zero)
     }
 
     /// Return false at cold start or after a long jump until the complete
@@ -66,12 +67,28 @@ public final class EstuaryRenderer {
         let reach = CruiseColumn.width/2
         guard tiles.contains(where:{abs($0.column.east-(position-13800))<=reach}),
               tiles.contains(where:{abs($0.column.east-(position+13800))<=reach}) else { return false }
-        try render(command,target,view,seconds,tiles,east)
+        try render(command,target,view,seconds,tiles,Point(east,0))
+        return true
+    }
+
+    /// A two-axis cruise camera. Subtract the aircraft position in Double
+    /// before converting to Metal coordinates. The view contains local offsets.
+    public func encodeCruise(_ stream: EstuaryCruise, command: MTLCommandBuffer,
+                             target: MTLRenderPassDescriptor, east: Double, south: Double,
+                             seconds: Float, velocity: SIMD2<Double> = SIMD2(250,0),
+                             camera: WorldCamera? = nil) throws -> Bool {
+        guard stream.scene === scene else { throw WorldError.invalidScene }
+        let heading = simd_length_squared(velocity)>0 ? atan2(velocity.x,-velocity.y):Double.pi/2
+        let view = camera ?? EstuaryCruise.camera(heading:heading)
+        let origin = Point(east,south), eye = origin+Point(Double(view.eye.x),Double(view.eye.z))
+        try stream.prefetch(east:eye.x,south:eye.y,velocity:velocity)
+        guard let tiles = stream.visible(at:eye) else { return false }
+        try render(command,target,view,seconds,tiles,origin)
         return true
     }
 
     private func render(_ command: MTLCommandBuffer,_ target: MTLRenderPassDescriptor,
-                        _ camera: WorldCamera,_ seconds: Float,_ tiles: [CruiseTile],_ east: Double) throws {
+                        _ camera: WorldCamera,_ seconds: Float,_ tiles: [CruiseTile],_ origin: Point) throws {
         guard let color = target.colorAttachments[0].texture else { throw WorldError.renderFailed }
         let d = scene.directory, source = scene.buffer
         let eye = camera.eye, look = camera.forward
@@ -82,21 +99,54 @@ public final class EstuaryRenderer {
         let radius = min(4100, max(480, distance * 1.89))
         var u = Uniforms(eye: Vector(eye, seconds), right: Vector(camera.right * scale / aspect, 0),
                          up: Vector(simd_cross(camera.right,look) * scale,0), forward: Vector(look,0),
-                         shadow: Vector(center, radius),pattern: Vector(1,0,0,0))
-        let ranges: [Float] = [11000,2775,1445,950]
+                         shadow: Vector(center, radius),pattern: Vector(0,0,1,0))
+        // Keep silhouettes at the horizon. Budget small fixtures by
+        // projected size, accounting for zoom, resolution and altitude.
+        let pixels = Float(color.height)*scale*0.5
+        let zoom = min(1.9,max(0.74,pixels/1120))
+        let rise = max(0,eye.y-720)
+        func range(_ radius: Float) -> Float {
+            let slant = radius*zoom
+            guard rise<slant else { return 0 }
+            return 500+sqrt(slant*slant-rise*rise)
+        }
+        let ranges: [Float] = [11000,range(2450),range(1180),range(650)]
+        let needles = range(625)
+        // At normal zoom all ordinary mesh footprints have switched to
+        // filtered coverage by 10.1 km. The extra 900 m encloses a whole
+        // kilometre batch, including its longest diagonal overhang.
+        let proxyEnd: Float = min(10100,max(7550,10100*zoom-0.043*rise))
         var localEye = eye
         func near(_ x: Float, _ z: Float, _ limit: Float) -> Bool {
             let a = x-localEye.x, b = z-localEye.z
             return a*a+b*b < limit*limit
         }
-        var actors: [(Directory.Slice,Instance)] = []
-        for t in d.tracks where tiles.isEmpty {
-            let s = scene.sample(offset:t.offset, count:t.count, time:seconds, period:t.period, stride:4)
-            guard near(s[0],s[2],4200), let mesh = d.meshes[t.mesh] else { continue }
-            let rgb = Vector(Float(t.tint >> 16),Float(t.tint >> 8 & 255),Float(t.tint & 255),0) / 255
-            actors.append((mesh,Instance(origin: Vector(s[0],s[1],s[2],s[3]),
-                            size: Vector(t.w,t.h,t.d,0),color: rgb,skew: .zero)))
+        // Cull whole kilometre batches before submitting their instance
+        // buffers. Test all four view planes against a conservative prism
+        // around the terrain plus towers. The shadow pass has its own view.
+        let axes = [look+camera.right*(scale/aspect),look-camera.right*(scale/aspect),
+                    look+simd_cross(camera.right,look)*scale,look-simd_cross(camera.right,look)*scale]
+        let planes = axes.map { n in
+            Vector(n,720*(abs(n.x)+abs(n.z))+1350*abs(n.y))
         }
+        func inView(_ x:Float,_ z:Float) -> Bool {
+            let p = Vector(x-localEye.x,1180-localEye.y,z-localEye.z,1)
+            return planes.allSatisfy { simd_dot($0,p)>=0 }
+        }
+        var actors: [(Directory.Slice,Instance)] = []
+        func collectTracks(_ directory: Directory,_ buffer: MTLBuffer,_ delta: Point) {
+            for t in directory.tracks {
+                let s = scene.sample(offset:t.offset,count:t.count,time:seconds,period:t.period,
+                                     stride:4,source:buffer)
+                let x = s[0]+Float(delta.x), z = s[2]+Float(delta.y)
+                guard near(x,z,t.mesh=="airliner" ? 9100:4300), let mesh = d.meshes[t.mesh] else { continue }
+                let rgb = Vector(Float(t.tint >> 16),Float(t.tint >> 8 & 255),Float(t.tint & 255),0) / 255
+                actors.append((mesh,Instance(origin: Vector(x,s[1],z,s[3]),
+                               size: Vector(t.w,t.h,t.d,0),color: rgb,skew: .zero)))
+            }
+        }
+        if tiles.isEmpty { collectTracks(d,source,.zero) }
+        for tile in tiles { collectTracks(tile.directory,tile.buffer,tile.column.origin-origin) }
         func draw(_ encoder: MTLRenderCommandEncoder, sun: Bool) {
             encoder.setVertexBytes(&u,length:MemoryLayout<Uniforms>.stride,index:2)
             if !sun {
@@ -109,6 +159,7 @@ public final class EstuaryRenderer {
             encoder.setDepthStencilState(depth)
             func region(_ d: Directory,_ buf: MTLBuffer) {
                 if !sun {
+                    encoder.setFragmentBuffer(buf,offset:d.farCity?.offset ?? 0,index:3)
                     encoder.setVertexBuffer(buf,offset:d.vertices,index:0)
                     encoder.setVertexBuffer(source,offset:d.land,index:1)
                     for p in d.patches where near(p.x,p.z,15400) {
@@ -116,13 +167,22 @@ public final class EstuaryRenderer {
                                                     indexBuffer:buf,indexBufferOffset:d.indices+p.start*4)
                     }
                 }
-                for g in d.draws {
+                for (i,g) in d.draws.enumerated() {
+                    var limit = ranges[g.level]
+                    if !tiles.isEmpty && g.skyline != nil {
+                        // Keep tower silhouettes until fully hidden by haze,
+                        // including ordinary meshes on sparse, unbaked tiles.
+                        if let atlas = d.farCity, i>=atlas.firstDraw, i<atlas.endDraw, g.skyline != true {
+                            limit = proxyEnd+900
+                        } else { limit = 14600 }
+                    }
                     if sun {
-                        if g.global || !near(g.x,g.z,min(ranges[g.level],radius*2.4+920)) { continue }
-                    } else if !g.global && !near(g.x,g.z,ranges[g.level]) { continue }
+                        if g.global || !near(g.x,g.z,min(limit,radius*2.4+920)) { continue }
+                    } else if !g.global && !near(g.x,g.z,limit) { continue }
+                    if !sun && !tiles.isEmpty && !g.global && !inView(g.x,g.z) { continue }
                     let forest = g.mesh=="conifer"
                     if forest && !near(g.x,g.z,5100) { continue }
-                    let detailed = forest && near(g.x,g.z,880)
+                    let detailed = forest && near(g.x,g.z,needles)
                     guard let mesh = d.meshes[detailed ? "spruce":g.mesh] else { continue }
                     encoder.setVertexBuffer(source,offset:mesh.offset,index:0)
                     encoder.setVertexBuffer(buf,offset:g.offset,index:1)
@@ -135,20 +195,32 @@ public final class EstuaryRenderer {
             } else {
                 for tile in tiles {
                     var local = u
-                    let shift = Float(tile.column.east-east)
-                    local.eye.x -= shift
-                    local.shadow.x -= shift
-                    localEye.x = local.eye.x
-                    // Fold the shader's material coordinates every 16 columns
-                    // to bound Float precision without a jump at the join.
-                    let k = tile.column.key & 31
-                    let sign: Float = k<16 ? 1:-1
-                    let offset = Float(min(k,31-k)-8)*Float(CruiseColumn.width)
-                    local.pattern = Vector(sign,offset,1,0)
+                    let shift = tile.column.origin-origin
+                    local.eye.x -= Float(shift.x)
+                    local.eye.z -= Float(shift.y)
+                    local.shadow.x -= Float(shift.x)
+                    local.shadow.z -= Float(shift.y)
+                    localEye = SIMD3(local.eye.x,local.eye.y,local.eye.z)
+                    // Fold both axes continuously at distant seams to keep
+                    // single-precision shader noise stable on long flights.
+                    func fold(_ coordinate: Int) -> (Float,Float) {
+                        let k = coordinate & 31
+                        return (Float(min(k,31-k)-8)*Float(CruiseColumn.width),k<16 ? 1:-1)
+                    }
+                    let a = fold(tile.column.key), b = fold(tile.column.row)
+                    local.pattern = Vector(a.0,b.0,a.1,b.1)
+                    if let atlas = tile.directory.farCity {
+                        local.atlas = atlas.bounds
+                        local.forward.w = proxyEnd
+                    }
                     encoder.setVertexBytes(&local,length:MemoryLayout<Uniforms>.stride,index:2)
                     if !sun { encoder.setFragmentBytes(&local,length:MemoryLayout<Uniforms>.stride,index:2) }
                     region(tile.directory,tile.buffer)
                 }
+            }
+            if !tiles.isEmpty && !actors.isEmpty {
+                encoder.setVertexBytes(&u,length:MemoryLayout<Uniforms>.stride,index:2)
+                if !sun { encoder.setFragmentBytes(&u,length:MemoryLayout<Uniforms>.stride,index:2) }
             }
             for (mesh,actor) in actors {
                 var v = actor

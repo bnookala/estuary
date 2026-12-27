@@ -21,12 +21,18 @@ The app starts a continuous **6 minute 4 second** circuit. It descends over each
 | 2 | Fly the 102-second port approach |
 | 3 | Watch the tug reach the bridge in twelve seconds |
 | 4 | Fly the 42-second north fork approach over the forest at Col du Lys |
-| 5 | Start or resume the streamed eastbound cruise at 250 m/s |
-| Left / right arrows | Previous or next town |
+| 5 | Start or resume continuous cruise at 250 m/s |
+| 6 | Visit the port region airport in free flight |
+| Destinations → Parks and recreation | Visit a generated recreation site on the fixed route |
+| Destinations → Cruise | Jump to the core, airport or station of a fictional region at one of nine real-world scales |
+| 5 from a station view | Resume the flight. Time advances while the aircraft holds at the station |
+| A / D or left / right in cruise | Steer the aircraft |
+| W / S and Q / E in cruise | Tilt the view and change altitude. Drag for an independent view and scroll to change height |
+| Left / right arrows | Previous or next town on the fixed route |
 | Space | Pause or resume time |
 | Minus / plus | Change speed from half to four times normal |
 | Drag or scroll | Look around or move along the view direction |
-| W A S D, Q / E | Fly freely, descend or climb. Hold Shift for triple speed |
+| W A S D, Q / E | On the fixed route, fly freely, descend or climb. Hold Shift for triple speed |
 
 ## Fixed route
 
@@ -46,7 +52,7 @@ The original port and twelve additional settlements coexist on a single 55.3 km 
 | Linden Sound | Tidal estuary | Apartments and schools share parkland |
 | Dunehaven | Beach | Two street grids meet behind a coastal promenade |
 | Far Lanterns | Islands | Two winding streets converge on opposite ferry landings |
-| Cape Meridian | Rocky coast | Towers share podiums on a narrow shelf |
+| Cape Meridian | Rocky coast | Towers rise from stepped podiums on a narrow shelf |
 
 | Azhar | Northglass | Cape Meridian |
 | --- | --- | --- |
@@ -57,6 +63,22 @@ The original port and twelve additional settlements coexist on a single 55.3 km 
 Each town starts with a few local destinations. The older market, railway settlement or ferry landing draws narrow plots and short frontages. Later subdivisions follow different bearings and larger plots occasionally replace a pair of older lots. Detached homes, gardens, workshops, mature trees and fragments of older streets survive between the busier centres. The engine computes this history when it builds the scenery. It does not run a population or traffic simulation.
 
 Reedbank informed the lot fitting and street hierarchy. The resulting towns keep their local forms, including Northglass’s rail line, Azhar’s courtyards, Cape Meridian’s podiums and the lanes that follow the bends at Col du Lys. The original port has six centres on the two banks. Its bridges, waterfront, landmark tower and rail corridor remain recognisable. The port’s authoring rules live in `src/plan.mjs` and the compiled asset is bundled with the native engine.
+
+### How the native planner uses the studies
+
+[![Matching flight views before and after the new native planner](previews/NativeComparison.jpg)](previews/NativeComparison.jpg)
+
+[Surveys.swift](Native/EstuaryKit/Surveys.swift) selects a compatible street pattern by family and seed. The [39 fits](Native/EstuaryKit/Patterns.swift) draw on the [28-city study](research/Generation/README.md), which includes separate centre samples and Manhattan. Rebuild the lookup with `node tools/patterns.mjs` after changing the fitted data. These are statistical starting points for fictional places. The production planner keeps the settlement extent, adjusts spacing and local bearings, preserves transfer points and offsets some junctions. The fieldbook's trial scores apply only to the earlier experiments.
+
+- **Ground.** The planner samples slope, excavation and low ground before extending the survey. It protects a graded strip beneath streets and lots, restores relief through unoccupied gaps and keeps Reedbank's inlets outside its levees. Local transects fit bounded grades to the old survey. Streets and fields take a cross slope. A building keeps its walls plumb and its foundation reaches the downhill corner.
+- **Streets.** The planner tests a candidate graph before drawing it. It rejects crossing or overly steep changes and can fall back to a simpler connected survey. Regional routes which would need bridges or tunnels must go through the alternative searches. This is a bounded search.
+- **Property.** [UrbanPlan.swift](Native/EstuaryKit/UrbanPlan.swift) follows directed street edges around a block and measures access over those streets. It clips each frontage against other roads and earlier claims. Joined grants retain their original street intervals and parent identities. Excess ground becomes yards, groves and fields. The mountain, high-street and ferry settlements use a separate bend-aware frontage pass.
+- **Buildings.** A floor-area allowance by use favours reachable parcels for additional floors. Building plans fix orientation, setback, width, depth, floor count and adjoining walls before the renderer gets its meshes. Stepped towers, street walls, pitched roofs, plant rooms and gardens draw from the existing kit. The shader suppresses windows on adjoining sides and filters distant bays. The renderer uses viewing angle, resolution and elevation to choose detail ranges.
+- **Original port.** Only the quay and its nearest inland street carry the river's full and partial bend. The asset supplies the street graph, centres, bridge approaches, Exchange block, rail and special uses. The Swift planner fills ordinary blocks on both banks. Changing the regional seed preserves the bundled port survey. At seed 1847, the two banks retain 1,744 earlier properties, including 163 mill parcels. A further 302 properties combine two previous holdings.
+
+At seed 1847, the block planner produces 16,269 developed properties across the port and nine surveyed settlements. Of those, 1,563 combine two earlier grants. Of the 4,385 ordinary port properties, 1,240 face predominantly north–south streets. The separate ribbon settlements, scattered fringe homes and specialist port assets are outside those counts.
+
+The fixed tour still uses predetermined sites. A global drainage graph, routable pedestrian networks and freight dispatch and full building collision checks against every specialist mesh remain open research tasks.
 
 ## Reading the landscape
 
@@ -72,19 +94,67 @@ The **Destinations** menu shows the fictional catchment population, size class a
 
 ![Forested creek and hillside town](previews/Creek.jpg)
 
-At seed 1847 the native generator produces 11,605 building volumes, 4,286 town and fringe street segments, 12 streams and 581,062 forest conifers beyond the original port asset. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
+At seed 1847 the native generator produces 13,919 building volumes, 5,771 town and fringe street segments, 12 streams and 574,718 forest conifers beyond the original port asset. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
+
+## Parks and recreation
+
+| The athletics ground in Linden Sound | The central transfer in the Tokyo-scale city |
+| --- | --- |
+| [![Running track](previews/Athletics.jpg)](previews/Athletics.jpg) | [![Metro interchange](previews/MetroRail.jpg)](previews/MetroRail.jpg) |
+
+[PublicSpace.swift](Native/EstuaryKit/PublicSpace.swift) reserves recreation sites before private frontage is allocated. Buildable space, neighbourhood density and collector access contribute to the score. The best sites within walking distance compete. Both the fixed block surveys and cruise districts use the same fit against the street setbacks. The planner samples inside the proposed site, rejects excessive grading and requires a gentler surface for sports. Existing groves and the original specialist port parks remain separate.
+
+The seed 1847 fixed route receives 69 new sites. These include three athletics grounds, 17 football pitches, 20 tennis complexes, four basketball courts, five civic squares, 14 gardens and six allotments. Metal draws lane and court markings, worn asphalt, allotment rows and paving joints in local metres. The final road and roof coverage helps distinguish paved areas from unbuilt ground in cruise. Woodland planting happens after public sites and railway land are reserved.
 
 ## Continuous cruise
 
-![A new wetland town on the streamed route](previews/Cruise.jpg)
+![A lakefront metro from the streamed flight](previews/Metro.jpg)
 
-Press **5** to follow an eastbound corridor. The flight starts at 250 m/s, with speed and pause controls. Press **1** or select a destination to leave the corridor. Mouse and keyboard free flight belong to the fixed route. Cruise uses the same native town and landscape generators, with a new seed per region for the towns and a shared coordinate system for the terrain. Each region chooses one or two of the eleven mainland layouts. The authored port and ferry islands stay on the fixed route.
+Press **5** to fly on any heading. A/D or the arrow keys turn the aircraft. Drag to look out either side. Under **Destinations**, the Cruise submenus take you to a city centre, an airport or a commuter station. These bookmarks are coordinates in one deterministic world. Press **1** to return to the port and twelve original settlements.
 
-[Cruise.swift](Native/EstuaryKit/Cruise.swift) keeps a 32.768 km wide corridor in a moving window of three squares. A serial worker prepares upcoming terrain, streets, buildings, vegetation and Metal buffers away from the render loop. When the aircraft changes squares, the oldest square falls out of the cache. Metal retains submitted resources until their last command buffer finishes. The generator uses double-precision distances and the renderer keeps positions local to each square. Returning to a region reconstructs it from its coordinate and seed.
+[Cruise.swift](Native/EstuaryKit/Cruise.swift) stores the aircraft in double-precision metres east and south. Each 32.768 km square has a local Metal origin. A serial background worker prioritises visible squares within a 13.8 km horizontal horizon, keeps a 3.4 km margin for turns and looks up to 22 seconds or 12 km along the velocity vector. The candidate set stays inside a 3 × 3 neighbourhood. A turn or jump supersedes queued work. Eviction removes the cache's strong reference, while submitted commands retain the memory they still need. Revisit a coordinate to regenerate the same scenery. Inputs are bounded to ±10¹² m on either axis.
 
-The current camera fades scenery into haze at 13.8 km. A new forward square is requested 32.768 km from its nearest edge. At 250 m/s that leaves about 76 seconds before it can appear. Both neighbours stay available for reversals. Cruise supports movement along one axis. A turning route would need a two-dimensional set of visible and predicted regions. A higher, clearer view would also need cheaper distant terrain and skyline levels.
+Adjacent regions choose a shared crossing independently of the order in which they load. Secondary north–south links use a subset of dry passes. If a direct approach is infeasible, the planner can branch from a previously surveyed road or try another town survey. Terrain heights, normals, colour and development use world coordinates at the boundary.
 
-A release-build test on an M3 Max advanced 1,048.576 km in 32 steps. For seed 1847 the 33 sampled centre squares averaged about 166 ms each to generate and the three resident scenery buffers peaked at 69.4 MiB. The fixed viewer scene retains a separate 111.8 MiB Metal buffer. These counts exclude temporary CPU storage, render targets, command buffers in flight and driver overhead. They measure generation and cache size, independent of the display frame rate. See [CruiseTests.swift](Native/Tests/CruiseTests.swift) for boundary comparisons, release checks and replay.
+### City scale and terrain
+
+[The scale study](research/MetroScale.md) compares published built-up areas, satellite imagery and three independent calibration checks. A 163.84 km square planning region spans 25 streaming squares. The [regional growth pass](Native/EstuaryKit/RegionalGrowth.swift) settles job centres over four generations, favouring accessible terraces and weighing terrain and water on links to earlier centres. Independent satellites can grow away from a main corridor. Outside the reference destinations, neighbouring regions compete for growth. A large city can give way to a county or a market town. The nine references are Chicago, Los Angeles, San Francisco Bay, Seattle, Tokyo, Osaka, Sydney, Melbourne and New York. Their coastlines and street plans are fictional. The reference area guides development potential before streets, slopes and parcels are evaluated.
+
+[![Before and after, Tokyo-scale streets](previews/MetroSurveys.png)](previews/MetroSurveys.png)
+
+The left plan shows a defect in the former grid. The same sine waves and smooth displacement field affected whole rows of intersections. On the right, [CitySurvey.swift](Native/EstuaryKit/CitySurvey.swift) partitions the land into districts. An old route can cut a district in two. Local surveys choose their own bearings, sometimes taking a cue from the terrain or an earlier route. The planner splits a street wherever another street meets it, so a continuous line can receive many T-junctions. A planned cross street may pass through several blocks. Narrow paths can connect neighbouring park parcels. Gold shows wider roads, mint shows local streets and paths. Each plan spans 3.072 km.
+
+[UrbanFabric.swift](Native/EstuaryKit/UrbanFabric.swift) checks each proposed block against terrain and existing reservations before drawing it. Groups of plots share a building line and a range of frontage widths. A few sites combine earlier grants, with workshop bays or setbacks on later buildings. A short terrace can share a single building model. The fixed settlements have more detailed building components. The metropolitan graph checks for a wider street in each retained group. Local streets and regional links do not yet form one routable network.
+
+[FarCity.swift](Native/EstuaryKit/FarCity.swift) rasterises the accepted streets, trees and low roofs of dense tiles into a coverage and material map. [World.metal](Native/Assets/World.metal) blends this into the terrain in the distance, keeping tall buildings in 3D through the haze. The map uses at most 9 MiB per square and shares its lifetime. Distant footprints overhanging a tile boundary can be clipped. The engine currently allocates detailed geometry for the whole resident square.
+
+### Commuter rail
+
+[MetroRail.swift](Native/EstuaryKit/MetroRail.swift) searches for a dry transfer site near jobs and aims successive stops towards population and employment centres. Each alignment has gently bending approaches, level platforms and a 2.85% grade budget. The two services cross at different levels. Each has two tracks, separate five-car trains, dwell times, turnbacks and platforms at both ends. On constrained terrain the planner tries other sites before omitting an infeasible line. Each commuter system stays within its core streaming square. Regional services can continue across squares.
+
+**Destinations → Cruise — rail stations** holds the view while trains move. Drag to look around, use the scroll wheel to change height and press **5** to leave the station. On seed 1847 all nine reference profiles have two lines. [PublicSpaceTests.swift](Native/Tests/PublicSpaceTests.swift) measures 8.40–17.34 route km and 8–18 stations per commuter network, counting the interchange once. A seed that cannot support a line keeps the overview camera. The port now joins the regional corridor. Northglass retains its separate high-country line.
+
+### Intercity and freight rail
+
+Use **Destinations → Intercity and freight** for the quayside, original elevated line, yards, stations and bridge. On the default seed choose **Cruise harbor** in the same submenu for the western freight port. Press **5** to resume flight. The seed 1847 route adds 32.57 km between the existing port tracks, North Yard, Belrive and Reedbank. The port lead serves the loading apron between the dock stacks and industrial sheds. The freight track splits into four double-ended sidings at each yard. A pair of diesels takes nine container wagons through the loading road. Seven-car passenger trains use a separate track.
+
+[RegionalRail.swift](Native/EstuaryKit/RegionalRail.swift) surveys after street grading and marsh restoration. An inland terminal needs 450 m of dry, nearly level ground. Where that fails a shorter passenger platform or elevated station can fit. An industrial yard can also occupy a separate reach with a wharf where the deep-water survey allows. The planner skips infeasible stops. Coastal yards follow local contours, with a sloped apron leading down to the quay and a moored coaster when the berth has enough depth. [RoutePlanner.swift](Native/EstuaryKit/RoutePlanner.swift) charges tenfold for tunnels and water, fits the profile between fixed levels and budgets the shorter inside rail on turns. Open-water decks use the same 24 m datum as highway bridges. [RailWorks.swift](Native/EstuaryKit/RailWorks.swift) uses the accepted track positions for both the rendered rails and rolling stock.
+
+Cruise uses east–west trunks. Each pair of adjacent squares independently selects its pass on shared terrain. The approach heading, level and timetable agree on each side. If the last climb is infeasible, the planner retries from an earlier hub. A square with no feasible alignment omits the line. [RailService.swift](Native/EstuaryKit/RailService.swift) interpolates car positions in metres and schedules platform dwell times. These are visual services with no signals, cargo economy or passenger simulation.
+
+Only passenger entrances increase development pressure. The effect is strongest inside 110 m and fades smoothly to zero by 900 m in straight-line distance. The nearest stop controls the boost, so transfer stations never double it. The detailed towns retain their existing grants, mills, older buildings and protected uses. Metropolitan blocks can pick up more shopfronts, apartments and occupied lots within the airport height limits. [RegionalRailTests.swift](Native/Tests/RegionalRailTests.swift) checks both rendered and surveyed grades, switches, train paths, water clearance and a moving handoff between two squares.
+
+### Airports
+
+![Terminal approach on the fixed route](previews/Airport.jpg)
+
+Press **6** for the airport near Wheatland. Read the [airport map study](research/Airports.md) for the runway, terminal, freight and maintenance patterns. Four layouts use straight piers, satellites, a curved concourse or a small regional hall. A shared transformation places approach markings, runway and taxiway lights, jet bridges, aircraft stands, service equipment, parking, a tower and landside roads. Aircraft move on the ground, with separate service and passenger traffic. Airport traffic uses scripted paths without air traffic control or airborne approaches.
+
+[Research and measurements](research/Next/README.md) includes roof coverage and height measurements from the survey build before public spaces and commuter rail, across three seeds, followed by proposed tests of street connectivity, plot history and skyline continuity.
+
+### Validation on an M3 Max
+
+The seed 1847 release run covered 1,048.576 km in 32 eastbound steps. Its 33 centre squares averaged 0.85 seconds per square on an M3 Max. The peak three-square scenery budget was 306.1 MiB. A separate four-way crossing used 340.0 MiB for four squares. The fixed route keeps a separate 114.0 MiB buffer. These are measurements of scenery buffers, excluding CPU temporaries, render targets, commands in flight and driver overhead. Generation time is independent of display frame rate. See [CruiseTests](Native/Tests/CruiseTests.swift) and [CompassTests](Native/Tests/CompassTests.swift) for two-axis boundary comparisons, corner reversals, eviction, long jumps and deterministic replay.
 
 ## Terrain and transport
 
@@ -97,9 +167,9 @@ A release-build test on an M3 Max advanced 1,048.576 km in 32 steps. For seed 18
 | Roads | Maximum 7% grade |
 | Rail | Maximum 3% grade |
 
-The planner adds costs for tall supports and substantial earthworks. It treats cuts deeper than 4 m as tunnels. Each candidate must meet its junctions at their original height and clear crossings within the grade limit. The existing port and Northglass railways are level. Both the native generator and the port authoring tools check the limits. The optional browser preview uses a smaller search on its separate terrain mesh.
+The planner adds costs for tall supports and substantial earthworks. It treats cuts deeper than 4 m as tunnels. Each candidate must meet its junctions at their original height and clear crossings within the grade limit. The inherited port and Northglass tracks are level. The port extension follows a surveyed 3% alignment. Both the native generator and the port authoring tools check the limits. The optional browser preview uses a smaller search on its separate terrain mesh.
 
-In the original seed, the road to Reedbank enters from the west, and the Wheatland road turns inland at Lake Orra. The regional roads between towns now cover about 97 km, including about 314 m over open water. The six port bridges, local streets and narrow streams are outside this figure. The previous regional network covered about 81 km with 5.9 km over open water. [RouteTests.swift](Native/Tests/RouteTests.swift) checks the rendered grades, detours, unavoidable crossings and the default route’s open-water distance.
+A short flooded segment on a long road now triggers the search for alternatives even if the direct route looks inexpensive overall. [RouteTests.swift](Native/Tests/RouteTests.swift) checks the rendered grades, detours, unavoidable crossings and the default route’s open-water distance.
 
 ## Water crossings
 
@@ -124,15 +194,16 @@ try renderer.encode(command: commandBuffer, target: renderPass,
                     camera: camera, seconds: elapsed)
 ```
 
-For continuous flight, create one stream per route. Pass the aircraft’s accumulated eastward distance in metres and its signed speed. The default camera looks out the side of the aircraft. A custom camera can supply a local offset. Keep its south coordinate close to the centre of the corridor. On a cold start or a large jump, keep the previous drawable until the visible regions are ready.
+For continuous flight, retain one stream per route. Pass the aircraft position in metres and velocity in metres per second, east then south. The default camera looks out the side of the aircraft. A custom camera supplies a local offset from the aircraft. On a cold start or a jump, keep the previous drawable until the visible regions are ready. The earlier east-only overload remains available.
 
 ```swift
 let stream = EstuaryCruise(scene: scene)
-try stream.prefetch(east: startEast)
+let velocity = SIMD2<Double>(180, -170)
+try stream.prefetch(east: startEast, south: startSouth, velocity: velocity)
 
 // In the host render loop
 let ready = try renderer.encodeCruise(stream, command: commandBuffer, target: renderPass,
-                                      east: eastMetres, seconds: elapsed, velocity: speed)
+                                      east: eastMetres, south: southMetres, seconds: elapsed, velocity: velocity)
 if ready {
     commandBuffer.present(drawable)
     commandBuffer.commit()
@@ -157,6 +228,16 @@ bash tools/check-apple.sh
 .native/Estuary.app/Contents/MacOS/Estuary --check .native/frames
 ```
 
+Use `--rail .native/rail-stills` to inspect the regional network, or `--rail-flight .native/rail-frames` for 24 fps sequences timed to arrivals. The default seed also supports `--freight-port .native/harbor-frames` for a 168-frame approach from the water.
+
+Use `--commons .native/commons-stills` for the fixed and streamed recreation sites plus the stations on the first commuter line. The `--outings .native/outings` pass renders 168 frames at 24 fps for each of eight chosen views if available. The capture log lists the actual sites and timestamps follow train arrivals.
+
+Run `--evolution .native/evolution` for six ten-second, 1080p approaches at 24 fps. The order is Tokyo scale, original port, Chicago scale, Seattle scale, Reedbank and New York scale. The first camera matches the start of the metro crossing. `path.tsv` records world and camera coordinates, orientation, field of view and clock for matching different builds. Use `--proof .native/proof` to sample five frames per site.
+
+Run `--scout .native/scout` to capture 18 inspection frames. Use `--districts .native/districts` for six ten-second approaches at 1920 × 1080 and 24 fps. [Passes.swift](Native/Mac/Passes.swift) fixes the paths and timestamps. Assemble the sequences in order 00, 08, 02, 04, 12, 01 for the original port, Reedbank, Lake Orra, Northglass, Cape Meridian and Wheatland. [UrbanPlanTests.swift](Native/Tests/UrbanPlanTests.swift) checks access with a closed bridge, clipping, property lineage, overlapping footprints and repeatability.
+
+Use the Mac executable with `--compass .native/compass-stills` to inspect all nine metros, four airports, the corner crossing and the original towns. The modes `--crossing`, `--turn` and `--airfields` each write 288 full HD frames at 24 fps. The `--turn` path crosses a four-square corner at six seconds.
+
 The tests need a Metal device. The last command writes 31 inspection frames, including the port, Reedbank and a cruise boundary. Use `--cruise .native/film` to capture 1,152 frames over 96 km at eight times the default cruise speed. Use `--approaches .native/film` for two 12-second clips of those locations at 24 fps. Use `--creek .native/film` to capture 1,008 frames along the north fork. Use `--flight .native/film` to capture 1,440 world frames and 432 crossing frames at 24 fps. The one-minute world preview accelerates the complete route.
 
 - [Layout.swift](Native/EstuaryKit/Layout.swift) defines population bands, density, job centres, road cross sections and frontage rules.
@@ -169,7 +250,7 @@ The tests need a Metal device. The last command writes 31 inspection frames, inc
 
 ## Optional web preview
 
-Open **[Estuary.html](Estuary.html)** in a WebGL 2 browser. The independent JavaScript preview has additional lighting, reflections, pedestrians, fleet tracking and camera tools. The two engines share a route, geography and building kit. The new settlement profiles, curving neighbourhoods, road tiers, mountain forests and creeks are native features. The web preview includes the revised port. Continuous cruise and the regional layout changes require the native renderer. Use **World flight** for the regional circuit and **Flyover** for the river city. Choose the number beside Estuary to regenerate the browser world, including its port. The [illustrated atlas](Atlas.html) also works offline.
+Open **[Estuary.html](Estuary.html)** in a WebGL 2 browser. The independent JavaScript preview has additional lighting, reflections, pedestrians, fleet tracking and camera tools. The two engines share a route, geography and building kit. The new settlement profiles, curving neighbourhoods, road tiers, mountain forests and creeks are native features. The web preview retains its independent port layout. Continuous cruise and the regional layout changes require the native renderer. Use **World flight** for the regional circuit and **Flyover** for the river city. Choose the number beside Estuary to regenerate the browser world, including its port. The [illustrated atlas](Atlas.html) also works offline.
 
 | Control | Action |
 | --- | --- |
@@ -214,7 +295,7 @@ The separate [interactive atlas](Atlas.html) pairs 12 landscape studies with 12 
 
 ## Central port asset
 
-The default seed, 1847, places 3,976 primary buildings on 596 blocks and their surrounding country lanes. Its 890 junctions and 1,494 street segments span about 225 km, including six river crossings. An elevated railway runs 4.35 km on a reserved strip. The 129,853 static instances include shops, houses, sheds, trees, bridges, cranes, civic buildings, lamps, station structures and street furniture. Only a subset is active for any one camera.
+The separate browser generator at seed 1847 places 3,976 primary buildings on 596 blocks and their surrounding country lanes. Its 890 junctions and 1,494 street segments span about 225 km, including six river crossings. An elevated railway runs 4.35 km on a reserved strip. The 129,853 static instances include shops, houses, sheds, trees, bridges, cranes, civic buildings, lamps, station structures and street furniture. Only a subset is active for any one camera.
 
 The port sits in the central valley. Its history is implicit in the placement rules. A west-bank market retained narrow lots beside the old wharves. Inland offices consolidated parcels around that original centre. The opposite bank kept its brick mills and gained a rail corridor and a downstream freight terminal. Detached homes, gardens and groves thin out into fields and hamlets. The [design notes](DESIGN.md) connect the reference builds to these choices.
 
@@ -253,4 +334,4 @@ The second command reads the existing FootprintPack decoder from the supplied ch
 
 ## Current scope
 
-The fixed route loads at startup and remains in memory. Cruise streams additional terrain along the east-west corridor. Geometry is culled by distance and tile. Clusters of repeating buildings, stylised vegetation and abrupt detail transitions are visible at low altitude. Traffic follows illustrative routes and can overlap. The large ships remain at their berths. Free flight follows terrain but can enter structures. The native renderer uses daylight, with additional lighting modes and finer street animation available in the web preview.
+The fixed route loads at startup and remains in memory. Cruise streams additional terrain in any direction. Large regions have a regular planning cadence and the 13.8 km atmospheric horizon limits long-distance visibility. Geometry is culled by distance and tile. Clusters of repeating buildings, stylised vegetation and abrupt detail transitions are visible at low altitude. Traffic follows illustrative routes and can overlap. The large ships remain at their berths. Free flight follows terrain but can enter structures. The native renderer uses daylight, with additional lighting modes and finer street animation available in the web preview.

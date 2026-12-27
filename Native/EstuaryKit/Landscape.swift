@@ -18,7 +18,7 @@ extension Data {
 }
 extension Directory.Stop {
     var center: Point { Point(x,z) }
-    func elevation(_ p: Point) -> Double { y + (p.y-z)*grade }
+    func elevation(_ p: Point) -> Double { streetDatum(p) }
 }
 
 // Coordinates are east and south in metres. Every region uses the same
@@ -26,16 +26,19 @@ extension Directory.Stop {
 final class Landscape {
     let seed: UInt32
     let phase: Double
-    let sites: [Directory.Stop]
+    private(set) var sites: [Directory.Stop]
+    let airport: AirportPlan?
     let creeks: [Creek]
     let cruise: CruiseColumn?
-    let activeSites: [Directory.Stop]
+    private(set) var activeSites: [Directory.Stop]
     private let reach: [Double]
     private let side: Int, step: Double, half: Double
     private var grid: [Float]
 
     init(directory d: Directory, cruise: CruiseColumn? = nil) {
         self.cruise = cruise
+        if let cruise { airport = cruise.airport }
+        else { airport = AirportPlan(center:Point(-7600,2380),elevation:62,yaw:Double.pi+0.12,seed:UInt32(d.seed),family:.piers) }
         seed = UInt32(d.seed)
         phase = d.phase
         sites = d.stops
@@ -51,6 +54,10 @@ final class Landscape {
         step = Double(d.step)
         half = Double(side-1)*step/2
         grid = [Float](repeating:0,count:side*side*7)
+        for i in sites.indices where activeSites.contains(where: { $0.i == i }) {
+            sites[i].relief = StreetRelief(site:sites[i],sample:naturalGround)
+        }
+        activeSites = cruise?.towns.map { sites[$0] } ?? sites
         for j in 0..<side {
             for i in 0..<side {
                 let k = (j*side+i)*7
@@ -63,6 +70,23 @@ final class Landscape {
             }
         }
         shapeChannels()
+        if let airport {
+            // Reserve one diagonal of the actual mesh beneath the full airfield.
+            // Blend the embankment into undisturbed ground outside the fence.
+            for j in 0..<side {
+                for i in 0..<side {
+                    let k = (j*side+i)*7, p = Point(Double(grid[k]),Double(grid[k+2]))
+                    if simd_distance_squared(p,airport.center)>17_000_000 { continue }
+                    let q = simd_max(simd_abs(airport.local(p))-airport.halfSize,Point.zero)
+                    let dist = simd_length(q)
+                    if dist>1180 { continue }
+                    let f = fade(step*1.6+100,1180,dist)
+                    grid[k+1] = Float(blend(airport.elevation,Double(grid[k+1]),f))
+                    let old = Int(grid[k+6])
+                    grid[k+6] = Float(Int(blend(118,Double(old>>16),f)) << 16 | Int(Double(old & 0xff00)*f) & 0xff00 | (old & 255))
+                }
+            }
+        }
     }
 
     private func normals() {
@@ -75,7 +99,12 @@ final class Landscape {
                     let x = Double(i)*step-half, z = Double(j)*step-half
                     dx = Double(Float(sample(x-step,z).0))-Double(Float(sample(x+step,z).0))
                 } else { dx = height(i-1,j)-height(i+1,j) }
-                let n = simd_normalize(SIMD3(dx,step*2,height(i,j-1)-height(i,j+1)))
+                let dz: Double
+                if cruise != nil && (j==0 || j==side-1) {
+                    let x = Double(i)*step-half, z = Double(j)*step-half
+                    dz = Double(Float(sample(x,z-step).0))-Double(Float(sample(x,z+step).0))
+                } else { dz = height(i,j-1)-height(i,j+1) }
+                let n = simd_normalize(SIMD3(dx,step*2,dz))
                 grid[k+3] = Float(n.x)
                 grid[k+4] = Float(n.y)
                 grid[k+5] = Float(n.z)
@@ -154,18 +183,77 @@ final class Landscape {
         }
     }
 
-    private func value(_ i: Int, _ j: Int) -> Double {
-        var t = seed ^ UInt32(truncatingIfNeeded:i*1619) ^ UInt32(truncatingIfNeeded:j*6971)
-        t = (t ^ (t >> 16)) &* 0x7feb352d
-        t = (t ^ (t >> 15)) &* 0x846ca68b
-        return Double(t ^ (t >> 16))/2147483648 - 1
-    }
     func noise(_ x: Double, _ z: Double) -> Double {
-        let i = Int(floor(x)), j = Int(floor(z))
-        let u = fade(0,1,x-Double(i)), v = fade(0,1,z-Double(j))
-        return blend(blend(value(i,j),value(i+1,j),u),blend(value(i,j+1),value(i+1,j+1),u),v)
+        RegionalRelief(seed:seed).noise(x,z)
     }
-    private func sample(_ x: Double, _ z: Double) -> (Double,Int) {
+    // Sample the unmodified basin before accepting a new subdivision.
+    // Steep ground, large cuts and submerged parcels thin out the rim.
+    func naturalGround(_ p: Point) -> Double { sample(p.x,p.y,natural:true).0 }
+
+    func earthwork(_ site: Directory.Stop,at p: Point) -> Double {
+        let h = sample(p.x,p.y,natural:true).0
+        let dx = sample(p.x+55,p.y,natural:true).0-sample(p.x-55,p.y,natural:true).0
+        let dz = sample(p.x,p.y+55,natural:true).0-sample(p.x,p.y-55,natural:true).0
+        let slope = hypot(dx,dz)/110
+        let cut = abs(h-site.elevation(p))
+        return 0.14*fade(0.065,0.32,slope)+0.1*fade(25,180,cut)+0.24*fade(4,-6,h)
+    }
+
+    // Retain the drainage surface between the occupied fingers of a town.
+    // One full triangle diagonal around the deepest property must remain
+    // on the street datum, even on the coarser streamed mesh.
+    func restoreRelief(_ site: Directory.Stop, streets: [RoadEdge], shift: Double = 0) {
+        guard site.i != 0 && site.geo != "wetland" else { return }
+        let island = site.geo=="islands"
+        let reach = step*sqrt(2)+54
+        let apron = island ? 275.0:site.geo=="plains" ? 460:830
+        let limit = reach+apron
+        let center = site.center+Point(shift,0)
+        func coord(_ x: Double) -> Int { max(1,min(side-2,Int((x+half)/step))) }
+        let rx = island ? 655:site.w+apron+220, rz = island ? 580:site.d+apron+220
+        let x0 = coord(center.x-rx), x1 = coord(center.x+rx)
+        let z0 = coord(center.y-rz), z1 = coord(center.y+rz)
+        let cols = x1-x0+1
+        var distance = [Double](repeating:limit*limit,count:cols*(z1-z0+1))
+        for e in streets {
+            let v = e.b-e.a, len = simd_length_squared(v)
+            let left = max(x0,coord(min(e.a.x,e.b.x)-limit))
+            let right = min(x1,coord(max(e.a.x,e.b.x)+limit))
+            let top = max(z0,coord(min(e.a.y,e.b.y)-limit))
+            let bottom = min(z1,coord(max(e.a.y,e.b.y)+limit))
+            guard left<=right && top<=bottom else { continue }
+            for j in top...bottom {
+                for i in left...right {
+                    let p = Point(Double(i)*step-half,Double(j)*step-half)-e.a
+                    let q = p-v*min(1,max(0,simd_dot(p,v)/len))
+                    let k = (j-z0)*cols+i-x0
+                    distance[k] = min(distance[k],simd_length_squared(q))
+                }
+            }
+        }
+        for j in z0...z1 {
+            for i in x0...x1 {
+                let k = (j*side+i)*7
+                let p = Point(Double(grid[k]),Double(grid[k+2]))
+                let local = p-center, d = sqrt(distance[(j-z0)*cols+i-x0])
+                if (site.geo=="coast" || site.geo=="beach") && local.y>0 && abs(local.x)<site.w { continue }
+                if creeks.contains(where: { $0.site==site.i && $0.bankDistance(p)<105 }) { continue }
+                let rim = max(abs(local.x)-rx,abs(local.y)-rz)
+                let strength = fade(0,-apron*0.63,rim)
+                if simd_length(local)>self.reach[site.i] { continue }
+                guard strength>0 else { continue }
+                let base = site.elevation(p), old = Double(grid[k+1])
+                let natural = sample(p.x,p.y,natural:true).0
+                let gradient = site.geo=="mountains" || site.geo=="snow" ? 0.42:0.18
+                let maxChange = max(0,d-reach)*gradient
+                let shift = 0.87+0.22*noise(p.x/310,p.y/310)
+                let height = base+min(maxChange,max(-maxChange,natural-base))*fade(reach,reach+apron*shift,d)
+                grid[k+1] = Float(blend(old,height,strength))
+            }
+        }
+    }
+
+    private func sample(_ x: Double, _ z: Double, natural: Bool = false) -> (Double,Int) {
         let pos = Point(x,z)
         var s = activeSites[0], distance = simd_distance_squared(pos,activeSites[0].center)
         for a in activeSites.dropFirst() {
@@ -173,31 +261,32 @@ final class Landscape {
             if r < distance { distance = r; s = a }
         }
         let u = x-s.x, v = z-s.z, d = sqrt(distance)
-        let easting = x+(cruise?.east ?? 0)
-        let m = noise(easting*0.00047,z*0.00047), q = noise(easting*0.00129,z*0.00129)
-        let f = noise(easting*0.0037,z*0.0037), fine = noise(easting*0.0094,z*0.0094)
-        let n = 0.56*m+0.26*q+0.127*f+0.053*fine
-        let crag = 1-abs(m+0.51*q+0.265*f+0.152*fine)
+        let easting = x+(cruise?.east ?? 0), southing = z+(cruise?.south ?? 0)
+        let relief = RegionalRelief(seed:seed)
+        let detail = relief.detail(easting,southing)
+        let m = detail.m, q = detail.q, f = detail.f, fine = detail.fine
+        let n = detail.n, crag = detail.crag
         let arid, drift, east, rim: Double
         var y: Double
-        if cruise != nil {
-            // Broad drainage basins and uplands are continuous in world
-            // space. Local geography can influence only its own catchment.
-            let belt = noise(easting/14400,z/9400)
-            let hills = noise(easting/5080,z/4100)
-            let ridge = fade(-0.08,0.81,belt+0.28*hills)
-            y = 75+123*hills+92*n+ridge*(293+647*crag+280*n)
-            let shore = 4800+7300*noise(easting/12400,19)+1480*m
-            y = min(y,max(-72,0.102*(shore-z)+42*q))
+        if let region = cruise {
+            // This is a global field. Only the small town catchment and a
+            // shared highway pass may depend on the square's local frame.
+            let world = Point(easting,southing)
+            let regionHeight = relief.height(world,detail,metro:region.metro)
+            let hills = regionHeight.hills
+            y = regionHeight.level
             let local = fade(5560,2050,d+250*n)
             arid = s.geo=="desert" ? local:0
             drift = s.geo=="snow" ? local:0
             east = (s.geo=="wetland" || s.geo=="estuary") ? local:0
             rim = 3200
-            // A shared dry saddle at the highway join keeps grade and
-            // bridge decisions independent of the neighbouring builder.
-            let pass = fade(1750,310,hypot(abs(x)-half,z))
-            y = blend(y,75+35*hills+11*n,pass)
+            if abs(x)>half-1750 || abs(z)>half-1750 {
+                var distance = simd_distance_squared(pos,x<0 ? region.westPass:region.eastPass)
+                if let p = z<0 ? region.northPass:region.southPass {
+                    distance = min(distance,simd_distance_squared(pos,p))
+                }
+                y = blend(y,75+35*hills+11*n,fade(1750,310,sqrt(distance)))
+            }
         } else {
             let span = fade(8700,16500,-z)*fade(-18000,-10600,x)*fade(11300,4000,x)
             let spine = -16700-1920*sin(0.00035*x+phase*0.1)
@@ -280,7 +369,7 @@ final class Landscape {
             default: break
             }
             y = blend(y,local,fade(reach[s.i],2260,d))
-            y = blend(s.elevation(pos),y,fade(0,buffer,border))
+            if !natural { y = blend(s.elevation(pos),y,fade(0,buffer,border)) }
             if s.geo=="islands" {
                 let cut = -12+20*fade(127,248,abs(u))
                 y = blend(y,min(y,cut),fade(305,105,abs(v))*fade(340,245,abs(u)))
@@ -302,6 +391,18 @@ final class Landscape {
     private func height(_ i: Int, _ j: Int) -> Double {
         Double(grid[(min(side-1,max(0,j))*side+min(side-1,max(0,i)))*7+1])
     }
+    // One cell of an adjacent region can participate in a cross-border
+    // block. Sample its triangles with the same Float vertex quantization.
+    func apronHeight(_ p: Point) -> Double {
+        if max(abs(p.x),abs(p.y))<=half { return ground(p) }
+        let x = floor(p.x/step)*step, z = floor(p.y/step)*step
+        let u = (p.x-x)/step, v = (p.y-z)/step
+        func h(_ x: Double,_ z: Double) -> Double { Double(Float(sample(x,z).0)) }
+        let a = h(x+step,z), b = h(x,z+step)
+        if u+v<=1 { return h(x,z)*(1-u-v)+a*u+b*v }
+        return h(x+step,z+step)*(u+v-1)+a*(1-v)+b*(1-u)
+    }
+
     func ground(_ p: Point) -> Double {
         let a = (p.x+half)/step, b = (p.y+half)/step
         let i = Int(floor(a)), j = Int(floor(b)), u = a-floor(a), v = b-floor(b)
@@ -311,7 +412,28 @@ final class Landscape {
     }
 
     func write(to bytes: inout Data,directory d: inout Directory) {
+        d.stops = sites
         normals()
+        if let region = cruise {
+            // Preserve the seven-float vertex layout. A 6/5/5 biome plus
+            // eight bits of urban coverage fits exactly into a Float.
+            for i in stride(from:0,to:grid.count,by:7) {
+                let p = Point(Double(grid[i]),Double(grid[i+2]))
+                let slope = hypot(Double(grid[i+3]),Double(grid[i+5]))/max(0.001,Double(grid[i+4]))
+                let f = region.metro.sample(p+region.origin,elevation:Double(grid[i+1]),slope:slope)
+                let old = Int(grid[i+6])
+                let biome = ((old>>18)<<10) | (((old>>11)&31)<<5) | ((old>>3)&31)
+                grid[i+6] = Float((biome<<8) | Int((255*f.density).rounded()))
+            }
+        }
+        // The sign of the packed biome identifies maintained grass.
+        // Interpolating across a strip of vertices softens the perimeter.
+        if let airport {
+            for i in stride(from:0,to:grid.count,by:7) {
+                let p = Point(Double(grid[i]),Double(grid[i+2]))
+                if airport.contains(p,margin:55) { grid[i+6] = -max(1,grid[i+6]) }
+            }
+        }
         d.vertices = bytes.store(grid)
         d.vertexCount = grid.count/7
         var indices = [UInt32]()

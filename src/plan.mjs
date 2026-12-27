@@ -11,7 +11,7 @@ export function dice(seed) {
 }
 export const clamp = (x,a,b) => Math.max(a,Math.min(b,x))
 export const mix = (a,b,t) => a+(b-a)*t
-export function plan(seed=1847) {
+export function plan(seed=1847,native=false) {
   const random=dice(seed), phase=random()*6.28
   const nodes=new Map(), edges=new Map(), blocks=[], buildings=[], banks=[], rail=[]
   const center=z=>118*Math.sin(z/505+phase*.31)+64*Math.sin(z/293+phase)
@@ -65,7 +65,11 @@ export function plan(seed=1847) {
         // different rotations and swing around the older village sites.
         const bend=clamp((i-4)/8,0,1)*(92*Math.sin(z/463+phase+2*s)+
           66*Math.sin(z/830+s*2)+s*z*.027)
-        const x=bank+s*(34+pitches[i]) + f*(132*Math.sin(z/390+phase+s)+s*z*.054)+bend
+        // Only the quay and first inland street inherit the river bend.
+        // Keep a minimum reserve on unusually pinched reaches.
+        const datum=s<0?-202-.048*z:228+.032*z
+        const correction=native?clamp(datum-bank,-118,118)*[0,.55,1][Math.min(i,2)]:0
+        const x=bank+correction+s*(34+pitches[i]) + f*(132*Math.sin(z/390+phase+s)+s*z*.054)+bend
         const id=key(s,i,j)
         lattice.set(id,{id,s,i,j,x,z,links:[]})
       }
@@ -205,5 +209,5 @@ export function plan(seed=1847) {
       previous=node
     }
   }
-  return {villages,seed,phase,center,width,nodes,edges,blocks,buildings,banks,rail,bridges,zOf}
+  return {centres,villages,seed,phase,center,width,nodes,edges,blocks,buildings,banks,rail,bridges,zOf}
 }

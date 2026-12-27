@@ -35,6 +35,8 @@ struct Directory: Decodable {
         let x, y, z, grade, w, d: Double
         let i: Int
         var camera: [Float]
+        var relief: StreetRelief? = nil
+        enum CodingKeys: CodingKey { case name, geo, family, x, y, z, grade, w, d, i, camera }
     }
     struct Patch: Decodable {
         let x, z: Float
@@ -45,6 +47,7 @@ struct Directory: Decodable {
         let mesh: String
         let level, offset, count: Int
         let global: Bool
+        var skyline: Bool? = nil
     }
     struct Track: Decodable {
         let mesh: String
@@ -54,12 +57,17 @@ struct Directory: Decodable {
     let version, land: Int
     var seed, bytes: Int
     let phase: Double
+    var development: PortPlan?
     let gates: [[Double]]
     var side = 1153, vertices = 0, vertexCount = 0, indices = 0, indexCount = 0
     var step: Float = 48
     let crossingTime: Float
     var meshes: [String: Slice]
     var patches: [Patch] = []
+    var farCity: FarCity? = nil
+    var regionalRail: RegionalRail? = nil
+    var metroRail: MetroRail? = nil
+    var publicSpaces = [PublicSpace]()
     var draws: [Batch]
     var tracks: [Track]
     var stops: [Stop]
@@ -67,7 +75,7 @@ struct Directory: Decodable {
     var tour = Slice(offset:0,count:0)
     let city: Slice
     enum CodingKeys: CodingKey {
-        case version, seed, land, phase, gates, bytes, crossingTime, meshes, draws, tracks, stops, channel, city
+        case version, seed, land, phase, gates, development, bytes, crossingTime, meshes, draws, tracks, stops, channel, city
     }
 
     func validate(length: Int) throws {
@@ -95,9 +103,12 @@ public final class EstuaryScene {
 
     public let profiles: [String:SettlementProfile]
     public let forestTreeCount: Int
+    let airport: AirportPlan
     let creeks: [Creek]
     let roads: [RoadEdge]
     let addresses: [Address]
+    let buildingsByLot: [BuildingPlan]
+    var parcels: [Parcel] { buildingsByLot.map(\.lot) }
     public let regionalBuildingCount, regionalStreetCount: Int
     public var seed: Int { directory.seed }
     public var destinations: [String] { directory.stops.map(\.name) }
@@ -121,6 +132,10 @@ public final class EstuaryScene {
         var bytes = data.subdata(in:offset..<data.count)
         bytes.reserveCapacity(84_000_000)
         let map = Landscape(directory:dir)
+        airport = map.airport!
+        AirportPlan.installMeshes(to:&bytes,directory:&dir)
+        RegionalRail.installMeshes(to:&bytes,directory:&dir)
+        UrbanFabric.installMeshes(to:&bytes,directory:&dir)
         profiles = Dictionary(uniqueKeysWithValues:dir.stops.map { site in
             let defaults = SettlementProfile.defaults(site,seed:seed)
             return (site.name,site.i==0 ? defaults:overrides[site.name] ?? defaults)
@@ -128,11 +143,13 @@ public final class EstuaryScene {
         let port = try PortGround(directory:dir,data:bytes)
         let builder = Settlements(map:map,profiles:profiles,port:port)
         try builder.generate(to:&bytes,directory:&dir)
+        airport.emit(to:&bytes,directory:&dir)
         map.write(to:&bytes,directory:&dir)
         forestTreeCount = builder.forestCount
         creeks = map.creeks
         roads = builder.roads
         addresses = builder.addresses
+        buildingsByLot = builder.buildingsByLot
         regionalBuildingCount = builder.buildings
         regionalStreetCount = builder.streets
         dir.bytes = bytes.count
@@ -163,14 +180,19 @@ public final class EstuaryScene {
     }
 
     // Interpolate across the yaw branch cut as well as the loop boundary.
-    func sample(offset: Int, count: Int, time: Float, period: Float, stride: Int) -> [Float] {
-        let p = buffer.contents().advanced(by: offset).assumingMemoryBound(to: Float.self)
+    func sample(offset: Int, count: Int, time: Float, period: Float, stride: Int, source: MTLBuffer? = nil) -> [Float] {
+        let p = (source ?? buffer).contents().advanced(by: offset).assumingMemoryBound(to: Float.self)
         let pos = (time / period - floor(time / period)) * Float(count)
         let a = Int(pos) % count, b = (a + 1) % count, f = pos - floor(pos)
         return (0..<stride).map { j in
             let v = p[a*stride+j], delta = p[b*stride+j] - v
+            // A through train owns paired samples on opposite sides of
+            // its square. Complete its last metre on the outgoing tangent.
+            if stride==4 && source != nil && p[a*4]-p[b*4]>32700 {
+                return j==0 ? v+f*(Float(CruiseColumn.width)+delta):v
+            }
             // A vehicle wrapping back to the approach must not fly across the river.
-            if stride == 4 && abs(p[a*stride] - p[b*stride]) > 100 { return v }
+            if stride == 4 && (abs(p[a*stride] - p[b*stride]) > 100 || abs(p[a*stride+2] - p[b*stride+2]) > 100) { return v }
             return v + f * (j == 3 ? atan2(sin(delta),cos(delta)) : delta)
         }
     }

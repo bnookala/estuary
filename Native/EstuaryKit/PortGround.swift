@@ -6,11 +6,16 @@ import simd
 /// the town, including its hamlets, independent of the asset's bounding box.
 struct PortGround {
     var occupied = Clearing()
+    var mainLine = [Point]()
+    var platforms = [Point]()
+    var railLevel = 0.0
+    var lanes = [(Point,Point)]()
     var streets = [(Point,Point)]()
 
     init() {}
 
     init(directory: Directory, data: Data) throws {
+        var pairs = [Double:[(Point,Point)]]()
         let stride = 16*MemoryLayout<Float>.stride
         try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             for batch in directory.draws where batch.mesh=="surface" && batch.level==0 && !batch.global {
@@ -22,6 +27,13 @@ struct PortGround {
                         Double(raw.loadUnaligned(fromByteOffset:at+4*k,as:Float.self))
                     }
                     let kind = read(7)
+                    if kind==7 {
+                        let mid = Point(read(0),read(2)), yaw = read(3)
+                        let half = Point(-sin(yaw),cos(yaw))*read(6)/2
+                        pairs[mid.y,default:[]].append((mid-half,mid+half))
+                        railLevel = read(1)
+                        continue
+                    }
                     guard kind==5 || kind==4 || kind==8 || kind==6 else { continue }
                     let center = Point(read(0),read(2))
                     let w = read(4), d = read(6), yaw = read(3)
@@ -33,6 +45,7 @@ struct PortGround {
                         for j in 0...n {
                             occupied.reserve(center+half*(2*Double(j)/Double(n)-1),w/2+6)
                         }
+                        if center.y < -2100 { lanes.append((center-half,center+half)) }
                         if w<9 && d>60 && simd_length(center)>1350 {
                             streets.append((center-half,center+half))
                         }
@@ -52,6 +65,17 @@ struct PortGround {
                     }
                 }
             }
+        }
+        // Pair the authored strips by chainage. This leaves the interchange
+        // exactly on the original structure even when its plan changes.
+        let keys = pairs.keys.sorted()
+        guard keys.count==30 else { return }
+        for (i,z) in keys.enumerated() {
+            guard let pair = pairs[z], pair.count==2 else { throw WorldError.invalidScene }
+            let a = (pair[0].0+pair[1].0)/2, b = (pair[0].1+pair[1].1)/2
+            mainLine.append(a)
+            if [1,13,21,28].contains(i) { platforms.append((a+b)/2) }
+            if i==keys.count-1 { mainLine.append(b) }
         }
     }
 }

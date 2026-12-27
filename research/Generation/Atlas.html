@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estuary • How a city grows</title>
+<style>
+:root{--ink:#172f32;--sand:#f7f5ee;--line:#c8cec0;--rust:#a54429;--sage:#486756}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sand);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+main{max-width:1480px;margin:auto;padding:0 4vw 26px}
+header,nav,footer,.top,.bar,.metrics,aside .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:23px 0 15px;border-bottom:1px solid var(--ink)}
+.brand{display:flex;align-items:center;gap:12px;font:600 20px/1 Georgia;letter-spacing:3px}
+sup,.label,.meta,small,footer,.tag{font:500 11px/1.6 'SFMono-Regular',Menlo,monospace;letter-spacing:1.1px;text-transform:uppercase}
+.top{padding:24px 0 23px;align-items:end}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}td,th{padding:4px 2px;text-align:right;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}td:last-child{color:var(--rust)}
+h1,h2,h3,p,figure{margin:0}h1,h2,h3{font:normal 47px/1.06 Georgia,serif;letter-spacing:-1.7px}
+h2{font-size:35px;margin:13px 0 15px;letter-spacing:-1.2px}
+button,select{font:inherit;font-size:14px;color:inherit;cursor:pointer;border:1px solid #a5b2a6;background:transparent;border-radius:4px;padding:9px 13px;transition:background .18s}
+button:hover,select:hover{background:#e7e9df}
+button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+nav{justify-content:start;gap:5px;flex-wrap:wrap}
+nav button{border:0;border-bottom:2px solid transparent;border-radius:0;font-weight:500;font-size:15px;padding:8px 14px}
+nav button[aria-pressed=true]{background:none;border-color:var(--rust);color:var(--rust)}
+nav span{font:12px Menlo,monospace;margin-right:8px;opacity:.75}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(295px,27%);gap:3vw}
+.sheet{position:relative;border:1px solid var(--line);border-radius:4px;background:#eae9dc;overflow:hidden}
+canvas{width:100%;height:clamp(444px,57vh,770px);display:block}
+.bar{padding:11px 15px;background:#f1f0e7;border-top:1px solid var(--line);flex-wrap:wrap;justify-content:flex-start;gap:6px}
+.bar button,.bar select{font-size:13px;padding:7px 12px}
+.tag{position:absolute;top:15px;left:15px;color:var(--sage);background:#f7f5eeda;border:1px solid #d5d6c6;border-radius:3px;padding:5px 10px;pointer-events:none}
+aside{padding-top:6px}
+.label{color:var(--rust)}
+p{font-size:16px;line-height:1.57;max-width:57ch}
+.metrics{margin:19px 0;align-items:start;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:15px 0}
+.metric{flex:1}
+.metric strong{font:normal 30px/1.2 Georgia;display:block;color:var(--sage)}
+.metric small{display:block;font:13px/1.35 -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:0;text-transform:none;margin-top:3px}
+.inset{padding:12px 0;font-size:14px;color:#49615c}
+.inset b{color:var(--ink);font-weight:600}
+.legend{display:flex;gap:8px 16px;flex-wrap:wrap;color:#445651;font-size:13px;padding:10px 0}
+i{width:11px;height:11px;display:inline-block;margin-right:6px;border-radius:2px;vertical-align:baseline}
+#hint{font-size:13px;color:#566760;max-width:none}
+details{margin-top:20px;border-top:1px solid var(--line);padding:12px 0}
+summary{cursor:pointer;font-size:14px;font-weight:550}
+#method{padding:11px 0;font-size:14px;max-width:108ch;color:#405653}
+a{color:var(--rust);text-underline-offset:3px}
+footer{margin-top:14px;border-top:1px solid var(--line);padding-top:14px;font-size:10px}
+button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #bf743b;outline-offset:3px}
+@media(max-width:1420px){.top{display:block}.top nav{margin-top:12px}.top{padding:16px 0}.grid{gap:22px}nav button{padding-left:0;padding-right:12px}h1{font-size:40px}}
+@media(max-width:840px){.grid{display:block}canvas{height:clamp(395px,71vw,500px)}.meta{font-size:9px;letter-spacing:0}aside{margin-top:12px}h1{font-size:34px}h2{font-size:30px}.tag{font-size:9px;top:8px;left:8px}.bar{padding:8px}.bar button,.bar select{font-size:12px;padding:8px}nav button{font-size:13px}nav span{display:none}header{padding-top:16px}.brand{font-size:17px}p{max-width:100%}.metrics{max-width:500px}}
+</style>
+<main>
+<header><div class="brand"><svg width="36" height="28" viewBox="0 0 36 28" fill="none" stroke="#a54429" stroke-width="2.3"><path d="M1 2h9Q18 2 22 9T35 16M1 11h9Q15 11 20 17T35 23M1 20h8Q14 20 19 26M20 1q5 9 15 8"/></svg>ESTUARY</div><span class="meta">Field studies &nbsp; / &nbsp; Seed 1847</span></header>
+<div class="top"><h1>How a city grows</h1><nav id="nav" aria-label="Studies"></nav></div>
+<div class="grid"><figure>
+<div class="sheet"><canvas id="view" role="img"></canvas><span class="tag" id="tag"></span><div class="bar" id="bar"></div></div>
+<figcaption><div class="legend" id="legend"></div><p id="hint"></p></figcaption>
+</figure><aside aria-live="polite"><div class="label" id="label"></div><h2 id="head"></h2><p id="story"></p><div class="metrics" id="metrics"></div><p id="why"></p><div class="inset" id="note"></div></aside></div>
+<details><summary>How to read this study and trace its sources</summary><div id="method"></div></details>
+<footer><span>Estuary &nbsp; / &nbsp; Native plans at fd5cf26</span><span>Offline research &nbsp; · &nbsp; Experimental geometry</span></footer>
+</main>
+<script>
+'use strict'
+/*PORT*/
+const {harbour:H,atlas,portStats,totals,calibrations}=/*DATA*/
+const el=id=>document.getElementById(id),cv=el('view'),c=cv.getContext('2d'),B=atlas[7].block
+let shift=0,shoreMode=2,page=4,era=3,angle=.46,flat=false,rad=800,closed=0,town=7,layer=0, W,h,scale,origin,project
+const text=(i,t)=>el(i).textContent=t,html=(i,t)=>el(i).innerHTML=t
+const n=x=>Math.round(x).toLocaleString('en-US'),pct=x=>(100*x).toFixed(1)+'%'
+function buttons(labels,idx,fn){return labels.map((l,i)=>'<button data-action="'+fn+'" data-index="'+i+'" aria-pressed="'+(i===idx)+'">'+l+'</button>').join('')}
+function show(label,title,story,metrics,why,note,legend,hint,method){
+ text('label',label);text('head',title);text('story',story);text('why',why);html('note',note);text('hint',hint)
+ html('metrics',metrics.map(([v,s])=>'<div class="metric"><strong>'+v+'</strong><small>'+s+'</small></div>').join(''))
+ html('legend',legend.map(([color,s])=>'<span><i style="background:'+color+'"></i>'+s+'</span>').join(''))
+ html('method',method);cv.setAttribute('aria-label',title+'. '+story)
+}
+function path(points,fill,stroke,width=1,close=true){
+ if(!points.length)return
+ c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));if(close)c.closePath()
+ if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.lineWidth=width;c.strokeStyle=stroke;c.stroke()}
+}
+const line=(a,b,color,w)=>path([a,b],null,color,w,false)
+function dot(p,r,fill,stroke,w=1){c.beginPath();c.arc(...p,r,0,Math.PI*2);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke()}}
+function ground(p,fill,stroke,w=1,y=0){path(p.map(q=>project(q,y)),fill,stroke,w)}
+function planar(center,dx,dz){
+ scale=Math.min(W/dx,h/dz)
+ project=([x,z])=>[W*.5+(x-center[0])*scale,h*.5+(z-center[1])*scale]
+}
+function scaleBar(m){
+ const a=16,b=h-18,L=m*scale
+ c.fillStyle='#f7f5eee8';c.fillRect(a-6,b-23,L+16,33)
+ c.font='11px Menlo,monospace';c.fillStyle='#264246';c.fillText(m+' m',a,b-6)
+ line([a,b],[a+L,b],'#264246',2)
+ for(let k of [a,a+L])line([k,b-4],[k,b+2],'#264246',1)
+}
+function box([x,y,a,w,d]){
+ const u=Math.cos(a),v=Math.sin(a)
+ return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[x+(i*w*u-j*d*v)/2,y+(i*w*v+j*d*u)/2])
+}
+const lerp=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t),mid=p=>p.reduce((a,q)=>a.map((x,i)=>x+q[i]/p.length),[0,0])
+function plate(){
+ const labels=['Native plan','Market','Infill','Renewal']
+ text('tag','Reedbank   /   '+(flat?'Plan view':'Oblique view'))
+ html('bar',buttons(labels,era,'era')+'<button data-action="view">'+(flat?'Tilt view':'Top down')+'</button><button data-action="turn">Rotate ↻</button>')
+ const cs=Math.cos(angle),sn=Math.sin(angle),depth=([x,z])=>(x-B.centre[0])*sn+(z-B.centre[1])*cs
+ function iso([x,z],y=0){return [(x-B.centre[0])*cs-(z-B.centre[1])*sn,flat?depth([x,z]):.68*depth([x,z])-.73*y]}
+ const corners=B.points.map(p=>iso(p,0)),span=i=>Math.max(...corners.map(p=>p[i]))-Math.min(...corners.map(p=>p[i]))
+ scale=Math.min(W/(span(0)+53),h/(span(1)+(flat?44:72)))
+ project=(q,y=0)=>{const [x,z]=iso(q,y);return[W/2+x*scale,h*(flat?.52:.55)+z*scale]}
+ const roofs=[]
+ if(!era)B.existing.forEach((r,i)=>roofs.push({poly:box(r),floors:r[5],color:'#687e81',index:i}))
+ else B.lots.forEach((l,i)=>{
+   if(era===1&&(!l.tier||i%4===0)||era===3&&i===B.renew+1)return
+   const combine=era===3&&i===B.renew,early=l.tier&&i%4!==0
+   roofs.push({poly:combine?l.merged:l.roof,floors:combine?6:early?2+i%2:1+(i*7)%4,color:combine?'#287675':early?'#b75534':'#ad9569',index:i})
+ })
+ const faces=['There are '+B.existing.length+' building volumes with centers inside this street loop. The generator places each against a street. It keeps no polygon for the land that the building occupies.',
+ 'A handful of shops establish the market on the two collector streets. Most lots stay empty. The quieter streets can fill in a generation later.',
+ 'New buildings occupy the remaining lots. Their roofs follow four real street edges. A shared garden remains inside the block, beyond the back walls.',
+ 'Two neighboring shop lots become a six-story building. Its footprint crosses the original dividing line. The street, garden and neighboring roofs keep their positions.']
+ show('01   /   Inherited parcels',['A block as it stands','The first shopfronts','Building up the edges','One change, a lasting street'][era],faces[era],
+ [[n(B.area)+' m²','Inside setbacks'],[era?roofs.length:B.existing.length,era?'Proposed masses':'Native volumes']],
+ 'The test keeps the same four street edges throughout. Cutting lots from the curb inward leaves '+n(B.green)+' m² at the center for a common garden.',
+ '<b>Try Infill, then Renewal.</b> Watch the adjoining frontages of 12.0 m and 11.6 m become one. Top down shows the property lines.',
+ era?[['#b75534','Early shops'],['#ad9569','Infill'],['#287675','Replacement'],['#89a67c','Common garden']]:[['#687e81','Measured mass'],['#88877e','Street']],
+ 'The native view uses measured plans. The three growth stages are proposals on the same Reedbank block. Heights use 3.2 m per floor.',
+ 'A directed edge walk recovered this block near (−249, −9) m in local coordinates. The prototype offsets road widths, assigns strips to their nearest eligible street line and limits depth to 28 m. It retains 27 base grants. The proposed lot arrangement and garden are new. The native view draws only the recorded main volumes with centers inside the face. The diagram omits terrain, accessories and setback exceptions. This convex test covers part of the method described by <a href="https://www.cs.purdue.edu/cgvlab/papers/aliaga/eg2012.pdf#page=4">Vanegas et al.</a> The historical passes take inspiration from <a href="https://peterwonka.net/Publications/pdfs/2009.EG.Weber.UrbanSimulation.FinalVersion.pdf">Weber et al.</a>')
+ // Show the actual adjoining streets in a lighter ink. No assumed
+ // continuations through T junctions.
+ for(const f of atlas[7].forms)if(Math.hypot(f[0]-B.centre[0],f[1]-B.centre[1])<510)ground(box(f),'#d9d7c7','#d0cebc',.6)
+ for(const [x,z,u,v,w] of atlas[7].streets)line(project([x,z]),project([u,v]),'#c4c4b6',w*scale*(flat?1:.86))
+ ground(B.points,'#e4d7bd')
+ for(let outer of [true,false])for(const [x,z,u,v,w] of B.roads){
+  const a=[x,z],b=[u,v];line(project(a),project(b),outer?'#cdc7b4':'#8b8e86',(w+(outer?4:0))*scale*(flat?1:.86))
+ }
+ c.setLineDash([3*scale,3*scale]);for(const [x,z,u,v,w,t] of B.roads)if(t)line(project([x,z]),project([u,v]),'#eadbb4',.48*scale);c.setLineDash([])
+ if(era){
+   ground(B.curb,'#e7dabc')
+   for(const l of B.lots){ground(l.poly,l.tier?'#dec9a3':'#e7dabc','#94866c',.8);line(...l.door.map(p=>project(p)),'#faf2d9',1.8)}
+   ground(B.court,'#96ab81','#6e875c',1)
+   for(let i=0;i<19;i++){
+     let a=lerp(B.court[0],B.court[1],(i*.618)%1),b=lerp(B.court[3],B.court[2],(i*.618)%1)
+     const q=lerp(a,b,.17+.66*((i*.327)%1))
+     dot(project(q),scale*2.6,'#68774f66');dot(project(q,2),scale*(1.4+i%3*.55),['#57734f','#749061','#426950'][i%3])
+   }
+ }
+ for(const r of roofs)if(!flat)ground(r.poly.map(([x,z])=>[x+r.floors*1.6,z+r.floors*.6]),'#4c494a33')
+ roofs.sort((a,b)=>depth(mid(a.poly))-depth(mid(b.poly)))
+ for(const {poly,floors,color,index} of roofs){
+   const ht=floors*3.2
+   if(!flat)poly.forEach((a,i)=>{
+     const b=poly[(i+1)%poly.length],u=project(a),v=project(b)
+     if(v[0]>=u[0])return
+     path([u,v,project(b,ht),project(a,ht)],null,null)
+     c.fillStyle=v[1]>u[1]?'#bbaa90':'#e1ceb0';c.fill();c.strokeStyle='#746f61';c.lineWidth=.7;c.stroke()
+     const bays=Math.max(1,Math.floor(Math.hypot(b[0]-a[0],b[1]-a[1])/3.25))
+     for(let j=0;j<floors;j++)for(let k=0;k<bays;k++){
+       const p=lerp(a,b,(k+.26)/bays),q=lerp(a,b,(k+.74)/bays)
+       path([project(p,1+j*3.2),project(q,1+j*3.2),project(q,2.35+j*3.2),project(p,2.35+j*3.2)],'#495a57')
+     }
+   })
+   ground(poly,color,'#564f45',.9,ht)
+   const center=mid(poly)
+   ground(poly.map(p=>lerp(p,center,.13)),null,'#fff3ce90',.85,ht+.05)
+   if(index%3===0||floors>=5)ground(poly.map(p=>lerp(p,center,.72)),'#cec6af','#736b60',.6,ht+.45)
+ }
+ if(flat)scaleBar(20)
+}
+function port(){
+ const {nodes,edges,start,target}=H,{d,direct,prev}=walk(H,start,closed)
+ const count=arr=>arr.filter(x=>x<=rad).length
+ text('tag','Original port   /   Network distance')
+ html('bar',buttons(['500 m','800 m','1,200 m'],[500,800,1200].indexOf(rad),'reach')+'<button data-action="bridge">'+(closed?'Reopen south bridge':'Close south bridge')+'</button>')
+ show('02   /   Street access','The river changes the center',
+ 'The two quay junctions sit '+n(direct[target])+' m apart. Following the streets takes '+n(d[target])+' m. The orange route '+(closed?'now crosses north of the market.':'uses the bridge just south of the market.'),
+ [[count(direct),'Nodes inside circle'],[count(d),'Nodes within walking distance']],
+ 'The same distance budget reaches fewer streets on the opposite bank. Use access to jobs, shops and stations to shape density, then give the far bank a center of its own.',
+ '<b>Try closing the bridge.</b> Only the route and reachable nodes change. The buildings remain fixed so the effect of access is clear.',
+ [['#137471','Reachable by street'],['#d7793d','Only inside circle'],['#aa331b','Shortest route'],['#96c1c1','River']],
+ 'Distances use street lengths. The dashed circle shows the same budget measured in a straight line. North is up.',
+ 'The graph comes from the original port generator at seed 1847, with 890 nodes, 1,494 edges and six bridges. The test runs Dijkstra’s algorithm from the western quay node −1/0/0. Counts include the origin and degree-two bends. Lines are centerlines. All edges are undirected and open to walking unless you close bridge row +2. The backdrop uses ordinary parcel buildings and cottages, with special facilities omitted. This is an accessibility experiment inspired by the connection-first approach in <a href="https://cgg.mff.cuni.cz/~jaroslav/papers/2014-cities/2014-cities-paper.pdf#page=3">Beneš et al.</a> It does not estimate residents or trips.')
+ planar(nodes[start],rad*2.32,rad*2.32)
+ ground(H.river,'#97c1c1','#639b9e',1.3)
+ for(let [x,y,w,z] of H.forms)ground(box([x,y,0,w,z]),'#b5ae99')
+ for(const [a,b,w,k] of edges){
+  if(k&&k===closed)continue
+  line(project(nodes[a]),project(nodes[b]),k?'#fcf5de':'#faf8ef',Math.max(1.3,(w+3)*scale))
+ }
+ const s=project(nodes[start])
+ c.setLineDash([6,4]);dot(s,rad*scale,'#f8bb5520','#745b42',1.35);c.setLineDash([])
+ for(const [a,b,w,k] of edges)if(!(k&&k===closed)&&d[a]<=rad&&d[b]<=rad){
+   const l=Math.hypot(...nodes[a].map((v,i)=>v-nodes[b][i]))
+   if((d[a]+d[b]+l)*.5<=rad)line(project(nodes[a]),project(nodes[b]),'#358b83',Math.max(1.5,scale*w*.84))
+ }
+ for(let j=target;j!==start;j=prev[j])line(project(nodes[j]),project(nodes[prev[j]]),'#ab3821',4)
+ nodes.forEach((q,i)=>{if(direct[i]<=rad)dot(project(q),3.7,d[i]<=rad?'#137471':'#d7793d','#fff9ea',1.15)})
+ if(closed){
+  let [a,b]=edges.find(e=>e[3]===closed),[x,y]=project(lerp(nodes[a],nodes[b],.5))
+  dot([x,y],9,'#ae4322');line([x-5,y],[x+5,y],'white',2.7)
+ }
+ for(let [i,t] of [[start,'Market'],[target,'East quay']]){
+   const [x,y]=project(nodes[i])
+   dot([x,y],6.2,'#182e2e','white',2)
+   c.fillStyle='#182e2e';c.font='600 12px -apple-system,Arial'
+   const w=c.measureText(t).width+17
+   const left=W<680||rad>900?(i===start?x-w:x):x-w/2;c.fillRect(left,y-36,w,22);c.fillStyle='white';c.fillText(t,left+8.5,y-21)
+ }
+ scaleBar(200)
+}
+function shore(){
+ const {pts,links}=H.west
+ text('tag','West bank   /   Street centerlines')
+ html('bar',buttons(['Current','Local influence','Overlay'],shoreMode,'shore')+'<button data-action="bend">'+(shift?'Reset river':'Move bend 40 m west')+'</button>')
+ const stats=portStats.bankStudy
+ show('04   /   Shoreline influence','Let the quay turn alone',
+ 'The original port adds the bank position to every street column. Here a survey line inland stays fixed. The quay takes the full bend, the next street takes 45% and the remaining streets take none.',
+ [[shoreMode?'18 m':'40 m','First inland street'],[shoreMode?'0 m':'40 m','Second street and beyond']],
+ 'These values show the effect of a 40 m shift at the center of the bend. The wedge between the two bearings can hold a deeper garden, a quay market or a short cross street.',
+ '<b>Try moving the river.</b> Compare Current and Local influence. The green streets keep the older inland bearing. The bridgeheads remain attached to their respective banks.',
+ [['#ae5936','Current streets'],['#37675b','Independent inland streets'],['#b48836','First inland street'],['#234851','Quay and crossings']],
+ 'Street geometry only. The graph keeps the same connections as the junctions move. North is up.',
+ 'The study uses '+stats.nodes+' west-bank lattice nodes from src/plan.mjs, excluding hamlet loops. Of those, '+stats.fixed+' have no direct river term in the proposed transform. Joints stay in order at all surveyed rows for ±40 m and zero shifts. The smallest horizontal separation is '+n(stats.minGap)+' m. This checks node ordering only. Production must recheck water clearance, grade, block width, access and crossings. The trial datum x = −202 − 0.048z and 45% are examples for this port. A working generator should take its heading from an old inland road or property boundary. No street is obliged to run along the waterfront.')
+ planar([-720,0],2400,1810)
+ const bank=H.river.map(([x,z],i)=>[x+(i<H.river.length/2?bend(z,shift):0),z])
+ ground(bank,'#96c1c1','#659996',1.4)
+ // Preserve the opposite shore and the streets the bridges connect to.
+ for(const [a,b,w,k] of H.edges)if(!k&&H.east[a]&&H.east[b])
+   line(project(H.nodes[a]),project(H.nodes[b]),'#6a817b',Math.max(1.2,w*scale*.7))
+ for(const [a,b,w,k] of H.edges)if(k)dot(project(H.nodes[b]),2.6,'#234851')
+ function render(local,ghost){
+   const xy=q=>[westX(q,local,shift),q[1]]
+   if(ghost)c.setLineDash([4,4])
+   for(const [a,b,w] of links){
+     const p=pts[a],q=pts[b],col=p[2]===q[2]?p[2]:-1
+     let color=col===0?'#234851':local?col===1?'#b48836':'#37675b':'#ae5936'
+     if(ghost)color='#c59379'
+     line(project(xy(p)),project(xy(q)),color,ghost?1.35:col===0?3.2:col===-1?1.15:w>=10?2.55:1.9)
+   }
+   c.setLineDash([])
+ }
+ if(shoreMode!==1)render(false,shoreMode===2)
+ if(shoreMode)render(true,false)
+ for(const [a,b,w,k] of H.edges)if(k){
+   const [x,z]=H.nodes[a]
+   line(project([x+bend(z,shift),z]),project(H.nodes[b]),'#234851',2.7)
+ }
+ scaleBar(200)
+}
+
+function towns(){
+ const m=atlas[town],r=m.stats
+ text('tag',m.name+'   /   '+m.family.replaceAll('_',' '))
+ html('bar','<select aria-label="Town" id="city">'+atlas.map((q,i)=>'<option value="'+i+'" '+(i===town?'selected':'')+'>'+q.name+'</option>').join('')+'</select>'+buttons(['Height','Streets','Extra draw'],layer,'layer'))
+ const sensitivity=layer===2
+ show('03   /   Twelve native plans',sensitivity?'A hidden dependency':m.name,
+ sensitivity?'One additional random draw after the first volume record changed which positions appeared later. Of '+n(r.volume)+' original centers, '+n(r.match)+' had a match in the same one-meter cell.':
+ n(m.population)+' people in the fictional catchment. '+pct(r.aligned)+' of the measured street length runs within 5° of a single pair of perpendicular axes.',
+ sensitivity?[[pct(r.match/r.volume),'Centers matched'],[pct(r.sameRoads/r.roads),'Road records matched']]:[[n(r.volume),'Building volumes'],[n(r.faces),'Bounded street faces']],
+ sensitivity?'An independent draw left the full recorded plan unchanged. Keep separate random sequences for streets, parcels and architectural detail.':
+ 'The experimental splitter could partition '+r.eligible+' of these '+r.faces+' faces. '+(r.eligible?'The remaining shapes need more flexible boundary handling.':'These curving streets require a method that follows an entire chain of segments.'),
+ sensitivity?'<b>Five seeds, 60 town plans.</b> Matching uses position only. A match can have a different height or land use.':'<b>Try Azhar and Alder Fell.</b> Their street directions show why a single target for grid regularity would erase local character.',
+ sensitivity?[['#286357','Matched baseline'],['#bc5032','Unmatched baseline']]:layer===1?[['#7c8a83','Local'],['#346c72','Collector'],['#ba5a36','Arterial']]:[['#899687','1–2 floors'],['#446c69','3–6 floors'],['#b9653e','7–14 floors'],['#813a28','15+ floors']],
+ 'Town streets and main building volumes. The view fits each street network. Distant farmsteads may fall outside the frame.',
+ 'Measured from temporary instrumentation of Settlements. The map includes the segments emitted by road(), omitting regional and fringe routes, and primary volume rectangles for each address in this town. Bends can create several segments. The alignment score scans 90 integer headings, adds segment length within 5° of either axis and takes the largest fraction. This custom diagnostic differs from the orientation entropy in <a href="https://link.springer.com/article/10.1007/s41109-019-0189-1">Boeing (2019)</a>. Extra draw colors the original positions by whether the changed run still had any center at the same pair of rounded local coordinates. The test adds one draw per town and leaves ordinary replay identical.')
+ const xs=m.streets.flatMap(t=>[t[0],t[2]]),zs=m.streets.flatMap(t=>[t[1],t[3]])
+ const x=Math.min(...xs),z=Math.min(...zs),w=Math.max(...xs)-x,b=Math.max(...zs)-z
+ planar([x+w/2,z+b/2],w*1.12,b*1.25)
+ for(const [x,y,u,v,w,t] of m.streets){
+   const color=['#7c8a83','#346c72','#ba5a36','#182e2e'][t]
+   line(project([x,y]),project([u,v]),layer===1?color:'#aaa99d',Math.max(.82,w*scale*(layer===1?1.23:1)))
+ }
+ if(layer!==1)m.forms.forEach((f,i)=>ground(box(f),sensitivity?(m.retained[i]?'#286357':'#bc5032'):f[5]<3?'#899687':f[5]<7?'#446c69':f[5]<15?'#b9653e':'#813a28'))
+ scaleBar(250)
+}
+let compare=2,cityName='Seattle',regional=true
+const cities=[...new Set(calibrations.map(f=>f.name))].sort()
+function calibration(){
+ const group=calibrations.filter(f=>f.name===cityName)
+ const fit=group.find(f=>(f.basis!=='OSM sample')===regional)||group[0]
+ const local=fit.basis==='OSM sample',nyc=fit.basis==='NYC',man=fit.name==='Manhattan'
+ const source=local?(cityName==='New York'?'Lower Manhattan center':'4 km central sample'):nyc?'Five boroughs':man?'Manhattan':'Published network'
+ text('tag',cityName+'   /   '+source)
+ html('bar','<select aria-label="Reference city" id="target">'+cities.map(q=>'<option '+(q===cityName?'selected':'')+'>'+q+'</option>').join('')+'</select>'+buttons(['Before','After','Side by side'],compare,'compare')+(group.length>1?'<button data-action="region">'+(local?'Use published city data':'Use central sample')+'</button>':''))
+ const dim=compare===2?W*.5:W
+ const overview=compare===2&&W<530
+ function drawNetwork(edges,label,pos){
+   const dx=overview?W:dim,dy=overview?h*.5:h
+   const xs=edges.flatMap(e=>[e[0],e[2]]),zs=edges.flatMap(e=>[e[1],e[3]])
+   const x=Math.min(...xs),z=Math.min(...zs),w=Math.max(...xs)-x,b=Math.max(...zs)-z
+   const sc=Math.min((dx-28)/w,(dy-(overview?73:109))/b)
+   const transform=(u,v)=>[dx/2+(u-x-w/2)*sc,dy/2+(overview?8:0)+(v-z-b/2)*sc]
+   c.save();c.translate(overview?0:pos*dim,overview?pos*dy:0)
+   if(pos===1){c.fillStyle='#e6e7d9';c.fillRect(0,0,dx,dy)}
+   for(let i=0;i<3;i++)for(const [x,z,u,v,f,t] of edges)if(i===t)line(transform(x,z),transform(u,v),['#6e8074','#235c5b','#b45635'][i],Math.max([.94,1.45,2.6][i],f*sc*.8))
+   c.font='500 12px Menlo, monospace';c.fillStyle='#173633'
+   c.fillText(label,14,dy-13)
+   const m=sc*200<dx*.27?200:100,x0=dx-14-sc*m
+   line([x0,dy-12],[dx-14,dy-12],'#173633',1.8)
+   c.fillText(m+' m',x0-4,dy-18)
+   c.restore()
+ }
+ if(compare!==1)drawNetwork(atlas.find(m=>m.name===fit.template).streets,'BEFORE',0)
+ if(compare!==0)drawNetwork(fit.fitMap,'AFTER',compare===2?1:0)
+ const specs=[['Bearing spread',0,2],['Weighted spread',1,2],[nyc?'Mean length':'Median length',nyc?6:2,0],['Circuity',3,3],['Four-way',4,-1],['Dead ends¹',5,-1]]
+ const rows=specs.filter(([,i])=>!nyc||i>=3).map(([name,i,n])=>'<tr><td>'+name+'</td>'+[fit.before,fit.after,fit.target].map(v=>'<td>'+(n<0?pct(v[i]):v[i].toFixed(n)+(n===0?' m':''))+'</td>').join('')+'</tr>').join('')
+ const diff=1-fit.finalTest/fit.baseTest
+ const link=local?'<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> via <a href="https://overpass-api.de/">Overpass</a>':nyc?'<a href="https://github.com/gboeing/street-network-analysis/blob/1373d4e612fa4f9cc65be7e2eb057e4c733acf78/cities-usa/stats_every_city.csv">Boeing’s U.S. networks, New York City</a>':'<a href="https://arxiv.org/pdf/1808.00600#page=7">Boeing (2019), Table 1</a>'
+ show('05   /   Street calibration',cityName,fit.cue,[[fit.baseTest.toFixed(2),'Initial error'],[fit.finalTest.toFixed(2),'Tuned error']],
+ 'Error on three separate seeds '+(diff>=0?'fell ':'rose ')+pct(Math.abs(diff))+'.'+(fit.fallbacks?' The original plan was used for '+fit.fallbacks+' of those seeds after a geometry check failed.':''),
+ '<table><thead><tr><th>Test means</th><th>Start</th><th>Tuned</th><th>Ref.</th></tr></thead><tbody>'+rows+'</tbody></table><div style="margin-top:9px">¹ Reported separately. The generator currently requires every street to connect at both ends.</div>',
+ [['#6e8074','Local'],['#235c5b','Collector'],['#b45635','Arterial']],
+ 'Both views are fictional plans from '+fit.template+' at seed 1847. Each fits its own frame. Compare the scale bars. The reference supplies numbers only.',
+ 'Source for '+source.toLowerCase()+' · '+link+'. '+(local?'Central samples measure a square 4 km on each side. Citywide patterns can differ. ':'')+'Across two starting points, the search tried '+fit.trials+' candidate changes. The winning run accepted '+(fit.steps.length-1)+' improvements on five training seeds. It tuned spacing, bending, link retention, district turns, elongation, corner rounding and offset T junctions. The table averages three different seeds. Lower error means a closer numerical fit on the chosen street metrics. Bearing spread is Shannon entropy in nats. Circuity divides path length by chord length. This test does not score landmarks, land cover or skyline. The paragraph above is a design direction for that reference.')
+ html('hint',el('hint').textContent+'<br>Reference data · '+link)
+}
+
+function draw(){
+ const density=Math.min(3,window.devicePixelRatio||1)
+ W=cv.clientWidth;h=cv.clientHeight;cv.width=W*density;cv.height=h*density;c.scale(density,density)
+ c.lineCap='round';c.lineJoin='round';c.fillStyle='#eae9dc';c.fillRect(0,0,W,h)
+ html('nav',buttons(['<span>01</span>Block history','<span>02</span>Port access','<span>03</span>Town atlas','<span>04</span>River bends','<span>05</span>City targets'],page,'page'))
+ ;[plate,port,towns,shore,calibration][page]()
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return
+ const i=+b.dataset.index,a=b.dataset.action
+ if(a==='compare')compare=i
+ if(a==='region')regional=!regional
+ if(a==='shore')shoreMode=i
+ if(a==='bend')shift=shift?0:-40
+ if(a==='page')page=i
+ if(a==='era')era=i
+ if(a==='turn')angle+=Math.PI/2
+ if(a==='view')flat=!flat
+ if(a==='reach')rad=[500,800,1200][i]
+ if(a==='bridge')closed=closed?0:2
+ if(a==='layer')layer=i
+ draw()
+ if(e.detail===0)document.querySelector('[data-action="'+a+'"]'+(Number.isFinite(i)?'[data-index="'+i+'"]':'')).focus()
+})
+document.addEventListener('change',e=>{if(e.target.id==='target'){cityName=e.target.value;draw();el('target').focus({preventScroll:true})}if(e.target.id==='city'){town=Number(e.target.value);draw();el('city').focus({preventScroll:true})}})
+window.addEventListener('resize',draw)
+draw()
+</script>
+</html>

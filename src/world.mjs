@@ -21,8 +21,8 @@ const palettes={
 const concrete=0xbab5a9, steel=0x525962, cream=0xe7ddc8, asphalt=0x53555a
 const pick=(r,list)=>list[Math.floor(r()*list.length)]
 const hue=(r,name)=>pick(r,palettes[name])
-export function buildWorld(seed=1847) {
-  const p=plan(seed), parts=[], random=dice(seed*13)
+export function buildWorld(seed=1847,native=false) {
+  const p=plan(seed,native), parts=[], random=dice(seed*13)
   const {buildings,blocks,edges,banks,rail}=p
   const {freight,passenger,ferryStops}=harbour(p)
   let group=0
@@ -325,6 +325,12 @@ export function buildWorld(seed=1847) {
     const color=field?pick(r,[0xa9a467,0x87924f,0xa99763,0xab9356,0x828c54,0x738648]):green?pick(r,[0x788b4a,0x7e924e,0x899c5e,0x859959]):
       b.zone==='works'||b.zone==='port'?0x747572:b.zone==='rail'?0x677248:pick(r,[0x969389,0xa49f96,0x918e84])
     land(a.x,c.x,d.x,e.x,a.z,d.z,.06,color,field?8:green||b.zone==='rail'?4:6)
+    // Keep the Exchange landmark block and specialist sites in the kit.
+    // Export ordinary blocks once, with their surveyed land and no buildings.
+    if(native && b.parcels.length && b.id!=='-1/1/-2'){
+      b.replan=true
+      continue
+    }
     if(b.parcels.length)gardens(b,a,c,d,e)
     if(b.zone==='wood'){
       for(let k=0;k<Math.min(230,w*depth/109);k++){

@@ -44,7 +44,7 @@ enum Woodlands {
         var count = 0
         // High country, the maritime range and the foothills. Use the same
         // spatial noise on both sides of a batch boundary.
-        let rows = streaming ? -20...19 : -43...29
+        let rows = streaming ? -32...31 : -43...29
         let cols = streaming ? -32...31 : -27...23
         for j in rows {
             for i in cols {
@@ -67,9 +67,11 @@ enum Woodlands {
                         let rim = max(abs(u-site.x)-site.w,abs(v-site.z)-site.d)
                         if rim < -440 && site.geo != "mountains" { continue }
                         let p = Point(u,v), h = map.ground(p)
-                        if h<64 || h>1790 || clear.contains(p) { continue }
+                        if h<64 || h>1790 || clear.contains(p) || map.airport?.contains(p,margin:48)==true { continue }
+                        if d.metroRail?.near(p)==true { continue }
                         let east = u+(map.cruise?.east ?? 0)
-                        let n = map.noise(east/496,v/496)+0.54*map.noise(east/119,v/119)
+                        let south = v+(map.cruise?.south ?? 0)
+                        let n = map.noise(east/496,south/496)+0.54*map.noise(east/119,south/119)
                         let grove = fade(-0.73,0.24,n+0.26)
                         let timberline = fade(1760,1200,h+n*175)
                         let high = fade(175,395,h)
@@ -78,6 +80,8 @@ enum Woodlands {
                         let cover = grove*timberline*(0.14+0.79*high)*blend(garden,1,transition)
                         if rand()>cover { continue }
                         let slope = abs(map.ground(p+Point(8,0))-h)+abs(map.ground(p+Point(0,8))-h)
+                        if let tile = map.cruise, slope<1.4,
+                           tile.metro.sample(p+tile.origin,elevation:h).density>0.35 { continue }
                         if slope>15 || (slope>9 && rand()<0.38) { continue }
                         let size = (11+rand()*15+max(0,4*n))*(0.66+0.34*transition)
                         let w = size*(0.41+0.23*rand()), foot = min(5,1.2+slope*0.49)
@@ -94,7 +98,7 @@ enum Woodlands {
                         // decision does not reshuffle neighbouring forests.
                         let edge = highland ? min(u+13700,11200-u,v+22000,-9400-v) :
                                               min(-3200-u,v-4300,12700-v)
-                        let feather = fade(0,1710+750*n,streaming ? 10240-abs(v):edge)
+                        let feather = streaming ? 1:fade(0,1710+750*n,edge)
                         if rotation<feather { instances.append(contentsOf:data) }
                     }
                 }

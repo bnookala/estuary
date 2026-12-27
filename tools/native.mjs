@@ -12,12 +12,23 @@ import {crossings} from '../src/crossings.mjs'
 const seed=Number(process.argv[2]||1847)
 if(!Number.isInteger(seed)||seed<1||seed>4294967295)throw Error('Expected positive 32-bit seed')
 const file=resolve(process.argv[3]||'Native/Assets/Port.esk')
-const {parts,p}=buildWorld(seed)
+const {parts,p}=buildWorld(seed,true)
 const field=groundField(p)
 const world={land:{ground:(x,z)=>field(x,z)[0]}}
 const fleet=makeFleet(p),span=channel(p,fleet)
 const kit=JSON.parse(readFileSync(new URL('../art/parts.json',import.meta.url)))
 const dir={version:1,seed,phase:p.phase,meshes:{},draws:[],tracks:[]}
+// A block owns its split boundary streets. Swift recovers the bounded
+// face from the same graph used for walking, including bridge approaches.
+const roads=[...p.edges.values()]
+const index=new Map(roads.map((r,i)=>[r,i]))
+dir.development={
+  version:1, seed, hubs:p.centres.map(([x,z])=>[x,z]),
+  roads:roads.map(({a,b,kind})=>({a:[a.x,a.z],b:[b.x,b.z],kind})),
+  blocks:p.blocks.filter(b=>b.replan).map(b=>({
+    roads:b.roads.map(r=>index.get(r)),zone:b.zone,period:b.period,power:b.power
+  }))
+}
 dir.gates=[[-1,-6],[-1,14],[1,-7]].map(([s,j])=>{
   const q=[...p.nodes.values()].filter(n=>n.s===s&&n.j===j).sort((a,b)=>b.i-a.i)[0]
   return [q.x,q.z]

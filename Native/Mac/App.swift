@@ -8,9 +8,16 @@ private final class FlightView: MTKView {
     private var world: EstuaryScene { renderer.scene }
     private var camera: WorldCamera
     private var cruise: EstuaryCruise?
-    private var east = -12000.0
+    private var aircraft = Point(-4800,3100)
+    private var heading = Double.pi/2, look: Float = -1.17
+    private var altitude: Float = 2850, pitch: Float = 0.64
+    private var metros = [MetroScale]()
+    private var stationView = false
+    private var pendingStation: Point?
     private var mode: Mode = .world {
-        didSet { if mode != .cruise { cruise = nil } }
+        didSet {
+            if mode != .cruise { cruise = nil; stationView = false; pendingStation = nil }
+        }
     }
     private var last = CACurrentMediaTime()
     private var elapsed: Float = 0, seconds: Float = 0, speed: Float = 1
@@ -43,6 +50,59 @@ private final class FlightView: MTKView {
         mode = .free
     }
     @objc private func chooseStop(_ item: NSMenuItem) { visit(item.tag) }
+    @objc private func flyTo(_ item: NSMenuItem) {
+        if item.tag<0 {
+            camera = world.airport.camera(from:Point(-880,1350),height:520,target:Point(0,220))
+            mode = .free
+        } else {
+            stationView = item.tag>=100
+            let m = metros[stationView ? item.tag-100:item.tag/2]
+            pendingStation = stationView ? m.center:nil
+            heading = m.angle + .pi/2
+            look = -1.17
+            pitch = 0.66
+            altitude = 2950
+            aircraft = m.center + Point(-sin(heading+Double(look)),cos(heading+Double(look)))*3550
+            if stationView {
+                aircraft = m.center
+            } else if item.tag%2==1 {
+                aircraft = m.airport+Point(-sin(m.airportAngle),cos(m.airportAngle))*1520
+                heading = m.airportAngle + .pi/2
+                look = -.pi/2
+                pitch = 0.52
+                altitude = 810
+            }
+            if cruise==nil { cruise = EstuaryCruise(scene:world) }
+            mode = .cruise
+        }
+        keys.removeAll()
+        running = true
+    }
+    @objc private func choosePark(_ item:NSMenuItem) {
+        let park = CivicPass.parks(world.directory,metro:false)[item.tag]
+        camera = park.camera().0
+        mode = .free
+        keys.removeAll()
+        running = true
+    }
+    @objc private func chooseHarbor(_ item:NSMenuItem) {
+        if cruise==nil { cruise = EstuaryCruise(scene:world) }
+        aircraft = RailPass.harborRegion
+        pendingStation = aircraft
+        stationView = true
+        mode = .cruise
+        altitude = 2800
+        keys.removeAll()
+        running = true
+    }
+    @objc private func chooseRail(_ item:NSMenuItem) {
+        let site = RailPass.sites(world.directory,streaming:false)[item.tag]
+        camera = site.camera().0
+        seconds = RailPass.arrival(site,directory:world.directory,data:world.buffer.contents())
+        mode = .free
+        keys.removeAll()
+        running = true
+    }
     func destinationMenu() -> NSMenu {
         let menu = NSMenu(title:"Destinations")
         for (i,s) in world.directory.stops.enumerated() {
@@ -53,12 +113,49 @@ private final class FlightView: MTKView {
             item.tag = i
             item.target = self
         }
+        menu.addItem(.separator())
+        let parkList = NSMenu(title:"Parks and recreation")
+        for (i,site) in CivicPass.parks(world.directory,metro:false).enumerated() {
+            let item = parkList.addItem(withTitle:site.name,action:#selector(choosePark(_:)),keyEquivalent:"")
+            item.tag = i
+            item.target = self
+        }
+        if parkList.numberOfItems>0 {
+            menu.addItem(withTitle:parkList.title,action:nil,keyEquivalent:"").submenu = parkList
+        }
+        let freight = NSMenu(title:"Intercity and freight")
+        for (i,site) in RailPass.sites(world.directory,streaming:false).enumerated() {
+            let item = freight.addItem(withTitle:site.name,action:#selector(chooseRail(_:)),keyEquivalent:"")
+            item.tag = i
+            item.target = self
+        }
+        if world.seed==1847 {
+            let item = freight.addItem(withTitle:"Cruise harbor",action:#selector(chooseHarbor(_:)),keyEquivalent:"")
+            item.target = self
+        }
+        menu.addItem(withTitle:freight.title,action:nil,keyEquivalent:"").submenu = freight
+        let field = menu.addItem(withTitle:"Port region airport",action:#selector(flyTo(_:)),keyEquivalent:"6")
+        field.target = self
+        field.tag = -1
+        // A bookmark is a position in this same continuous world.
+        metros = MetroScale.destinations(seed:UInt32(world.seed))
+        for (label,offset) in [("Cruise — metro regions",0),("Cruise — airports",1),("Cruise — rail stations",2)] {
+            let group = menu.addItem(withTitle:label,action:nil,keyEquivalent:"")
+            let list = NSMenu(title:label)
+            for (i,m) in metros.enumerated() {
+                let item = list.addItem(withTitle:m.reference+" scale",action:#selector(flyTo(_:)),keyEquivalent:"")
+                item.tag = offset==2 ? 100+i:i*2+offset
+                item.target = self
+            }
+            group.submenu = list
+        }
         return menu
     }
     override func keyDown(with event: NSEvent) {
         let d = world.directory
         switch event.keyCode {
         case 123,124:
+            if mode == .cruise { keys.insert(event.keyCode); return }
             visit(selection + (event.keyCode == 124 ? 1 : -1))
         case 18: // 1 resumes over the selected town
             elapsed = Float(selection) * Float(d.tour.count) / Float(10*d.stops.count)
@@ -78,7 +175,13 @@ private final class FlightView: MTKView {
             selection = 5
             mode = .creek
             running = true
-        case 23: // 5 continues east along a streamed corridor
+        case 23: // 5 resumes the streamed flight
+            if stationView {
+                stationView = false
+                pendingStation = nil
+                running = true
+                return
+            }
             guard mode != .cruise else { return }
             keys.removeAll()
             cruise = EstuaryCruise(scene:world)
@@ -88,20 +191,26 @@ private final class FlightView: MTKView {
         case 24: speed = min(4,speed*2)
         case 27: speed = max(0.5,speed/2)
         case 0,1,2,13,12,14:
-            if mode == .cruise { return }
-            mode = .free
+            if mode != .cruise { mode = .free }
             keys.insert(event.keyCode)
         default: super.keyDown(with:event)
         }
     }
     override func mouseDragged(with event: NSEvent) {
-        if mode == .cruise { return }
+        if mode == .cruise {
+            look += Float(event.deltaX)*0.004
+            pitch = min(1.54,max(-0.25,pitch+Float(event.deltaY)*0.004))
+            return
+        }
         mode = .free
         camera.azimuth += Float(event.deltaX)*0.004
         camera.tilt = min(1.54,max(-1.45,camera.tilt + Float(event.deltaY)*0.004))
     }
     override func scrollWheel(with event: NSEvent) {
-        if mode == .cruise { return }
+        if mode == .cruise {
+            altitude = min(11500,max(200,altitude-Float(event.scrollingDeltaY)*12))
+            return
+        }
         mode = .free
         camera.eye += camera.forward * (Float(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 1 : 12))
     }
@@ -131,7 +240,42 @@ private final class FlightView: MTKView {
             camera = world.creekCamera(seconds:elapsed)
             if elapsed>=42 { mode = .free }
         case .cruise:
-            label = "Cruise · \(Int((east+12000)/1000)) km"
+            if let target = pendingStation,
+               let tile = cruise?.snapshot().first(where:{ $0.column.index==EstuaryCruise.index(target) }) {
+                pendingStation = nil
+                if target==RailPass.harborRegion,let site = RailPass.harbor(tile) {
+                    let (view,eye) = site.camera()
+                    aircraft = tile.column.origin+eye
+                    altitude = view.eye.y
+                    heading = Double(view.azimuth)
+                    look = 0
+                    pitch = view.tilt
+                    seconds = RailPass.arrival(site,directory:tile.directory,data:tile.buffer.contents())
+                } else if let rail = tile.directory.metroRail, let line = rail.lines.first,
+                   let site = CivicPass.stations(rail).first(where:{ $0.name=="Central" }) {
+                    let (view,eye) = site.camera(0.82)
+                    aircraft = tile.column.origin+eye
+                    altitude = view.eye.y
+                    heading = Double(view.azimuth)
+                    look = 0
+                    pitch = view.tilt
+                    seconds = CivicPass.arrival(line,line.interchange)
+                } else {
+                    // A seed with no viable line retains the city overview.
+                    stationView = false
+                }
+            }
+            func held(_ key: UInt16) -> Float { keys.contains(key) ? 1:0 }
+            let rudder = max(held(124),held(2))-max(held(123),held(0))
+            heading = (heading+Double(dt*rudder)*0.57).remainder(dividingBy:2 * .pi)
+            pitch = min(1.54,max(-0.25,pitch+dt*(held(13)-held(1))*0.64))
+            altitude = min(11500,max(200,altitude+dt*(held(14)-held(12))*max(175,altitude*0.47)))
+            let floor = cruise?.elevation(east:aircraft.x,south:aircraft.y) ?? 0
+            altitude = max(altitude,floor+135)
+            camera = EstuaryCruise.camera(heading:heading,altitude:altitude,lookAngle:look)
+            camera.tilt = pitch + max(0,atan2(altitude,7600)-0.64)*(1.54-pitch)/0.90
+            let degrees = (Int((heading*180 / .pi).rounded())+360)%360
+            label = stationView ? "Rail station · 5 to resume flight" : String(format:"Cruise · %03d° · %.1f km E  %.1f km S · %.0f m",degrees,aircraft.x/1000,aircraft.y/1000,altitude)
         case .free:
             func axis(_ a:UInt16,_ b:UInt16) -> Float {
                 (keys.contains(a) ? 1:0) - (keys.contains(b) ? 1:0)
@@ -150,15 +294,19 @@ private final class FlightView: MTKView {
             selection = d.stops.indices.min { distance(d.stops[$0]) < distance(d.stops[$1]) } ?? 0
             label = d.stops[selection].name + " · Free flight"
         }
-        let title = "Estuary    /    \(label)    ·    \(running ? String(format:"%g×", speed) : "Paused")      |      1  World     2  City     3  Channel     4  Creek     5  Cruise     ←  Towns  →     Space  Pause     − / +  Speed"
+        let controls = mode == .cruise ? "A / D  Steer     W / S  Look     Q / E  Altitude     Drag  View     1  World" :
+            "1  World     2  City     3  Channel     4  Creek     5  Cruise     6  Airport     ←  Towns  →"
+        let title = "Estuary    /    \(label)    ·    \(running ? String(format:"%g×", speed) : "Paused")      |      \(controls)     Space  Pause     − / +  Speed"
         if window?.title != title { window?.title = title }
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
               let command = queue.makeCommandBuffer() else { return }
         do {
             if let cruise {
-                guard try renderer.encodeCruise(cruise,command:command,target:pass,east:east,seconds:seconds)
+                let velocity = stationView ? Point.zero:Point(sin(heading),-cos(heading))*(250*Double(speed))
+                guard try renderer.encodeCruise(cruise,command:command,target:pass,east:aircraft.x,south:aircraft.y,
+                    seconds:seconds,velocity:velocity,camera:camera)
                     else { return }
-                if running { east += 250*Double(speed*dt) }
+                if running { aircraft += velocity*Double(dt) }
             } else {
                 try renderer.encode(command:command,target:pass,camera:camera,seconds:seconds)
             }
@@ -212,7 +360,7 @@ enum Main {
         let scene = try EstuaryScene(device:device,url:folder.appendingPathComponent("Port.esk"),seed:seed)
         let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
         let arguments = CommandLine.arguments
-        if arguments.count == 3 && ["--check","--flight","--creek","--approaches","--cruise"].contains(arguments[1]) {
+        if arguments.count == 3 && ["--check","--flight","--creek","--approaches","--cruise","--districts","--scout","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(arguments[1]) {
             try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),mode:arguments[1])
             return
         }
@@ -234,7 +382,8 @@ enum Main {
     private static func check(_ renderer:EstuaryRenderer,_ queue:MTLCommandQueue,_ output:URL,mode:String) throws {
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
         let d = renderer.scene.directory
-        let w = 1280, h = 720
+        let hd = ["--districts","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
+        let w = hd ? 1920:1280, h = hd ? 1080:720
         func texture(_ format:MTLPixelFormat,_ mode:MTLStorageMode) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:w,height:h,mipmapped:false)
             desc.storageMode = mode
@@ -306,6 +455,92 @@ enum Main {
                 shots.append(("Cruise-\(i)",WorldCamera(d.channel),Float(i)/24))
             }
         }
+        if mode=="--districts" || mode=="--scout" { shots = ReviewPasses.shots(d,scout:mode=="--scout") }
+        var coordinates = [String:Point]()
+        if mode=="--compass" || mode=="--airfields" || mode=="--crossing" || mode=="--turn" {
+            shots.removeAll()
+            let airport = renderer.scene.airport
+            if mode=="--compass" {
+                for (index,shot) in [(Point(-920,1330),530.0),(Point(500,3090),1880),
+                                     (Point(100,625),157),(Point(-2120,-840),223)].enumerated() {
+                    shots.append(("Airport-"+String(index),airport.camera(from:shot.0,height:shot.1,target:Point(0,155)),77))
+                }
+                for i in [1,5,8] {
+                    shots.append((d.stops[i].name,WorldCamera(d.stops[i].camera),47))
+                }
+                for m in MetroScale.destinations(seed:UInt32(d.seed)) {
+                    let name = m.reference
+                    let yaw = m.angle+0.42
+                    coordinates[name] = m.center+Point(-sin(yaw),cos(yaw))*3600
+                    shots.append((name,WorldCamera(eye:SIMD3(0,2120,0),azimuth:Float(yaw),tilt:0.54,fov:56),48))
+                    if (2...4).contains(m.profile) {
+                        let name = "Airfield-"+m.reference
+                        let theta = m.airportAngle
+                        coordinates[name] = m.airport+Point(-sin(theta),cos(theta))*2150
+                        shots.append((name,WorldCamera(eye:SIMD3(0,1280,0),azimuth:Float(theta),tilt:0.545,fov:57),87))
+                    }
+                }
+                for (name,p,h,azimuth,pitch) in [("Corner",Point(16384,-16384),4650.0,0.58,0.84),
+                    ("Airport-Cruise",Point(-7525,11600),1300,-0.29,0.51),
+                    ("Neighborhood",Point(4890,-7040),685,0.64,0.66),
+                    ("Downtown",Point(-1080,1480),590,0.66,0.32)] {
+                    coordinates[name] = p
+                    shots.append((name,WorldCamera(eye:SIMD3(0,Float(h),0),azimuth:Float(azimuth),tilt:Float(pitch),fov:54),42))
+                }
+            } else if mode=="--turn" {
+                for i in 0..<288 {
+                    // A quartering flight at 250 m/s. The aircraft reaches
+                    // a four-square corner six seconds into its bank.
+                    let t = Double(i)/24-6, name = String(format:"Turn-%04d",i)
+                    let start = Double.pi/4, yaw = start-0.096*t
+                    let arc = Point(cos(yaw)-cos(start),sin(yaw)-sin(start))*(250/0.096)
+                    coordinates[name] = Point(16384,-16384)+arc
+                    let cam = WorldCamera(eye:SIMD3(0,3460,0),azimuth:Float(yaw-0.35),tilt:0.87,fov:57)
+                    shots.append((name,cam,Float(t)+117))
+                }
+            } else if mode=="--airfields" {
+                for i in 0..<288 {
+                    let t = Double(i)/24
+                    let pos = Point(-1480+178*t,1010-19*t)
+                    let target = Point(-440+78*t,108)
+                    shots.append((String(format:"Airport-%04d",i),airport.camera(from:pos,height:396-14*t,target:target),Float(t)+76))
+                }
+            } else {
+                for i in 0..<288 {
+                    let t = Double(i)/24, name = String(format:"Metro-%04d",i)
+                    coordinates[name] = Point(-1750,1900)+Point(209,-108)*t
+                    shots.append((name,WorldCamera(eye:SIMD3(0,1080,0),azimuth:Float(0.67-t*0.111),tilt:0.44,fov:55),Float(t)+32))
+                }
+            }
+        }
+        if mode=="--evolution" || mode=="--proof" {
+            try EvolutionPass.prepare(d,scout:mode=="--proof",path:output,shots:&shots,coordinates:&coordinates)
+        }
+        if ["--commons","--outings","--rail","--rail-flight"].contains(mode) {
+            try stream.prepare(east:0,south:0)
+            guard let core = stream.snapshot().first(where:{ $0.column.index == .zero }) else {
+                throw WorldError.invalidScene
+            }
+            if mode.hasPrefix("--rail") {
+                RailPass.prepare(renderer.scene,tile:core,movie:mode=="--rail-flight",shots:&shots,coordinates:&coordinates)
+            } else {
+                CivicPass.prepare(d,metro:core.directory,movie:mode=="--outings",shots:&shots,coordinates:&coordinates)
+            }
+        }
+        if mode=="--freight-port" {
+            let point = RailPass.harborRegion
+            try stream.prepare(east:point.x,south:point.y)
+            guard let tile = stream.snapshot().first(where:{ $0.column.origin==point }),
+                  let site = RailPass.harbor(tile) else { throw WorldError.invalidScene }
+            let time = RailPass.arrival(site,directory:tile.directory,data:tile.buffer.contents())
+            shots.removeAll()
+            for k in 0..<168 {
+                let name = String(format:"Harbor-%04d",k)
+                let (camera,eye) = site.camera(Double(k)/167)
+                coordinates[name] = point+eye
+                shots.append((name,camera,time+Float(k)/24))
+            }
+        }
         print(renderer.scene.forestTreeCount,"conifers,",renderer.scene.creeks.count,"creeks")
         for site in d.stops.dropFirst() {
             let a = renderer.scene.addresses.filter { $0.site==site.i }
@@ -315,7 +550,14 @@ enum Main {
         for (name,cam,t) in shots {
             try autoreleasepool {
                 guard let command = queue.makeCommandBuffer() else { throw WorldError.renderFailed }
-                if name.hasPrefix("Cruise-") {
+                if let p = coordinates[name] {
+                    try stream.prepare(east:p.x,south:p.y)
+                    if mode=="--compass",let tile = stream.snapshot().first {
+                        print(name,tile.column.index,tile.metroBuildings,"metro buildings",tile.generationTime,"s",stream.statistics)
+                    }
+                    guard try renderer.encodeCruise(stream,command:command,target:target,east:p.x,south:p.y,
+                        seconds:t,velocity:.zero,camera:cam) else { throw WorldError.renderFailed }
+                } else if name.hasPrefix("Cruise-") {
                     let east = -12000+2000*Double(t)
                     try stream.prepare(east:east)
                     guard try renderer.encodeCruise(stream,command:command,target:target,east:east,seconds:t)
@@ -341,5 +583,13 @@ enum Main {
             }
         }
         print("Verified",shots.count,"frames on",queue.device.name,"for seed",d.seed)
+    }
+}
+
+extension AirportPlan {
+    func camera(from point: Point,height: Double,target: Point) -> WorldCamera {
+        let p = world(point), delta = world(target)-p
+        return WorldCamera(eye:SIMD3(Float(p.x),Float(elevation+height),Float(p.y)),
+                           azimuth:Float(atan2(delta.x,-delta.y)),tilt:Float(atan2(height,simd_length(delta))),fov:51)
     }
 }

@@ -21,15 +21,17 @@ struct Route {
     let samples: [RouteSample]
     let cost: Double
     var length: Double { samples.last!.distance }
+    var usesStructure: Bool { samples.contains { $0.water || $0.creek || $0.ground > $0.level+4 } }
 }
 
 /// Keep later links out of existing streets and previously chosen corridors.
 struct RoadReserve {
+    var airport: AirportPlan?
     private var occupied = Set<SIMD2<Int>>()
     private func cell(_ p: Point) -> SIMD2<Int> {
         SIMD2(Int(floor(p.x/40)),Int(floor(p.y/40)))
     }
-    func contains(_ p: Point) -> Bool { occupied.contains(cell(p)) }
+    func contains(_ p: Point) -> Bool { airport?.contains(p,margin:42) == true || occupied.contains(cell(p)) }
     mutating func add(_ a: Point,_ b: Point) {
         let count = max(1,Int(ceil(simd_distance(a,b)/24)))
         for i in 0...count {
@@ -49,6 +51,9 @@ struct RoutePlanner {
     let reserve: RoadReserve
     let mode: Alignment
     let limit: Double
+    // A shared deck must satisfy the shorter, inside rail on curves.
+    var trackOffset = 0.0
+    var minimumLevel: ((Point)->Double)?
 
     init(mode: Alignment = .road, creeks: [Creek] = [], reserve: RoadReserve = RoadReserve(),
          limit: Double = 27648, ground: @escaping (Point) -> Double) {
@@ -134,13 +139,21 @@ struct RoutePlanner {
                     floor[i-1] = max(floor[i-1],probe.deck)
                 }
             }
+            if let level = minimumLevel { floor[i] = max(floor[i],level(p)) }
             stations.append(RouteSample(point:p,distance:run,ground:h,level:h+0.62,water:water,creek:creek))
         }
         floor[0] = max(floor[0],start)
         floor[n] = max(floor[n],end)
         var step = [0.0]
         for i in 1...n {
-            step.append(grade*(stations[i].distance-stations[i-1].distance))
+            var length = stations[i].distance-stations[i-1].distance
+            if trackOffset>0 {
+                let previous = simd_normalize(points[i]-points[max(0,i-2)])
+                let next = simd_normalize(points[min(n,i+1)]-points[i-1])
+                length -= simd_length(next-previous)*trackOffset
+                guard length>0 else { return nil }
+            }
+            step.append(grade*length)
             floor[i] = max(floor[i],floor[i-1]-step[i])
         }
         for i in (0..<n).reversed() { floor[i] = max(floor[i],floor[i+1]-step[i+1]) }
@@ -179,6 +192,20 @@ struct RoutePlanner {
                 for i in 1...n { target[i] = max(target[i],target[i-1]-step[i]) }
                 for i in (0..<n).reversed() { target[i] = max(target[i],target[i+1]-step[i+1]) }
                 height = target
+            }
+            if trackOffset>0 {
+                // Keep small undulations from swallowing sleepers. Raise
+                // shallow cuts inside the two endpoint cones. Preserve the
+                // priced tunnel wherever a real ridge blocks the way.
+                var cap = [start]
+                for i in 1...n { cap.append(cap[i-1]+step[i]) }
+                cap[n] = end
+                for i in (0..<n).reversed() { cap[i] = min(cap[i],cap[i+1]+step[i+1]) }
+                for i in 1..<n where stations[i].ground-height[i]<4 {
+                    height[i] = max(height[i],min(cap[i],stations[i].ground+0.71))
+                }
+                for i in 1...n { height[i] = max(height[i],height[i-1]-step[i]) }
+                for i in (0..<n).reversed() { height[i] = max(height[i],height[i+1]-step[i+1]) }
             }
             var cost = 0.0
             for i in 1...n {
@@ -297,7 +324,7 @@ struct RoutePlanner {
             var pts = [a]+path+[b]
             // Round bends before evaluating heights and final construction
             // cost. This prevents a shortcut from inheriting excess rise.
-            for _ in 0..<2 {
+            for _ in 0..<(trackOffset>0 ? 4:2) {
                 var next = [a]
                 for (p,q) in zip(pts,pts.dropFirst()) {
                     next.append(p+(q-p)*0.25)
@@ -311,9 +338,12 @@ struct RoutePlanner {
             }
         }
         consider([u,v])
-        if let best, best.cost<run*1.035 { return best }
+        // Even a short bridge can look cheap on a long chord. Always
+        // price a land alternative before committing to a structure.
+        if let best, best.cost<run*(trackOffset>0 ? 1.14:1.035),
+           !best.usesStructure { return best }
         for strategy in Strategy.allCases {
-            if let best, strategy != .construction && strategy != .contours && best.cost<run*1.65 { break }
+            if let best, strategy != .construction && strategy != .contours && !best.usesStructure && best.cost<run*1.65 { break }
             consider(search(u,v,start,end,stub,stub,strategy:strategy))
         }
         // On a large change of altitude even the shortest valley path may

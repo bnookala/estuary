@@ -1,6 +1,6 @@
 #include <metal_stdlib>
 using namespace metal;
-struct Camera { float4 eye, right, up, forward, shadow, pattern; };
+struct Camera { float4 eye, right, up, forward, shadow, pattern, atlas; };
 struct Instance { float4 origin, size, tint, skew; };
 struct Vertex { packed_float3 point, normal; float slot; };
 struct Varying {
@@ -25,7 +25,10 @@ float3 place(float3 p,Instance obj) {
         float2 top=obj.size.xz*(p.x+.5);
         float2 bottom=mix(obj.skew.xw,obj.skew.yz,p.x+.5);
         float2 pt=mix(top,bottom,p.z+.5);
-        return obj.origin.xyz+float3(pt.x,0.,pt.y);
+        // The survey supplies world-space corners, leaving yaw and
+        // height available for the two components of the field gradient.
+        float rise=dot(pt,float2(obj.origin.w,obj.size.y));
+        return obj.origin.xyz+float3(pt.x,rise,pt.y);
     }
     float3 v=p*obj.size.xyz;
     v.x+=mix(obj.skew.x,obj.skew.y,p.x+.5)*(p.z+.5);
@@ -41,6 +44,25 @@ float3 place(float3 p,Instance obj) {
     v.xz=turn(v.xz,obj.origin.w);
     return v+obj.origin.xyz;
 }
+// Coverage and geometry both use horizontal range in the local square.
+// Full haze is at 13.8 km. Skyline instances never enter this transition.
+float proxyMix(float2 delta,constant Camera& cam) {
+    return smoothstep(cam.forward.w-1850.,cam.forward.w,length(delta));
+}
+float3 cityPlace(float3 pt,Instance obj,constant Camera& cam) {
+    if(cam.forward.w>0. && obj.tint.w==8.) {
+        float keep=1.-proxyMix(obj.origin.xz-cam.eye.xz,cam);
+        if(obj.size.w==42. || obj.size.w==43.) {
+            // Keep adjoining endpoints fixed as coverage replaces the lane.
+            obj.size.x*=keep;
+            obj.skew.w*=keep;
+        } else {
+            obj.size.xz*=sqrt(keep);
+            obj.size.y*=keep;
+        }
+    }
+    return place(pt,obj);
+}
 float3 lightSpace(float3 p,constant Camera& cam) {
     float3 r=normalize(cross(float3(0,1,0),sun)),u=cross(sun,r);
     float3 q=(p-cam.shadow.xyz)/cam.shadow.w;
@@ -48,7 +70,7 @@ float3 lightSpace(float3 p,constant Camera& cam) {
 }
 vertex float4 sunVS(uint id [[vertex_id]],uint inst [[instance_id]],device const Vertex* verts [[buffer(0)]],
                     device const Instance* items [[buffer(1)]],constant Camera& cam [[buffer(2)]]) {
-    return float4(lightSpace(place(verts[id].point,items[inst]),cam),1);
+    return float4(lightSpace(cityPlace(verts[id].point,items[inst],cam),cam),1);
 }
 vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device const Vertex* verts [[buffer(0)]],
                        device const Instance* items [[buffer(1)]],constant Camera& cam [[buffer(2)]]) {
@@ -57,15 +79,27 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     Varying o;
     o.size=obj.size.xyz;
     o.local=float3(v.point)*o.size;
-    o.p=place(v.point,obj);
+    o.p=cityPlace(v.point,obj,cam);
     float3 n=float3(v.normal)/max(o.size,float3(.0001));
     n.x-=n.y*obj.skew.w/max(.001,o.size.x);
     n.z-=n.y*obj.skew.z/max(.001,o.size.z);
     n.xz=turn(n.xz,obj.origin.w);
     o.n=obj.size.w==39. ? float3(0,1,0):normalize(n);
-    uint slot=uint(v.slot),kind=uint(obj.size.w);
+    uint slot=uint(abs(v.slot)),kind=uint(obj.size.w);
+    // Swift encodes blocked local +x/-x party walls in negative tint.w.
+    // Leave legacy material seeds, roofs and exposed street faces alone.
+    if(obj.tint.w<0. && abs(v.normal.x)>.9 && (kind==1||kind==2||kind==19)) {
+        uint side=v.normal.x>0. ? 1u:2u;
+        if((uint(-obj.tint.w)&side)!=0) kind=6;
+    }
     if(kind==27) {
         o.color=float3((slot>>16)&255,(slot>>8)&255,slot&255)/255.;
+        o.size.y=0;
+        o.size.z=v.slot<0. ? 1.:0.;
+        if(abs(cam.pattern.w)>.5) {
+            o.color=float3((slot>>18)&63,(slot>>13)&31,(slot>>8)&31)/float3(63,31,31);
+            o.size.y=float(slot&255)/255.;
+        }
         o.kind=27;
     } else {
         o.color=slot==0?obj.tint.xyz:paint[min(19u,slot)];
@@ -105,7 +139,111 @@ fragment float4 skyFS(Screen in [[stage_in]],constant Camera& cam [[buffer(2)]])
     float cloud=smoothstep(.56,.81,noise2(q)*.64+noise2(q*3.)*.25+noise2(q*9.)*.11);
     return float4(mix(skyColor(ray),float3(.99,.965,.92),cloud*.76*smoothstep(.04,.22,ray.y)),1.);
 }
+// Atlas texels store coverage and material separately. Filter premultiplied
+// colour to avoid bleeding opaque paint into roadsides and open courtyards.
+float4 cityInk(uchar texel) {
+    uint index=uint(texel)&15u;
+    float amount=float(texel>>4)/15.;
+    float3 color;
+    if(index<2u) color=index==0u ? float3(.314,.33,.34) : float3(.37,.38,.38);
+    else if(index<4u) color=index==2u ? float3(.148,.224,.121) : float3(.219,.282,.15);
+    else if(index<10u) color=float3(.246,.224,.197)+float(index-4u)*.046;
+    else color=float3(.369,.359,.344)+float(index-10u)*.052;
+    return float4(color*amount,amount);
+}
+float4 citySample(float2 point,constant Camera& cam,device const uchar* data) {
+    float2 pixel=point*(3072./32768.)+1535.5-cam.atlas.xy;
+    if(any(pixel<-.5) || any(pixel>cam.atlas.zw-.5)) return float4(0);
+    float2 coord=clamp(pixel,float2(0),cam.atlas.zw-1.);
+    uint2 a=uint2(coord),b=min(a+1,uint2(cam.atlas.zw)-1);
+    float2 f=fract(coord);
+    uint width=uint(cam.atlas.z);
+    uint top=a.y*width,bottom=b.y*width;
+    return mix(mix(cityInk(data[top+a.x]),cityInk(data[top+b.x]),f.x),
+               mix(cityInk(data[bottom+a.x]),cityInk(data[bottom+b.x]),f.x),f.y);
+}
+// Dimensions below are metres in the local frame of an accepted park.
+float boxLine(float2 p,float2 halfSize) {
+    float2 d=abs(p)-halfSize;
+    return abs(max(d.x,d.y));
+}
+float3 hardscape(float2 p,float3 base,float meters) {
+    float2 st=p/float2(1.52,.76);
+    st.x+=floor(st.y)*.5;
+    float2 seam=abs(fract(st)-.5);
+    float tile=random2(floor(st))-.5;
+    float joint=smoothstep(.46,.5,max(seam.x,seam.y));
+    return base+(tile*.103-.085*joint)*(1.-smoothstep(.16,1.48,meters));
+}
+float3 publicGround(uint k,float3 tint,float2 p,float2 size,float grain,float coarse) {
+    float2 a=abs(p), e=size*.5-a;
+    float edge=min(e.x,e.y);
+    float aa=clamp(.52*length(fwidth(p)),.035,1.8);
+    float mark=100.;
+    float3 ground=tint;
+    if(k==44 || k==45) {
+        float walk=min(abs(edge-3.),min(a.x,a.y));
+        float3 stone=hardscape(p,float3(.76,.68,.537),aa);
+        if(k==45) {
+            ground=hardscape(p,tint,aa);
+            float band=min(abs(length(p)-min(size.y*.28,11.)),abs(edge-5.));
+            ground*=.86+.14*smoothstep(.36,.52,band);
+            stone*=.74;
+        } else {
+            ground+=.023*sin(p.x*.94)+.11*grain;
+        }
+        return mix(ground,stone,1.-smoothstep(1.06-aa,1.06+aa,walk))+.078*grain;
+    }
+    if(k==50) {
+        float2 q=p/float2(6.3,4.4);
+        float2 cell=abs(fract(q)-.5);
+        float r=random2(floor(q));
+        float3 bed=mix(float3(.262,.354,.132),float3(.588,.600,.232),r);
+        float planted=smoothstep(.12,.19,r)*(1.-smoothstep(.39,.435,max(cell.x,cell.y)));
+        float rows=cos(q.y*42.)*(1.-smoothstep(.13,.6,aa));
+        return mix(tint,bed*(1.+rows*.18),planted)+.14*grain;
+    }
+    if(k==46 || k==47) {
+        float2 pitch=k==47 ? float2(52.5,34.):size*.5;
+        float2 q=a/pitch;
+        float stripe=sin(p.x*.76);
+        ground+=.038*smoothstep(-.2,.2,stripe);
+        if(k==47) {
+            float r=length(float2(max(a.x-39.,0.),a.y));
+            if(r>35.5) {
+                float3 track=float3(.664,.294,.197)+.034*grain;
+                float lane=abs(fract((r-35.5)/1.21)-.5);
+                track+=.45*smoothstep(.43,.49,lane)*(1.-smoothstep(.2,1.,aa));
+                return mix(track,float3(.38,.44,.23),smoothstep(42.4,42.7,r));
+            }
+        }
+        if(max(q.x,q.y)<1.008) {
+            float2 metres=q*float2(52.5,34.);
+            mark=min(abs(length(metres)-9.15),metres.x);
+            mark=min(mark,boxLine(metres-float2(52.5,0.),float2(16.5,20.16)));
+            mark=min(mark,boxLine(metres-float2(52.5,0.),float2(5.5,9.16)));
+            if(metres.x<36.) mark=min(mark,abs(length(metres-float2(41.5,0.))-9.15));
+            mark=min(mark,abs(length(metres-float2(41.5,0.))-.19));
+        }
+        mark=min(mark,boxLine(p,pitch-.16));
+    } else if(k==48) {
+        if(a.x>11.89 || a.y>5.49) ground=float3(.18,.395,.306);
+        mark=min(boxLine(p,float2(11.89,5.49)),boxLine(p,float2(11.89,4.115)));
+        mark=min(mark,boxLine(p,float2(6.4,4.115)));
+        if(a.x<6.4) mark=min(mark,a.y);
+    } else if(k==49) {
+        float2 q=float2(14.-a.x,a.y);
+        float arc=length(q-float2(1.58,0.));
+        if(q.x<5.8 && q.y<2.45 && q.x>0.) ground=float3(.18,.355,.457);
+        mark=min(boxLine(p,float2(14.,7.5)),min(a.x,abs(length(p)-1.8)));
+        mark=min(mark,boxLine(q,float2(5.8,2.45)));
+        if(q.x>0.) mark=min(mark,min(abs(arc-6.75),abs(length(q-float2(5.8,0.))-1.8)));
+    }
+    float ink=(1.-smoothstep(max(.0,.097-aa),.116+aa,mark))*min(1.,.18/aa);
+    return mix(ground+.073*grain+.035*coarse,float3(.976,.961,.84),ink);
+}
 fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]],
+                        device const uchar* coverageMap [[buffer(3)]],
                         depth2d<float> shadow [[texture(0)]]) {
     float3 p=v.p,n=normalize(v.n),c=v.color,rel=p-cam.eye.xyz;
     float dist=length(rel);
@@ -114,7 +252,8 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     constexpr sampler ss(filter::linear,compare_func::less_equal,address::clamp_to_edge);
     float lit=shadow.sample_compare(ss,st.xy*float2(.5,-.5)+.5,st.z);
     lit=mix(lit,1.,smoothstep(.86,1.,max(abs(st.x),abs(st.y))));
-    p.x=p.x*cam.pattern.x+cam.pattern.y;
+    float streaming=abs(cam.pattern.w);
+    if(streaming>.5) p.xz=p.xz*cam.pattern.zw+cam.pattern.xy;
     float coarse=noise2(p.xz/113.)-.5,grain=noise2(p.xz/9.)-.5;
     uint k=v.kind;
     bool side=abs(v.local.x)*v.size.z>abs(v.local.z)*v.size.x;
@@ -123,14 +262,24 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     if(k==27) {
         float lush=c.r+coarse*.21+.18*(noise2(p.xz/442.)-.5);
         float2 farm=turn(p.xz,.188)/float2(288,181);
+        // Keep the port's surveyed hedgerows aligned. Farther afield,
+        // split long strips at different intervals on neighbouring farms.
+        float deform=mix(smoothstep(4200.,6600.,length(p.xz)),1.,streaming);
+        float2 bend=float2(noise2(p.xz/1030.),noise2(p.zx/743.))-.5;
+        farm+=deform*float2(1.18,.93)*bend;
+        float row=random2(float2(floor(farm.y),21.));
+        farm.x+=deform*(row*1.86+.08*sin(farm.y*1.15));
         float2 border=abs(fract(farm)-.5);
         float strip=smoothstep(.475,.499,max(border.x,border.y));
         float3 crop=mix(float3(.36,.45,.234),float3(.79,.683,.392),random2(floor(farm)))*(1.-.24*strip);
+        float roundField=1.-smoothstep(.426,.44,length(fract(farm)-.5));
+        float pivot=step(.84,random2(floor(farm)+4.))*deform;
+        crop=mix(crop,float3(.367,.48,.216),roundField*pivot*.67);
         float field=(1.-smoothstep(.006,.051,1.-n.y))*(1.-smoothstep(.49,.59,lush));
         // The cultivated floodplain straddles sea level. Mix the same
         // parcels into its meadows, independent of the port asset bounds.
         float reach=length(p.xz*float2(1.,1.1));
-        float valley=(1.-cam.pattern.z)*(1.-smoothstep(4370.,6030.,reach))*smoothstep(420.,1060.,abs(p.x));
+        float valley=(1.-streaming)*(1.-smoothstep(4370.,6030.,reach))*smoothstep(420.,1060.,abs(p.x));
         float tilled=smoothstep(8.,27.,p.y)*(1.-smoothstep(350.,580.,p.y));
         field*=max(tilled,valley);
         float group=noise2(p.xz/528.)+.24*coarse;
@@ -150,22 +299,107 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         woodland+=v.color.b*float3(.22,.22,.31);
         float crowns=noise2(p.xz/16.)*.6+noise2(p.xz/7.)*.4;
         c=mix(c,woodland*(.7+.55*crowns),canopy);
+        // Streets, yards and courtyards replace fields continuously.
+        float district=noise2(p.xz/523.)-.5;
+        float density=smoothstep(.24,.91,v.size.y+.17*coarse+.42*district);
+        float3 garden=mix(float3(.20,.295,.15),float3(.453,.433,.376),density*.92+.16*grain);
+        float3 urban=mix(garden,float3(.535,.516,.474),smoothstep(.80,1.,v.size.y+district*.32));
+        // Stone, garden soil and patchy verge grass break up bare spaces
+        // between buildings. Keep their scale independent of camera height.
+        float2 local=turn(p.xz,.21);
+        float wear=noise2(local/36.)+.22*grain;
+        float3 verge=mix(float3(.23,.345,.182),float3(.518,.461,.331),wear);
+        float3 paving=mix(float3(.359,.361,.352),float3(.57,.528,.466),wear);
+        float cover=smoothstep(.29,.72,density+district*.46+.20*grain);
+        urban=mix(urban,mix(verge,paving,cover),.56);
+        // Resolve the coarse zoning value against the roofs and roadbeds
+        // that survived the survey. Sparse sites stay green. Fade the
+        // correction inside the tile so touching squares share a boundary.
+        if(cam.forward.w>0. && v.size.y>.06 && p.y>0. && cam.atlas.z>0.) {
+            float2 pos=v.p.xz;
+            float2 offset=float2(13.,0.);
+            float occupied=2.*citySample(pos,cam,coverageMap).a;
+            occupied+=citySample(pos+offset,cam,coverageMap).a;
+            occupied+=citySample(pos-offset,cam,coverageMap).a;
+            occupied+=citySample(pos+offset.yx,cam,coverageMap).a;
+            occupied+=citySample(pos-offset.yx,cam,coverageMap).a;
+            float openSpace=1.-smoothstep(.18,2.1,occupied);
+            float borderFade=smoothstep(0.,86.,16384.-max(abs(pos.x),abs(pos.y)));
+            float3 ground=mix(float3(.231,.344,.198),float3(.497,.537,.307),wear)+.073*grain;
+            urban=mix(urban,ground,.88*openSpace*borderFade);
+        }
+        c=mix(c,urban,smoothstep(.06,.51,v.size.y+.16*coarse));
         c*=1.+.21*coarse+.12*grain;
+        float grass=smoothstep(.06,.94,v.size.z+.15*coarse);
+        float cut=.019*cos(dot(p.xz,float2(.078,.198)));
+        c=mix(c,float3(.327,.417,.212)+.096*coarse+.095*grain+cut,grass);
+        if(cam.forward.w>0. && grass<1. && p.y>0.) {
+            float proxy=proxyMix(rel.xz,cam);
+            if(proxy>0.) {
+                float4 city=citySample(v.p.xz,cam,coverageMap);
+                // Ground below the airport, water and unoccupied blocks
+                // stays visible through the zero-coverage parts of the map.
+                c+=(city.rgb-c*city.a)*proxy*(1.-grass);
+            }
+        }
+    } else if(k==52 || k==53) {
+        float2 q=v.local.xz;
+        float footprint=length(fwidth(q));
+        if(k==52) {
+            float band=abs(fract((q.x+.5*v.size.x)/5.)-.5);
+            c=hardscape(q,c,footprint)*(.87+.13*smoothstep(.012,.049,band));
+        } else {
+            float bay=abs(fract((q.x+.5*v.size.x)/2.7)-.5);
+            float stripe=smoothstep(.472,.492,bay)*step(abs(q.y+v.size.z*.5-2.5),2.35);
+            c=mix(c,float3(.86,.836,.691),stripe*(1.-smoothstep(.16,1.3,footprint)));
+        }
+        c+=grain*.11+.05*coarse;
+    } else if(k==51) {
+        float x=abs(v.local.x);
+        float walk=1.-smoothstep(1.31,1.50,abs(x-4.47));
+        float3 stone=hardscape(p.xz,float3(.706,.68,.603),length(fwidth(p.xz)));
+        c=mix(c+.094*grain,stone,walk);
+    } else if(k>=44 && k<=50) {
+        if(n.y>.7) c=publicGround(k,c,v.local.xz,v.size.xz,grain,coarse);
+        else c=float3(.43,.423,.366)+.13*grain;
     } else if(k==36) {
         float wave=noise2(p.xz*float2(.25,.78)+cam.eye.w*.2);
         float3 creek=mix(float3(.048,.161,.16),float3(.241,.428,.437),.44+.38*wave+.18*grain);
         c=creek+float3(.25,.21,.18)*pow(wave,7.);
     } else if(k==37) {
         c*=.96+.3*grain+.21*coarse+.13*noise2(p.xz/2.);
-    } else if(k==1||k==2||k==12||k==14||k==19) {
-        if(abs(n.y)<.3) {
+    } else if(k==1||k==2||k==12||k==14||k==19||k==40||k==41) {
+        if(n.y>.35 && k==41) {
+            float2 q=v.local.xz/v.size.xz;
+            float seam=abs(q.y)-max(0.,abs(q.x)-.26);
+            c*=mix(.63,.96,smoothstep(-.03,.03,seam))+.094*grain;
+        } else if(n.y>.85 && (k==2||k==40||k==19)) {
+            float2 edge=.5*v.size.xz-abs(v.local.xz);
+            float rim=1.-smoothstep(.15,.8,min(edge.x,edge.y));
+            float2 box=abs(v.local.xz+.13*v.size.xz)-.16*v.size.xz;
+            float plant=1.-smoothstep(-.15,.27,max(box.x,box.y));
+            float2 uv=v.local.xz/v.size.xz;
+            float vents=step(abs(uv.y-.29),.055)*step(abs(uv.x),.34)*step(.56,fract(uv.x*8.));
+            float weather=random2(floor(v.size.xz*3.));
+            float3 roof=mix(float3(.36,.35,.328),float3(.746,.728,.679),weather);
+            c=mix(c,roof,.80)+.125*rim-.12*plant+.085*grain+.14*vents;
+        } else if(abs(n.y)<.3) {
+            if(k==41)c=mix(c,float3(.79,.758,.68),.69);
             float2 span=float2(side?v.size.z:v.size.x,v.size.y);
-            float2 pitch=k==2?float2(1.77,3.72):k==12?float2(3.42,3.05):float2(2.91,3.32);
+            float2 pitch=k==2?float2(1.77,3.5):k==40?float2(2.6,3.5):k==12?float2(3.42,3.05):float2(2.91,3.32);
             float2 q=(wall/span+float2(.5,0))*max(float2(1),round(span/pitch));
-            float2 frame=(k==2?float2(.468,.412):float2(.259,.3))-abs(fract(q)-.5);
-            float aa=clamp(dist*.000176,.009,.48);
+            float2 frame=(k==2?float2(.468,.412):k==40?float2(.472,.291):float2(.259,.3))-abs(fract(q)-.5);
+            float footprint=max(fwidth(q.x),fwidth(q.y));
+            float aa=clamp(.52*footprint,.009,.48);
             float mask=smoothstep(-aa,aa,min(frame.x,frame.y));
             float3 glass=mix(float3(.085,.142,.19),float3(.38,.526,.615),random2(floor(q))*.48+max(.0,-ray.y)*.42);
+            float coverage=k==2?.771:k==40?.549:.311;
+            mask=mix(mask,coverage,smoothstep(.44,1.25,footprint));
+            if(k==2||k==40) {
+                float sky=saturate(reflect(ray,n).y*.85+.36);
+                glass=mix(glass,v.color*float3(.78,.9,1.04),.36+.47*sky);
+                if(k==40) c=mix(c,float3(.84,.821,.744),.69);
+            }
             c=mix(c,glass,mask);
             ao=.71+.29*smoothstep(0.,6.,v.local.y);
         }
@@ -186,6 +420,17 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         c*=(1.+.16*coarse+.09*grain+.083*furrow*(1.-smoothstep(420.,1780.,dist)))*mix(.72,1.,smoothstep(.5,3.,edge));
     } else if(k==35) {
         if(abs(fract(v.local.x/3.1)-.5)<.018 && abs(v.local.z)>1.)c=float3(.87);
+    } else if(k==42 || k==43) {
+        float edge=v.size.x*.5-abs(v.local.x);
+        float curb=1.-smoothstep(1.67,1.94,edge);
+        float joint=smoothstep(.93,.995,fract(v.local.z/3.12));
+        float center=(k==43 && abs(v.local.x)<.165) ? 1.:0.;
+        float paintFade=1.-smoothstep(650.,1640.,dist);
+        c=mix(c,float3(.61,.588,.54)-.054*joint,curb);
+        float repairs=smoothstep(.48,.64,noise2(p.xz/18.));
+        float worn=cos(v.local.x*2.15)*(1.-curb)*paintFade;
+        c=mix(c,float3(.90,.795,.44),center*paintFade)+.042*grain+.025*worn-.043*repairs;
+        if(curb>.5) c=hardscape(v.local.xz,c,length(fwidth(v.local.xz)));
     } else if(k>=28 && k<=33) {
         float x=abs(v.local.x),edge=v.size.x*.5;
         float wear=fract(v.local.z/10.);
@@ -209,8 +454,12 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         if(x<.105 && v.size.x>7.)c=float3(.96,.78,.43);
         if(v.size.x>6.1 && abs(x-v.size.x*.44)<.113)c=float3(.91,.903,.84);
     } else if(k==7) {
-        if(fract(v.local.z*1.26)<.39)c*=.54;
-        if(abs(abs(v.local.x)-.82)<.109)c=float3(.85,.82,.74);
+        float aa=length(fwidth(v.local.xz));
+        float2 q=abs(v.local.xz);
+        float sleeper=step(fract(v.local.z*1.53),.39)*(1.-smoothstep(1.32,1.39,q.x));
+        c*=1.-.44*sleeper*(1.-smoothstep(.17,.88,aa));
+        float rail=1.-smoothstep(.06,.10+.4*min(aa,1.),abs(q.x-.72));
+        c=mix(c,float3(.84,.82,.735),rail*min(1.,.32/max(.002,aa)))+.1*grain;
     }
     float3 indirect=float3(.465,.535,.649)*(.85+.15*n.y);
     float3 direct=float3(.86,.801,.689)*lit*max(0.,dot(n,sun));
@@ -222,6 +471,6 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         c=mix(float3(.106,.315,.375)+.06*f+.03*b,skyColor(r),.076+.56*pow(1.-saturate(-ray.y),3.));
         c=(c+float3(1,.83,.54)*pow(max(0.,dot(r,sun)),270.))*(.58+.42*lit);
     }
-    float haze=max(smoothstep(9400.,13800.,dist),1.-exp(-dist*mix(.000119,.000049,smoothstep(650.,2100.,cam.eye.y))));
+    float haze=max(smoothstep(9400.,13800.,mix(dist,length(rel.xz),streaming)),1.-exp(-dist*mix(.000119,.000049,smoothstep(650.,2100.,cam.eye.y))));
     return float4(mix(c,skyColor(ray),haze),1);
 }

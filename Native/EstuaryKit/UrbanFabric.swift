@@ -1,0 +1,474 @@
+import Foundation
+import simd
+
+/// The metropolitan catchment is too large to materialize all the rooms,
+/// yards and shops in a million parcels. Here one persistent street frontage
+/// represents a house, apartment building or a short attached terrace.
+enum UrbanFabric {
+    private struct Key: Hashable {
+        let x, z, mesh: Int
+    }
+    private struct Wall {
+        let a,axis,inward: Point
+        let length,margin: Double
+        let age: Int
+    }
+    private struct Part {
+        let origin, size, tint, skew: SIMD4<Float>
+    }
+    /// One instanced house uses a hip roof with a continuous ridge
+    /// instead of a stack of overlapping boxes. The lot sets its pitch.
+    static func installMeshes(to bytes: inout Data,directory d: inout Directory) {
+        typealias V = SIMD3<Float>
+        var data = [Float]()
+        func face(_ a: V,_ b: V,_ c: V) {
+            var n = simd_normalize(simd_cross(b-a,c-a))
+            if simd_dot(n,(a+b+c)/3-V(0,0.38,0))<0 { n = -n }
+            for p in [a,b,c] { data.append(contentsOf:[p.x,p.y,p.z,n.x,n.y,n.z,0]) }
+        }
+        let pos = [V(-0.5,0,-0.5),V(0.5,0,-0.5),V(0.5,0,0.5),V(-0.5,0,0.5)]
+        let e = pos.map { $0+V(0,0.74,0) }
+        for i in 0..<4 {
+            let j = (i+1)%4
+            face(pos[i],pos[j],e[i])
+            face(e[i],pos[j],e[j])
+        }
+        let l = V(-0.29,1,0), r = V(0.29,1,0)
+        face(e[0],e[1],l); face(l,e[1],r); face(e[1],e[2],r)
+        face(e[2],e[3],r); face(r,e[3],l); face(e[3],e[0],l)
+        d.meshes["residence"] = .init(offset:bytes.store(data),count:data.count/7)
+    }
+
+    /// Jobs also attract mid-rise strips. Restrict the tallest buildings
+    /// to a much narrower ellipse at each employment node. The long axis
+    /// models the lakeshore, valley, railway or peninsula that shaped it.
+    private static func skyline(_ m: MetroScale,_ world: Point,_ u: Point,_ v: Point) -> Double {
+        let widths = [770.0,870,660,510,830,755,545,775,825]
+        let lengths = [2060.0,810,1060,1230,1050,1220,1380,980,2590]
+        let shoulders = [0.29,0.53,0.38,0.42,0.90,0.77,0.53,0.48,0.65]
+        var peak = 0.0
+        for (i,c) in m.centers.enumerated() {
+            let delta = world-c
+            if simd_length_squared(delta)>28e6 { continue }
+            let x = simd_dot(delta,u)/widths[m.profile], z = simd_dot(delta,v)/lengths[m.profile]
+            let strength = i==0 ? 1:i<3 ? shoulders[m.profile]:0.39
+            let shape = (x*x+z*z)*(i==0 ? 1:1.91)
+            peak = max(peak,strength/(1+shape*shape))
+        }
+        return peak
+    }
+
+    static func emit(_ tile: CruiseColumn,_ map: Landscape,roads: [RoadEdge],addresses: [Address],
+                     to bytes: inout Data,directory d: inout Directory) -> Int {
+        let m = tile.metro, origin = tile.origin, half = CruiseColumn.width/2
+        let u = Point(cos(m.angle),sin(m.angle)), v = Point(-u.y,u.x)
+        let compact = m.profile==4 || m.profile==5
+        var mask = RoadReserve()
+        mask.airport = tile.airport
+        // A public avenue can receive a local street. Reserve the road
+        // footprint for crossings and exclude building foundations there.
+        var avenue = Clearing()
+        for edge in roads {
+            if edge.boulevard {
+                let n = max(1,Int(ceil(simd_distance(edge.a,edge.b)/12)))
+                for i in 0...n { avenue.reserve(edge.a+(edge.b-edge.a)*(Double(i)/Double(n)),28) }
+            } else { mask.add(edge.a,edge.b) }
+        }
+        for a in addresses { mask.add(a.point,a.point) }
+        for creek in map.creeks {
+            for i in stride(from:0.0,to:creek.length,by:32) {
+                mask.add(creek.point(i),creek.point(min(creek.length,i+32)))
+            }
+        }
+        // The detailed town surveys and their fields take precedence.
+        func reserved(_ p: Point) -> Bool {
+            if mask.contains(p) { return true }
+            for site in map.activeSites {
+                if abs(p.x-site.x)<site.w+35 && abs(p.y-site.z)<site.d+35 { return true }
+            }
+            return false
+        }
+        func owns(_ p: Point) -> Bool {
+            p.x >= -half && p.y >= -half && p.x<half && p.y<half
+        }
+        // Reconstruct only the narrow off-tile apron needed to complete
+        // lots whose streets cross an edge. Never clamp a road to the rim.
+        func height(_ p: Point) -> Double {
+            if max(abs(p.x),abs(p.y))<=half { return map.ground(p) }
+            return map.apronHeight(p)
+        }
+        var batches = [Key:[Part]](), order = [Key]()
+        func add(_ mesh: Int,_ p: Point,_ y: Double,_ yaw: Double,_ w: Double,_ h: Double,_ depth: Double,
+                 _ material: Int,_ color: Int,_ rise: Double = 0,_ cross: Double = 0) {
+            let k = Key(x:Int(floor(p.x/1024)),z:Int(floor(p.y/1024)),mesh:mesh)
+            if batches[k]==nil { order.append(k) }
+            let tint = SIMD4<Float>(Float(color>>16),Float(color>>8 & 255),Float(color & 255),0)/255
+            batches[k,default:[]].append(Part(origin:.init(Float(p.x),Float(y),Float(p.y),Float(yaw)),
+                size:.init(Float(w),Float(h),Float(depth),Float(material)),tint:tint,
+                skew:.init(0,0,Float(rise),Float(cross))))
+        }
+        let regional = d.regionalRail ?? RegionalRail()
+        let rail = MetroRail(tile,map,blocked:{ reserved($0) || regional.near($0) })
+        var access = regional.access
+        for line in rail.lines {
+            for i in line.stops { access.add(line.nodes[i].p) }
+        }
+        func track(_ p:Point) -> Bool { rail.near(p) || regional.near(p) }
+        d.metroRail = rail
+        var streets = avenue
+        let survey = CitySurvey(tile,map)
+        let graph = CitySurvey.Graph(survey,valid:{ a,b,_ in
+            // Ground access follows the actual triangle surface. Keep a
+            // small grade reserve for re-sampling after junction splits.
+            let length = simd_distance(a,b)
+            guard length>0.05 else { return true }
+            let n = max(1,Int(ceil(length/24)))
+            var h = height(a)
+            if h<0.65 || reserved(a) || regional.facilities.contains(a) { return false }
+            for k in 1...n {
+                let p = a+(b-a)*(Double(k)/Double(n))
+                let y = height(p)
+                if y<0.65 || abs(y-h)>0.067*length/Double(n) || reserved(p) || regional.facilities.contains(p) { return false }
+                h = y
+            }
+            return true
+        },available:{ !reserved($0) })
+        var civic = CivicBatch()
+        // In the metropolis the local street graph is only available now.
+        // Bridge the remaining gap from a concourse or loading lane to a
+        // real curb and keep that route clear when grants are occupied.
+        for stop in regional.stops where stop.name=="Union" || stop.role == .yard {
+            let origin = stop.passenger ? stop.at(0,-26):stop.at(18,94)
+            let out = stop.passenger ? -stop.side:stop.side
+            let y = stop.passenger ? height(origin)+0.24:stop.level-0.03
+            var choices = [(Double,Point)]()
+            for edge in graph.segments {
+                let ab = edge.b-edge.a
+                let q = edge.a+ab*min(1,max(0,simd_dot(origin-edge.a,ab)/simd_length_squared(ab)))
+                let distance = simd_distance(q,origin)
+                if distance>320 || distance<6 || simd_dot(q-origin,out)<distance*0.47 { continue }
+                if regional.facilities.contains(q) { continue }
+                choices.append((distance,q))
+            }
+            for (_,q) in choices.sorted(by:{ $0.0<$1.0 }).prefix(32) {
+                let planner = RoutePlanner(creeks:map.creeks,ground:height)
+                guard let route = planner.profile([origin,q],start:y,end:height(q)+0.28),
+                      !route.usesStructure, route.samples.allSatisfy({ p in
+                          !reserved(p.point) && !rail.near(p.point) &&
+                          !regional.shops.contains(where:{ simd_distance($0,p.point)<18 })
+                      }) else { continue }
+                for (a,b) in zip(route.samples,route.samples.dropFirst()) {
+                    let u = b.point-a.point
+                    let p = (a.point+b.point)/2
+                    avenue.reserve(p,11)
+                    civic.add("block",p,a.level-0.74,-atan2(u.x,u.y),9,0.74,simd_length(u)+0.16,
+                              stop.passenger ? 0xaeaa9e:0x585952,stop.passenger ? 52:5,rise:b.level-a.level)
+                }
+                break
+            }
+        }
+        // Keep regional woodlands. Compete for level, accessible recreation
+        // lots independently, so woodland noise never controls public access.
+        var candidates = [(Int,Point,Double,Double)]()
+        var sites = [Int:PublicSpace]()
+        for index in graph.occupied {
+            let b = survey.blocks[index], p = b.center
+            let f = b.field
+            if b.industry || regional.goods(p) || f.density<0.24 || b.park || b.seed%4 != 0 { continue }
+            let v = b.outline
+            let edges = v.indices.map { j in
+                PublicSpace.Edge(a:v[(j+v.count-1)%v.count].p,b:v[j].p,
+                                 margin:survey.roads[v[j].incoming].width/2+4)
+            }
+            let access = edges.contains { $0.margin>=9 }
+            guard let park = PublicSpace.fit(edges,center:p,seed:b.seed,jobs:f.jobs,density:f.density,
+                ground:height,blocked:{ reserved($0) || avenue.contains($0) || track($0) }) else { continue }
+            let space = min(1,park.width*park.depth/10000)
+            let score = Double(planKey(Point(8,6),b.seed))/4294967296
+                + (access ? 0.21:0) + 0.27*space + 0.20*f.density
+            candidates.append((index,p,score,491-172*f.density))
+            sites[index] = park
+        }
+        let selected = PublicSpace.winners(candidates)
+        for edge in graph.segments {
+            let a = edge.a, b = edge.b
+            let design = survey.roads[edge.road]
+            let width = edge.footpath ? 2.7:design.width
+            let run = simd_distance(a,b)
+            if !rail.lines.isEmpty {
+                let count = max(1,Int(ceil(run/11)))
+                for k in 0...count {
+                    let p = a+(b-a)*(Double(k)/Double(count))
+                    if rail.near(p) { streets.reserve(p,width/2+2.8) }
+                }
+            }
+            let n = max(1,Int(ceil(run/37)))
+            let step = (b-a)/Double(n)
+            let angle = -atan2(step.x,step.y)
+            let lateral = Point(cos(angle),sin(angle))*width/2
+            let length = run/Double(n)
+            var h = height(a)
+            for k in 1...n {
+                let end = a+step*Double(k), c = end-step/2, y = height(end)
+                if owns(c) {
+                    let bank = height(c+lateral)-height(c-lateral)
+                    let lift = max(0.265,height(c)-(h+y)*0.5+0.15)
+                    let rise = min(0.0699*length,max(-0.0699*length,y-h))
+                    let curb = width>10 ? 4.6:3.3
+                    let overlap = 1.3
+                    if edge.footpath {
+                        add(0,c,h+lift,angle,width,1,length+overlap,6,0xab997c,rise,bank)
+                    } else {
+                        add(0,c,h+lift,angle,width+curb,1,length+overlap,
+                            width>10 ? 43:42,width>10 ? 0x424648:0x535758,rise,bank)
+                    }
+                }
+                h = y
+            }
+        }
+        let roofs = [0x625f59,0x7c7468,0x54595d,0x918c7e,0x685949,0x755744,0x9b9084,0xa36850]
+        let walls = [0xc4b9a5,0xa49a8d,0xe2ddd0,0x9f9d93,0xa48975,0x887c71,0xb4afa5,0xdbd4c3]
+        let glass = [0x698691,0x456577,0x679299,0x778891,0x344d5c,0x8c9fa6]
+        var buildings = 0
+        for blockIndex in graph.occupied {
+            if selected.contains(blockIndex), let park = sites[blockIndex] {
+                if owns(park.center) {
+                    d.publicSpaces.append(park)
+                    park.emit(to:&civic,ground:height,blocked:{ reserved($0) || avenue.contains($0) || track($0) })
+                }
+                continue
+            }
+            let block = survey.blocks[blockIndex]
+            let poly = block.outline, p = block.center
+            let f = block.field, world = p+origin
+            let peak = skyline(m,world,u,v)*m.urbanWeight*fade(0.28,0.90,f.jobs)
+            let vertical = [0.33,0.14,0.24,0.21,0.17,0.154,0.25,0.23,0.45][m.profile]
+            let landmark = [386.0,294,302,276,255,216,287,304,437][m.profile]
+            let heightBias = [0.81,0.55,0.7,0.66,1.12,0.95,0.73,0.76,1.31][m.profile]
+            let blockSeed = block.seed
+            var rng = CitySurvey.Random(state:block.style)
+            func random() -> Double { rng.draw() }
+            func pick(_ palette:[Int]) -> Int { palette[Int(random()*Double(palette.count))] }
+            let rowColor = pick(roofs)
+            let palette = pick(walls)
+            let original = block.era==1
+            let yard = (original ? 1.2:2.6)+random()*(original ? 2.3:4.8)
+            let rhythm = (original ? 0.70:0.88)+random()*0.4
+            let vintage = random()
+            let industry = block.industry || regional.goods(p)
+            let walk = industry ? 0:access.strength(p)
+            let terrace = !industry && (compact || m.profile==8 || vintage<(original ? 0.51:0.18)) && f.density>0.49
+            let grain = f.density+0.18*walk+0.12*map.noise(world.x/870,world.y/780)
+            let level = (compact ? 1.0:0.69)*f.jobs
+            let baseStoreys = 1+floor(vintage*2+level*3)
+            let edges = poly.indices.map { i -> Wall in
+                let a = poly[(i+poly.count-1)%poly.count].p, b = poly[i].p
+                let axis = simd_normalize(b-a)
+                let road = survey.roads[poly[i].incoming]
+                return Wall(a:a,axis:axis,inward:Point(-axis.y,axis.x),length:simd_distance(a,b),
+                            margin:road.width/2+2,age:road.era)
+            }
+            if block.park {
+                let radius = min(140,edges.map { simd_distance($0.a,p) }.max() ?? 0)
+                for k in 0..<75 {
+                    rng.state = planKey(Point(-1,Double(k)),blockSeed)
+                    let t = random(), b = edges[k%edges.count]
+                    let q = p+(b.a+b.axis*(b.length*t)-p)*sqrt(random())
+                    if !owns(q) || reserved(q) || avenue.contains(q) || track(q) { continue }
+                    if edges.contains(where: {simd_dot(q-$0.a,$0.inward)<$0.margin+2}) { continue }
+                    let y = height(q)
+                    if y<1 || simd_distance(q,p)<min(15,radius*0.12) { continue }
+                    let h = 7+random()*13
+                    add(2,q,y-0.4,t*5,h*0.76,h,h*0.76,9,random()<0.5 ? 0x42592e:0x597140)
+                }
+                continue
+            }
+            // The two longest parallel frontages face away from each other.
+            // Wedges have a single street and taper into a garden.
+            let candidates = edges.indices.filter { abs(simd_dot(edges[$0].axis,block.direction))>0.999999 }
+            let primary = (candidates.isEmpty ? Array(edges.indices):candidates).max { edges[$0].length<edges[$1].length }!
+            let reverse = candidates.first { simd_dot(edges[$0].axis,edges[primary].axis) < -0.99999 }
+            for side in [primary,reverse].compactMap({ $0 }) {
+                let edge = edges[side], axis = edge.axis, normal = edge.inward
+                let angle = atan2(axis.y,axis.x)
+                if edge.length<19 { continue }
+                let row = Double(side)
+                rng.state = planKey(Point(row,-1),blockSeed)
+                let main = edge.age<=1
+                let shop = industry || random()<0.26*walk+0.68*peak+0.28*f.jobs+(main ? 0.21:0.035)*f.corridor
+                let typical = industry ? 50.0:shop ? 24.0:terrace ? 16.5:compact ? 19:24
+                let pressure = industry ? 0.2:shop ? 0.25+0.48*f.jobs:0.025+0.12*f.jobs
+                let inset = edge.margin+(shop || terrace ? 1.35:yard)
+                let depthLimit = reverse.map { rear in
+                    let opposite = edges[side==primary ? rear:primary]
+                    return simd_dot(opposite.a-edge.a,normal)*0.5-1.0
+                } ?? 55.0
+                let streetLine = edge.a+normal*inset
+                // Intersect the frontage with each of the other setbacks.
+                // A diagonal corner takes real land out of the adjacent lots.
+                var lo = 0.0, hi = edge.length
+                for wall in edges {
+                    let k = simd_dot(axis,wall.inward)
+                    let distance = wall.margin-simd_dot(streetLine-wall.a,wall.inward)
+                    if k>0.001 { lo = max(lo,distance/k) }
+                    if k < -0.001 { hi = min(hi,distance/k) }
+                }
+                let grants = CitySurvey.frontage(hi-lo,pitch:typical*rhythm,pressure:pressure,seed:rng.state)
+                for grant in grants {
+                    rng.state = grant.id
+                    guard random()<min(1,0.32+grain*1.22) else { continue }
+                    let replacement = grant.parents>1
+                    let tower = shop && !industry && random()<vertical*peak*(replacement ? 0.99:original ? 0.19:0.52)
+                    let heightZone = max(peak,0.66*f.jobs)*heightBias*m.urbanWeight
+                    let slot = grant.span
+                    let tight = terrace || shop || replacement
+                    let share = tight ? 0.9+0.09*random():0.61+0.24*random()
+                    let wide = min(slot*share,tower ? 48:industry ? 69:replacement ? 52:shop ? 39:23)
+                    let start = streetLine+axis*(lo+(grant.lo+grant.hi)*0.5)
+                    let setback = tight ? random()*0.62:random()*2.2
+                    var depth = depthLimit-inset
+                    for wall in edges {
+                        let k = simd_dot(normal,wall.inward)
+                        if k>=0 { continue }
+                        let clearance = simd_dot(start-wall.a,wall.inward)-wall.margin
+                            - abs(simd_dot(axis,wall.inward))*wide/2
+                        depth = min(depth,clearance/(-k))
+                    }
+                    depth -= setback
+                    if depth<8 || wide<6 { continue }
+                    let maxDepth = industry ? 55.0:shop || replacement ? 40:terrace ? 23:21
+                    let deep = min(depth*(tight ? 0.79+random()*0.19:0.64+random()*0.24),maxDepth)
+                    let foot = start+normal*(deep/2+setback)
+                    if !owns(foot) || reserved(foot) || avenue.contains(foot) { continue }
+                    let dx = axis*wide/2, dz = normal*deep/2
+                    if !rail.lines.isEmpty || !regional.links.isEmpty {
+                        let bounds = [foot,foot-dx-dz,foot+dx-dz,foot-dx+dz,foot+dx+dz,
+                                      foot-dx,foot+dx,foot-dz,foot+dz]
+                        if bounds.contains(where:regional.near) { continue }
+                        if bounds.contains(where:rail.near) {
+                            // Retain the cadastral footprint as a paved arcade
+                            // or a planted verge below an elevated alignment.
+                            let a = height(foot-dx-dz), b = height(foot+dx-dz)
+                            let c = height(foot+dx+dz), e = height(foot-dx+dz)
+                            let rise = (c+e-a-b)/2, bank = (c+b-a-e)/2
+                            let base = (a+b+c+e)/4+0.106-rise/2
+                            if max(a,b,c,e)-min(a,b,c,e)<1.7 {
+                                let civicSite = rail.station(foot)
+                                let color = civicSite ? 0xc0b6a2:0x8a9b6d
+                                civic.add("surface",foot,base,angle,wide,1,deep,color,civicSite ? 52:4,
+                                          rise:rise,bank:bank)
+                                if min(wide,deep)>13 {
+                                    let q = foot-dz*0.68
+                                    if !rail.near(q) {
+                                        civic.add("crown",q,height(q)-0.24,angle,7.8,10,7.8,0x5b7c47,9)
+                                        civic.add("bench",q+axis*3.3,height(q)+0.16,angle,2.4,1.3,1.1,0x6a4e36,0,1)
+                                    }
+                                }
+                            }
+                            continue
+                        }
+                    }
+                    let h0 = height(foot-dx-dz), h1 = height(foot+dx-dz)
+                    let h2 = height(foot+dx+dz), h3 = height(foot-dx+dz)
+                    let low = min(h0,h1,h2,h3), high = max(h0,h1,h2,h3)
+                    if low<1 || high-low>3.6 { continue }
+                    var h = industry ? 7+random()*9:3.2*(baseStoreys+floor(random()*1.58))+0.5
+                    let apartment = shop || replacement || (grain>0.55 && random()<f.jobs*0.6+(compact ? 0.31:0.08))
+                    if apartment && !industry {
+                        let addition = replacement ? 5.0:1.0
+                        h = 7+floor(random()*random()*(addition+heightZone*14)+baseStoreys*0.6)*3.25
+                    }
+                    if !industry && !tower {
+                        // Inherited low houses persist between larger, newer
+                        // buildings. Heights are still capped by the airfield.
+                        let floors = apartment ? 3+Double(blockSeed%4):1
+                        h += floor(walk*floors+0.5)*3.25
+                    }
+                    if tower { h = 46+pow(random(),2.28)*(landmark-46)*(0.28+0.72*peak) }
+                    var ceiling = Double.infinity
+                    if let airport = tile.airport {
+                        let q = simd_abs(airport.local(foot))
+                        if q.y<1220 && q.x<7100 {
+                            ceiling = airport.elevation+11+max(0,q.x-2310)*0.028-high
+                            if ceiling<5 { continue }
+                            h = min(h,ceiling)
+                        }
+                    }
+                    let material = tower ? (random()<0.71 ? 2:40):apartment ? 19:41
+                    let paint = tower ? pick(glass):apartment ?
+                        (random()<0.44 && !replacement ? palette:pick(walls)):(random()<0.55 ? rowColor:pick(roofs))
+                    let gable = !apartment && !industry && (rng.state & 3 != 0)
+                    // A full street wall can survive when the upper
+                    // building steps back. Keep every stage inside its lot.
+                    let stepped = tower && h>92 && min(wide,deep)>15 && random()<0.64
+                    if stepped {
+                        let ledge = min(38,h*(0.14+0.18*random()))
+                        let shoulder = h*(0.64+0.22*random())
+                        let scale = 0.79+0.16*random()
+                        let rear = normal*deep*(1-scale)*0.34
+                        let stone = original && random()<0.56
+                        let shell = stone ? palette:paint
+                        let skin = stone ? 19:material
+                        add(4,foot,low-0.23,angle,wide,ledge+high-low+0.23,deep,19,palette)
+                        add(4,foot+rear,high+ledge-0.1,angle,wide*scale,shoulder-ledge+0.1,deep*scale,skin,shell)
+                        add(4,foot+rear,high+shoulder-0.1,angle,wide*scale*0.84,h-shoulder+0.1,deep*scale*0.84,skin,shell)
+                    } else {
+                        add(tower || h>44 ? 4:gable ? 3:1,foot,low-0.23,angle,wide,h+high-low+0.23,deep,material,paint)
+                    }
+                    buildings += 1
+                    if replacement && !tower && h>10 && h+1.8<ceiling {
+                        // Express the former narrow titles in the
+                        // separate workshop roofs of a joined lot.
+                        let bay = wide/Double(grant.parents)
+                        for k in 0..<grant.parents {
+                            let center = foot+axis*((Double(k)+0.5)*bay-wide/2)
+                            add(1,center,high+h-0.05,angle,bay*0.83,1.45,deep*0.62,6,0x898985)
+                        }
+                    }
+                    if tower {
+                        let trim = pick(walls)
+                        if !stepped && random()<0.68 && wide*1.07<slot && deep*1.06<depth {
+                            let podium = min(14,h*0.24)
+                            add(4,foot,low-0.25,angle,wide,podium+high-low,deep,19,trim)
+                        }
+                        if h>86 && h+min(21,h*0.093)<ceiling && random()<0.58 {
+                            let cap = min(21,h*0.093)
+                            add(4,foot,high+h-0.1,angle,wide*0.62,cap,deep*0.52,40,paint)
+                            if h>190 && h+cap+0.139*h<ceiling && random()<0.37 {
+                                add(4,foot,high+h+cap-0.2,angle,2.3,0.139*h,2.3,6,0xd5d0c2)
+                            }
+                        } else if h+4<=ceiling {
+                            add(4,foot,high+h-0.1,angle,wide*0.38,4,deep*0.47,6,trim)
+                        }
+                    }
+                    if (industry || shop) && depth-deep>8 && wide>12 {
+                        let space = min(13,depth-deep-1)
+                        let court = foot+normal*(deep+space)/2
+                        let slope = height(court+normal*space/2)-height(court-normal*space/2)
+                        let bank = height(court+dx)-height(court-dx)
+                        if abs(slope)<0.59 && abs(bank)<1.0 && !track(court) && !avenue.contains(court) {
+                            civic.add("surface",court,height(court)+0.135-slope/2,angle,wide,1,space,
+                                      industry ? 0x777672:0x989388,53,1,rise:slope,bank:bank)
+                        }
+                    }
+                    if !industry && !shop && depth-deep>7 && random()<(shop ? 0.39:0.75) {
+                        let tree = foot+normal*(deep*0.5+4.3)
+                        // The lot owns its garden even if its tree
+                        // extends just past the square boundary.
+                        if !avenue.contains(tree) && !track(tree) { add(2,tree,height(tree)-0.3,angle,8.8,7+random()*7,8.8,9,random()>0.5 ? 0x44603a:0x5d743e) }
+                    }
+                }
+            }
+        }
+        // Keep towers, podiums and caps together until full haze.
+        let meshes = ["surface","block","crown","residence","block"]
+        for k in order {
+            let parts = batches[k]!
+            d.draws.append(.init(x:Float(k.x*1024+512),z:Float(k.z*1024+512),mesh:meshes[k.mesh],
+                level:0,offset:bytes.store(parts),count:parts.count,global:false,skyline:k.mesh==4))
+        }
+        rail.emit(streets,ground:height,kit:&civic,bytes:&bytes,directory:&d)
+        civic.write(to:&bytes,directory:&d)
+        return buildings
+    }
+}

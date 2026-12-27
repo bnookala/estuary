@@ -122,6 +122,7 @@ enum RoadForm {
 struct RoadEdge {
     let a, b: Point
     let form: RoadForm
+    var boulevard = false
 }
 enum LandUse: String {
     case detached, row, apartment, mixed, office, industry, civic, farm
@@ -143,6 +144,7 @@ struct DistrictPlan {
     let halfWidth, halfDepth: Double
     let hubs: [Point]
     let phase: Double
+    private var valleyOffsets = [Double]()
 
     init(_ s: Directory.Stop,_ profile: SettlementProfile,_ width: Double,_ depth: Double,_ phase: Double,_ shift: Double) {
         site = s
@@ -174,6 +176,35 @@ struct DistrictPlan {
     }
     private static func signOf(_ x: Double) -> Double { x<0 ? -1:1 }
 
+    // Sample cross-sections of the unmodified hillside. A lower cut and
+    // gentler side slopes justify moving the whole settlement sideways.
+    // Smooth the alternatives twice before projecting collectors and lots,
+    // keeping the same alignment in the housing and activity calculations.
+    mutating func fitValley(ground: (Point) -> Double) {
+        guard site.geo=="hills" || site.geo=="mountains" else { return }
+        let n = max(8,Int(halfWidth/92))
+        var shifts = [Double]()
+        for i in 0...n {
+            let x = halfWidth*(2*Double(i)/Double(n)-1)
+            let center = site.center+Point(x,valley(x))
+            var best = Double.infinity, shift = 0.0
+            for k in -4...4 {
+                let z = Double(k)*31
+                let p = center+Point(0,z), step = Point(0,57)
+                let up = ground(p+step), down = ground(p-step)
+                let earth = abs(ground(p)-site.elevation(p))
+                let cost = earth+0.63*abs(up-down)+0.0014*z*z
+                if cost<best { best = cost; shift = z }
+            }
+            shifts.append(shift)
+        }
+        for _ in 0..<2 {
+            let old = shifts
+            for i in 1..<n { shifts[i] = (old[i-1]+2*old[i]+old[i+1])*0.25 }
+        }
+        valleyOffsets = shifts
+    }
+
     // In the hills the centres follow the old valley road. Fade to a
     // straight tangent where the road joins its regional approach.
     func valley(_ x: Double) -> Double {
@@ -184,7 +215,12 @@ struct DistrictPlan {
         case "harbour_fingers": z = 54*sin(x*0.0061+phase)
         default: return 0
         }
-        return z*fade(halfWidth,halfWidth*0.66,abs(x))
+        let fadeOut = fade(halfWidth,halfWidth*0.66,abs(x))
+        if valleyOffsets.isEmpty || fadeOut==0 { return z*fadeOut }
+        let n = valleyOffsets.count-1
+        let u = (x/halfWidth+1)*Double(n)/2
+        let i = max(0,min(n-1,Int(u)))
+        return (z+blend(valleyOffsets[i],valleyOffsets[i+1],u-Double(i)))*fadeOut
     }
 
     func evaluate(_ p: Point) -> (activity: Double, cover: Double, distance: Double) {

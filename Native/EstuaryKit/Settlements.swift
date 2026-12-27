@@ -29,7 +29,7 @@ final class Settlements {
     private var state: UInt32 = 0
     private var batches: [Tile:[Float]] = [:]
     private var order = [Tile]()
-    private var drives = [(Point,Point,Double,Double,RoadForm,Bool)]()
+    private var drives = [(Point,Point,Directory.Stop,Double,RoadForm,Bool)]()
     private var outward = [Point:Point]()
     private struct Fringe {
         let site: Directory.Stop
@@ -38,7 +38,15 @@ final class Settlements {
         let seed: UInt32
     }
     private var fringe = [Fringe]()
-    private var forms = [Point:[Point:RoadForm]]()
+    private(set) var buildingsByLot = [BuildingPlan]()
+    private var pending = [BuildingPlan]()
+    private var localStops = [Point]()
+    private var railway = RegionalRail()
+    private var crossings = RailCrossings()
+    private var publicSpaces = [PublicSpace]()
+    private var portSeed: UInt32 = 0
+    private var outskirtsEdges = [(Directory.Stop,[RoadEdge])]()
+    private var planSeed: UInt32 { s.i==0 ? portSeed:(map.cruise?.seed ?? map.seed) ^ UInt32(s.i*21859) }
     private(set) var roads = [RoadEdge]()
     private(set) var addresses = [Address]()
     private let profiles: [String:SettlementProfile]
@@ -64,6 +72,7 @@ final class Settlements {
         portGround = port
         self.profiles = profiles
         self.map = map
+        reservation.airport = map.airport
         s = map.sites[0]
     }
     private func rand() -> Double {
@@ -76,22 +85,54 @@ final class Settlements {
     private func color(_ a: [Int]) -> Int { a[Int(rand()*Double(a.count))] }
     private func part(_ mesh: String,_ p: Point,_ y: Double,_ w: Double,_ h: Double,_ d: Double,
                       _ tint: Int,_ kind: Int = 0,_ level: Int = 0,_ angle: Double = 0,
-                      _ rise: Double = 0,_ left: Double = 0,_ right: Double = 0,_ cross: Double = 0) {
+                      _ rise: Double = 0,_ left: Double = 0,_ right: Double = 0,_ cross: Double = 0,party: Int = 0) {
         let tile = Tile(mesh:mesh,i:Int(floor(p.x/1024)),j:Int(floor(p.y/1024)),level:level)
         if batches[tile] == nil { order.append(tile) }
         let c = SIMD3<Float>(Float(tint >> 16),Float((tint >> 8)&255),Float(tint&255))/255
         let data: [Float] = [Float(p.x),Float(y),Float(p.y),Float(angle),Float(w),Float(h),Float(d),Float(kind),
-                             c.x,c.y,c.z,Float(rand()),Float(left),Float(right),Float(rise),Float(cross)]
+                             c.x,c.y,c.z,party==0 ? Float(planKey(p,UInt32(kind)))/4294967296:-Float(party),Float(left),Float(right),Float(rise),Float(cross)]
         batches[tile,default:[]].append(contentsOf:data)
     }
     private func line(_ a: Point,_ b: Point,_ w: Double,_ y: Double,_ end: Double,_ tint: Int,
-                      _ kind: Int,_ h: Double = 0,_ extra: Double = 0) {
+                      _ kind: Int,_ h: Double = 0,_ extra: Double = 0,_ cross: Double = 0) {
         let dir = b-a
         if kind==5 || kind==7 || (28...33).contains(kind) {
             let mode: Alignment = kind==7 ? .railway:.road
             if abs(end-y)>mode.grade*simd_length(dir)+1e-6 { validGrades = false }
         }
-        part(h>0 ? "block":"surface",(a+b)/2,y,w,h>0 ? h:1,simd_length(dir)+extra,tint,kind,0,-atan2(dir.x,dir.y),end-y)
+        part(h>0 ? "block":"surface",(a+b)/2,y,w,h>0 ? h:1,simd_length(dir)+extra,tint,kind,0,-atan2(dir.x,dir.y),end-y,0,0,cross)
+    }
+
+    // Match the cross-fall of the street to the same surface as the
+    // frontage. Split long grades to resolve changes in vertical curvature.
+    private func fittedStrip(_ a: Point,_ b: Point,_ w: Double,_ lift: Double,_ tint: Int,
+                             _ kind: Int,_ extra: Double = 0,_ depth: Double = 0) {
+        guard simd_distance_squared(a,b)>1e-6 else { return }
+        let axis = simd_normalize(b-a), right = Point(axis.y,-axis.x)
+        let begin = a-axis*extra*0.5, finish = b+axis*extra*0.5
+        let n = s.relief == nil ? 1:max(1,Int(ceil(simd_distance(begin,finish)/68)))
+        for i in 0..<n {
+            let u = lerp(begin,finish,Double(i)/Double(n))
+            let v = lerp(begin,finish,Double(i+1)/Double(n))
+            let cross = simd_dot(s.streetSlope((u+v)/2),right)*w
+            line(u,v,w,s.elevation(u)+lift,s.elevation(v)+lift,tint,kind,depth,0,cross)
+        }
+    }
+
+    private func groundPlate(_ p: Point,_ w: Double,_ d: Double,_ yaw: Double,
+                             _ tint: Int,_ kind: Int,_ lift: Double) {
+        let slope = s.streetSlope(p)
+        let rise = simd_dot(slope,Point(-sin(yaw),cos(yaw)))*d
+        let cross = simd_dot(slope,Point(cos(yaw),sin(yaw)))*w
+        part("surface",p,s.elevation(p)+lift-rise*0.5,w,1,d,tint,kind,0,yaw,rise,0,0,cross)
+    }
+
+    // Buildings remain plumb. Grade a footing to the uphill corner,
+    // extending its downhill face to meet the lowest corner of the lot.
+    private func foundation(_ p: Point,_ yaw: Double,_ w: Double,_ d: Double) -> (low: Double, high: Double) {
+        let a = offset(p,yaw,w/2,d/2), b = offset(p,yaw,-w/2,d/2)
+        let corners = [s.elevation(a),s.elevation(b),s.elevation(2*p-a),s.elevation(2*p-b)]
+        return (corners.min()!-0.06,corners.max()!+0.17)
     }
     private func tree(_ p: Point,_ h: Double,_ level: Int = 1) {
         let y = map.ground(p)
@@ -110,21 +151,22 @@ final class Settlements {
         let form: RoadForm = outer && type == .street && !snow ? .farm:type
         links[a,default:[]].insert(b)
         links[b,default:[]].insert(a)
-        forms[a,default:[:]][b] = form
-        forms[b,default:[:]][a] = form
         roads.append(RoadEdge(a:a,b:b,form:form))
         streets += 1
-        let start = s.elevation(a), end = s.elevation(b), w = form.width
+        let saved = state
+        state = planKey(a,planKey(b,planSeed))
+        defer { state = saved }
+        let w = form.width
         let rural = form == .farm, narrow = w<6
         let curb = rural ? 0x938567:snow ? 0xd6dbd9:sand ? 0xb2a07e:0xaca99c
         let lift = 0.18+Double(form.tier.rawValue)*0.061
-        line(a,b,w+(narrow ? 1.1:4.5),start+0.128,end+0.128,curb,6,0,w)
-        line(a,b,w,start+lift,end+lift,rural ? 0xa59474:narrow ? 0x9d9081:asphalt,form.material,0,w*0.94)
+        fittedStrip(a,b,w+(narrow ? 1.1:4.5),0.128,curb,6,w)
+        fittedStrip(a,b,w,lift,rural ? 0xa59474:narrow ? 0x9d9081:asphalt,form.material,w*0.94)
         if narrow { return }
         let yaw = atan2(b.y-a.y,b.x-a.x), length = simd_distance(a,b)
         if form == .divided {
             let u = lerp(a,b,10/length), v = lerp(b,a,10/length)
-            line(u,v,2.4,s.elevation(u)+lift,s.elevation(v)+lift,0x70814a,4,0.24)
+            fittedStrip(u,v,2.4,lift,0x70814a,4,0,0.24)
             for i in stride(from:20.0,to:length-15,by:26) { tree(offset(a,yaw,i,-w/2-3),8) }
         }
         let bus = form.tier == .collector && profile.population>14000 &&
@@ -135,7 +177,7 @@ final class Settlements {
             part("block",offset(p,yaw,0,0.71),s.elevation(p),4,2.65,0.13,0x547680,0,1,yaw)
             part("block",p,s.elevation(p)+2.65,4.4,0.19,2.1,0xd68a35,0,1,yaw)
         }
-        if length>28 && (bus || rand()<(w>10 ? 0.23:0.045)) { drives.append((a,b,start+lift+0.05,end+lift+0.05,form,bus)) }
+        if length>28 && (bus || rand()<(w>10 ? 0.23:0.045)) { drives.append((a,b,s,lift+0.05,form,bus)) }
         if w>10 || rand()<0.35 {
             for k in stride(from:16.0,to:length-10,by:37) {
                 let q = offset(a,yaw,k,w/2+1.3)
@@ -146,7 +188,10 @@ final class Settlements {
 
     @discardableResult
     private func house(_ p: Point,_ angle: Double,_ w: Double,_ d: Double,_ proposedFloors: Int,
-                       _ style: String,_ step: Double = 0,_ tint: Int? = nil) -> Double {
+                       _ style: String,_ step: Double = 0,_ tint: Int? = nil,party: Int = 0,history: FrontageHistory? = nil) -> Double {
+        let saved = state
+        state = planKey(p,planSeed)
+        defer { state = saved }
         let floors = min(proposedFloors,profile.limit)
         let use: LandUse
         switch style {
@@ -158,36 +203,121 @@ final class Settlements {
         case "row": use = .row
         default: use = .apartment
         }
-        addresses.append(Address(point:p,site:s.i,use:use,floors:floors,access:frontageRoad.tier))
+        if s.i != 0 {
+            addresses.append(Address(point:p,site:s.i,use:use,floors:floors,access:frontageRoad.tier))
+            buildings += 1
+        }
         let tower = style=="tower" || style=="office", home = style=="gable" || style=="hip"
         let walls = sand ? [0xf0d5ac,0xd6ac7c,0xc78655,0xe5b47d] :
             tower ? [0x63959a,0x6d8792,0x48727c,0x6e8eaf,0x456e86] :
             id=="lane_grid" ? [0xa77155,0xbb8369,0x935d48,0xe5d2b6,0xcbbdaf,0xcfb88d,0x929e97] :
             [0xe4ddcc,0xc1b39e,0xe9d7bd,0xd5cfc8,0xbfaa99,0xc8c5b7,0xd9bfb1]
-        let traditional = !tower && !sand && !snow && id != "lane_grid" && fabric == .market
-        let facade = tint ?? color(traditional ? [0xaa7357,0xc18867,0xc6a581,0xdcbfa2,0xe0d0bb]:walls)
+        let traditional = !tower && !sand && !snow && (history?.retained ?? (fabric == .market))
+        let mill = history?.mill == true
+        let batch = history?.finish ?? 0
+        let streetColor = mill ? [0x9a5842,0xae6e51,0x875441,0xb48166][batch]:
+            traditional ? [0xab7157,0xc18867,0xc6a581,0xdcbfa2][batch]:walls[batch]
+        let repeatFinish = history != nil && !tower && style != "industry" && rand()<0.71
+        let facade = tint ?? (repeatFinish ? streetColor:color(traditional ? [0xaa7357,0xc18867,0xc6a581,0xdcbfa2,0xe0d0bb]:walls))
         let h = Double(floors)*(tower ? 3.5:3.19)
-        let rise = abs(s.grade)*(abs(w*sin(angle))+abs(d*cos(angle)))
-        let y = s.elevation(p)+0.17+rise/2+step
+        let pad = foundation(p,angle,w,d)
+        let y = pad.high+step
         let kind = style=="industry" ? 13:tower ? 2:home ? 12:id=="lane_grid" || traditional ? 1:19
-        buildings += 1
-        if step==0 { part("block",p,y-rise-0.19,w+0.26,rise+0.19,d+0.26,0x968e82,6,0,angle) }
-        part("block",p,y,w,h,d,facade,kind,0,angle)
-        if home {
-            let warm = sand || steep || s.geo=="islands" || s.geo=="beach"
-            let roof = snow ? 0xe9edf1 : warm ? color([0xc16d4a,0x934a39,0xb45b42]) : color([0x655f5a,0x625c5c,0x82726b,0x595d62])
-            part(style,p,y+h,w+0.86,snow ? 4:3.19,d+1,roof,3,0,angle)
+        if step==0 { part("block",p,pad.low,w+0.26,y-pad.low,d+0.26,0x968e82,6,0,angle) }
+        let pitched = home || (!mill && !sand && (style=="row" || style=="shop") && floors<=4 &&
+                               rand()<(snow ? 0.93:traditional ? 0.73:0.42))
+        var cap = p, width = w, depth = d, terrace = h
+        if tower && floors>=9 {
+            // Street wall, setback, shaft and sometimes a stepped crown.
+            // Each mass sits on the one below with the same floor datum.
+            let plinth = Double(min(5,2+Int(4*rand())))*3.5
+            let stone = color([0xb9a997,0xbcc1be,0x929a9c,0xd1c9b4,0xa48672])
+            part("block",p,y,w,plinth,d,stone,19,0,angle,party:party)
+            part("block",p,y+plinth-0.52,w+0.43,0.52,d+0.45,linen,6,0,angle)
+            width = w*(0.68+0.24*rand())
+            depth = d*(0.66+0.21*rand())
+            cap = offset(p,angle,(w-width)*(rand()-0.5)*0.74,-(d-depth)*0.21)
+            let crown = floors>=17 && rand()<0.63 ? Double(2+Int(rand()*4))*3.5:0
+            let glass = rand()<0.54 ? 2:40
+            part("block",cap,y+plinth,width,h-plinth-crown,depth,facade,glass,0,angle)
+            if crown>0 {
+                width *= 0.81
+                depth *= 0.77
+                part("block",cap,y+h-crown,width,crown,depth,facade,glass,0,angle)
+            }
+        } else if history?.division != nil && !pitched && floors >= 5 {
+            // Keep the old street wall below a later recessed addition.
+            let podium = Double(min(4,floors-2))*3.19
+            terrace = podium
+            part("block",p,y,w,podium,d,streetColor,1,0,angle,party:party)
+            part("block",p,y+podium-0.4,w+0.35,0.4,d+0.35,linen,6,0,angle)
+            depth = d*0.74
+            width = w*0.89
+            cap = offset(p,angle,0,-d*0.09)
+            part("block",cap,y+podium,width,h-podium,depth,facade,kind,0,angle)
+        } else {
+            part("block",p,y,w,h,d,facade,kind,0,angle,party:home ? 0:party)
+        }
+        if mill && !tower && history?.retained == true {
+            // Daylight roof and the occasional surviving boiler stack.
+            part("sawtooth",p,y+h,w,3.3,d,0x76665c,3,0,angle)
+            if rand()<0.14 {
+                let chimney = offset(p,angle,-0.31*w,-0.24*d)
+                part("drum",chimney,y+h,2.6,14,2.6,0x8d4d36,1,0,angle)
+                part("drum",chimney,y+h+14,2.95,0.7,2.95,iron,0,0,angle)
+            }
+        } else if pitched {
+            let warm = steep || s.geo=="islands" || s.geo=="beach" || id=="boulevard_cuts"
+            let roof = snow && rand()<0.63 ? 0xe2e7e5:warm ? color([0xc16d4a,0x934a39,0xb45b42]):
+                (repeatFinish ? [0x4e5156,0x754f43,0x746964,0x455465][history?.roof ?? 0]:
+                 color([0x555452,0x6a5352,0x82726b,0x4c5762,0x894f38,0x505257]))
+            let form = home ? style:rand()<0.62 ? "gable":"hip"
+            if let seam = history?.division, !home && abs(seam)<w/2-4 {
+                for (a,b) in [(-w/2,seam),(seam,w/2)] {
+                    let q = offset(p,angle,(a+b)/2,0)
+                    part("gable",q,y+h,b-a,min(3.8,(b-a)*0.29),d+0.7,roof,3,0,angle)
+                }
+            } else {
+                part(form,p,y+h,w+0.64,min(snow ? 4.8:3.8,w*0.27),d+0.73,roof,3,0,angle)
+            }
             if rand()<0.61 { part("block",offset(p,angle,w/4,d*0.17),y+h,1,3.8,1.26,0x965f4e,1,1,angle) }
         } else {
-            part("block",p,y+h,w+0.44,0.51,d+0.44,snow ? 0xe8eff4:sand ? 0xdfbd93:linen,6,0,angle)
-            if w>9 && d>9 && style != "industry" { part("roofplant",p,y+h+0.51,w-0.4,1.5,d-0.4,facade,0,1,angle) }
+            let membrane = color([0x837f75,0x746f66,0xa99e90,0xa19f96,0xbab9ae,0x8e8b84])
+            let roof = snow ? 0xe4e9e8:sand ? 0xdfbd93:membrane
+            part("block",cap,y+h,width+0.42,0.47,depth+0.42,roof,6,0,angle)
+            if width>8 && depth>8 && style != "industry" {
+                let r = rand()
+                let plant = offset(cap,angle,-0.16*width,0.11*depth)
+                if r<0.17 && !snow {
+                    part("roofplant",plant,y+h+0.47,width*0.59,1.15,depth*0.68,facade,0,1,angle)
+                } else if r<0.68 {
+                    part("block",plant,y+h+0.47,min(6,width*0.41),1.6,depth*0.23,0xb8b8ad,0,1,angle)
+                    if rand()<0.58 {
+                        part("drum",offset(cap,angle,0.26*width,-0.23*depth),y+h+0.47,2.5,1.4,2.5,iron,0,1,angle)
+                    }
+                } else if r<0.78 && floors>3 {
+                    part("surface",cap,y+h+0.5,width-1.1,1,depth-1.1,0x71804f,4,0,angle)
+                }
+            }
             if tower && floors>23 {
-                part("block",p,y+h+0.51,w*0.64,4.9,d*0.67,iron,2,0,angle)
-                if rand()<0.4 { part("spire",p,y+h+5.4,1.7,15,1.7,linen,0,0,angle) }
+                part("block",cap,y+h+0.47,width*0.51,4.9,depth*0.55,iron,2,0,angle)
+                if rand()<0.31 { part("spire",cap,y+h+5.37,1.7,15,1.7,linen,0,0,angle) }
             }
         }
         func front(_ depth: Double) -> Point { offset(p,angle,0,d/2+depth) }
-        if style=="shop" || style=="podium" {
+        if let seam = history?.division, abs(seam)<w/2-2, !home && !mill {
+            // Shops retain the entrances and lintels of both older titles.
+            for (a,b) in [(-w/2,seam),(seam,w/2)] {
+                let shop = offset(p,angle,(a+b)/2,d/2+0.14)
+                part("block",shop,y,b-a-0.72,3.1,0.36,0x405964,14,1,angle)
+                if style=="shop" || style=="office" {
+                    part("awning",offset(shop,angle,0,1),y+2.9,b-a-0.9,0.68,2.1,
+                         color([0x2f645c,0xa35238,0xcf9342]),0,1,angle)
+                } else {
+                    part("lobby",offset(shop,angle,0,0.65),y,min(3,b-a-0.7),2.9,1.45,linen,0,2,angle)
+                }
+            }
+        } else if style=="shop" || style=="podium" {
             part("block",front(0.12),y,w-0.23,3.2,0.36,0x4d6a71,14,1,angle)
             part("awning",front(1.2),y+2.9,w*0.85,0.76,2.2,color([0x28746f,0xb45232,0xd99f46]),0,2,angle)
         } else if style=="arcade" {
@@ -195,9 +325,12 @@ final class Settlements {
         } else if step==0 && w>5 {
             part(home ? "porch":"lobby",front(0.75),y,min(4.2,w*0.55),2.98,1.55,linen,0,2,angle)
         }
-        if style=="slab" || steep || (tower && s.geo=="coast") {
+        if style=="slab" || (steep && !tower) || (tower && s.geo=="coast" && floors<9) {
             for j in stride(from:2,to:floors,by:tower ? 3:2) {
-                part("balustrade",front(0.83),y+Double(j)*3.19,w*0.82,1.8,1.7,linen,0,1,angle)
+                let level = Double(j)*(tower ? 3.5:3.19)
+                let upper = level>=terrace
+                let at = upper ? offset(cap,angle,0,depth/2+0.83):front(0.83)
+                part("balustrade",at,y+level,(upper ? width:w)*0.82,1.8,1.7,linen,0,1,angle)
             }
         }
         return h
@@ -206,9 +339,9 @@ final class Settlements {
         let y = s.elevation(c)
         if s.grade==0 {
             let tint = snow ? 0xe1ebea:plaza ? 0xc9bda9:sand ? 0xb69d61:0x859c61
-            part("surface",c,y+0.089,w,1,d,tint,plaza ? 6:4)
+            groundPlate(c,w,d,0,tint,plaza ? 6:4,0.089)
             for k in [-1.0,1] {
-                line(c-Point(w/2,d*0.4*k),c+Point(w/2,d*0.4*k),2.76,y+0.105,y+0.105,light,6)
+                fittedStrip(c-Point(w/2,d*0.4*k),c+Point(w/2,d*0.4*k),2.76,0.126,light,6)
             }
             if plaza {
                 part("drum",c,y+0.117,11,1.17,11,0xe6dac0)
@@ -223,46 +356,6 @@ final class Settlements {
     }
 
 
-    private func fieldPlot(_ q: [Point]) {
-        let a = q[0], b = q[1], c = q[2], d = q[3]
-        guard a.y==b.y && d.y==c.y else { return }
-        let tint = color([0xaca455,0x879148,0xc2ae65,0x727e38,0xb6a96d,0x8b9b4f,0x957640])
-        part("surface",Point((a.x+b.x)/2,(a.y+d.y)/2),s.elevation(a)+0.067,b.x-a.x,1,d.y-a.y,
-             tint,34,0,0,s.elevation(d)-s.elevation(a),d.x-a.x,c.x-b.x)
-        for i in 1...7 where rand()<0.73 { tree(lerp(a,b,Double(i)/8)+Point(0,9),6+6*rand()) }
-    }
-
-    private func industrial(_ q: [Point],_ w: Double,_ depth: Double) {
-        let p = (q[0]+q[2])/2, plant = p-Point(0,7)
-        let h = house(plant,0,w*0.52,depth*0.36,2,"industry",0,0x949ca1)
-        let y = s.elevation(plant)
-        part("surface",p,y+0.1,w*0.75,1,depth*0.74,0x898782,6)
-        part("sawtooth",plant,y+h+0.58,w*0.52,3.1,depth*0.36,0xb2babd,13)
-        for k in -3...3 {
-            part("container",p+Point(Double(k)*6,depth/4),y+0.16,12,2.6,2.48,color([0x965448,0x456081,0x926f36]),0,1,.pi/2)
-        }
-        for k in [-1.0,1] { part("cistern",p+Point(k*w*0.32,-depth*0.16),y+0.15,11,12,11,0xd8d6ce,0,0) }
-        // Trucks use the collector at the service yard, never the through lane.
-        for j in q.indices where forms[q[j]]?[q[(j+1)%4]]?.tier == .collector {
-            let gate = lerp(q[j],q[(j+1)%4],0.6)
-            let pad = lerp(gate,p,0.36)
-            line(gate,pad,9,y+0.14,y+0.14,0x777978,6)
-            break
-        }
-    }
-
-    private func campus(_ q: [Point],_ w: Double,_ depth: Double) {
-        let p = (q[0]+q[2])/2, school = p-Point(0,depth*0.12)
-        house(school,0,w*0.53,depth*0.3,2,"school",0,0xb58a70)
-        part("surface",p+Point(0,depth*0.19),s.elevation(p)+0.129,w*0.55,1,depth*0.2,0x656967,35)
-        for i in -4...4 where rand()<0.67 {
-            part("saloon",p+Point(3.1*Double(i),depth*0.17),s.elevation(p)+0.16,1.9,1.5,4.5,color([iron,linen,0x7c3529]),0,2)
-        }
-        for i in -3...3 { tree(p+Point(w*0.34,Double(i)*8),9) }
-    }
-
-    // Extend the last surveyed lanes in pairs. Roads at the edge return to a
-    // real neighbour and field entrances terminate at a farm or a house.
     private func outskirts(_ a: Point,_ b: Point,_ out: Point,_ maxRun: Double) {
         state &+= 0x9325691d
         fringe.append(Fringe(site:s,a:a,b:b,out:out,length:maxRun,seed:state))
@@ -310,7 +403,7 @@ final class Settlements {
             var path = [Point]()
             for k in 0...n {
                 let p = k==n ? v:lerp(u,v,Double(k)/Double(n))
-                if map.ground(p)<1.5 || map.creeks.contains(where:{$0.site==s.i && $0.bankDistance(p)<39}) { return }
+                if railway.near(p) || map.ground(p)<1.5 || map.creeks.contains(where:{$0.site==s.i && $0.bankDistance(p)<39}) { return }
                 if let prev = path.last,abs(map.ground(p)-map.ground(prev))>Alignment.road.grade*simd_distance(p,prev) { return }
                 path.append(p)
             }
@@ -355,10 +448,9 @@ final class Settlements {
             let size = min(155.0,length/3)
             for k in 0..<3 {
                 let center = (a+b)/2 + out*(size*(Double(k)+0.5))
-                let h = s.elevation(center)
                 let corners = [center+along*0.42,center-along*0.42,center+out*size/2,center-out*size/2]
-                if corners.allSatisfy({abs(map.ground($0)-h)<0.04}) {
-                    part("surface",center,h+0.047,size-2,1,width-12,color([0xac9e53,0x9aa150,0xb6a46a,0x70803c]),34,0,angle)
+                if corners.allSatisfy({abs(map.ground($0)-s.elevation($0))<0.04}) {
+                    groundPlate(center,size-2,width-12,angle,color([0xac9e53,0x9aa150,0xb6a46a,0x70803c]),34,0.075)
                 }
             }
         }
@@ -383,152 +475,25 @@ final class Settlements {
         buildings += 1
     }
 
-    private func develop(_ q: [Point],_ plan: Survey,_ col: Int,_ row: Int) {
-        let a = q[0], b = q[1], c = q[2], d = q[3], w = plan.w, depth = plan.d
-        let p = (a+c)/2, rel = p-s.center
-        let field = district.evaluate(p)
-        let cover = field.cover
-        fabric = district.fabric(at:p)
-        let density = min(1,field.activity*(0.47+0.54*profile.intensity)+0.068*cover)
-        let edges = q.indices.compactMap { forms[q[$0]]?[q[($0+1)%4]] }
-        guard let access = edges.filter({$0.tier.frontage}).max(by:{$0.width<$1.width}) else { return }
-        frontageRoad = access
-        if id=="lane_grid" {
-            neighbourhood(q)
-            return
+    private func survey(_ base: Survey, strength: Double = 1) -> Gates {
+        let safe = strength==0
+        let saved = state, pattern = StreetPattern.choose(s,planSeed)
+        let phase = rand() * .pi, skew = blend(0.21,0.36,rand())
+        let half = Point(Double(base.cols)*base.w/2,Double(base.rows)*base.d/2)
+        let pitch = max(0.72,0.36+0.64*pattern.spacing)
+        let aspect = sqrt(pattern.elongation)
+        func count(_ c: Int,_ ratio: Double) -> Int { 2*max(c/2,Int((Double(c)/(2*ratio)).rounded())) }
+        let n = snow ? base.cols:count(base.cols,pitch*aspect)
+        let m = id=="boulevard_cuts" ? n:count(base.rows,pitch/aspect)
+        let plan = Survey(n,m,2*half.x/Double(n),2*half.y/Double(m))
+        district = DistrictPlan(s,profile,half.x,half.y,phase,0)
+        var planned = [RoadEdge]()
+        func propose(_ a: Point,_ b: Point,_ kind: RoadForm) {
+            planned.append(RoadEdge(a:a,b:b,form:kind))
         }
-        let abutsTrunk = edges.contains { $0.tier == .arterial }
-        let residentialEdge = cover<0.47 && !abutsTrunk
-        let plain = id=="survey_grid"
-        let freight = (id=="basin_corridors" || id=="station_chain" || id=="boulevard_cuts" || plain)
-        let yards = freight && (-4 ... -3).contains(col) && (-3 ... -2).contains(row)
-        let buffer = freight && (-5 ... -2).contains(col) && (-4 ... -1).contains(row) && !yards
-        if yards && access.tier == .collector {
-            industrial(q,w,depth)
-            return
-        }
-        if yards || buffer {
-            if plain { fieldPlot(q) }
-            else if rand()<0.26 { park(p,w*0.61,depth*0.59) }
-            else {
-                // Vary the shape of the shelter belt around the workshops.
-                for k in 0..<62 {
-                    let t = 0.13+0.74*rand()
-                    let row = 0.5+sin(t*4)*0.15+(rand()-0.5)*0.49
-                    tree(lerp(lerp(a,b,t),lerp(d,c,t),row),8+rand()*12,k%2)
-                }
-            }
-            return
-        }
-        if residentialEdge && rand()>cover*2.2+0.45 {
-            if plain || (s.grade==0 && !sand && !snow && s.y>15) { fieldPlot(q) }
-            else { for _ in 0..<7 { tree(lerp(lerp(a,b,rand()),lerp(d,c,rand()),0.18+rand()*0.64),6+10*rand()) } }
-            return
-        }
-        let estate = id=="garden_estates" && (fabric == .redevelopment || (fabric == .extensionStreet && rand()<0.44))
-        let court = id=="courtyard_blocks" && (fabric == .market || rand()<0.47)
-        let podium = id=="terraced_towers" && density>0.55 && fabric != .market && rand()<0.70
-        let custom = !abutsTrunk && !residentialEdge && (court || estate || podium)
-        if custom && a.y==b.y && c.y==d.y {
-            let urban = density>0.52 || id=="terraced_towers"
-            let base = snow ? color([0xd4dee6,0xebece8]):sand ? color([0xc7a779,0xccb287]) :
-                urban ? color([0xa49f94,0xa09d94,0x9d998f]):color([0x78875b,0x81905b,0x8c9b67])
-            part("surface",Point((a.x+b.x)/2,p.y),s.elevation(a)+0.055,b.x-a.x,1,d.y-a.y,base,6,0,0,
-                 s.elevation(d)-s.elevation(a),d.x-a.x,c.x-b.x)
-        }
-        // Streets, rather than the midpoint of a block, decide which
-        // parcels can support shops. Protect the raised railway platforms.
-        let middle = row==0 || row == -1
-        if snow && middle && abs(rel.x-(rel.x/984).rounded()*984)<94 {
-            if !abutsTrunk { park(p,w*0.56,depth*0.51,true) }
-            return
-        }
-        if abutsTrunk || residentialEdge {
-            neighbourhood(q)
-            return
-        }
-        if access.tier == .collector && density>0.23 && density<0.68 && rand()<0.047 && s.grade==0 {
-            campus(q,w,depth)
-            return
-        }
-        switch id {
-        case "courtyard_blocks" where custom:
-            if rand()<0.1 { park(p,w-22,depth-22,true); return }
-            let x = w/2-19, z = depth/2-19, f = 2+Int(density*4+rand()*1.6)
-            house(p-Point(0,z),.pi,2*x+12,14,f,"arcade")
-            for k in [-1.0,1] {
-                house(p+Point(k*(x/2+5),z),0,x-1,14,f,"arcade")
-                house(p+Point(k*x,0),-k * .pi/2,2*z-15,14,f-1,"flat")
-            }
-            park(p,2*x-20,2*z-20,rand()<0.23)
-            return
-        case "garden_estates" where custom:
-            if (col==0 && row==0) || rand()<0.2 {
-                park(p-Point(0,depth*0.27),w*0.58,depth*0.27)
-                house(p,0,w*0.69,34,3,"arcade")
-            } else {
-                park(p,w*0.45,depth*0.45)
-                let tint = color([0xe5e2d5,0xe9dabb,0xc7d6cc,0xe6c7b4])
-                for k in [-1.0,1] {
-                    house(p+Point(k*(w/2-28),0),k * .pi/2,depth*0.52,24,4+Int(density*17+rand()*5),"slab",0,tint)
-                    let n = rand()<0.5 ? 2:1
-                    for i in 0..<n {
-                        let x = (Double(i)-Double(n-1)/2)*43
-                        house(p+Point(x,k*(depth/2-30)),k>0 ? .pi:0,29,27,4+Int(density*17+rand()*5),"slab",0,tint)
-                    }
-                }
-            }
-            return
-        case "terraced_towers" where custom:
-            if rand()<0.18 { park(p,w*0.72,depth*0.69); return }
-            let weight = density*density
-            if rand()>weight+0.39 {
-                for k in [-39.0,0,39] { house(p+Point(k,0),0,28,46,3+Int(rand()*7),"slab") }
-            } else {
-                // Rotate the public side of the podium toward a collector.
-                // On local streets the whole base remains residential.
-                let side = q.indices.first { forms[q[$0]]?[q[($0+1)%4]]?.tier == .collector }
-                let yaw = [Double.pi,-Double.pi/2,0,Double.pi/2][side ?? 2]
-                let swap = (side ?? 2)%2==1
-                let h = house(p,yaw,swap ? depth-26:w-27,swap ? w-27:depth-26,
-                              2+Int(rand()*4),side == nil ? "flat":"podium")
-                let n = rand()<0.63 ? 3:2
-                let tint = color([0xa9bbc1,0xbfc8c4,0x7797a2,0xe2d6cb,0x64909a])
-                for i in 0..<n {
-                    let x = (Double(i)-Double(n-1)/2)*(w-35)/Double(n)
-                    let f = 6+Int(rand()*13+weight*38)
-                    let base = h+0.56+abs(s.grade)*(depth*0.54-26)/2
-                    house(p+Point(x,0),0,min(21+12*rand(),(w-49)/Double(n)),depth*0.46,f,
-                          rand()<0.48 ? "tower":"slab",base,tint)
-                }
-            }
-            return
-        default: break
-        }
-        let boulevard = id=="boulevard_cuts", survey = id=="survey_grid"
-        if ((boulevard || survey) && col==row) || (boulevard && col == -row-1) {
-            let u = col==row ? a:b, v = col==row ? c:d
-            road(u,v,boulevard ? .avenue:.distributor)
-            frontageRoad = boulevard ? .avenue:.distributor
-            let yaw = atan2(v.y-u.y,v.x-u.x)
-            for k in [-1.0,1] {
-                let center = offset(p,yaw,0,25*k)
-                house(center,yaw+(k>0 ? .pi:0),boulevard ? 50:29,13,2+Int(density*5+rand()*2),"arcade")
-                for r in [-12.0,12] { tree(offset(center,yaw,r,k*14),9) }
-            }
-            return
-        }
-        if (survey && col == -2 && abs(row)<3) || rand()<0.039 {
-            park(p,w*0.69,depth*0.63,density>0.63)
-            return
-        }
-        neighbourhood(q)
-    }
-
-    private func survey(_ plan: Survey) -> Gates {
-        let n = plan.cols, m = plan.rows, phase = rand() * .pi, skew = blend(0.21,0.36,rand())
-        district = DistrictPlan(s,profile,Double(n)*plan.w/2,Double(m)*plan.d/2,phase,0)
-        func corner(_ i: Int,_ j: Int) -> Point {
+        let localSurvey = DistrictSurvey(district,seed:planSeed,ground:map.naturalGround)
+        // Only the four regional tie-ins use the original survey formula.
+        func gatePoint(_ i: Int,_ j: Int) -> Point {
             let x = Double(i-n/2)*plan.w, z = Double(j-m/2)*plan.d
             let v: Point
             switch id {
@@ -569,13 +534,53 @@ final class Settlements {
                 v = Point(u,z+rim*(104*sin(x*0.003+phase)+32*cos(z*0.005+x*0.003)))
             default: v = Point(x,z)
             }
-            return s.center+v
+            return s.center+pattern.gateOffset(Point(x,z),v,phase,half,id)
         }
+        let formal = id=="survey_grid" || id=="courtyard_blocks"
+        func gate(_ i: Int,_ j: Int) -> Bool {
+            (i==n/2 && (j==0 || j==m)) || (j==m/2 && (i==0 || i==n))
+        }
+        func fixed(_ i: Int,_ j: Int) -> Bool {
+            if gate(i,j) || (snow && j==m/2) { return true }
+            let u = i-n/2, v = j-m/2
+            return (id=="boulevard_cuts" && abs(u)==abs(v)) || (id=="survey_grid" && u==v)
+        }
+        func surveyPoint(_ i: Int,_ j: Int) -> Point {
+            let x = Double(i-n/2)*plan.w, z = Double(j-m/2)*plan.d
+            let base = Point(x,z)
+            if safe { return s.center+base }
+            if gate(i,j) { return gatePoint(i,j) }
+            if fixed(i,j) { return s.center+base }
+            // Older fields have different widths and bearings. Use a
+            // single hinge where the two beach subdivisions meet.
+            var v = base
+            if id=="stitched_grids" && x>0 {
+                v += Point(z*skew*min(1,x/860),-x*skew*0.56)
+            }
+            if id=="lane_grid" { v.x -= 42*min(1,max(-1,x/plan.w)) }
+            let hinge = pattern.turn*max(0,x)*0.32
+            v.y -= hinge
+            let pitch = min(plan.w,plan.d)
+            let key = planKey(base,planSeed)
+            let spacing = Point(Double(key & 65535),Double(key >> 16))/65535-0.5
+            v += spacing*(pitch*(formal ? 0.1:0.17+pattern.bend*0.12))
+            let q = localSurvey.fit(s.center+v,pitch:pitch,ground:map.naturalGround)
+            let station = snow ? fade(0,245,abs(z)):1
+            let edge = fade(1.04,0.7,max(abs(x)/half.x,abs(z)/half.y))
+            let delta = q-(s.center+v)
+            let tilt = delta*(station*edge*min(1,pitch*0.65/max(1,simd_length(delta))))
+            return s.center+base+(v-base+tilt)*strength
+        }
+        let aims = (0...m).flatMap { j in (0...n).map { i in surveyPoint(i,j) } }
+        let corners = surveyBearings(aims,columns:n,rows:m,seed:planSeed,formal:formal,fixed:fixed)
+        func corner(_ i: Int,_ j: Int) -> Point { corners[j*(n+1)+i] }
         func settled(_ i: Int,_ j: Int) -> Bool {
             if i<0 || j<0 || i>=n || j>=m { return false }
             if i==n/2 || i==n/2-1 || j==m/2 || j==m/2-1 { return true }
             let x = (2*Double(i)+1)/Double(n)-1, z = (2*Double(j)+1)/Double(m)-1
-            let rim = 0.09*cos(Double(i)*1.23+phase)+0.084*sin(Double(j)*2.09+phase*2)
+            let q = (corner(i,j)+corner(i+1,j+1))/2
+            let cost = map.earthwork(s,at:q)*fade(0.45,0.98,hypot(x,z))
+            let rim = 0.09*cos(Double(i)*1.23+phase)+0.084*sin(Double(j)*2.09+phase*2)-cost
             switch id {
             case "station_chain","basin_corridors":
                 return abs(z)<0.37+0.56*abs(cos(x*4.59))+rim-0.18*x*x
@@ -606,7 +611,7 @@ final class Settlements {
         let firstStreet = roads.count, firstPlot = addresses.count
         var retired = Set<Point>(), crescents = Set<SIMD2<Int>>()
         var bends = [(Point,Point,Point)]()
-        if id != "survey_grid" {
+        if !safe {
             for j in 0...m where abs(j-m/2)>1 {
                 for i in 0...n where abs(i-n/2)>1 {
                     let owners = [SIMD2(i-1,j-1),SIMD2(i,j-1),SIMD2(i-1,j),SIMD2(i,j)].filter { used.contains($0) }
@@ -615,7 +620,7 @@ final class Settlements {
                     let p = corner(i,j)
                     let a = corner(i==cell.x ? i+1:i-1,j)
                     let b = corner(i,j==cell.y ? j+1:j-1)
-                    if rand()<0.18 { continue }
+                    if rand()<0.03+pattern.squareCorner*0.68 { continue }
                     retired.insert(p)
                     crescents.insert(cell)
                     bends.append((a,lerp((a+b)/2,p,0.66+0.44*rand()),b))
@@ -634,7 +639,7 @@ final class Settlements {
                         let local: RoadForm = id=="lane_grid" && j%2==1 ? .lane:.street
                         let collector: RoadForm = profile.mass>0.69 && j==m/2 ? .avenue:.distributor
                         let kind: RoadForm = main || (hasArterial && touchesSpine) ? collector:local
-                        road(corner(i-1,j),a,kind)
+                        propose(corner(i-1,j),a,kind)
                     }
                 }
                 if occupied(i,j-1) || occupied(i-1,j-1) {
@@ -646,36 +651,48 @@ final class Settlements {
                     // exterior edge, the service streets or a collector.
                     let internalLink = !main && occupied(i-1,j-1) && occupied(i,j-1)
                     let cover = district.evaluate((a+b)/2).cover
-                    let formal = id=="survey_grid" || id=="courtyard_blocks"
                     let customary = district.fabric(at:(a+b)/2)
                     let survival = customary == .market ? 0.17:customary == .redevelopment ? -0.15:0
                     let retain = (formal ? 0.48:0.24)+0.39*cover+(id=="lane_grid" ? 0:survival)
-                    if internalLink && rand()>retain {
-                        if rand()<0.28 {
-                            line(b,a,2.4,s.elevation(b)+0.12,s.elevation(a)+0.12,light,6)
-                        }
-                    } else {
-                        road(b,a,kind)
+                    if !internalLink || rand()<retain+0.61*pattern.retain {
+                        propose(b,a,kind)
                     }
                 }
             }
         }
-        let firstBend = roads.count
+        // Lay later radial cuts before walking faces, so the remnant
+        // triangles are actual blocks with their own street addresses.
+        if id=="boulevard_cuts" || id=="survey_grid" {
+            let avenue = id=="boulevard_cuts"
+            for j in 0..<m {
+                for i in 0..<n where occupied(i,j) && !crescents.contains(SIMD2(i,j)) {
+                    let x = i-n/2, y = j-m/2
+                    if x==y { propose(corner(i,j),corner(i+1,j+1),avenue ? .avenue:.distributor) }
+                    if avenue && x == -y-1 { propose(corner(i+1,j),corner(i,j+1),.avenue) }
+                }
+            }
+        }
         for (a,control,b) in bends {
             var last = a
             for i in 1...9 {
                 let t = Double(i)/9
                 let v = i==9 ? b:lerp(lerp(a,control,t),lerp(control,b,t),t)
-                road(last,v,.street)
+                propose(last,v,.street)
                 last = v
             }
         }
-        let lastBend = roads.count
-        for j in 0..<m {
-            for i in 0..<n where occupied(i,j) && !crescents.contains(SIMD2(i,j)) {
-                develop([corner(i,j),corner(i+1,j),corner(i+1,j+1),corner(i,j+1)],plan,i-n/2,j-m/2)
-            }
+        if !validGeometry(planned,site:s) && !safe {
+            state = saved
+            return survey(base,strength:strength==1 ? 0.42:0)
         }
+        planned = consolidateBlocks(planned,site:s,seed:planSeed,formal:formal)
+        let offsetRate = (formal ? 0.085:0.17) + 0.31*pattern.offset
+        let split = staggered(planned,offsetRate,s.center,planSeed)
+        if validGeometry(split,site:s) { planned = split }
+        map.restoreRelief(s,streets:planned)
+        for e in planned { road(e.a,e.b,e.form) }
+        let network = StreetNetwork(Array(roads[firstStreet...]),hubs:district.hubs.map { s.center+$0 })
+        subdivide(network)
         if id=="station_chain" {
             let a = corner(0,m/2), b = corner(n,m/2)
             line(a,b,10.6,s.y+7.32,s.y+7.32,iron,6,1.4)
@@ -689,15 +706,19 @@ final class Settlements {
             }
             for i in [4,12,20] {
                 let q = corner(i,m/2)
-                for k in [-11.0,11] { part("block",q+Point(0,k),s.y,98,9.2,11,0x727676,14) }
+                localStops.append(q)
+                for k in [-11.0,11] {
+                    let p = q+Point(0,k), base = foundation(p,0,98,11).low
+                    part("block",p,base,98,s.y+9.2-base,11,0x727676,14)
+                }
                 part("trainhall",q,s.y+9.2,127,13,35,0xadc9ca)
             }
         } else if id=="boulevard_cuts" {
-            for i in [3,7,11] {
+            for i in [n/2-4,n/2,n/2+4] {
                 let q = corner(i,i)
-                part("drum",q,s.y+0.28,27,0.42,27,light)
-                part("drum",q,s.y+0.72,16,0.48,16,0x5c894b)
-                part("spire",q,s.y+1.2,3.5,22,3.5,linen)
+                part("drum",q,s.elevation(q)+0.28,27,0.42,27,light)
+                part("drum",q,s.elevation(q)+0.72,16,0.48,16,0x5c894b)
+                part("spire",q,s.elevation(q)+1.2,3.5,22,3.5,linen)
             }
         } else if id=="stitched_grids" || id=="terraced_towers" {
             var promenade = [Point]()
@@ -711,7 +732,7 @@ final class Settlements {
                 if i==1 || i==n-1 || i%3==1 || links[a]!.count>=4 {
                     let elbow = lerp(a,b,0.54)+Point(21*sin(Double(i)+phase),0)
                     for (u,v) in [(a,elbow),(elbow,b)] {
-                        line(u,v,3.6,s.elevation(u)+0.27,s.elevation(v)+0.27,light,6)
+                        fittedStrip(u,v,3.6,0.27,light,6)
                     }
                     if b.y-a.y>95 {
                         for _ in 0..<32 {
@@ -723,7 +744,7 @@ final class Settlements {
                 if i%2==0 { part("bench",b,s.elevation(b)+0.4,2,1,0.7,linen,0,1) }
             }
             for (a,b) in zip(promenade,promenade.dropFirst()) {
-                line(a,b,6,s.elevation(a)+0.3,s.elevation(b)+0.3,light,6,0,1)
+                fittedStrip(a,b,6,0.3,light,6,1)
                 for k in 1...6 { tree(lerp(a,b,Double(k)/7)-Point(0,5),9+rand()*6) }
             }
         }
@@ -753,10 +774,6 @@ final class Settlements {
                 }
             }
         }
-        if !bends.isEmpty {
-            let built = addresses[firstPlot...].map { ($0.point,17.0) }
-            ribbonLots(Array(roads[firstBend..<lastBend]),obstacles:Array(roads[firstStreet...]),built:built)
-        }
         if s.geo=="wetland" {
             var reserve = Clearing()
             for edge in roads[firstStreet...] {
@@ -764,6 +781,7 @@ final class Settlements {
                 for j in 0...n { reserve.reserve(lerp(edge.a,edge.b,Double(j)/Double(n)),77) }
             }
             for plot in addresses[firstPlot...] { reserve.reserve(plot.point,92) }
+            for lot in self.pending where lot.lot.site==s.i { reserve.reserve(lot.center,92) }
             for cell in used {
                 reserve.reserve((corner(cell.x,cell.y)+corner(cell.x+1,cell.y+1))/2,95)
             }
@@ -773,7 +791,9 @@ final class Settlements {
                 [(corner(n/2,0),Point(0,-1)),(corner(n/2,m),Point(0,1))] :
                 [(corner(0,m/2),Point(-1,0)),(corner(n,m/2),Point(1,0))]
             for (gate,direction) in gates {
-                for j in 0...12 { reserve.reserve(gate+direction*Double(j*25),86) }
+                // Match the complete 330 m approach modelled by
+                // restoreMarsh, including the last 30 m before its toe.
+                for j in 0...15 { reserve.reserve(gate+direction*Double(j*22),86) }
             }
             map.restoreMarsh(s,reserve,gates)
         }
@@ -843,6 +863,30 @@ final class Settlements {
     private var validGrades = true
     private var reservation = RoadReserve()
     private var reserved = 0
+    private var turnoffs = [(point:Point,normal:Point,level:Double)]()
+    private var junctionHeights = [Point:Double]()
+
+    /// A port or border link can share an approach with an existing
+    /// road when an independent route would cross or duplicate it.
+    private func branch(to end: Point) throws {
+        let choices = turnoffs.filter {
+            simd_distance_squared($0.point,end)>360*360
+        }.sorted { simd_distance_squared($0.point,end)<simd_distance_squared($1.point,end) }
+        var attempted = [Point]()
+        for node in choices {
+            let p = node.point
+            if attempted.contains(where:{simd_distance_squared(p,$0)<700*700}) { continue }
+            let side = simd_dot(node.normal,end-p)>0 ? node.normal:-node.normal
+            outward[p] = side
+            junctionHeights[p] = node.level
+            if (try? connect(p,end)) != nil { return }
+            outward.removeValue(forKey:p)
+            junctionHeights.removeValue(forKey:p)
+            attempted.append(p)
+            if attempted.count==12 { break }
+        }
+        throw WorldError.invalidScene
+    }
 
     private func connect(_ start: Point,_ end: Point,express: Bool = false,
                          alternatives: [(Point,Point)] = []) throws {
@@ -851,11 +895,13 @@ final class Settlements {
         let planner = RoutePlanner(creeks:map.creeks,reserve:reservation,
                                    limit:map.cruise==nil ? 27648:CruiseColumn.width/2,ground:map.ground)
         func junction(_ p: Point) -> Double {
+            if let h = junctionHeights[p] { return h }
             if map.cruise==nil && outward[p]==nil { return 0.169 }
             return map.ground(p)+0.24
         }
         func exit(_ p: Point) -> Point {
             if let direction = outward[p] { return direction }
+            if map.cruise != nil && abs(p.y)>=CruiseColumn.width/2 { return Point(0,p.y>0 ? -1:1) }
             let east = p.x<0 ? -1.0:1.0
             return Point(map.cruise==nil ? east:-east,0)
         }
@@ -867,6 +913,20 @@ final class Settlements {
             guard let option = planner.route(a,b,start:junction(a),end:junction(b),
                                              depart:exit(a),arrive:exit(b)) else { continue }
             if option.cost<(selected?.cost ?? .infinity) { selected = option }
+        }
+        // If the first crossing begins near a gate, compare nearby
+        // bearings on the same approach. A few degrees can avoid a long
+        // diagonal bridge. Keep the grade, deck and right-of-way checks.
+        if map.cruise == nil, let initial = selected,
+           let crossing = initial.samples.first(where: { $0.water }), crossing.distance < 900 {
+            let a = initial.samples.first!.point, b = initial.samples.last!.point
+            let tangent = exit(a), normal = Point(-tangent.y,tangent.x)
+            for bias in [-0.24,-0.12,0.12,0.24] {
+                let bearing = simd_normalize(tangent+bias*normal)
+                if let option = planner.route(a,b,start:junction(a),end:junction(b),
+                                              depart:bearing,arrive:exit(b)),
+                   option.cost < selected!.cost { selected = option }
+            }
         }
         guard let route = selected else { throw WorldError.invalidScene }
         let a = route.samples.first!.point, b = route.samples.last!.point
@@ -880,20 +940,42 @@ final class Settlements {
             let to = map.cruise != nil && outward[b]==nil ? route.length:route.length-last.distance
             let run = min(from,to)
             if last.water { waterSpans += 1 }
+            // On flat urban ground an old county route becomes a public
+            // avenue. Keep grade-separated bridges and cuttings protected.
+            let avenue = map.cruise.map {
+                run>=350 && !express && !last.water && !first.water &&
+                abs(y-first.ground)<1.1 && abs(end-last.ground)<1.1 &&
+                $0.metro.sample((u+v)/2+$0.origin,elevation:first.ground).density>0.26
+            } ?? false
             let form: RoadForm
-            if run<104 { form = .distributor }
+            if avenue { form = .avenue }
+            else if run<104 { form = .distributor }
             else if express && run>670 { form = .expressway }
             else if express || run<350 { form = .divided }
             else { form = .country }
             let width = form.width
-            roads.append(.init(a:u,b:v,form:form))
+            if map.cruise != nil && run>480 && form != .expressway && !first.creek &&
+                first.ground>1 && abs(y-first.ground)<1 && i%5==0 {
+                turnoffs.append((u,Point(-sin(angle),cos(angle)),y))
+            }
+            roads.append(.init(a:u,b:v,form:form,boulevard:avenue))
             if first.ground>y+4 && last.ground>end+4 { continue }
             if (first.ground>y+4) != (last.ground>end+4) {
                 let p = (u+v)/2
                 part("block",p,(y+end)/2,width+4.7,7.8,3.6,0x85847c,6,0,angle + .pi/2)
                 part("block",p,(y+end)/2,width+1.1,6.1,3.9,0x27282b,0,0,angle + .pi/2)
             }
-            line(u,v,width+2.2,y-1.66,end-1.66,0x8e8e80,6,1.64,1.8)
+            crossings.road(u,v,y,end,width)
+            if avenue {
+                line(u,v,width+8,y-1.66,end-1.66,0xb0aa9e,6,1.64,1.8)
+                let side = Point(-sin(angle),cos(angle))*9.5
+                for sign in [-1.0,1.0] {
+                    let p = (u+v)/2+side*sign
+                    part("crown",p,(y+end)/2-0.2,8,11,8,i%2==0 ? 0x516831:0x385735,9,0,angle)
+                }
+            } else {
+                line(u,v,width+2.2,y-1.66,end-1.66,0x8e8e80,6,1.64,1.8)
+            }
             line(u,v,width,y,end,asphalt,form.material,0,1.57)
             if form == .divided || form == .expressway {
                 line(u,v,form == .expressway ? 3.9:2.2,y,end,0x707b50,4,0.24,1.4)
@@ -905,8 +987,75 @@ final class Settlements {
         }
     }
 
+    /// Populate the outer side of the last street only after farm loops,
+    /// regional approaches and their grades are known. Leave room around
+    /// each gateway and taper the housing into woodlots and shelter belts.
+    private func outerFrontage(_ clear: inout Clearing) {
+        let saved = state
+        defer { state = saved }
+        for (site,edges) in outskirtsEdges {
+            s = site
+            let industrial = addresses.filter { $0.site==site.i && $0.use == .industry }
+            for e in edges where e.form.tier.frontage {
+                state = planKey(e.a,planKey(e.b,planSeed))
+                let side = Frontage(e)
+                let n = Int(side.length/32)
+                if n==0 { continue }
+                let angle = atan2(side.axis.y,side.axis.x)+Double.pi
+                for i in 0..<n {
+                    let gate = lerp(e.a,e.b,(Double(i)+0.46+0.18*(rand()-0.5))/Double(n))
+                    let p = gate+side.normal*(24+rand()*10)
+                    let drift = map.noise(p.x/233,p.y/217)
+                    if clear.contains(p) || map.ground(p)<1 || abs(map.ground(p)-s.elevation(p))>0.04 { continue }
+                    let shore = (s.geo=="coast" || s.geo=="beach") && side.normal.y>0.42
+                    let rate = 0.17+0.26*profile.mass+drift*0.47
+                    if !shore && rand()<rate && !industrial.contains(where:{simd_distance($0.point,p)<80}) &&
+                        !clear.contains(p+side.axis*8) && !clear.contains(p-side.axis*8) &&
+                        !clear.contains(p+side.normal*9) && !clear.contains(p-side.normal*10) {
+                        frontageRoad = e.form
+                        fabric = .village
+                        let w = 10+rand()*4, d = 10+rand()*3
+                        house(p,angle,w,d,rand()<0.52 ? 2:1,rand()<0.62 ? "gable":"hip")
+                        fittedStrip(gate+side.normal*(e.form.width/2),p,2.9,0.16,light,6)
+                        clear.reserve(p,13)
+                    }
+                    if sand && rand()<0.87 { continue }
+                    let reach = 27+72*rand()
+                    for j in 0..<Int(6+14*rand()) {
+                        let q = p+side.normal*(reach*rand())+side.axis*((rand()-0.5)*43)
+                        if !clear.contains(q) && rand()<0.7-drift*0.34 { tree(q,6+rand()*12,j%4==0 ? 1:0) }
+                    }
+                }
+            }
+        }
+    }
+
+    // Site earthworks (especially marsh restoration) must be complete
+    // before setting station levels. Reuse the surveyed lots and ownership
+    // IDs, then capitalize the walk to a station only on redevelopable land.
+    private func buildRail(to bytes:inout Data,directory d:inout Directory) {
+        for edge in roads where !edge.boulevard && simd_distance(edge.a,edge.b)>23 {
+            crossings.road(edge.a,edge.b,map.ground(edge.a),map.ground(edge.b),edge.form.width)
+        }
+        for (a,b) in portGround.lanes { crossings.road(a,b,0.2,0.2,7) }
+        railway = RegionalRail(map:map,roads:crossings,plots:pending,parks:publicSpaces,
+                               occupied:addresses,port:portGround,streets:roads,localStops:localStops)
+        let saved = s
+        for var plan in pending {
+            s = map.sites[plan.lot.site]
+            let reach = railway.access.strength(plan.lot.door)
+            plan.addStationFloors(reach,limit:profile.limit)
+            if map.cruise==nil { buildingsByLot.append(plan) }
+            occupy(plan)
+        }
+        pending.removeAll()
+        s = saved
+        d.regionalRail = railway
+        railway.emit(map:map,crossings:crossings,bytes:&bytes,directory:&d)
+    }
+
     private func banks() -> Clearing {
-        var rightOfWay = Clearing()
+        var rightOfWay = railway.land
         for edge in roads {
             let n = Int(ceil(simd_distance(edge.a,edge.b)/10))
             for i in 0...n {
@@ -914,6 +1063,13 @@ final class Settlements {
             }
         }
         for address in addresses { rightOfWay.reserve(address.point,14) }
+        for site in publicSpaces {
+            for x in stride(from:-site.width/2,through:site.width/2,by:12) {
+                for z in stride(from:-site.depth/2,through:site.depth/2,by:12) {
+                    rightOfWay.reserve(site.point(x,z),13)
+                }
+            }
+        }
         var clear = rightOfWay
         for creek in map.creeks {
             s = map.sites[creek.site]
@@ -949,46 +1105,113 @@ final class Settlements {
 
     private func flush(to bytes: inout Data,directory d: inout Directory) throws {
         guard validGrades else { throw WorldError.invalidScene }
+        var civic = CivicBatch()
+        for site in publicSpaces {
+            let stop = map.sites[site.town!]
+            site.emit(to:&civic,ground:{ stop.elevation($0) },blocked:{ _ in false })
+        }
+        d.publicSpaces += publicSpaces
+        civic.write(to:&bytes,directory:&d)
         for tile in order {
-            guard let values = batches[tile], d.meshes[tile.mesh] != nil else { throw WorldError.invalidScene }
+            guard var values = batches[tile], d.meshes[tile.mesh] != nil else { throw WorldError.invalidScene }
+            // Some shelter belts and woodlots predate the survey.
+            if ["crown","spruce","fanpalm","reeds"].contains(tile.mesh) {
+                var write = 0
+                for start in stride(from:0,to:values.count,by:16) {
+                    if railway.near(Point(Double(values[start]),Double(values[start+2]))) { continue }
+                    if write != start { for i in 0..<16 { values[write+i] = values[start+i] } }
+                    write += 16
+                }
+                if write==0 { continue }
+                values.removeLast(values.count-write)
+            }
             d.draws.append(.init(x:Float(tile.i*1024+512),z:Float(tile.j*1024+512),mesh:tile.mesh,
                                  level:tile.level,offset:bytes.store(values),count:values.count/16,global:false))
         }
     }
 
-    func corridor(_ region: CruiseColumn,to bytes: inout Data,directory d: inout Directory) throws {
-        let half = CruiseColumn.width/2
-        var previous = Point(-half,0)
+    // An arrivals / departures fork connects the public ring to the
+    // nearest suitable distributor. The fence stays clear of through routes.
+    private func airportAccess(_ towns: [Gates]) throws {
+        guard let field = map.airport else { return }
+        let entry = field.world(Point(0,1280))
+        outward[entry] = simd_normalize(entry-field.center)
+        var options = [Point]()
+        for g in towns {
+            outward[g.north] = Point(0,-1)
+            outward[g.south] = Point(0,1)
+            options += [g.north,g.south,g.east,g.west]
+        }
+        options.sort { simd_distance_squared(entry,$0)<simd_distance_squared(entry,$1) }
+        var linked = false
+        for destination in options {
+            if (try? connect(entry,destination)) != nil { linked = true; break }
+        }
+        if !linked { try branch(to:entry) }
+        for x in [-42.0,42.0] {
+            let via = field.world(Point(x,1235))
+            for (a,b) in [(entry,via),(via,field.access)] {
+                roads.append(.init(a:a,b:b,form:.distributor))
+                line(a,b,11,field.elevation+0.25,field.elevation+0.25,asphalt,30,0,6)
+            }
+        }
+    }
+
+    @discardableResult
+    func corridor(_ region: CruiseColumn,to bytes: inout Data,directory d: inout Directory) throws -> Clearing {
+        var previous = region.westPass
+        var towns = [Gates]()
         for site in map.activeSites {
             s = site
             state = region.seed ^ UInt32(site.i*21859)
             links.removeAll(keepingCapacity:true)
-            forms.removeAll(keepingCapacity:true)
             let gates = try town()
+            towns.append(gates)
             outward[gates.west] = Point(-1,0)
             outward[gates.east] = Point(1,0)
             try connect(previous,gates.west)
             previous = gates.east
         }
-        try connect(previous,Point(half,0))
+        try connect(previous,region.eastPass)
+        try airportAccess(towns)
+        for (pass,sign) in [(region.northPass,-1.0),(region.southPass,1.0)] {
+            guard let pass else { continue }
+            var choices = towns.map { sign<0 ? $0.north:$0.south }
+            for gate in choices { outward[gate] = Point(0,sign) }
+            choices.sort { simd_distance_squared($0,pass)<simd_distance_squared($1,pass) }
+            do { try connect(choices[0],pass,alternatives:choices.dropFirst().map { ($0,pass) }) }
+            catch WorldError.invalidScene { try branch(to:pass) }
+        }
+        buildRail(to:&bytes,directory:&d)
         for parcel in fringe { growFringe(parcel) }
-        let clear = banks()
+        var clear = banks()
+        outerFrontage(&clear)
         marshPlanting(clear)
-        forestCount = Woodlands.plant(map:map,clear:clear,to:&bytes,directory:&d)
         try flush(to:&bytes,directory:&d)
         // The sea belongs to the whole square, independent of cluster culling.
         let size = Float(CruiseColumn.width)
         let water: [Float] = [0,-3.18,0,0,size,1,size,10,0.204,0.38,0.424,0,0,0,0,0]
         d.draws.append(.init(x:0,z:0,mesh:"surface",level:0,offset:bytes.store(water),count:1,global:true))
+        return clear
     }
 
     func generate(to bytes: inout Data,directory d: inout Directory) throws {
+        if let port = d.development {
+            guard port.version==1, port.roads.allSatisfy({ simd_distance($0.a,$0.b)>0.1 }) else {
+                throw WorldError.invalidScene
+            }
+            portSeed = port.seed
+            district = DistrictPlan(s,profile,s.w,s.d,map.phase,0)
+            let portNetwork = StreetNetwork(port.roads.map(\.edge),hubs:port.hubs)
+            let blocks = Dictionary(grouping:port.blocks,by:{$0.roads.sorted()})
+            guard subdivide(portNetwork,port:blocks)==port.blocks.count else { throw WorldError.invalidScene }
+            d.development = nil
+        }
         var towns = [Gates]()
         for site in map.sites.dropFirst() {
             s = site
             state = map.seed ^ UInt32(site.i*21859)
             links.removeAll(keepingCapacity:true)
-            forms.removeAll(keepingCapacity:true)
             towns.append(try town())
         }
         func port(_ i: Int) -> Point { Point(d.gates[i][0],d.gates[i][1]) }
@@ -1016,8 +1239,11 @@ final class Settlements {
             default: try connect(p.east,q.west)
             }
         }
+        try airportAccess(towns)
+        buildRail(to:&bytes,directory:&d)
         for parcel in fringe { growFringe(parcel) }
-        let clear = banks()
+        var clear = banks()
+        outerFrontage(&clear)
         let savedState = state
         floodplain(clear)
         marshPlanting(clear)
@@ -1044,7 +1270,7 @@ final class Settlements {
                 return (station.center+Point(x,2.4),station.y+8.82,.pi/2)
             }
         }
-        for (a,b,y,end,form,bus) in drives {
+        for (a,b,site,lift,form,bus) in drives {
             let angle = atan2(b.x-a.x,a.y-b.y), phase = rand()
             let lane = form == .divided ? 4.1:1.72
             let size: SIMD3<Float> = bus ? SIMD3(2.55,3.1,10.8):SIMD3(1.9,1.54,4.49)
@@ -1052,7 +1278,8 @@ final class Settlements {
             motion(bus ? "coach":"saloon",size,bus ? 0xe5a23d:color([0xdcd7bb,0x325676,0xa4432e]),simd_distance(a,b)*7.2/kph,96) { t in
                 let f = t+phase-floor(t+phase), u = f<0.5 ? f*2:2-2*f
                 let yaw = angle+(f<0.5 ? 0:Double.pi)
-                return (lerp(a,b,u)+Point(cos(yaw),sin(yaw))*lane,blend(y,end,u),yaw)
+                let p = lerp(a,b,u)+Point(cos(yaw),sin(yaw))*lane
+                return (p,site.elevation(p)+lift,yaw)
             }
         }
     }
@@ -1063,6 +1290,7 @@ private extension Settlements {
     // subdivide each side and join each lane back to a *different* junction.
     func ribbon(_ half: Double,_ depth: Double,_ shift: Double = 0) -> Gates {
         district = DistrictPlan(s,profile,half,depth,rand()*6.28,shift)
+        district.fitValley(ground:map.naturalGround)
         let island = s.geo=="islands"
         let n = Int((2*half/(island ? 51:66)).rounded())
         func spine(_ i: Int) -> Point { Point(Double(2*i-n)*half/Double(n),0) }
@@ -1166,6 +1394,7 @@ private extension Settlements {
                 if limit-i<3 && j<limit { i = limit-3 }
             }
         }
+        map.restoreRelief(s,streets:network,shift:shift)
         ribbonLots(network)
         // Remnant groves fill the bends between lanes and continue into
         // pasture. The same clearance raster protects streets and homes.
@@ -1192,6 +1421,7 @@ private extension Settlements {
     func ribbonLots(_ network: [RoadEdge],obstacles: [RoadEdge]? = nil,built: [(Point,Double)] = []) {
         // Use road tangents for orientation. Test the entire plot against
         // nearby bends, both legs of a junction and previously accepted lots.
+        let access = StreetNetwork(network,hubs:district.hubs.map { s.center+$0 })
         var plots = built
         func free(_ p: Point,_ radius: Double) -> Bool {
             for (center,r) in plots where simd_distance_squared(p,center)<pow(r+radius,2) { return false }
@@ -1214,8 +1444,10 @@ private extension Settlements {
                 for k in 0..<count {
                     let gate = lerp(edge.a,edge.b,(Double(k)+0.5)/Double(count))
                     let field = district.evaluate(gate)
+                    let walk = access.distance(to:gate,along:edge)
+                    let activity = 0.68*field.activity+0.32*exp(-walk/415)
                     let retained = fabric == .market && rand()<0.28
-                    let shops = main && !retained && field.activity>0.37
+                    let shops = main && !retained && activity>0.37
                     let w = (shops ? 10.0:9.0)+rand()*4+(fabric == .redevelopment ? 4:0)
                     let d = (shops ? 13.0:10.0)+rand()*3
                     let radius = hypot(w,d)/2+0.6
@@ -1228,13 +1460,12 @@ private extension Settlements {
                     }
                     guard free(p,radius),abs(map.ground(p)-s.elevation(p))<0.5 else { continue }
                     plots.append((p,radius))
-                    let style = shops ? "shop":retained ? "gable":field.activity>0.66 && rand()<0.65 ? "row":rand()<0.66 ? "gable":"hip"
-                    let floors = retained ? 1+Int(rand()*2):shops ? Int(2+field.activity*(1+4*rand())):1+Int(1.5*rand()+field.activity)
+                    let style = shops ? "shop":retained ? "gable":activity>0.66 && rand()<0.65 ? "row":rand()<0.66 ? "gable":"hip"
+                    let floors = retained ? 1+Int(rand()*2):shops ? Int(2+activity*(1+4*rand())):1+Int(1.5*rand()+activity)
                     let yaw = angle+(sign>0 ? .pi:0)
                     let yard = shops ? 0xb5a890:color([0x81925d,0x69814a,0x637448,0x958f5b])
                     // A shallow terrace steps into the hillside behind the lot.
-                    let rise = s.grade*cos(yaw)*(d+3)
-                    part("surface",p,s.elevation(p)-rise/2+0.12,w+2.5,1,d+3,yard,38,0,yaw,rise,0,0,s.grade*sin(yaw)*(w+2.5))
+                    groundPlate(p,w+2.5,d+3,yaw,yard,38,0.12)
                     house(p,yaw,w,d,floors,style)
                     let garden = offset(p,yaw,(rand()-0.5)*w,-d/2-6-rand()*5)
                     if rand()<0.85 && free(garden,2.8) {
@@ -1243,7 +1474,7 @@ private extension Settlements {
                     }
                     let door = offset(p,angle,0,-sign*d/2)
                     let kerb = offset(gate,angle,0,sign*edge.form.width/2)
-                    line(door,kerb,shops ? 4:2.6,s.elevation(door)+0.14,s.elevation(kerb)+0.14,light,6)
+                    fittedStrip(door,kerb,shops ? 4:2.6,0.14,light,6)
                 }
             }
         }
@@ -1314,167 +1545,6 @@ private extension Settlements {
 }
 
 private extension Settlements {
-    /// Fit the most valuable street faces first. A shallow row of shops can share a block
-    /// with a deeper residential court or an undeveloped bank.
-    func neighbourhood(_ q: [Point]) {
-        let center = (q[0]+q[1]+q[2]+q[3])/4
-        let field = district.evaluate(center)
-        let form = q.indices.map { forms[q[$0]]?[q[($0+1)%4]] }
-        let through = form.firstIndex { $0?.tier == .arterial }
-        let entry = form.firstIndex { $0?.tier == .collector }
-        let phase = district.phase
-        let reed = id=="lane_grid"
-        let inherited = fabric == .market
-        let consolidated = fabric == .redevelopment
-        let age = map.noise(center.x/242+phase,center.y/158)
-        let inner = field.activity>0.52
-        let backs = field.cover<0.34 || (field.cover<0.63 && age < -0.22)
-        let garden = (field.cover<0.18 && rand()<0.54) || (through==nil && rand()<0.065)
-        var plots = [(Point,Double)]()
-        func fits(_ p: Point,_ r: Double) -> Bool {
-            for k in q.indices {
-                let along = q[(k+1)%4]-q[k]
-                let inward = simd_normalize(Point(-along.y,along.x))
-                let gap = (form[k]?.width ?? 0)*0.5+1.1
-                if simd_dot(p-q[k],inward)<r+gap { return false }
-            }
-            return !plots.contains { simd_distance_squared($0.0,p)<pow($0.1+r,2) }
-        }
-        if let k = through {
-            let a = q[k], b = q[(k+1)%4]
-            let dir = simd_normalize(b-a), normal = Point(-dir.y,dir.x)
-            let start = a+normal*17, end = b+normal*17
-            line(start,end,2.3,s.elevation(start)+0.10,s.elevation(end)+0.10,0xbeb697,6)
-            for j in 1..<10 {
-                let p = lerp(a,b,Double(j)/10)+normal*(13+rand()*2)
-                tree(p,6+rand()*9,0)
-                plots.append((p,3))
-            }
-        }
-        // Block interiors retain gardens, courtyards or a small plaza.
-        // The four real corner vectors map a unit quad without extending
-        // pavement past a skew street or into an arterial setback.
-        if !garden && through==nil && field.cover>0.35 && s.grade==0 {
-            let tint = sand ? color([0xb99467,0xc5a472,0xc4a87e]):snow ? color([0xc3cecf,0xd3dcde,0xdce3e2]):inner ? color([0x978e7c,0x928878,0x838464,0x98967a]):
-                               color([0x6d864b,0x637f4d,0x7c8b52,0x737e4c])
-            let b = q[1]-q[0], c = q[2]-q[0], d = q[3]-q[0]
-            part("surface",q[0],s.y+0.035,b.x,1,b.y,tint,39,0,0,d.x,c.x,c.y,d.y)
-        }
-        // Let a market or school face its own collector. Houses on the
-        // short sides are fitted after the anchor and keep their own doors.
-        let civic = entry != nil && !backs && !inner && rand()<0.13
-        if let k = entry,civic && !garden {
-            let a = q[k], b = q[(k+1)%4]
-            let yaw = atan2(b.y-a.y,b.x-a.x)
-            let p = offset((a+b)/2,yaw,0,32)
-            if fits(p,22) {
-                frontageRoad = form[k]!
-                house(p,yaw + .pi,36,20,2,"school",0,0xc59673)
-                plots.append((p,23))
-                let door = offset(p,yaw,0,-10)
-                line(door,(a+b)/2,6,s.elevation(door)+0.11,s.elevation((a+b)/2)+0.11,light,6)
-            }
-        }
-        // Change which frontage is continuous. Only some of the older
-        // market blocks retain the narrow rear lane.
-        let cross = age>0.12 && through==nil && form[1] != nil && form[3] != nil
-        let primary = cross ? 1:0
-        let alley = inner && !garden && !civic && through==nil && rand()<(reed ? 0.33:inherited ? 0.59:0.19) &&
-                    form[(primary+1)%4] != nil && form[(primary+3)%4] != nil
-        if alley {
-            let a = (q[primary]+q[(primary+3)%4])/2
-            let b = (q[(primary+1)%4]+q[(primary+2)%4])/2
-            line(a,b,3.2,s.elevation(a)+0.1,s.elevation(b)+0.1,0x938d73,6)
-            for i in 0...14 { plots.append((lerp(a,b,Double(i)/14),2.7)) }
-        }
-        var sides = [primary,primary+2,1-primary,3-primary]
-        if let entry,entry != primary && rand()<0.79 {
-            sides.removeAll { $0==entry }
-            sides.insert(entry,at:0)
-        }
-        for k in sides where !garden {
-            guard let access = form[k],access.tier.frontage else { continue }
-            let a = q[k], b = q[(k+1)%4]
-            let yaw = atan2(b.y-a.y,b.x-a.x)
-            let length = simd_distance(a,b)
-            let shops = access.tier == .collector && field.activity>0.44
-            let oldPitch = backs ? 23.0:shops ? 16:inner ? 12:16
-            let pitch = reed ? oldPitch:fabric.pitch*(backs ? 1.19:shops ? 0.94:1)
-            let occupied = plots.count
-            var cursor = 6+rand()*9
-            while cursor<length-10 {
-                let merged = !reed && !backs && rand()<(inherited ? 0.08:0.16)
-                let lot = pitch*(0.84+0.46*rand())*(merged ? 1.64:1)
-                let gate = offset(a,yaw,cursor+lot/2,0)
-                cursor += lot
-                let sample = district.evaluate(gate)
-                let intensity = min(1,sample.activity*(0.45+0.6*profile.intensity))
-                if rand()>(reed ? 0.22:0.125)+sample.cover*1.08+(shops ? 0.21:0) { continue }
-                let business = shops && rand()<0.79
-                let chance = reed ? 0.22:consolidated ? 0.66:inherited && !merged ? 0.08:0.32
-                let office = business && intensity>0.68 && rand()<chance && profile.limit>9
-                let apartments = !reed && !business && intensity>0.68 && profile.limit>10 &&
-                    (consolidated || merged) && rand()<0.45
-                let houseLot = !business && !apartments && (intensity<0.42 || (age<0.08 && rand()<0.32))
-                let style: String
-                if office { style = "office" }
-                else if apartments { style = "tower" }
-                else if business { style = "shop" }
-                else if houseLot { style = rand()<0.53 ? "gable":"hip" }
-                else { style = rand()<(age>0 ? 0.63:0.31) ? "row":"slab" }
-                let w = min(lot*(houseLot ? 0.67:0.94),reed ? (office ? 21:17):houseLot ? 18:consolidated || merged ? 33:21)
-                let d = (business ? 15.0:houseLot ? 11:13)+rand()*3+(!reed && (consolidated || merged) ? 4:0)
-                let radius = hypot(w,d)/2+0.4
-                let set = radius+access.width/2+1.6+(houseLot ? 2+rand()*7:rand()*2)
-                let p = offset(gate,yaw,0,set)
-                // Consecutive parcels along the same straight frontage
-                // can share a party wall. Use separate extents along and
-                // across that street, retaining the corner clearances.
-                let xAxis = Point(cos(yaw),sin(yaw))
-                let zAxis = Point(-xAxis.y,xAxis.x)
-                let inside = q.indices.allSatisfy { j in
-                    let v = q[(j+1)%4]-q[j]
-                    let n = simd_normalize(Point(-v.y,v.x))
-                    let gap = (form[j]?.width ?? 0)/2+1.3
-                    let room = simd_dot(p-q[j],n)-gap
-                    return room>=abs(simd_dot(n,xAxis))*w/2+abs(simd_dot(n,zAxis))*d/2
-                }
-                if !inside || plots.prefix(occupied).contains(where:{ simd_distance_squared($0.0,p)<pow($0.1+radius,2) }) { continue }
-                let height: Int
-                if office || apartments { height = 5+Int((Double(profile.limit)-5)*pow(intensity,3)*(0.27+0.72*rand())) }
-                else if houseLot { height = 1+Int(1.63*rand()) }
-                else if style=="row" { height = 2+Int(2*rand()) }
-                else if !reed && inherited && !merged { height = 2+Int(3*rand()) }
-                else { height = 2+Int(1.3*rand()+intensity*(2+4*rand())) }
-                frontageRoad = access
-                let yard = business ? 0xa99b86:houseLot ? color([0x81965f,0x9c9f70,0x778953,0x61794d]):0x968f7b
-                let rear = d/2+(houseLot ? 4:2)
-                let front = set-access.width/2
-                let yardCenter = offset(p,yaw,0,(rear-front)/2)
-                let depth = rear+front, rise = s.grade*cos(yaw)*depth
-                let paving = snow ? 0xc1cdca:sand ? 0xc4a57e:yard
-                part("surface",yardCenter,s.elevation(yardCenter)+0.06-rise/2,w+0.6,1,depth,paving,4,0,yaw,
-                     rise,0,0,s.grade*sin(yaw)*(w+0.6))
-                house(p,yaw + .pi,w,d,height,style)
-                let door = offset(p,yaw,0,-d/2)
-                let kerb = offset(gate,yaw,0,access.width/2-0.2)
-                line(kerb,door,business ? w:2.8,s.elevation(kerb)+0.105,s.elevation(door)+0.105,0xb1a696,6)
-                plots.append((p,radius))
-            }
-        }
-        let amount = sand ? (garden ? 19:5):garden ? 90:backs ? 52:through==nil ? 25:44
-        for j in 0..<amount {
-            let t = rand()
-            let p = lerp(lerp(q[0],q[1],t),lerp(q[3],q[2],t),rand())
-            if fits(p,2.9) {
-                tree(p,6+rand()*12,j%4==0 ? 1:0)
-                plots.append((p,2.6))
-            }
-        }
-    }
-}
-
-private extension Settlements {
     // Vegetation follows the shared elevation field, including the banks
     // of the new tidal inlets. Gaps remain beneath bridges and on dry lots.
     func marshPlanting(_ clear: Clearing) {
@@ -1504,6 +1574,330 @@ private extension Settlements {
                     }
                 }
             }
+        }
+    }
+}
+
+private extension Settlements {
+    /// The same frontage pass handles the old port and new bounded surveys.
+    /// Only reserved port uses and the original Exchange are already built.
+    @discardableResult
+    func subdivide(_ network: StreetNetwork, port: [[Int]:[PortPlan.Block]]? = nil) -> Int {
+        let saved = state
+        defer { state = saved }
+        var program = [BuildingPlan]()
+        let walks = network.faces(includeExterior:port==nil)
+        let faces = walks.filter { $0.area>0 }
+        for walk in walks where walk.area<0 { outskirtsEdges.append((s,walk.sides)) }
+        let freight = ["basin_corridors","station_chain","boulevard_cuts","survey_grid"].contains(id)
+        // Pick the service yard before housing. Use an existing collector,
+        // leave a planted belt on all sides and retain the larger old grants.
+        let aim = s.center-Point(0.48*district.halfWidth,0.46*district.halfDepth)
+        let yard = freight ? faces.filter {
+            $0.area>5600 && $0.sides.contains { $0.form.tier == .collector && simd_distance($0.a,$0.b)>77 }
+        }.min { simd_distance_squared($0.center,aim)<simd_distance_squared($1.center,aim) }?.center:nil
+        // Reserve a distributed set of destinations before valuing any
+        // private building lots. Protect quay uses, mills and rail platforms.
+        var proposed = [Int:PublicSpace]()
+        var scores = [(Int,Point,Double,Double)]()
+        for (index,face) in faces.enumerated() where face.area>2050 && face.sides.count<=14 {
+            let c = face.center
+            let record = port?[face.indices.sorted()]?.first
+            if port != nil && record?.zone != "homes" && record?.zone != "market" { continue }
+            if let yard, simd_distance(c,yard)<165 { continue }
+            if snow && abs(c.y-s.z)<115 { continue }
+            let field = district.evaluate(c)
+            let density = record == nil ? field.cover:0.85
+            if density<0.22 { continue }
+            let access = face.sides.filter { $0.form.tier.frontage }
+            guard !access.isEmpty else { continue }
+            let edges = face.sides.map { PublicSpace.Edge(a:$0.a,b:$0.b,margin:$0.form.width/2+4.5) }
+            let seed = planKey(c,planSeed)
+            let site = PublicSpace.fit(edges,center:c,seed:seed,jobs:field.activity,density:density,town:s,
+                ground:{ self.s.elevation($0) },blocked:{ p in
+                    self.s.i != 0 && (abs(self.map.ground(p)-self.s.elevation(p))>0.17 ||
+                        self.map.creeks.contains { $0.site==self.s.i && $0.bankDistance(p)<4 })
+                })
+            guard let site else { continue }
+            proposed[index] = site
+            let street = access.contains { $0.form.tier == .collector } ? 0.19:0
+            let room = min(1,site.width*site.depth/7000)
+            let score = Double(seed)/4294967296 + 0.39*density + street + 0.26*room
+            scores.append((index,c,score,s.i==0 ? 365:280+86*profile.mass))
+        }
+        let selected = PublicSpace.winners(scores)
+        var count = 0
+        for (index,face) in faces.enumerated() {
+            let record = port?[face.indices.sorted()]?.first
+            if port != nil && record==nil { continue }
+            count += 1
+            if selected.contains(index), let site = proposed[index] {
+                publicSpaces.append(site)
+                continue
+            }
+            let c = face.center, key = planKey(c,planSeed)
+            state = key
+            let field = district.evaluate(c)
+            let zone = record?.zone
+            let works = yard==c
+            let cover = record == nil ? field.cover:zone=="homes" ? 0.64+0.34*record!.power:1
+            fabric = district.fabric(at:c)
+            switch record?.period {
+            case "founding": fabric = .market
+            case "expansion": fabric = .extensionStreet
+            case "renewal": fabric = .redevelopment
+            case "outskirts": fabric = .village
+            default: break
+            }
+            let garden = !works && record==nil && (rand()<0.045 || (cover<0.31 && rand()>0.26+cover*2.1))
+            if garden {
+                openSpace(face,field:cover<0.35 && !snow && !sand && s.grade==0)
+                continue
+            }
+            var claimed = [[Point]]()
+            // Resolve corners by reachable street importance, then length.
+            // No dependence on the order of a dictionary or buffer batch.
+            let ranked = face.sides.filter { $0.form.tier.frontage }.sorted {
+                if $0.form.width != $1.form.width { return $0.form.width>$1.form.width }
+                return simd_distance_squared($0.a,$0.b)>simd_distance_squared($1.a,$1.b)
+            }
+            for e in ranked {
+                let collector = e.form.tier == .collector
+                if works && !collector { continue }
+                let walk = Frontage(e)
+                let reserve = e.form.width*0.5+(e.form == .avenue ? 4.9:2.65)
+                let margin = 9.0
+                let run = walk.length-2*margin
+                if run<9 { continue }
+                let sideKey = planKey(e.a,planKey(e.b,key))
+                state = sideKey
+                let pitch = works ? 43:zone=="centre" ? 24.0:zone=="mills" ? 26:
+                    (fabric == .redevelopment ? 17:fabric.pitch)*(collector ? 0.91:1.04)
+                let grants = zone=="market" ? 11.5:zone=="homes" ? 19:pitch
+                let cuts = FrontageHistory.grants(run,margin:margin,pitch:grants,key:sideKey)
+                let lots = cuts.count-1
+                let first = program.count
+                var i = 0
+                while i<lots {
+                    state = sideKey ^ (UInt32(i+1) &* 0x9e3779b1)
+                    let gate = e.a+walk.axis*((cuts[i]+cuts[i+1])*0.5)
+                    let local = district.evaluate(gate)
+                    let travel = network.distance(to:gate,along:e)
+                    let reach = exp(-pow(travel/(182+435*profile.mass),1.45))
+                    var demand = 0.54*local.activity+0.46*reach
+                    if let old = record {
+                        let anchor = zone=="centre" ? 0.51:zone=="homes" ? 0.01:0.22
+                        demand = min(1,anchor+0.32*old.power+0.35*reach)
+                    }
+                    let busy = min(1,demand*(0.6+0.46*profile.intensity)+(collector ? 0.07:0))
+                    let reuse = fabric == .market ? 0.085:fabric == .redevelopment ? 0.65:0.28
+                    // Join consecutive grants only. Try the original grant
+                    // again if the enlarged footprint would clip a corner.
+                    let renew = !works && i+1<lots && rand()<busy*reuse+(zone=="centre" ? 0.27:0)
+                    var j = i+(renew ? 2:1)
+                    let start = cuts[i]+0.11
+                    let desired = works ? 49.0:zone=="centre" ? 46:28+rand()*13
+                    var rear = walk.available(start,cuts[j]-0.11,reserve+desired,face,claimed)
+                    if renew && rear-reserve<17 {
+                        j = i+1
+                        rear = walk.available(start,cuts[j]-0.11,reserve+desired,face,claimed)
+                    }
+                    var boundary = Array(cuts[i...j])
+                    boundary[0] = start
+                    boundary[boundary.count-1] -= 0.11
+                    let door = e.a+walk.axis*((cuts[i]+cuts[j])*0.5)
+                    let lot = Parcel(id:PlanID(planSeed,s,e,i,j-i),edge:e,breaks:boundary,front:reserve,rear:rear,
+                                     travel:network.distance(to:door,along:e),key:planKey(gate,sideKey))
+                    i = j
+                    guard lot.depth>=12.6 && lot.width>=7.5 else { continue }
+                    let p = lot.door+walk.normal*((reserve+rear)/2)
+                    if let yard, !works && simd_distance(yard,p)<153 { continue }
+                    if snow && abs(p.y-s.z)<55 && abs((p.x-s.x).remainder(dividingBy:984))<88 { continue }
+                    if id=="boulevard_cuts" && face.sides.contains(where:{simd_distance($0.a,p)<24}) { continue }
+                    let rate = record != nil ? cover+0.11:0.044+local.cover*(profile.mass<0.4 ? 0.86:1.06)+(collector ? 0.06:0)
+                    if !works && rand()>rate {
+                        if rand()<0.55 { tree(p,9+rand()*7,0) }
+                        continue
+                    }
+                    claimed.append(lot.corners)
+                    program.append(proposeBuilding(lot,busy:busy,zone:zone,works:works,street:sideKey))
+                }
+                // Resolve shared walls only after *both* footprints exist.
+                // Along this frontage the preceding grant is local +x.
+                if program.count>first+1 {
+                    for j in (first+1)..<program.count {
+                        let u = program[j-1], v = program[j]
+                        let gap = v.lot.low-u.lot.high+0.5*(u.lot.width-u.width+v.lot.width-v.width)
+                        if gap<1.7 && abs(u.setback-v.setback)<4 {
+                            program[j].party |= 1
+                            program[j-1].party |= 2
+                        }
+                    }
+                }
+            }
+            // Give deep through-blocks and awkward remnants a planted interior.
+            if !works { grove(face,excluding:claimed,count:min(46,Int(face.area/580))) }
+        }
+        BuildingPlan.allocate(&program,profile)
+        pending.append(contentsOf:program)
+        return count
+    }
+
+    func grove(_ face: StreetFace,excluding plots: [[Point]],count: Int) {
+        let c = face.center
+        let radius = sqrt(face.area)*0.63
+        for j in 0..<count {
+            let p = c+Point(rand()-0.5,rand()-0.5)*radius*1.43
+            var inside = false, clear = true
+            for edge in face.sides {
+                let a = edge.a, b = edge.b
+                if (a.y>p.y) != (b.y>p.y) && p.x < a.x+(b.x-a.x)*(p.y-a.y)/(b.y-a.y) { inside.toggle() }
+                let v = b-a, t = min(1,max(0,simd_dot(p-a,v)/simd_length_squared(v)))
+                if simd_distance(a+t*v,p)<edge.form.width/2+4 { clear = false; break }
+            }
+            if !inside || !clear { continue }
+            if plots.contains(where:{ q in
+                let x = q[1]-q[0], y = q[3]-q[0], v = p-(q[0]+q[2])*0.5
+                return abs(simd_dot(v,x))<simd_length_squared(x)/2+3*simd_length(x) &&
+                    abs(simd_dot(v,y))<simd_length_squared(y)/2+3*simd_length(y)
+            }) { continue }
+            tree(p,7+rand()*13,j%3==0 ? 1:0)
+        }
+    }
+
+    func openSpace(_ face: StreetFace,field: Bool) {
+        let sides = face.sides
+        if field && sides.count==4 {
+            let a = sides[0].a
+            let b = sides[1].a-a, c = sides[2].a-a, d = sides[3].a-a
+            // Keep the full quadrilateral of the title. Short patches
+            // follow changes in the slope without crossing the road verge.
+            let crop = color([0xb7a464,0x879148,0xc2ae65,0x727e38,0xb6a96d,0x8b9b4f])
+            let nx = max(1,Int(ceil(max(simd_length(b),simd_length(c-d))/64)))
+            let nz = max(1,Int(ceil(max(simd_length(d),simd_length(c-b))/64)))
+            func point(_ i: Int,_ j: Int) -> Point {
+                let u = Double(i)/Double(nx), v = Double(j)/Double(nz)
+                return a+lerp(b*u,lerp(d,c,u),v)
+            }
+            for i in 0..<nx {
+                for j in 0..<nz {
+                    let p = point(i,j)
+                    let u = point(i+1,j)-p, v = point(i+1,j+1)-p, w = point(i,j+1)-p
+                    let mid = p+(u+v+w)/4
+                    let slope = s.streetSlope(mid)
+                    let base = s.elevation(mid)+simd_dot(p-mid,slope)
+                    part("surface",p,base+0.072,u.x,slope.y,u.y,crop,39,0,slope.x,v.y,w.x,v.x,w.y)
+                }
+            }
+            for i in 1..<13 {
+                let p = a+b*(Double(i)/13)+simd_normalize(d)*13
+                if rand()<0.82 { tree(p,7+rand()*6,0) }
+            }
+        } else {
+            if s.grade==0 && sides.count==4 {
+                let c = face.center
+                let d = sides.map { abs(simd_dot(c-$0.a,Frontage($0).normal))-$0.form.width*0.5 }.min()!
+                if d>18 && abs(map.ground(c)-s.elevation(c))<0.08 { park(c,1.25*d,d,rand()<0.28) }
+            }
+            grove(face,excluding:[],count:min(165,Int(face.area/(sand ? 410:102))))
+        }
+    }
+
+    func proposeBuilding(_ lot: Parcel,busy: Double,zone: String?,works: Bool,street: UInt32) -> BuildingPlan {
+        let saved = state
+        state = lot.key
+        defer { state = saved }
+        frontageRoad = lot.edge.form
+        let main = frontageRoad.tier == .collector
+        let joined = lot.breaks.count>2
+        let center = zone=="centre"
+        let history = FrontageHistory(lot,street:street,fabric:fabric,zone:zone)
+        let old = history.retained
+        let civic = main && !works && !history.mill && !center && busy>0.27 && lot.width>13 && rand()<0.053
+        let city = profile.intensity
+        let high = !old && !history.mill && ((center && rand()<(joined ? 0.81:0.4)) || (busy>0.55 && city>0.53 && lot.width>13 && lot.depth>17 &&
+                              rand()<(joined ? 0.55:0.123)*busy))
+        let detached = !works && !civic && !high && (!sand || busy<0.34) && zone != "mills" &&
+            (zone=="homes" || (profile.mass<0.4 && busy<0.74 && rand()<0.8) || (busy<0.51 && rand()>busy*(main ? 1.72:1.18)) || (old && rand()<0.12))
+        let style: String
+        var floors: Int
+        if works {
+            style = "industry"; floors = 2+Int(rand()*2)
+        } else if civic {
+            style = "school"; floors = 2+Int(rand()*3)
+        } else if high {
+            style = main && rand()<0.69 ? "office":"tower"
+            let height = 0.24+0.76*pow(rand(),1.6)
+            floors = Int(5+(Double(profile.limit)-5)*busy*busy*height)
+            if zone=="centre" { floors = 5+Int((lot.door.x<0 ? 37.0:17.0)*height*busy) }
+            floors = min(floors,Int(min(lot.width,lot.depth)*2.26))
+        } else if detached {
+            style = snow || history.roof<2 || rand()<0.18 ? "gable":"hip"
+            floors = 1+Int(1.8*rand()+0.57*busy)
+        } else if history.mill {
+            style = "flat"; floors = history.course + (joined ? 3:1)
+        } else if old && (zone=="market" || fabric == .market || zone=="centre") {
+            style = main ? "shop":"row"
+            floors = history.course + (rand()<0.16 ? 1:0)
+        } else if main && busy>0.26 {
+            style = joined && busy>0.58 && rand()<0.38 ? "office":"shop"
+            floors = (profile.mass<0.4 ? 1:2)+Int((1.5+busy*busy*city*9)*rand()+2.2*busy)
+        } else if (busy>0.47 && rand()<0.67) || sand {
+            style = sand || id=="boulevard_cuts" ? "arcade":"slab"
+            floors = 2+Int(1.5*busy+rand()*(2+busy*city*6))
+        } else {
+            style = "row"; floors = 1+Int(2*rand()+1.5*busy)
+        }
+        let setback = min(lot.depth-9,detached ? 4+history.setback*2+rand():works ? 6:old ? 1.3+history.setback:2.4+rand()*1.9)
+        let w = min(lot.width-1.1,detached ? 10+rand()*6:works ? 52:high ? 44:33)
+        let depth = min(lot.depth-setback-1,detached ? 10+rand()*6:works || high ? 33:14+rand()*9)
+        return BuildingPlan(lot:lot,fabric:fabric,style:style,width:w,depth:depth,setback:setback,
+                            demand:busy,floors:min(floors,profile.limit),history:history)
+    }
+
+    // No geometry decisions feed back into the plan after this point.
+    func occupy(_ plan: BuildingPlan) {
+        let saved = state
+        defer { state = saved }
+        let lot = plan.lot, style = plan.style, floors = plan.floors
+        let detached = style=="gable" || style=="hip", works = style=="industry", civic = style=="school"
+        let w = plan.width, depth = plan.depth, setback = plan.setback
+        let normal = lot.inward, gate = lot.door, p = plan.center, front = plan.front
+        let angle = atan2(lot.axis.y,lot.axis.x)+Double.pi
+        state = lot.key ^ 0x9e3779b1
+        fabric = plan.fabric
+        frontageRoad = lot.edge.form
+        let yard = gate+normal*(lot.front+lot.depth*0.5)
+        let lawn = detached || style=="row"
+        let tint = snow ? 0xd9e1df:sand ? 0xc5aa83:lawn ? color([0x76894f,0x677e48,0x859555,0x92a767]):
+            works ? 0x827e71:color([0x9e9888,0xb2a896,0x9e9a91,0xb7aa95])
+        groundPlate(yard,lot.width,lot.depth,angle,tint,lawn ? 4:38,0.091)
+        let kerb = gate+normal*(lot.edge.form.width/2)
+        fittedStrip(kerb,front,works ? 6:lawn ? 1.65:3.3,0.16,light,6)
+        house(p,angle,w,depth,floors,style,party:plan.party,history:plan.history)
+        if civic {
+            let level = foundation(p,angle,w,depth).high+Double(floors)*3.19+0.53
+            part("block",p,level,4,4.2,4,0xcba975,1,0,angle)
+            part("spire",p,level+4.2,4.1,7,4.1,0x536b63,0,0,angle)
+        }
+        if works {
+            for j in 0..<Int(w/9) {
+                let x = -w/2+4.5+Double(j)*9
+                part("gable",offset(p,angle,x,0),foundation(p,angle,w,depth).high+0.51+Double(floors)*3.19,
+                     8.9,2.6,depth,0x969ca0,3,0,angle)
+            }
+        }
+        if lot.depth-setback-depth>5 {
+            let back = gate+normal*(lot.rear-2.7)
+            if !works && rand()<0.84 {
+                for k in 0..<max(1,Int(w/6)) {
+                    let q = back+lot.axis*((rand()-0.5)*w*0.87)
+                    tree(q,6+rand()*10,k%2)
+                }
+            }
+        }
+        if setback>4 && !works && rand()<0.65 {
+            tree(front+lot.axis*(w*0.36)-normal*2.5,5+rand()*6,0)
         }
     }
 }
