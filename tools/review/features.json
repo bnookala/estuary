@@ -72,6 +72,12 @@
     "tags": ["Height transitions", "Building spacing", "Distance from street", "Mix of uses", "Too isolated", "Out of scale", "Repeated rooflines", "Corner lots", "Empty block", "Street frontage", "Access to entrance", "Private garden"]
   },
   {
+    "id": "ground",
+    "name": "Streets, courtyards and gardens",
+    "question": "Follow the ground from the building to the sidewalk and around the back. Does the space suit the neighborhood?",
+    "tags": ["Curb connection", "Courtyard", "Green space", "Too much paving", "Empty block", "Awkward edge", "Tree planting", "Looks natural", "Walking paths", "Parking access", "Yard depth", "Street corner"]
+  },
+  {
     "id": "groundstudy",
     "name": "Preview · Ground between buildings",
     "question": "Which ground treatment fits this block? Check the curb, gaps behind buildings and space around trees.",

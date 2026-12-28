@@ -432,6 +432,50 @@ extension CitySurvey.Graph {
             removed.insert(i)
             record(far.index)
         }
+        // Replace three converging returns with an ordinary tee. All
+        // outside junctions stay fixed. Where the outer street continues
+        // across a short gap, restore that block along its original line.
+        for i in graph.segments.indices where !removed.contains(i) {
+            let e = lines[i]
+            guard !e.footpath, survey.roads[e.road].width>=9.5,
+                  (0.01...400).contains(simd_distance_squared(e.a,e.b)) else { continue }
+            let a = ApproachIndex.node(e.a), b = ApproachIndex.node(e.b)
+            guard let f = ApproachIndex.fan(a,b,via:i,arms:incident) ?? ApproachIndex.fan(b,a,via:i,arms:incident),
+                  interior(f.tip), interior(f.fork),
+                  !walkEnds.contains(f.tip), !walkEnds.contains(f.fork),
+                  !reserve.contains(f.tip), !reserve.contains(f.fork) else { continue }
+            let left = f.trunk.point, right = f.outside.point
+            let slots = [i,f.trunk.index,f.middle.index,f.outside.index]
+            let replacing = Set(slots)
+            guard fits(left,f.tee,replacing:replacing), fits(f.tee,right,replacing:replacing),
+                  fits(f.tee,f.middle.point,replacing:replacing) else { continue }
+            let outer = lines[f.outside.index], middle = lines[f.middle.index]
+            let cross = lines[f.crossStreet]
+            var extensionEnd:Point?
+            let axis = simd_normalize(f.tip-right)
+            cells(f.tip,f.tip,margin:90) { c in
+                for j in bins[c] ?? [] where !removed.contains(j) && !replacing.contains(j) &&
+                    lines[j].road==outer.road && !lines[j].footpath {
+                    for q in [ApproachIndex.node(lines[j].a),ApproachIndex.node(lines[j].b)] {
+                        let gap = simd_distance(q,f.tip)
+                        guard gap>1, gap<(extensionEnd.map { simd_distance(f.tip,$0) } ?? 90),
+                              simd_dot((q-f.tip)/gap,axis)>0.999,
+                              incident(q).count<4, fits(right,q,replacing:replacing) else { continue }
+                        extensionEnd = q
+                    }
+                }
+            }
+            for k in slots { changedFrontage(lines[k].road) }
+            lines[i] = Segment(a:left,b:f.tee,road:cross.road,component:cross.component,footpath:false)
+            lines[f.trunk.index] = Segment(a:f.tee,b:right,road:cross.road,component:cross.component,footpath:false)
+            lines[f.middle.index] = Segment(a:f.tee,b:f.middle.point,road:middle.road,component:middle.component,footpath:false)
+            if let end = extensionEnd {
+                lines[f.outside.index] = Segment(a:end,b:right,road:outer.road,component:outer.component,footpath:false)
+                moved.insert(end)
+            } else { removed.insert(f.outside.index) }
+            moved.formUnion([left,right,f.tip,f.fork,f.middle.point])
+            for k in slots where !removed.contains(k) { record(k) }
+        }
         // Only a cross street without parcel frontage can be retired.
         // Compare intervals, since a survey ID may run for kilometres.
         var triangles = [(Int,ApproachIndex.Triangle)]()

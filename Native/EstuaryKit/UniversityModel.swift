@@ -29,7 +29,14 @@ extension SiteModel {
         let storeys = min(7,max(2,streetFloors))
         let spare = w/2-inner-wing-5
         let short = d-libraryDepth<53
-        let street = (short && storeys>=3) || (spare>=18 && storeys>=4)
+        // A court and visitor lot already occupy both street corners.
+        // Keep a view into the quad where two new halls would close the
+        // remaining frontage on a low mid-rise street. A single hall still
+        // leaves a garden open, and taller neighbours support a full row.
+        let paired = storeys>=4
+        let busyCorners = spare>=18 && parkingAccess
+        let retainGate = busyCorners && paired && storeys<5
+        let street = !retainGate && ((short && storeys>=3) || (spare>=18 && paired))
         let metal = [0x486477,0x76534a,0x565d61,0x627366][Int((seed>>8)%4)]
         let slate = street ? metal:(seed & 1 == 0 ? 0x487568:0x485964)
         let gate = front+6
@@ -153,7 +160,7 @@ extension SiteModel {
             for side in [-1.0,1] {
                 let x = side*(5+span/2)
                 let housing = side==dorm
-                if housing && storeys==3 {
+                if housing && !paired {
                     for offset in [-0.26,0.26] {
                         site.part("crown",x+span*offset,front+8,0,6.5,8.8,6.5,0x567442,9)
                     }

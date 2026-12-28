@@ -44,6 +44,12 @@ For a surface study, use the same generator revision, seed, buildings, camera an
 
 Inspect the narrow gap from a wall to its sidewalk, the space shared by two rear elevations and a vacant parcel enclosed by roads as separate cases. Include a mixed residential edge to see where a garden should survive. Check whether each path reaches a sidewalk and whether the planting beds actually surround the trees.
 
+### Reviewing ground in the generator
+
+Use the `ground` feature for regular comparisons. Include the camera in the manifest and keep its ID equal to the scene ID. When revisiting an experimental pose, render the baseline again from the most recently accepted generator. Its building footprints and curbs may have changed since the study. Verify that the box coordinates and A/B side belong to the same round before interpreting a comment.
+
+The live report counts saved votes. An evaluator's initial assessment is independent of that count. A round with zero saved decisions contributes no preferences. The replay queue only includes cameras with saved feedback.
+
 ## How to sample
 
 - Match the seed, world coordinates, camera pose, lighting, viewport and elapsed animation time across builds. Record build IDs and vary which side shows each build. A change that moves a feature out of frame merits a wider matched pair.

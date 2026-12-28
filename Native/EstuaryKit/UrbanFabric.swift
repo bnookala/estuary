@@ -468,14 +468,26 @@ enum UrbanFabric {
             })
         var neighbours = BuiltFrontage(civicPlan.blocks.values)
         let frontage = HomeFrontage(graph,roads:survey.roads.count,widths:widths,mouths:mouths)
+        func reservedGround(_ p:Point) -> Bool {
+            !owns(p) || reserved(p) || track(p) || regional.facilities.contains(p) ||
+            courtGround.contains(p) || map.isWet(p)
+        }
+        func blockedGround(_ p:Point) -> Bool { avenue.contains(p) || reservedGround(p) }
+        func recreation(_ park:PublicSpace, _ block:CitySurvey.Block) {
+            d.publicSpaces.append(park)
+            if tile.procedural {
+                ParkVerge.emit(park,block:block,frontage:frontage,ground:height,blocked:reservedGround,to:&civic,
+                               tint:park.use == .square ? 0x779457:nil)
+            }
+            park.emit(to:&civic,ground:height,blocked:{ reserved($0) || track($0) || paving.contains($0) })
+        }
         for blockIndex in graph.occupied + outskirts {
             if civicPlan.blocks[blockIndex] != nil { continue }
             if selected.contains(blockIndex), var park = sites[blockIndex] {
                 if owns(park.center) {
                     let paths = survey.blocks[blockIndex].outline.flatMap { walks[$0.incoming] ?? [] }
                     if !paths.isEmpty { park.connectWalks(paths) }
-                    d.publicSpaces.append(park)
-                    park.emit(to:&civic,ground:height,blocked:{ reserved($0) || avenue.contains($0) || track($0) })
+                    recreation(park,survey.blocks[blockIndex])
                 }
                 continue
             }
@@ -542,6 +554,7 @@ enum UrbanFabric {
             let extra = infill && reverse==nil ? BlockFrontage.secondStreet(edges,primary:primary):nil
             let alternative = infill && reverse==nil && extra==nil ?
                 BlockFrontage.vacantSide(edges,primary:primary):nil
+            var sharedCourt = StreetCourt()
             let before = buildings
             for side in [primary,reverse ?? extra?.side ?? alternative].compactMap({ $0 }) {
                 if side==alternative && buildings != before { continue }
@@ -764,6 +777,11 @@ enum UrbanFabric {
                     if !industry {
                         neighbours.record(foot,floors:Int((h/3.25).rounded()),home:detached)
                     }
+                    if infill {
+                        sharedCourt.lots.append(.init(center:foot,axis:axis,width:wide,depth:deep,
+                            road:poly[side].incoming,seed:grant.id,
+                            urban:service==nil && !detached && h>=8))
+                    }
                     var garageX: Double?
                     if detached && deep>=7 && h<=10.5 && high-low<1.1 {
                         let home = SiteModel.house(width:wide,depth:deep,seed:grant.id ^ 0x55ac719b,
@@ -881,12 +899,14 @@ enum UrbanFabric {
                         let slope = height(court+normal*space/2)-height(court-normal*space/2)
                         let bank = height(court+dx)-height(court-dx)
                         if abs(slope)<0.59 && abs(bank)<1.0 && !track(court) && !avenue.contains(court) {
+                            if infill { sharedCourt.lots[sharedCourt.lots.count-1].loading = space }
                             civic.add("surface",court,height(court)+0.135-slope/2,angle,wide,1,space,
                                       industry ? 0x777672:0x989388,53,1,rise:slope,bank:bank)
                         }
                     }
                     // Recheck the rear strip after the pavement pass. A
                     // rotated or clipped foundation has less garden left.
+                    var planted = false
                     let spare = min(22,depth-deep-0.65)
                     if detached && spare>=5.5 && wide>=7 && remnant==nil &&
                         grant.id%3 != 0 && ceiling>=10 {
@@ -899,17 +919,42 @@ enum UrbanFabric {
                                 !avenue.contains(q) && !regional.facilities.contains(q) &&
                                 parcel.allSatisfy { simd_dot(q-$0.a,$0.inward)>=$0.margin }
                             }
-                            if clear && SiteModel.plantYard(pad,axis:axis,seed:grant.id,
-                                                           ground:height,to:&civic) { continue }
+                            planted = clear && SiteModel.plantYard(pad,axis:axis,seed:grant.id,
+                                                                  ground:height,to:&civic)
                         }
                     }
+                    if tile.procedural && detached && remnant==nil && ceiling>=10 &&
+                       f.density>=0.28 && fringe<0.65 && depth-deep>=10.65 {
+                        GardenEdge.emit(center:foot,axis:axis,width:wide,depth:deep,spare:depth-deep-0.65,
+                                        seed:grant.id,planted:planted,paving:paving,ground:height,blocked:{ q in
+                            blockedGround(q) || parcel.contains { simd_dot(q-$0.a,$0.inward)<$0.margin }
+                        },to:&civic)
+                    }
+                    if planted { continue }
                     if !industry && !shop && depth-deep>7 && random()<0.75 {
                         let tree = foot+normal*(deep*0.5+4.3)
                         // The lot owns its garden even if its tree
                         // extends just past the square boundary.
-                        if !avenue.contains(tree) && !track(tree) { add(2,tree,height(tree)-0.3,angle,8.8,7+random()*7,8.8,9,random()>0.5 ? 0x44603a:0x5d743e) }
+                        if !avenue.contains(tree) && !track(tree) {
+                            if infill { sharedCourt.trees.append(tree) }
+                            add(2,tree,height(tree)-0.3,angle,8.8,7+random()*7,8.8,9,random()>0.5 ? 0x44603a:0x5d743e)
+                        }
                     }
                 }
+            }
+            if infill {
+                sharedCourt.emit(edges:edges,frontage:frontage,paving:paving,ground:height,
+                           blocked:blockedGround,to:&civic)
+                CornerGarden.emit(sharedCourt,block:block,frontage:frontage,paving:paving,ground:height,
+                                  blocked:blockedGround,to:&civic)
+            }
+        }
+        // A walk may enter the building setback of a connector. The pad
+        // itself must pass the exact finished-pavement intersection test.
+        for block in survey.vacant where owns(block.center) && !regional.goods(block.center) {
+            if let park = BlockGreen.fit(block,paving:paving,setback:setbackWidth,
+                                         ground:height,blocked:reservedGround) {
+                recreation(park,block)
             }
         }
         // Resolve civic silhouettes only after the neighbouring lots are
@@ -919,6 +964,10 @@ enum UrbanFabric {
             site.adapt(to:neighbours)
             d.facilities.append(site)
             site.emit(to:&civic,ground:height)
+            if tile.procedural {
+                CivicVerge.emit(site,block:survey.blocks[id],frontage:frontage,ground:height,
+                                blocked:blockedGround,to:&civic,paving:paving)
+            }
         }
         // Keep towers, podiums and caps together until full haze.
         let meshes = ["surface","block","crown","residence","block","gable"]

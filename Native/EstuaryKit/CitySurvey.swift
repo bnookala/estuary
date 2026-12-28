@@ -92,6 +92,9 @@ struct CitySurvey {
     private var boundaries = [SIMD4<Int>:Int]()
     private(set) var roads = [Road]()
     private(set) var blocks = [Block]()
+    // Skipped titles are evidence of vacant land only. They cannot vote
+    // for roads, take a building grant or change subdivision randomness.
+    private(set) var vacant = [Block]()
     private mutating func road(_ width:Double,_ era:Int,_ axis:Point) -> Int {
         roads.append(Road(width:width,era:era,axis:axis))
         return roads.count-1
@@ -339,7 +342,8 @@ struct CitySurvey {
                                 if f.density<0.08 { continue }
                                 let wp = origin+center
                                 let estate = map.noise(wp.x/870,wp.y/780)
-                                guard keep<fade(0.05,0.51,f.density+0.115*estate)*0.978 else { continue }
+                                let skipped = keep>=fade(0.05,0.51,f.density+0.115*estate)*0.978
+                                if skipped && (!tile.procedural || f.density<0.58 || f.jobs<0.18) { continue }
                                 var area = 0.0
                                 for k in outline.indices {
                                     let p = outline[k].p-center, t = outline[(k+1)%outline.count].p-center
@@ -351,8 +355,10 @@ struct CitySurvey {
                                 let grove = map.noise(wp.x/555,wp.y/444+49)
                                 let green = grove>0.72+landscape*0.06 || area<6000
                                 let freight = (estate < -0.51 || f.corridor>0.88 && reuse<0.37) && f.jobs<0.44
-                                blocks.append(Block(outline:outline,seed:blockSeed,era:generation,direction:local,field:f,
-                                                    center:center,style:style,park:green,industry:freight))
+                                let block = Block(outline:outline,seed:blockSeed,era:generation,direction:local,
+                                                  field:f,center:center,style:style,park:green,industry:freight)
+                                if !skipped { blocks.append(block) }
+                                else if !freight && area<46_000 { vacant.append(block) }
                             }
                         }
                     }

@@ -54,6 +54,24 @@ struct PavementSetbacks {
         }
     }
 
+    /// Point query against the same finished pavement used for foundations.
+    /// Includes the one-metre margin behind the sidewalk.
+    func contains(_ p:Point) -> Bool {
+        guard !heads.isEmpty else { return false }
+        var node = heads[Self.cell(p.y)*Self.side+Self.cell(p.x)]
+        while node>=0 {
+            let link = links[Int(node)], strip = strips[Int(link.strip)]
+            node = link.next
+            let v = p-strip.center, u = strip.axis
+            if strip.halfRun==0 {
+                if simd_length_squared(v)<strip.halfWidth*strip.halfWidth { return true }
+            } else if abs(simd_dot(v,u))<strip.halfRun && abs(simd_dot(v,Point(-u.y,u.x)))<strip.halfWidth {
+                return true
+            }
+        }
+        return false
+    }
+
     /// A realigned street may occupy the old front garden. Before
     /// abandoning a grant, try its remaining depth. Keep the foundation
     /// between the original lot lines and leave the rear boundary fixed.
