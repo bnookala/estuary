@@ -1,0 +1,35 @@
+Apple M3 Max 1920 1080 seed 93180043
+eye 16383.0 3.7492633 altitude 10673.05 FOV 40.0 radius 149422.7 terrain triangles 477184
+  required 2031406 holes 0 invalid 0 clear sky 39049
+eye 16385.0 3.7492633 altitude 10673.05 FOV 40.0 radius 149422.7 terrain triangles 477184
+  required 2031406 holes 0 invalid 0 clear sky 39049
+eye 16383.0 3.7492633 altitude 10673.05 FOV 66.0 radius 149422.7 terrain triangles 489472
+  required 1577090 holes 0 invalid 0 clear sky 493981
+eye 16385.0 3.7492633 altitude 10673.05 FOV 66.0 radius 149422.7 terrain triangles 489472
+  required 1577090 holes 0 invalid 0 clear sky 493982
+eye 23828.416015625 0.0 altitude 10673.05 FOV 66.0 radius 149422.7 terrain triangles 466944
+  required 1577090 holes 0 invalid 0 clear sky 493362
+eye 23830.416015625 0.0 altitude 10673.05 FOV 66.0 radius 149422.7 terrain triangles 516096
+  required 1577090 holes 0 invalid 0 clear sky 493359
+eye 23829.414375 0.0 altitude 10673.07 FOV 66.0 radius 149422.98 terrain triangles 466944
+  required 1577090 holes 0 invalid 0 clear sky 493359
+eye 23829.429375 0.0 altitude 10673.07 FOV 66.0 radius 149422.98 terrain triangles 516096
+  required 1577090 holes 0 invalid 0 clear sky 493359
+  fixed projection hit flips 0 over 1 m 0 over 10 m 0 max forward change 0.5546875
+eye 29332.60546875 0.0 altitude 10673.05 FOV 66.0 radius 149422.7 terrain triangles 425984
+  required 1577090 holes 0 invalid 0 clear sky 493757
+eye 29334.60546875 0.0 altitude 10673.05 FOV 66.0 radius 149422.7 terrain triangles 438272
+  required 1577090 holes 0 invalid 0 clear sky 493758
+eye 29333.601875 0.0 altitude 10673.07 FOV 66.0 radius 149422.98 terrain triangles 425984
+  required 1577090 holes 0 invalid 0 clear sky 493754
+eye 29333.616875 0.0 altitude 10673.07 FOV 66.0 radius 149422.98 terrain triangles 438272
+  required 1577090 holes 0 invalid 0 clear sky 493754
+  fixed projection hit flips 0 over 1 m 15 over 10 m 0 max forward change 1.40625
+eye 16383.0 16383.0 altitude 6405.849 FOV 66.0 radius 89681.89 terrain triangles 413696
+  required 1586770 holes 0 invalid 0 clear sky 480850
+eye 16385.0 16385.0 altitude 6405.849 FOV 66.0 radius 89681.89 terrain triangles 413696
+  required 1586770 holes 0 invalid 0 clear sky 480851
+eye 16383.0 16383.0 altitude 12192.0 FOV 66.0 radius 150000.0 terrain triangles 491520
+  required 1556218 holes 0 invalid 0 clear sky 514373
+eye 16385.0 16385.0 altitude 12192.0 FOV 66.0 radius 150000.0 terrain triangles 491520
+  required 1556218 holes 0 invalid 0 clear sky 514373

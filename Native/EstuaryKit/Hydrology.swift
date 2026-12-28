@@ -20,7 +20,10 @@ struct Hydrology {
     private static let side = 193
     private let origin: Point
     private let cells: [Cell]
-    private let channels: [[Reach]]
+    // Each reach is visible in nine bins. Store its 80 bytes once and
+    // preserve registration order within each bin, including distance ties.
+    private let reaches: [Reach]
+    private let channels: [[UInt32]]
     private struct Cell {
         var ground = 0.0, head = 0.0, moisture = 0.0
         var flow = 0.0, receiver = -1, marine = false
@@ -199,7 +202,8 @@ struct Hydrology {
             for i in sources { next[i] = 0 }
         }
 
-        var channels = [[Reach]](repeating:[],count:n*n)
+        var reaches = [Reach]()
+        var channels = [[UInt32]](repeating:[],count:n*n)
         func width(_ i:Int) -> Double {
             let discharge = cells[i].flow*(0.28+cells[i].moisture)
             return min(155,23+sqrt(discharge)*6.5)
@@ -288,11 +292,14 @@ struct Hydrology {
             }
             let reach = Reach(start:a,delta:delta,inverse:1/length2,
                               level:level,rise:rise,width:width,widening:widening,flow:flow)
+            // At most 193² sources × four segments × 2^7 subdivisions.
+            let id = UInt32(reaches.count)
+            reaches.append(reach)
             let mid = a+delta/2-origin
             let col = Int((mid.x/pitch).rounded())+96
             let row = Int((mid.y/pitch).rounded())+96
             for j in row-1...row+1 {
-                for k in col-1...col+1 { channels[j*n+k].append(reach) }
+                for k in col-1...col+1 { channels[j*n+k].append(id) }
             }
         }
         for i in sources where radii[i]>=0 {
@@ -318,6 +325,7 @@ struct Hydrology {
         }
         self.cells = cells
         self.channels = channels
+        self.reaches = reaches
     }
 
     /// Inspect the nearest DEM node independently of sub-cell channel carving.
@@ -384,7 +392,8 @@ struct Hydrology {
         var flow = 0.0
         var proximity = Double.infinity
         var riverLevel = 0.0, riverWidth = 0.0
-        for reach in channels[i] {
+        for id in channels[i] {
+            let reach = reaches[Int(id)]
             let v = world-reach.start
             let f = min(1,max(0,simd_dot(v,reach.delta)*reach.inverse))
             let distance = simd_length(v-reach.delta*f)

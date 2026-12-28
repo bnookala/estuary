@@ -1,0 +1,39 @@
+EstuaryFlight foreground lot comparison
+Scenery only, M3 Max. Run .native/flight-bench/FlightBench --lots after building with tools/flight-bench.sh.
+Device Metal allocated 475136 RSS 11911168 physical footprint 5030512 peak 5030512 graphics ledger 81920
+Apple M3 Max seed 93180043 07:00, 80 pairs per resolution, 10 warmups
+Lots 0 prepare seconds 2.002263458329253 resident Statistics(bases: 36, surveys: 32, cities: 4, evicted: 0, bytes: 41007344)
+Lots 1 prepare seconds 1.9965747917303815 resident Statistics(bases: 36, surveys: 32, cities: 4, evicted: 0, bytes: 52459760)
+Lots 0 1080 p Frame(fadeStart: 48808.242, fadeEnd: 85414.42, depthScale: 5.0, elevation: 56.03654, terrainDraws: 37, triangles: 366024, towers: 148)
+Lots 1 1080 p Frame(fadeStart: 48808.242, fadeEnd: 85414.42, depthScale: 5.0, elevation: 56.03654, terrainDraws: 37, triangles: 366024, towers: 148)
+Lots 0 1080 p median/p95 ms CPU 0.040/0.076 GPU 1.234/2.220
+Lots 1 1080 p median/p95 ms CPU 0.040/0.066 GPU 1.282/2.220
+Lots 0 720 p Frame(fadeStart: 48808.242, fadeEnd: 85414.42, depthScale: 5.0, elevation: 56.03654, terrainDraws: 37, triangles: 249288, towers: 148)
+Lots 1 720 p Frame(fadeStart: 48808.242, fadeEnd: 85414.42, depthScale: 5.0, elevation: 56.03654, terrainDraws: 37, triangles: 249288, towers: 148)
+Lots 0 720 p median/p95 ms CPU 0.033/0.043 GPU 0.676/1.383
+Lots 1 720 p median/p95 ms CPU 0.031/0.049 GPU 0.687/1.256
+
+Cabin and weather included, same GPU, separate offline runs.
+1920 x 1080. Window Seat at 26e07e8, local Estuary replay adapter, default daylight.
+40 stationary samples per time and weather after ten warmups.
+Command GPU time in ms. No image readback or encoder in these timing runs.
+clear
+TIMINGS T-300 GPU median 1.819166645873338 p95 1.9591250456869602
+TIMINGS T-420 GPU median 1.8173750140704215 p95 1.9367915811017156
+few
+TIMINGS T-300 GPU median 10.326812451239675 p95 12.172833317890763
+TIMINGS T-420 GPU median 10.466041683685035 p95 12.823999975807965
+scattered
+TIMINGS T-300 GPU median 15.11652086628601 p95 19.392249989323318
+TIMINGS T-420 GPU median 14.165729167871177 p95 17.05350005067885
+auto
+TIMINGS T-300 GPU median 4.4654374942183495 p95 5.0626249285414815
+TIMINGS T-420 GPU median 4.248208308126777 p95 5.558999953791499
+
+Scenery cache over 200 matched positions, samples 0 through 597 s, seed 93180043
+                   min MiB   mean MiB   max MiB    07:00 MiB
+Original             31.966    36.385    39.310       39.108
+Foreground           32.103    41.273    50.030       50.030
+Added at same pose    0.137     4.888    10.922       10.922
+Earlier four-bit experiment at 07:00 only             60.920
+All 200 poses have matching terrain draws, triangles, tower counts and fade limits.

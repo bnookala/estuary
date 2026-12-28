@@ -53,7 +53,7 @@ enum UrbanFabric {
     /// Jobs also attract mid-rise strips. Restrict the tallest buildings
     /// to a much narrower ellipse at each employment node. The long axis
     /// models the lakeshore, valley, railway or peninsula that shaped it.
-    private static func skyline(_ m: MetroScale,_ world: Point,_ u: Point,_ v: Point) -> Double {
+    static func skyline(_ m: MetroScale,_ world: Point,_ u: Point,_ v: Point) -> Double {
         let widths = [770.0,870,660,510,830,755,545,775,825]
         let lengths = [2060.0,810,1060,1230,1050,1220,1380,980,2590]
         let shoulders = [0.29,0.53,0.38,0.42,0.90,0.77,0.53,0.48,0.65]

@@ -389,6 +389,18 @@ public final class EstuaryCruise {
         }
     }
 
+    /// Suspend generation when switching to the high-altitude renderer.
+    /// Already submitted frames retain what they need. The current bake,
+    /// if any, can finish but is no longer admitted to the cache.
+    public func suspend() {
+        lock.lock()
+        defer { lock.unlock() }
+        wanted.removeAll()
+        released += tiles.count
+        tiles.removeAll()
+        failure = nil
+    }
+
     private func fill() {
         while true {
             lock.lock()

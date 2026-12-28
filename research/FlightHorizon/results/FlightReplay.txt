@@ -1,0 +1,31 @@
+2026-12-28 08:35:29.364 seat[45347:46921684] Metal API Validation Enabled
+Loading Opening
+Statistics(bases: 45, surveys: 37, cities: 2, evicted: 0, bytes: 28242842) Frame(fadeStart: 51246.793, fadeEnd: 89681.89, depthScale: 5.0, elevation: 61.01436, terrainDraws: 43, triangles: 414346, towers: 65)
+Opening: 2.142483667 seconds through completion, 14.60987504106015 ms single host GPU frame.
+Loading Day
+Statistics(bases: 41, surveys: 37, cities: 3, evicted: 4, bytes: 33634666) Frame(fadeStart: 51246.668, fadeEnd: 89681.67, depthScale: 5.0, elevation: 58.714542, terrainDraws: 10, triangles: 304584, towers: 148)
+Day: 0.173339167 seconds through completion, 1.559458440169692 ms single host GPU frame.
+Loading Night
+Statistics(bases: 41, surveys: 37, cities: 3, evicted: 4, bytes: 33634666) Frame(fadeStart: 51246.668, fadeEnd: 89681.67, depthScale: 5.0, elevation: 58.714542, terrainDraws: 10, triangles: 304584, towers: 148)
+Night: 0.004317417 seconds through completion, 2.9741249745711684 ms single host GPU frame.
+Loading Clear21000
+Statistics(bases: 45, surveys: 37, cities: 2, evicted: 5, bytes: 28242842) Frame(fadeStart: 51246.793, fadeEnd: 89681.89, depthScale: 5.0, elevation: 61.01436, terrainDraws: 43, triangles: 414346, towers: 65)
+Clear21000: 0.008873209 seconds through completion, 2.2248750319704413 ms single host GPU frame.
+Loading Clear35000
+Statistics(bases: 97, surveys: 37, cities: 2, evicted: 5, bytes: 31650714) Frame(fadeStart: 85000.0, fadeEnd: 149422.7, depthScale: 5.0, elevation: 61.01436, terrainDraws: 96, triangles: 492170, towers: 65)
+Clear35000: 0.075416458 seconds through completion, 6.409666617400944 ms single host GPU frame.
+Loading Clear40000
+Statistics(bases: 97, surveys: 37, cities: 2, evicted: 5, bytes: 31650714) Frame(fadeStart: 85000.0, fadeEnd: 150000.0, depthScale: 5.0, elevation: 61.01436, terrainDraws: 97, triangles: 506506, towers: 65)
+Clear40000: 0.011718041 seconds through completion, 9.84949991106987 ms single host GPU frame.
+Loading Resumed
+Statistics(bases: 41, surveys: 37, cities: 3, evicted: 61, bytes: 33634666) Frame(fadeStart: 51246.668, fadeEnd: 89681.67, depthScale: 5.0, elevation: 58.714542, terrainDraws: 10, triangles: 304584, towers: 148)
+Resumed: 0.17749 seconds through completion, 5.126666626892984 ms single host GPU frame.
+Loading Jump
+Statistics(bases: 41, surveys: 37, cities: 3, evicted: 83, bytes: 33630586) Frame(fadeStart: 51246.668, fadeEnd: 89681.67, depthScale: 5.0, elevation: 51.506874, terrainDraws: 10, triangles: 303934, towers: 83)
+Jump: 0.636695208 seconds through completion, 5.966000026091933 ms single host GPU frame.
+Loading Scheduled
+Scheduled: 0.025831125 seconds through completion, 22.915499983355403 ms single host GPU frame.
+Loading Replay
+Statistics(bases: 41, surveys: 37, cities: 3, evicted: 0, bytes: 33634666) Frame(fadeStart: 51246.668, fadeEnd: 89681.67, depthScale: 5.0, elevation: 58.714542, terrainDraws: 10, triangles: 304584, towers: 148)
+Replay: 2.002413625 seconds through completion, 6.04308326728642 ms single host GPU frame.
+PASS Estuary day, night, resume, region jump, scheduled flight and seeded replay on Apple M3 Max

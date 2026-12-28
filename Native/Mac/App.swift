@@ -9,6 +9,9 @@ private final class FlightView: MTKView {
     private var world: EstuaryScene { renderer.scene }
     private var camera: WorldCamera
     private var cruise: EstuaryCruise?
+    private var flight: EstuaryFlight?
+    private let aerial = ProcessInfo.processInfo.environment["ESTUARY_AERIAL"] == "1"
+    private var flyingHigh = false
     private var aircraft = Point(-4800,3100)
     private var heading = Double.pi/2, look: Float = -1.17
     private var altitude: Float = 2850, pitch: Float = 0.64
@@ -17,7 +20,7 @@ private final class FlightView: MTKView {
     private var pendingStation: Point?
     private var mode: Mode = .world {
         didSet {
-            if mode != .cruise { cruise = nil; stationView = false; pendingStation = nil }
+            if mode != .cruise { cruise = nil; flight = nil; flyingHigh = false; stationView = false; pendingStation = nil }
         }
     }
     private var last = CACurrentMediaTime()
@@ -61,6 +64,17 @@ private final class FlightView: MTKView {
             look = camera.azimuth-Float(heading)
             altitude = camera.eye.y
             pitch = camera.tilt
+            if aerial {
+                // Start directly in the high-altitude path, before any
+                // street-level bake. Keep the normal viewer unchanged.
+                guard let folder = Bundle.main.resourceURL else { throw WorldError.invalidScene }
+                flight = try EstuaryFlight(scene:world,shader:folder.appendingPathComponent("Flight.metal"))
+                cruise?.suspend()
+                renderer.releaseShadowMap()
+                altitude = 10668
+                pitch = -0.1
+                flyingHigh = true
+            }
             pendingStation = nil
             stationView = false
             if cruise?.generation != .procedural { cruise = EstuaryCruise(scene:world) }
@@ -89,6 +103,8 @@ private final class FlightView: MTKView {
             let scene = try EstuaryScene(device:queue.device,url:folder.appendingPathComponent("Port.esk"))
             renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
             cruise = nil
+            flight = nil
+            flyingHigh = false
             NSApp.mainMenu?.item(withTitle:"Destinations")?.submenu = destinationMenu()
             return true
         } catch { NSApp.presentError(error); return false }
@@ -277,7 +293,7 @@ private final class FlightView: MTKView {
     }
     override func scrollWheel(with event: NSEvent) {
         if mode == .cruise {
-            altitude = min(11500,max(200,altitude-Float(event.scrollingDeltaY)*12))
+            altitude = min(flight == nil ? 11500:12192,max(200,altitude-Float(event.scrollingDeltaY)*12))
             return
         }
         mode = .free
@@ -338,7 +354,7 @@ private final class FlightView: MTKView {
             let rudder = max(held(124),held(2))-max(held(123),held(0))
             heading = (heading+Double(dt*rudder)*0.57).remainder(dividingBy:2 * .pi)
             pitch = min(1.54,max(-0.25,pitch+dt*(held(13)-held(1))*0.64))
-            altitude = min(11500,max(200,altitude+dt*(held(14)-held(12))*max(175,altitude*0.47)))
+            altitude = min(flight == nil ? 11500:12192,max(200,altitude+dt*(held(14)-held(12))*max(175,altitude*0.47)))
             let floor = cruise?.elevation(east:aircraft.x,south:aircraft.y) ?? 0
             altitude = max(altitude,floor+135)
             camera = EstuaryCruise.camera(heading:heading,altitude:altitude,lookAngle:look)
@@ -373,9 +389,20 @@ private final class FlightView: MTKView {
         do {
             if let cruise {
                 let velocity = stationView ? Point.zero:Point(sin(heading),-cos(heading))*(250*Double(speed))
-                guard try renderer.encodeCruise(cruise,command:command,target:pass,east:aircraft.x,south:aircraft.y,
-                    seconds:seconds,velocity:velocity,camera:camera)
-                    else { return }
+                if let flight, altitude >= (flyingHigh ? 5200 : 6000) {
+                    if !flyingHigh {
+                        cruise.suspend()
+                        renderer.releaseShadowMap()
+                        flyingHigh = true
+                    }
+                    guard try flight.encode(command:command,target:pass,east:aircraft.x,south:aircraft.y,
+                                            velocity:velocity,camera:camera) != nil else { return }
+                } else {
+                    if flyingHigh { flight?.suspend(); flyingHigh = false }
+                    guard try renderer.encodeCruise(cruise,command:command,target:pass,east:aircraft.x,south:aircraft.y,
+                        seconds:seconds,velocity:velocity,camera:camera)
+                        else { return }
+                }
                 if running { aircraft += velocity*Double(dt) }
             } else {
                 try renderer.encode(command:command,target:pass,camera:camera,seconds:seconds)
@@ -715,11 +742,19 @@ enum Main {
             print(renderer.scene.regionalBuildingCount,"regional building volumes,",renderer.scene.regionalStreetCount,"streets")
         }
         var reported = Set<RegionIndex>()
+        let aerial = mode == "--inspect" && ProcessInfo.processInfo.environment["ESTUARY_AERIAL"] == "1"
+        let flight = aerial ? try EstuaryFlight(scene:renderer.scene,
+            shader:Bundle.main.resourceURL!.appendingPathComponent("Flight.metal")) : nil
         for (name,cam,t) in shots {
             try autoreleasepool {
                 guard let command = queue.makeCommandBuffer() else { throw WorldError.renderFailed }
                 if let exhibit = exhibits[name] {
                     try renderer.encode(exhibit,command:command,target:target,camera:cam)
+                } else if let flight, let p = coordinates[name] {
+                    try flight.prepare(east:p.x,south:p.y,camera:cam)
+                    guard let frame = try flight.encode(command:command,target:target,east:p.x,south:p.y,camera:cam)
+                    else { throw WorldError.renderFailed }
+                    print(name,frame,flight.statistics)
                 } else if let p = coordinates[name] {
                     try stream.prepare(east:p.x,south:p.y)
                     if wild {

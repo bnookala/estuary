@@ -3,6 +3,30 @@ import XCTest
 @testable import EstuaryKit
 
 final class HydrologyTests: XCTestCase {
+    func testChannelLookupAcrossBinCorners() throws {
+        let seed: UInt32 = 93_180_043
+        let hydro = Hydrology(seed:seed,around:.zero)
+        let world = WorldGeography(seed:seed)
+        var crossings = 0
+        // Four separate channel lists meet at each half-pitch corner.
+        // Follow rivers through all four quadrants on the same bed.
+        for y in -32..<32 {
+            for x in -32..<32 {
+                let p = Point(Double(x),Double(y))*512+256
+                let h = world.height(p)
+                let sample = hydro.sample(p,ground:h)
+                guard sample.kind == .river, let stage = sample.surface, stage-sample.bed>0.1 else { continue }
+                crossings += 1
+                for d in [Point(1,1),Point(-1,1),Point(-1,-1),Point(1,-1)] {
+                    let near = hydro.sample(p+d*0.000001,ground:h)
+                    XCTAssertEqual(near.bed,sample.bed,accuracy:0.001)
+                    XCTAssertEqual(try XCTUnwrap(near.surface),stage,accuracy:0.001)
+                }
+            }
+        }
+        XCTAssertGreaterThan(crossings,10)
+    }
+
     func testFloodFindsLowestSaddle() {
         var z = [Double](repeating:20,count:49)
         for j in 2...4 {

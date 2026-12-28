@@ -1,0 +1,66 @@
+Device Metal allocated 475136 RSS 11829248 physical footprint 4981360 peak 4981360 graphics ledger 81920
+Seed Metal allocated 2260992 RSS 19415040 physical footprint 11682416 peak 11682416 graphics ledger 1867776
+Apple M3 Max seed 93180043 shared mesh bytes 1779968 flight init seconds 0.0006360000697895885
+Pipelines Metal allocated 2506752 RSS 21266432 physical footprint 12780144 peak 12780144 graphics ledger 2146304
+
+Opening 21k 1920×1080 shared target bytes 16973824
+Flight cold seconds to first encode 0.06967474997509271 to completion 0.09411062498111278 terrain draws 43 triangles 88064 towers 0
+First frame Metal allocated 23166976 RSS 41533440 physical footprint 258359944 peak 258359944 graphics ledger 228999168
+Flight fully prepared seconds 1.9400358750717714 resident Statistics(bases: 45, surveys: 37, cities: 2, evicted: 0, bytes: 28242842)
+Flight prepared Metal allocated 48365568 RSS 76283904 physical footprint 86344352 peak 289161888 graphics ledger 50429952
+Cruise fully prepared seconds 22.972979666665196
+Cruise resident (resident: 5, bytes: 1022271488, evicted: 0) allocated bytes 1022312448 generated buildings 963781
+Cruise payload bytes: level0 426978880 levels 1–3 465855424 terrain 67774452 water 17604872 atlas 29990912 tracks 4344704 other and padding 9722244
+Cruise resident groups/instances (overlapping): all 88951/13950536 level0 49440/6671545 detail 39511/7278991 ordinary atlas 21475/4227177 skyline 54/1117 residences 3281/512567 forest 11982/1360809 global 5/5
+Both prepared Metal allocated 1069940736 RSS 2495791104 physical footprint 2145733080 peak 2145733080 graphics ledger 1022803968
+Cruise submitted groups/instances (overlapping): all 1603/216624 level0 1603/216624 detail 0/0 ordinary atlas 699/153121 skyline 0/0 residences 127/23719 forest 0/0 global 1/1
+Cruise shadow groups/instances 0/0 strength 0.0 bytes 0
+Flight terrain draws 43 triangles 414346 towers 65 fade end m 89681.89
+cruise median/p95 ms (30) CPU encode 0.294/0.379 GPU 4.334/5.611
+flight median/p95 ms (30) CPU encode 0.042/0.051 GPU 1.096/1.115
+After warm frames Metal allocated 1070415872 RSS 2498347008 physical footprint 2775615960 peak 2775615960 graphics ledger 1497841664
+
+Opening 35k 1920×1080 shared target bytes 16973824
+Flight fully prepared seconds 0.06835808337200433 resident Statistics(bases: 97, surveys: 37, cities: 2, evicted: 0, bytes: 31650714)
+Flight prepared Metal allocated 1073823744 RSS 2501804032 physical footprint 2762131928 peak 2777205208 graphics ledger 1484275712
+Cruise fully prepared seconds 3.41667328029871e-06
+Cruise resident (resident: 5, bytes: 1022271488, evicted: 0) allocated bytes 1022312448 generated buildings 963781
+Cruise payload bytes: level0 426978880 levels 1–3 465855424 terrain 67774452 water 17604872 atlas 29990912 tracks 4344704 other and padding 9722244
+Cruise resident groups/instances (overlapping): all 88951/13950536 level0 49440/6671545 detail 39511/7278991 ordinary atlas 21475/4227177 skyline 54/1117 residences 3281/512567 forest 11982/1360809 global 5/5
+Both prepared Metal allocated 1073823744 RSS 2501804032 physical footprint 2762131928 peak 2777205208 graphics ledger 1484275712
+Cruise submitted groups/instances (overlapping): all 991/126373 level0 991/126373 detail 0/0 ordinary atlas 354/81559 skyline 0/0 residences 76/13204 forest 0/0 global 1/1
+Cruise shadow groups/instances 0/0 strength 0.0 bytes 0
+Flight terrain draws 96 triangles 492170 towers 65 fade end m 149422.7
+cruise median/p95 ms (30) CPU encode 0.228/0.247 GPU 2.722/3.825
+flight median/p95 ms (30) CPU encode 0.067/0.073 GPU 1.283/2.094
+After warm frames Metal allocated 1073823744 RSS 2501820416 physical footprint 2779105752 peak 2779122136 graphics ledger 1501446144
+
+Opening 35k 1280×720 shared target bytes 7995392
+Flight fully prepared seconds 1.6416655853390694e-05 resident Statistics(bases: 97, surveys: 37, cities: 2, evicted: 0, bytes: 31650714)
+Flight prepared Metal allocated 1064845312 RSS 2501820416 physical footprint 2779105752 peak 2779122136 graphics ledger 1501446144
+Cruise fully prepared seconds 1.6666017472743988e-06
+Cruise resident (resident: 5, bytes: 1022271488, evicted: 0) allocated bytes 1022312448 generated buildings 963781
+Cruise payload bytes: level0 426978880 levels 1–3 465855424 terrain 67774452 water 17604872 atlas 29990912 tracks 4344704 other and padding 9722244
+Cruise resident groups/instances (overlapping): all 88951/13950536 level0 49440/6671545 detail 39511/7278991 ordinary atlas 21475/4227177 skyline 54/1117 residences 3281/512567 forest 11982/1360809 global 5/5
+Both prepared Metal allocated 1064845312 RSS 2501820416 physical footprint 2779105752 peak 2779122136 graphics ledger 1501446144
+Cruise submitted groups/instances (overlapping): all 991/126373 level0 991/126373 detail 0/0 ordinary atlas 354/81559 skyline 0/0 residences 76/13204 forest 0/0 global 1/1
+Cruise shadow groups/instances 0/0 strength 0.0 bytes 0
+Flight terrain draws 96 triangles 307850 towers 65 fade end m 149422.7
+cruise median/p95 ms (30) CPU encode 0.209/0.238 GPU 2.393/3.232
+flight median/p95 ms (30) CPU encode 0.049/0.067 GPU 0.657/0.719
+After warm frames Metal allocated 1064845312 RSS 2501820416 physical footprint 2770127320 peak 2787101144 graphics ledger 1492467712
+
+Day 21k 1920×1080 shared target bytes 16973824
+Flight fully prepared seconds 0.16452283330727369 resident Statistics(bases: 41, surveys: 37, cities: 3, evicted: 56, bytes: 33634666)
+Flight prepared Metal allocated 1075806208 RSS 2504114176 physical footprint 2764147160 peak 2787101144 graphics ledger 1486585856
+Cruise fully prepared seconds 0.003146750037558377
+Cruise resident (resident: 3, bytes: 878301952, evicted: 2) allocated bytes 878329856 generated buildings 942822
+Cruise payload bytes: level0 337864192 levels 1–3 453864512 terrain 40491012 water 9444396 atlas 24821760 tracks 3386048 other and padding 8430032
+Cruise resident groups/instances (overlapping): all 76688/12370761 level0 39410/5279128 detail 37278/7091633 ordinary atlas 19815/3933806 skyline 52/1093 residences 3040/500393 forest 4478/306116 global 3/3
+Both prepared Metal allocated 931823616 RSS 2360131584 physical footprint 2620098936 peak 2787101144 graphics ledger 1342603264
+Cruise submitted groups/instances (overlapping): all 1817/266527 level0 1817/266527 detail 0/0 ordinary atlas 946/199542 skyline 5/21 residences 146/29919 forest 0/0 global 1/1
+Cruise shadow groups/instances 0/0 strength 0.0 bytes 0
+Flight terrain draws 10 triangles 304584 towers 148 fade end m 89681.67
+cruise median/p95 ms (30) CPU encode 0.324/0.335 GPU 6.014/7.112
+flight median/p95 ms (30) CPU encode 0.043/0.053 GPU 0.987/1.501
+After warm frames Metal allocated 931823616 RSS 2360311808 physical footprint 2791115128 peak 2791115128 graphics ledger 1365311488
