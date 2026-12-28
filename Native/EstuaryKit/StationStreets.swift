@@ -63,9 +63,13 @@ enum StationStreets {
     /// the ramp enters the town street at close to a right angle.
     static func ramp(from a:Point,to b:Point,along u:Point,out v:Point) -> [Point] {
         let run = simd_dot(b-a,u), depth = simd_dot(b-a,v)
-        let r = min(18,run*0.48,depth*0.48)
-        let first = a+u*r+v*(depth*0.5-r)
-        let last = b-u*r-v*(depth*0.5-r)
+        // Leave room for a vehicle to wait square to the town street
+        // without blocking the bend or turning across the footway.
+        let apron = min(9,depth*0.32)
+        let r = min(18,run*0.48,(depth-apron)*0.46)
+        let lead = (depth-apron)*0.5-r
+        let first = a+u*r+v*lead
+        let last = b-u*r-v*(apron+lead)
         var path = [a]
         for i in 0...8 {
             let theta = Double(i)*Double.pi/16
@@ -76,6 +80,25 @@ enum StationStreets {
             path.append(last+u*(r*sin(theta))-v*(r*cos(theta)))
         }
         return path+[b]
+    }
+
+    /// Fit a landing to the receiving street's crossfall. Work back
+    /// from its edge under the same grade cap as the original profile.
+    static func landing(_ route:Route) -> Route {
+        var path = route.samples
+        guard path.count>2,!route.usesStructure else { return route }
+        let n = path.count-1, end = path[n], lip = path[n-1]
+        guard end.distance-lip.distance>=7.5 else { return route }
+        let level = lip.ground+(end.level-end.ground)
+        guard abs(level-end.level)<=(end.distance-lip.distance)*0.03 else { return route }
+        let grade = Alignment.road.grade-0.0001
+        for i in 0..<n {
+            let span = (lip.distance-path[i].distance)*grade
+            let y = min(level+span,max(level-span,path[i].level))
+            if (i==0 && abs(y-path[i].level)>1e-7) || y<path[i].ground || y>path[i].ground+6 { return route }
+            path[i].level = y
+        }
+        return Route(samples:path,cost:route.cost)
     }
 }
 

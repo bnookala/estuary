@@ -126,6 +126,14 @@ Fly on any heading. A/D or the arrow keys turn the aircraft. Drag to look out ei
 
 The water model is a bounded drainage survey. A broad, deep submerged shelf seeds the marine flood, which is limited to 24 neighbour steps. Lake stage includes an allowance for sub-grid spillways. The survey traces dominant feeders up to four cells above the perennial threshold, narrows the spring and cuts through intervening spurs. Shallow water reveals the streambed. Narrow channels and inlets can still look angular at 64 m spacing, and engineered aprons may cover water. There is no time-varying fluid solver. Some separated street clusters have no affordable grade-compliant crossing in the current search radius.
 
+### From street surveys to rendered junctions
+
+[StreetFrontage](Native/EstuaryKit/StreetFrontage.swift) compares local road widths, bearings, block depth and the surviving routes around each parcel. It can retire a redundant return, close a missing section of collector, combine closely spaced tees, or round a two-arm bend. New alignments must clear the terrain, existing streets and rail reserves. The network receives the curved centrelines before it plans regional connections. A block that loses its frontage can reuse lots along surviving streets. Recreation sites can try a smaller footprint when an approach clips a corner, subject to the same minimum dimensions, obstruction and slope checks.
+
+[StreetMouths](Native/EstuaryKit/StreetMouths.swift) uses connected arms, their widths and their approach angles to open the sidewalks on the correct sides of each intersection. The Metal road materials carry those cutbacks on each short terrain segment. A grade-separated crossing leaves the street below intact. [RoadsideTrees](Native/EstuaryKit/RoadsideTrees.swift) checks tree trunks and crowns against the completed road, rail and building footprints before baking the distant city.
+
+The review app supplies camera poses and records preferences. World generation reads neither the feedback database nor the comparison images. To check a change, replay the reported location, then run a fresh batch with no batch seed. Keep the printed batch seed so the same set of worlds can be compared after the next change.
+
 ### Capture an intercity flight
 
 ```sh

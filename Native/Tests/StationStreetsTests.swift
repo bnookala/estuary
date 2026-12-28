@@ -19,8 +19,13 @@ final class StationStreetsTests:XCTestCase {
 
     func testRaisedBayRampEntersStreetSquarely() throws {
         let start = Point(0,0), end = Point(116,30)
-        let route = try XCTUnwrap(RoutePlanner(ground:{ _ in 12 }).profile(
+        let surveyed = try XCTUnwrap(RoutePlanner(ground:{ _ in 12 }).profile(
             StationStreets.ramp(from:start,to:end,along:Point(1,0),out:Point(0,1)),start:17.75,end:12.24))
+        let route = StationStreets.landing(surveyed)
+        let shoulder = try XCTUnwrap(route.samples.dropLast().last)
+        XCTAssertGreaterThan(route.length-shoulder.distance,8)
+        XCTAssertEqual(shoulder.level,12.24,accuracy:0.001)
+        XCTAssertEqual(route.samples[0].level,17.75,accuracy:0.001)
         let directions = zip(route.samples,route.samples.dropFirst()).map { a,b -> Point in
             XCTAssertLessThanOrEqual(abs(a.level-b.level)/simd_distance(a.point,b.point),0.07)
             return simd_normalize(b.point-a.point)
@@ -30,6 +35,24 @@ final class StationStreetsTests:XCTestCase {
         for (a,b) in zip(directions,directions.dropFirst()) {
             XCTAssertGreaterThan(simd_dot(a,b),cos(12 * Double.pi/180))
         }
+    }
+
+    func testCollectorElbowsAreRoutableArcsButGatesAndJunctionsStayPut() throws {
+        let a = Point(-130,0), b = Point.zero, c = Point(8,120), d = Point(115,0)
+        let streets = [RoadEdge(a:b,b:a,form:.distributor),RoadEdge(a:b,b:c,form:.distributor)]
+        let rounded = Settlements.roundElbows(streets,fixed:[])
+        let path = try XCTUnwrap(StreetNetworkMap(regional:rounded).route(from:a,to:c))
+        XCTAssertGreaterThan(path.count,7)
+        XCTAssertFalse(path.contains(b))
+        XCTAssertEqual(path.first,a)
+        XCTAssertEqual(path.last,c)
+        for i in 1..<(path.count-1) {
+            let u = simd_normalize(path[i]-path[i-1]), v = simd_normalize(path[i+1]-path[i])
+            XCTAssertGreaterThan(simd_dot(u,v),cos(12 * Double.pi/180))
+        }
+        XCTAssertEqual(Settlements.roundElbows(streets,fixed:[b]).count,2)
+        let tee = streets+[RoadEdge(a:d,b:b,form:.farm)]
+        XCTAssertEqual(Settlements.roundElbows(tee,fixed:[]).count,3)
     }
 
     func testQuayExitAvoidsTheCraneApron() {

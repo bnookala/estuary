@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 extension RegionalRail {
-    func emitApproach(_ lane:Approach,kit:inout CivicBatch) {
+    func emitApproach(_ lane:Approach,kit:inout CivicBatch,regional:Bool = false) {
         let path = lane.route.samples
         for (a,b) in zip(path,path.dropFirst()) {
             let step = b.point-a.point
@@ -15,6 +15,22 @@ extension RegionalRail {
             kit.add("block",mid,a.level-fill-grade*lip/2,yaw,lane.passenger ? 12:9,fill,run+lip,
                     0xa19d93,6,rise:grade*(run+lip))
             kit.add("surface",mid,a.level+0.05,yaw,7.3,1,run+0.1,0x525456,5,rise:b.level-a.level)
+            if regional {
+                // Keep the asphalt continuous but end all three stripes
+                // before the receiving street, including on short chords.
+                let remaining = lane.route.length-b.distance
+                let mouth = min(run,8-remaining)
+                if mouth>0 {
+                    let u = step/run
+                    kit.add("surface",b.point-u*(mouth/2),b.level+0.084-grade*mouth,
+                            yaw,7.36,1,mouth+0.07,0x53565a,6,rise:grade*mouth)
+                    if mouth+remaining>=7.95 {
+                        let right = Point(u.y,-u.x)
+                        kit.add("surface",b.point-u*(7.5-remaining)+right*1.75,
+                                b.level+0.106-grade*(7.5-remaining),yaw,3.1,1,0.38,0xe6e4d0,6)
+                    }
+                }
+            }
         }
         for i in 1..<(path.count-1) {
             let a = path[i-1], b = path[i], c = path[i+1]

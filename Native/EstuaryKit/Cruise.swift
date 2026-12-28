@@ -238,8 +238,10 @@ struct CruiseBake {
             d.waterfront = coast
             UrbanGroves.plant(region,terrain,clear,to:&bytes,directory:&d)
         }
-        FarCity.bake(from:cityStart,bytes:&bytes,directory:&d)
         _ = Woodlands.plant(map:terrain,clear:clear,to:&bytes,directory:&d)
+        let first = procedural ? RoadsideTrees.fit(&d.draws,cityStart:cityStart,bytes:&bytes) : cityStart
+        // Woodland batches have nil skyline and stay outside the city atlas.
+        FarCity.bake(from:first,bytes:&bytes,directory:&d)
         terrain.write(to:&bytes,directory:&d)
         d.bytes = bytes.count
         let report = procedural ? WorldValidation.inspect(region,terrain,roads:builder.roads,

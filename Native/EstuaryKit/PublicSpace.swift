@@ -15,14 +15,15 @@ struct CivicBatch {
     private var bins = [Key:[Instance]]()
     mutating func add(_ mesh:String, _ p:Point, _ y:Double, _ yaw:Double,
                       _ w:Double, _ h:Double, _ depth:Double, _ color:Int,
-                      _ kind:Int = 0, _ level:Int = 0, rise:Double = 0, bank:Double = 0) {
+                      _ kind:Int = 0, _ level:Int = 0, rise:Double = 0, bank:Double = 0,
+                      trim:SIMD2<Float> = .zero) {
         let key = Key(mesh:mesh,x:Int(floor(p.x/1024)),z:Int(floor(p.y/1024)),level:level)
         if bins[key]==nil { order.append(key) }
         let rgb = SIMD4<Float>(Float(color>>16),Float(color>>8 & 255),Float(color & 255),0)/255
         bins[key,default:[]].append(Instance(
             origin:.init(Float(p.x),Float(y),Float(p.y),Float(yaw)),
             size:.init(Float(w),Float(h),Float(depth),Float(kind)),color:rgb,
-            skew:.init(0,0,Float(rise),Float(bank))))
+            skew:.init(trim.x,trim.y,Float(rise),Float(bank))))
     }
     func write(to bytes:inout Data, directory d:inout Directory) {
         for key in order {
@@ -81,43 +82,58 @@ struct PublicSpace {
         }
         guard w>=31, d>=22 else { return nil }
         let v = Point(-u.y,u.x)
-        let dx = u*w/2, dz = v*d/2
-        let gx = (ground(center+dx)-ground(center-dx))/w
-        let gz = (ground(center+dz)-ground(center-dz))/d
-        let slope = hypot(gx,gz)
-        guard slope<0.042 else { return nil }
-        var low = Double.infinity, high = -Double.infinity
-        let nx = max(2,Int(ceil(w/16))), nz = max(2,Int(ceil(d/16)))
-        for i in 0...nx {
-            for j in 0...nz {
-                let x = w*(Double(i)/Double(nx)-0.5), z = d*(Double(j)/Double(nz)-0.5)
-                let p = center+u*x+v*z, y = ground(p)
-                if blocked(p) || (y<0.6 && town?.i != 0) { return nil }
-                let h = y-x*gx-z*gz
-                low = min(low,h); high = max(high,h)
+        var obstructed = false
+        func layout(_ w:Double,_ d:Double) -> PublicSpace? {
+            let dx = u*w/2, dz = v*d/2
+            let gx = (ground(center+dx)-ground(center-dx))/w
+            let gz = (ground(center+dz)-ground(center-dz))/d
+            let slope = hypot(gx,gz)
+            guard slope<0.042 else { return nil }
+            var low = Double.infinity, high = -Double.infinity
+            let nx = max(2,Int(ceil(w/16))), nz = max(2,Int(ceil(d/16)))
+            for i in 0...nx {
+                for j in 0...nz {
+                    let x = w*(Double(i)/Double(nx)-0.5), z = d*(Double(j)/Double(nz)-0.5)
+                    let p = center+u*x+v*z, y = ground(p)
+                    if blocked(p) { obstructed = true; return nil }
+                    if y<0.6 && town?.i != 0 { return nil }
+                    let h = y-x*gx-z*gz
+                    low = min(low,h); high = max(high,h)
+                }
+            }
+            guard high-low<1.35 else { return nil }
+            var rng = CitySurvey.Random(state:seed ^ 0x479df921)
+            let pick = rng.draw()
+            let use: Use
+            let sport = slope<0.017
+            if sport && w>=175 && d>=98 && pick<0.87 { use = .athletics }
+            else if sport && w>=94 && d>=57 && pick<0.55 { use = .football }
+            else if jobs>0.47 && pick>0.69 { use = .square }
+            else if (density<0.54 && pick>0.45) || (jobs<0.22 && pick>0.90) { use = .allotments }
+            else if sport && w>=46 && d>=31 && pick<0.78 { use = .tennis }
+            else if sport && w>=39 && d>=25 && pick<0.91 { use = .basketball }
+            else { use = .garden }
+            let exits = [u,-u,v,-v].map { direction -> Double in
+                limits.compactMap { n,r -> Double? in
+                    let k = -simd_dot(n,direction)
+                    return k>0.001 ? (r+2.4)/k:nil
+                }.min() ?? 0
+            }
+            return PublicSpace(center:center,axis:u,width:w,depth:d,datum:high+0.24,
+                               gradeX:gx,gradeZ:gz,use:use,seed:seed,town:town?.i,
+                               snowy:town?.geo=="snow",arid:town?.geo=="desert",exits:exits)
+        }
+        if let site = layout(w,d) { return site }
+        // A road approach can clip a corner of the maximal rectangle but
+        // still leave space for a full playing field. Recheck the complete
+        // surface, keeping the original exits out to the block boundaries.
+        guard obstructed, town==nil, w>=94, d>=57 else { return nil }
+        for trim in [12.0,24,36,48,60] {
+            for (x,z) in [(w-trim,d),(w,d-trim),(w-trim,d-trim)] where x>=94 && z>=57 {
+                if let site = layout(x,z), site.use == .football || site.use == .athletics { return site }
             }
         }
-        guard high-low<1.35 else { return nil }
-        var rng = CitySurvey.Random(state:seed ^ 0x479df921)
-        let pick = rng.draw()
-        let use: Use
-        let sport = slope<0.017
-        if sport && w>=175 && d>=98 && pick<0.87 { use = .athletics }
-        else if sport && w>=94 && d>=57 && pick<0.55 { use = .football }
-        else if jobs>0.47 && pick>0.69 { use = .square }
-        else if (density<0.54 && pick>0.45) || (jobs<0.22 && pick>0.90) { use = .allotments }
-        else if sport && w>=46 && d>=31 && pick<0.78 { use = .tennis }
-        else if sport && w>=39 && d>=25 && pick<0.91 { use = .basketball }
-        else { use = .garden }
-        let exits = [u,-u,v,-v].map { direction -> Double in
-            limits.compactMap { n,r -> Double? in
-                let k = -simd_dot(n,direction)
-                return k>0.001 ? (r+2.4)/k:nil
-            }.min() ?? 0
-        }
-        return PublicSpace(center:center,axis:u,width:w,depth:d,datum:high+0.24,
-                           gradeX:gx,gradeZ:gz,use:use,seed:seed,town:town?.i,
-                           snowy:town?.geo=="snow",arid:town?.geo=="desert",exits:exits)
+        return nil
     }
 
     /// Reserve a walkable catchment for a recreation site. All sites compete

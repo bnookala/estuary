@@ -511,8 +511,9 @@ struct RegionalRail {
                     let drive = Approach(terminal:stop.p,route:route,passenger:passenger)
                     fitted.append(drive)
                     for n in route.samples { land.reserve(n.point,13) }
+                    let regional = network.edges[i].kind == .regional
                     network.attachStation(route,at:i)
-                    emitApproach(drive,kit:&kit)
+                    emitApproach(drive,kit:&kit,regional:regional)
                     if !high { stop.emitAccess(drive,network:&network,kit:&kit) }
                     break
                 }
@@ -551,7 +552,7 @@ struct RegionalRail {
                     let width = simd_dot(end-origin,side)
                     if passenger && !high && map.cruise?.procedural==true && width>24 && width<75 {
                         let axis = simd_dot(end-origin,s.axis)>0 ? s.axis:-s.axis
-                        let start = origin-axis*66
+                        let start = origin-axis*74
                         paths.append(StationStreets.ramp(from:start,to:end,along:axis,out:side))
                     }
                     for path in paths {
@@ -559,7 +560,7 @@ struct RegionalRail {
                               !route.usesStructure, !route.samples.contains(where:{
                                   obstacles.contains($0.point) || abs($0.level-$0.ground)>6
                               }) else { continue }
-                        drive = route
+                        drive = path.count>2 ? StationStreets.landing(route):route
                         break search
                     }
                 }

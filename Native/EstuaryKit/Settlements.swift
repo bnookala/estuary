@@ -41,7 +41,7 @@ final class Settlements {
     private(set) var buildingsByLot = [BuildingPlan]()
     private var pending = [BuildingPlan]()
     private var localStops = [Point]()
-    private var unpaved = [(Int,Directory.Stop)]()
+    private var pendingPavement = [(Int,Directory.Stop)]()
     private var railway = RegionalRail()
     private var crossings = RailCrossings()
     private var publicSpaces = [PublicSpace]()
@@ -95,19 +95,20 @@ final class Settlements {
         batches[tile,default:[]].append(contentsOf:data)
     }
     private func line(_ a: Point,_ b: Point,_ w: Double,_ y: Double,_ end: Double,_ tint: Int,
-                      _ kind: Int,_ h: Double = 0,_ extra: Double = 0,_ cross: Double = 0) {
+                      _ kind: Int,_ h: Double = 0,_ extra: Double = 0,_ cross: Double = 0,
+                      trim:Point = .zero) {
         let dir = b-a
         if kind==5 || kind==7 || (28...33).contains(kind) {
             let mode: Alignment = kind==7 ? .railway:.road
             if abs(end-y)>mode.grade*simd_length(dir)+1e-6 { validGrades = false }
         }
-        part(h>0 ? "block":"surface",(a+b)/2,y,w,h>0 ? h:1,simd_length(dir)+extra,tint,kind,0,-atan2(dir.x,dir.y),end-y,0,0,cross)
+        part(h>0 ? "block":"surface",(a+b)/2,y,w,h>0 ? h:1,simd_length(dir)+extra,tint,kind,0,-atan2(dir.x,dir.y),end-y,trim.x,trim.y,cross)
     }
 
     // Match the cross-fall of the street to the same surface as the
     // frontage. Split long grades to resolve changes in vertical curvature.
     private func fittedStrip(_ a: Point,_ b: Point,_ w: Double,_ lift: Double,_ tint: Int,
-                             _ kind: Int,_ extra: Double = 0,_ depth: Double = 0) {
+                             _ kind: Int,_ extra: Double = 0,_ depth: Double = 0,trim:Point = .zero) {
         guard simd_distance_squared(a,b)>1e-6 else { return }
         let axis = simd_normalize(b-a), right = Point(axis.y,-axis.x)
         let begin = a-axis*extra*0.5, finish = b+axis*extra*0.5
@@ -116,7 +117,8 @@ final class Settlements {
             let u = lerp(begin,finish,Double(i)/Double(n))
             let v = lerp(begin,finish,Double(i+1)/Double(n))
             let cross = simd_dot(s.streetSlope((u+v)/2),right)*w
-            line(u,v,w,s.elevation(u)+lift,s.elevation(v)+lift,tint,kind,depth,0,cross)
+            let paint = Point(max(0,trim.x-simd_distance(begin,u)),max(0,trim.y-simd_distance(finish,v)))
+            line(u,v,w,s.elevation(u)+lift,s.elevation(v)+lift,tint,kind,depth,0,cross,trim:paint)
         }
     }
 
@@ -146,12 +148,73 @@ final class Settlements {
         let w = (conifer ? 0.42:0.72)*h
         part(mesh,p,y-0.34,w,h,w,color(leaves),9,level,rand() * .pi)
     }
-    private func pavement(_ a:Point,_ b:Point,_ form:RoadForm) {
+    private struct StreetEnd {
+        var count = 0
+        var width = 0.0
+        var heading = Point.zero
+        mutating func add(_ direction:Point,_ size:Double) {
+            count += 1
+            width = max(width,size)
+            heading += direction
+        }
+        // On a curve the outside gap only needs the tangent of half
+        // the deflection times the outer radius. A full half-width cap
+        // leaves square spikes in the verge on every short chord.
+        func cap(_ w:Double) -> Double {
+            guard count==2 else { return w/2 }
+            let s = min(0.9,simd_length(heading)/2)
+            return min(w/2,(w/2+2.25)*s/sqrt(1-s*s)+0.09)
+        }
+    }
+
+    private func pavement(_ a:Point,_ b:Point,_ form:RoadForm,ends:[Point:StreetEnd] = [:]) {
         let w = form.width, narrow = w<6
         let curb = form == .farm ? 0x938567:snow ? 0xd6dbd9:sand ? 0xb2a07e:0xaca99c
         let lift = 0.18+Double(form.tier.rawValue)*0.061
-        fittedStrip(a,b,w+(narrow ? 1.1:4.5),0.128,curb,6,w)
-        fittedStrip(a,b,w,lift,form == .farm ? 0xa59474:narrow ? 0x9d9081:asphalt,form.material,w*0.94)
+        if form.tier.frontage, let u = ends[a],let v = ends[b] {
+            let axis = simd_normalize(b-a)
+            let start = u.cap(w), finish = v.cap(w)
+            let first = a-axis*start, last = b+axis*finish
+            let trim = form.tier == .collector ? Point(u.count>=3 ? start+u.width/2+1.5:0,
+                                                        v.count>=3 ? finish+v.width/2+1.5:0):.zero
+            fittedStrip(first,last,w+(narrow ? 1.1:4.5),0.128,curb,6)
+            fittedStrip(first,last,w,lift,form == .farm ? 0xa59474:narrow ? 0x9d9081:asphalt,form.material,trim:trim)
+        } else {
+            fittedStrip(a,b,w+(narrow ? 1.1:4.5),0.128,curb,6,w)
+            fittedStrip(a,b,w,lift,form == .farm ? 0xa59474:narrow ? 0x9d9081:asphalt,form.material,w*0.94)
+        }
+    }
+
+    /// Replace the outside elbow of a two-arm street with an actual
+    /// tangent arc, before surveying lots, rails or building the graph.
+    /// Junctions and intercity connection points stay exactly where they are.
+    static func roundElbows(_ streets:[RoadEdge],fixed:Set<Point>) -> [RoadEdge] {
+        var incident = [Point:[Int]]()
+        for (i,e) in streets.enumerated() {
+            incident[e.a,default:[]].append(i)
+            incident[e.b,default:[]].append(i)
+        }
+        var result = streets
+        // Traverse in survey order so the new segment IDs are seed-stable.
+        for (i,e) in streets.enumerated() where e.form == .distributor {
+            for p in [e.a,e.b] where !fixed.contains(p) {
+                guard let pair = incident[p],pair.count == 2,pair[0] == i else { continue }
+                let j = pair[1], f = streets[j]
+                guard f.form == e.form else { continue }
+                guard let arc = StreetArc.points(e.a == p ? e.b:e.a,p,f.a == p ? f.b:f.a,radius:23),
+                      let start = arc.first, let end = arc.last else { continue }
+                func cut(_ k:Int,_ q:Point) {
+                    let old = result[k]
+                    result[k] = RoadEdge(a:old.a == p ? q:old.a,b:old.b == p ? q:old.b,form:old.form)
+                }
+                cut(i,start)
+                cut(j,end)
+                for (u,v) in zip(arc,arc.dropFirst()) {
+                    result.append(RoadEdge(a:u,b:v,form:e.form))
+                }
+            }
+        }
+        return result
     }
 
     private func road(_ a: Point,_ b: Point,_ type: RoadForm) {
@@ -164,16 +227,14 @@ final class Settlements {
         streets += 1
         // The station survey needs the original street graph. Defer the
         // cross section until its public entrances have been chosen.
-        if map.cruise?.procedural == true && form.width<6 {
-            unpaved.append((roads.count-1,s))
-            return
-        }
+        if map.cruise?.procedural == true && form.tier.frontage {
+            pendingPavement.append((roads.count-1,s))
+        } else { pavement(a,b,form) }
         let saved = state
         state = planKey(a,planKey(b,planSeed))
         defer { state = saved }
         let w = form.width
         let lift = 0.18+Double(form.tier.rawValue)*0.061
-        pavement(a,b,form)
         if w<6 { return }
         let yaw = atan2(b.y-a.y,b.x-a.x), length = simd_distance(a,b)
         if form == .divided {
@@ -715,6 +776,11 @@ final class Settlements {
         let offsetRate = (formal ? 0.085:0.17) + 0.31*pattern.offset
         let split = staggered(planned,offsetRate,s.center,planSeed)
         if validGeometry(split,site:s) { planned = split }
+        if map.cruise?.procedural == true {
+            let gates:Set<Point> = [corner(0,m/2),corner(n,m/2),corner(n/2,0),corner(n/2,m)]
+            let turns = Self.roundElbows(planned,fixed:gates)
+            if turns.count>planned.count && validGeometry(turns,site:s) { planned = turns }
+        }
         map.restoreRelief(s,streets:planned)
         for e in planned { road(e.a,e.b,e.form) }
         let network = StreetNetwork(Array(roads[firstStreet...]),hubs:district.hubs.map { s.center+$0 })
@@ -1076,17 +1142,54 @@ final class Settlements {
         railway = RegionalRail(map:map,roads:crossings,plots:pending,parks:publicSpaces,
                                occupied:addresses,port:portGround,streets:roads,localStops:localStops)
         let saved = s
-        if !unpaved.isEmpty {
+        if !pendingPavement.isEmpty {
             let paved = StationStreets.paving(roads,landings:railway.approaches.map { $0.route.samples.last!.point })
-            for (i,site) in unpaved {
-                s = site
+            let feeders = pendingPavement.filter { roads[$0.0].form.width<6 && paved.contains($0.0) }
+            for (i,_) in feeders {
                 let edge = roads[i]
-                if paved.contains(i) {
-                    roads[i] = RoadEdge(a:edge.a,b:edge.b,form:.distributor)
-                }
-                pavement(edge.a,edge.b,roads[i].form)
+                roads[i] = RoadEdge(a:edge.a,b:edge.b,form:.distributor)
             }
-            unpaved.removeAll()
+            // A farm lane promoted to station duty was not a collector
+            // at parcel survey time. Round its isolated bends, protecting
+            // existing junctions and the surveyed station landings.
+            if feeders.count>=2 {
+                let indices = Set(feeders.map { $0.0 })
+                var fixed = Set<Point>()
+                for (i,e) in roads.enumerated() where !indices.contains(i) {
+                    fixed.insert(e.a)
+                    fixed.insert(e.b)
+                }
+                let entries = railway.approaches.map { $0.route.samples.last!.point }
+                for (i,_) in feeders {
+                    for p in [roads[i].a,roads[i].b] where entries.contains(where:{ simd_distance($0,p)<42 }) {
+                        fixed.insert(p)
+                    }
+                }
+                let groups = Dictionary(grouping:feeders,by:{ $0.1.i })
+                for key in groups.keys.sorted() {
+                    let group = groups[key]!, site = group[0].1
+                    let turns = Self.roundElbows(group.map { roads[$0.0] },fixed:fixed)
+                    guard turns.count>group.count,validGeometry(turns,site:site) else { continue }
+                    for (i,pair) in group.enumerated() { roads[pair.0] = turns[i] }
+                    for turn in turns.dropFirst(group.count) {
+                        pendingPavement.append((roads.count,site))
+                        roads.append(turn)
+                        streets += 1
+                    }
+                }
+            }
+            var ends = [Point:StreetEnd]()
+            for e in roads where !e.boulevard && e.a != e.b {
+                let axis = simd_normalize(e.b-e.a)
+                ends[e.a,default:StreetEnd()].add(axis,e.form.width)
+                ends[e.b,default:StreetEnd()].add(-axis,e.form.width)
+            }
+            for (i,site) in pendingPavement {
+                s = site
+                let e = roads[i]
+                pavement(e.a,e.b,e.form,ends:ends)
+            }
+            pendingPavement.removeAll()
         }
         for var plan in pending {
             s = map.sites[plan.lot.site]

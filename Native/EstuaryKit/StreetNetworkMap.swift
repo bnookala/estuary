@@ -23,6 +23,7 @@ struct StreetNetworkMap {
         var valid: Bool { start != end }
     }
     private(set) var edges = [Edge]()
+    private(set) var connectorWidths = [Int:Double]()
     private(set) var regionalJunctions = 0
     private(set) var connectors = 0
     private(set) var bridgeConnectors = 0
@@ -238,12 +239,35 @@ struct StreetNetworkMap {
     /// Intersect old at-grade avenues with later subdivisions, splitting
     /// both routes at each shared node. A short collector can then close a
     /// gap across undeveloped land, but never tunnel through occupied lots.
+    /// Keep possible landings on the original survey until cross-bank
+    /// and peninsula routes have been priced. A bend can otherwise move
+    /// the only feasible ramp out of line with the opposite bank.
+    struct BankSurvey {
+        typealias Cell = SIMD2<Int>
+        private var banks = [Cell:Bool]()
+        static func cell(_ p:Point) -> Cell { Cell(Int(floor(p.x/180)),Int(floor(p.y/180))) }
+        mutating func closeToWater(_ c:Cell, map:Landscape) -> Bool {
+            if let found = banks[c] { return found }
+            let center = (Point(Double(c.x),Double(c.y))+0.5)*180
+            for dx in -4...4 {
+                for dy in -4...4 where dx*dx+dy*dy<=20 {
+                    if map.isWet(center+Point(Double(dx),Double(dy))*144) {
+                        banks[c] = true
+                        return true
+                    }
+                }
+            }
+            banks[c] = false
+            return false
+        }
+    }
+
     init(regional roads:[RoadEdge], survey: CitySurvey, graph: CitySurvey.Graph,
          map: Landscape, blocked:(Point)->Bool, reserve:inout Clearing, kit:inout CivicBatch,
          railDeck: ((Point)->Double?)? = nil, railCeiling: ((Point)->Double?)? = nil,
-         preciseRail: ((Point)->Double?)? = nil, crossTown: Bool = false) {
+         preciseRail: ((Point)->Double?)? = nil, crossTown: Bool = false, shorelineSurvey:BankSurvey = BankSurvey()) {
         typealias Cell = SIMD2<Int>
-        func cell(_ p:Point) -> Cell { Cell(Int(floor(p.x/180)),Int(floor(p.y/180))) }
+        func cell(_ p:Point) -> Cell { BankSurvey.cell(p) }
         func cells(_ a:Point,_ b:Point,_ visit:(Cell)->Void) {
             let lo = cell(simd_min(a,b)), hi = cell(simd_max(a,b))
             for x in lo.x...hi.x {
@@ -431,6 +455,7 @@ struct StreetNetworkMap {
                 let slot = edges.count
                 append(u.point,v.point,.connector)
                 if slot<edges.count {
+                    connectorWidths[slot] = width
                     cells(u.point,v.point) { obstacles[$0,default:[]].append(slot) }
                 }
                 reserve.reserve(mid,19)
@@ -458,8 +483,18 @@ struct StreetNetworkMap {
                 }
                 let local = width<8
                 let section = local ? width+3.3:width
+                // A profile can have many short samples near a bridge.
+                // Measure paint clearance from the actual landing, not
+                // from each sample boundary.
+                let start = max(0,8-u.distance)
+                let finish = max(0,8-(route.length-v.distance))
+                func code(_ length:Double) -> Float {
+                    if !local { return Float(length) }
+                    return StreetMouths.Cut(negative:length,positive:length).packed()
+                }
                 kit.add("surface",mid,u.level,-atan2(delta.x,delta.y),section,1,simd_length(delta)+(local ? 1.3:0.12),
-                        local ? 0x535758:0x505659,local ? 42:(width>=12 ? 31:30),rise:v.level-u.level)
+                        local ? 0x535758:0x505659,local ? 42:(width>=12 ? 31:30),rise:v.level-u.level,
+                        trim:.init(code(start),code(finish)))
             }
         }
 
@@ -799,21 +834,7 @@ struct StreetNetworkMap {
             // before the road reaches its navigable deck. A landing can
             // therefore be several blocks back from the actual bank.
             // Cache a conservative shore survey once per occupied cell.
-            var banks = [Cell:Bool]()
-            func closeToWater(_ c:Cell) -> Bool {
-                if let found = banks[c] { return found }
-                let center = (Point(Double(c.x),Double(c.y))+0.5)*180
-                for dx in -4...4 {
-                    for dy in -4...4 where dx*dx+dy*dy<=20 {
-                        if map.isWet(center+Point(Double(dx),Double(dy))*144) {
-                            banks[c] = true
-                            return true
-                        }
-                    }
-                }
-                banks[c] = false
-                return false
-            }
+            var banks = shorelineSurvey
             // Survey a secondary landing on the last ordinary street
             // of a peninsula. The collector grid often stops a block too
             // early, leaving a whole bank inaccessible for short trips.
@@ -825,7 +846,7 @@ struct StreetNetworkMap {
                 if groups.root(district) != -1 { continue }
                 for p in [e.a,e.b] {
                     guard max(abs(p.x),abs(p.y))<CruiseColumn.width/2-85,
-                          !seen.contains(Self.key(p)), closeToWater(cell(p)) else { continue }
+                          !seen.contains(Self.key(p)), banks.closeToWater(cell(p),map:map) else { continue }
                     let lane = Cell(Int(floor(p.x/65)),Int(floor(p.y/65)))
                     guard shoreline.insert(lane).inserted else { continue }
                     landings.append(Anchor(p:p,y:map.ground(p)+0.265,district:district))
@@ -841,7 +862,7 @@ struct StreetNetworkMap {
                 let a = landings[i]
                 if a.district == -1 || groups.root(a.district) != -1 { continue }
                 let c = cell(a.p)
-                let shore = closeToWater(c)
+                let shore = banks.closeToWater(c,map:map)
                 let spacing = shore ? 52.0:90.0
                 let bucket = SIMD3(Int(floor(a.p.x/spacing)),Int(floor(a.p.y/spacing)),shore ? 1:0)
                 if !occupied.insert(bucket).inserted { continue }

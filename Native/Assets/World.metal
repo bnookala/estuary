@@ -31,7 +31,10 @@ float3 place(float3 p,Instance obj) {
         return obj.origin.xyz+float3(pt.x,rise,pt.y);
     }
     float3 v=p*obj.size.xyz;
-    v.x+=mix(obj.skew.x,obj.skew.y,p.x+.5)*(p.z+.5);
+    // These road materials carry pavement cutbacks in the two unused
+    // plan skew slots. Neither sun nor colour geometry may apply them.
+    if(obj.size.w!=42. && obj.size.w!=43. && obj.size.w!=30. && obj.size.w!=31.)
+        v.x+=mix(obj.skew.x,obj.skew.y,p.x+.5)*(p.z+.5);
     // The old port kit supplied a full rectangular floodplain, material
     // 20. Keep its surveyed river edge and a short apron to cover the cut
     // in the 48 m terrain mesh. Both the sun and colour passes use this.
@@ -86,6 +89,11 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     n.xz=turn(n.xz,obj.origin.w);
     o.n=obj.size.w==39. ? float3(0,1,0):normalize(n);
     uint slot=uint(abs(v.slot)),kind=uint(obj.size.w);
+    // Horizontal strips only need XZ in the fragment shader.
+    if(kind==42 || kind==43 || kind==30 || kind==31) {
+        o.local.y=obj.skew.x;
+        o.size.y=obj.skew.y;
+    }
     // Swift encodes blocked local +x/-x party walls in negative tint.w.
     // Leave legacy material seeds, roofs and exposed street faces alone.
     if(obj.tint.w<0. && abs(v.normal.x)>.9 && (kind==1||kind==2||kind==19)) {
@@ -476,12 +484,32 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         c*=(1.+.16*coarse+.09*grain+.083*furrow*(1.-smoothstep(420.,1780.,dist)))*mix(.72,1.,smoothstep(.5,3.,edge));
     } else if(k==35) {
         if(abs(fract(v.local.x/3.1)-.5)<.018 && abs(v.local.z)>1.)c=float3(.87);
+    } else if(k==58) {
+        float r=length(v.local.xz);
+        if(r>v.size.x*.5 || v.local.z<r*v.size.y-.12) discard_fragment();
+        float curb=1.-smoothstep(1.67,1.94,v.size.x*.5-r);
+        c=mix(float3(.31,.33,.34),float3(.61,.588,.54),curb)+.042*grain;
     } else if(k==42 || k==43) {
         float edge=v.size.x*.5-abs(v.local.x);
         float curb=1.-smoothstep(1.67,1.94,edge);
+        // StreetMouths packs one pair of side-specific setbacks per end.
+        // Ignore the 65 cm overlap used to seal successive terrain samples.
+        uint2 code=uint2(round(float2(v.local.y,v.size.y)));
+        float2 along=v.size.z*.5-.65+float2(v.local.z,-v.local.z);
+        float2 neg=float2(code&255u)*.125, pos=float2((code>>8u)&255u)*.125;
+        float2 cut=v.local.x>0. ? pos:neg;
+        float2 endGap=select(float2(100.),along-cut,cut>0.);
+        // Round off the return where the two walks meet.
+        float gap=min(endGap.x,endGap.y);
+        float radius=1.9;
+        float2 q=max(float2(0.),float2(radius-gap,radius-(1.8-edge)));
+        curb*=1.-smoothstep(radius-.14,radius+.14,length(q));
+        float2 stop=select(float2(100.),along-max(pos,neg),code!=0u);
+        float through=smoothstep(.5,3.4,min(stop.x,stop.y));
+        c=mix(float3(.31,.33,.34),c,through);
         float joint=smoothstep(.93,.995,fract(v.local.z/3.12));
         float center=(k==43 && abs(v.local.x)<.165) ? 1.:0.;
-        float paintFade=1.-smoothstep(650.,1640.,dist);
+        float paintFade=through*(1.-smoothstep(650.,1640.,dist));
         c=mix(c,float3(.61,.588,.54)-.054*joint,curb);
         float repairs=smoothstep(.48,.64,noise2(p.xz/18.));
         float worn=cos(v.local.x*2.15)*(1.-curb)*paintFade;
@@ -489,12 +517,20 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         // Four-lane streets carry the bridge lane pattern inland.
         if(k==43 && v.size.x>=17.1 && abs(abs(v.local.x)-3.5)<.11 && fract(v.local.z/10.)<.39)
             c=mix(c,float3(.94),paintFade);
+        bool bar=(code.x>=65536u && v.local.x<-.18 && abs(stop.x-2.3)<.24) ||
+                 (code.y>=65536u && v.local.x>.18 && abs(stop.y-2.3)<.24);
+        if(bar && edge>2.1)c=mix(c,float3(.86,.85,.78),1.-smoothstep(430.,980.,dist));
         if(curb>.5) c=hardscape(v.local.xz,c,length(fwidth(v.local.xz)));
     } else if(k>=28 && k<=33) {
         float x=abs(v.local.x),edge=v.size.x*.5;
         float wear=fract(v.local.z/10.);
         float fade=1.-smoothstep(360.,1050.,dist);
         c*=1.+.07*grain;
+        if(k==30 || k==31) {
+            float2 ends=float2(v.local.y,v.size.y);
+            float2 gap=v.size.z*.5+float2(v.local.z,-v.local.z)-ends;
+            if(any((ends>0.) & (gap<0.)))fade=0.;
+        }
         if(k==28) c*=1.+.24*grain-.15*smoothstep(.5,.9,x)*(1.-smoothstep(1.,1.6,x));
         if(k>=30 && abs(x-edge+.46)<.105)c=mix(c,float3(.91,.9,.84),fade);
         if((k==30||k==31) && x<.13)c=mix(c,float3(.95,.77,.35),fade);

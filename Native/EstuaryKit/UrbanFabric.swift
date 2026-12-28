@@ -133,13 +133,14 @@ enum UrbanFabric {
         }
         var batches = [Key:[Part]](), order = [Key]()
         func add(_ mesh: Int,_ p: Point,_ y: Double,_ yaw: Double,_ w: Double,_ h: Double,_ depth: Double,
-                 _ material: Int,_ color: Int,_ rise: Double = 0,_ cross: Double = 0) {
+                 _ material: Int,_ color: Int,_ rise: Double = 0,_ cross: Double = 0,
+                 trim:SIMD2<Float> = .zero) {
             let k = Key(x:Int(floor(p.x/1024)),z:Int(floor(p.y/1024)),mesh:mesh)
             if batches[k]==nil { order.append(k) }
             let tint = SIMD4<Float>(Float(color>>16),Float(color>>8 & 255),Float(color & 255),0)/255
             batches[k,default:[]].append(Part(origin:.init(Float(p.x),Float(y),Float(p.y),Float(yaw)),
                 size:.init(Float(w),Float(h),Float(depth),Float(material)),tint:tint,
-                skew:.init(0,0,Float(rise),Float(cross))))
+                skew:.init(trim.x,trim.y,Float(rise),Float(cross))))
         }
         var regional = d.regionalRail ?? RegionalRail()
         let rail = MetroRail(tile,map,blocked:{ reserved($0) || regional.near($0) })
@@ -172,7 +173,7 @@ enum UrbanFabric {
         })
         let boulevards = AvenueSurvey(tile.procedural ? roads:[])
         let railSurvey = RailStreetSurvey(regional)
-        graph = boulevards.adopt(graph,ground:height,clear:{ a,b in
+        func validAdjustment(_ a:Point,_ b:Point) -> Bool {
             guard validStreet(a,b,0) else { return false }
             let steps = max(1,Int(ceil(simd_distance(a,b)/10)))
             for i in 0...steps {
@@ -181,8 +182,15 @@ enum UrbanFabric {
                     (railSurvey.ceiling(p) ?? .infinity)<height(p)+0.7 { return false }
             }
             return true
-        },reserve:&avenue)
-        if tile.procedural { graph = graph.retiringWedges(survey) }
+        }
+        var banks = StreetNetworkMap.BankSurvey()
+        graph = boulevards.adopt(graph,ground:height,clear:validAdjustment,reserve:&avenue)
+        if tile.procedural {
+            graph = graph.retiringWedges(survey)
+            graph = graph.refiningBlocks(survey,clear:validAdjustment,reserve:&avenue,landing:{
+                banks.closeToWater(StreetNetworkMap.BankSurvey.cell($0),map:map)
+            })
+        }
         var civic = CivicBatch()
         if tile.procedural {
             var existingLots = Clearing()
@@ -202,7 +210,7 @@ enum UrbanFabric {
                     return simd_length_squared(q)<0.14
                 }
             },reserve:&avenue,kit:&civic,railDeck:railSurvey.deck,railCeiling:railSurvey.ceiling,
-               preciseRail:railSurvey.preciseDeck,crossTown:true)
+               preciseRail:railSurvey.preciseDeck,crossTown:true,shorelineSurvey:banks)
             if d.regionalRail != nil {
                 regional.attachApproaches(map:map,network:&d.streetNetwork!,kit:&civic,blocked:{
                     rail.near($0) || existingLots.contains($0) || commons.contains($0) ||
@@ -300,10 +308,31 @@ enum UrbanFabric {
             sites[index] = park
         }
         let selected = PublicSpace.winners(candidates)
+        let widths = graph.segments.enumerated().map { i,e in
+            e.footpath ? 2.7:max(arterials.contains(i) ? 12.6:0,approaches.contains(i) ? 10:0,survey.roads[e.road].width)
+        }
+        let mouths = StreetMouths(graph,widths:widths,network:d.streetNetwork)
+        mouths.corners(graph) { arc in
+            let p = arc.point, u = arc.outward, r = arc.radius
+            guard owns(p) else { return }
+            let v = Point(u.y,-u.x)
+            let rise = min(0.1398*r,max(-0.1398*r,height(p+u*r)-height(p-u*r)))
+            let bank = height(p+v*r)-height(p-v*r)
+            add(0,p,crossings.height(p,terrain:height(p))+0.256-rise/2,-atan2(u.x,u.y),
+                2*r,arc.cosine,2*r,58,0x535758,rise,bank)
+        }
         for (i,edge) in graph.segments.enumerated() {
-            let a = edge.a, b = edge.b
-            let design = survey.roads[edge.road]
-            let width = edge.footpath ? 2.7:max(arterials.contains(i) ? 12.6:0,approaches.contains(i) ? 10:0,design.width)
+            var a = edge.a, b = edge.b
+            let width = widths[i]
+            if edge.footpath {
+                let start = mouths.footwayInset(a,toward:b), end = mouths.footwayInset(b,toward:a)
+                guard simd_distance(a,b)>start+end+0.5 else { continue }
+                let axis = simd_normalize(b-a)
+                a += axis*start
+                b -= axis*end
+            }
+            let start = mouths.cut(a,toward:b,width:width)
+            let finish = mouths.cut(b,toward:a,width:width,atEnd:true)
             let run = simd_distance(a,b)
             if !rail.lines.isEmpty {
                 let count = max(1,Int(ceil(run/11)))
@@ -331,7 +360,8 @@ enum UrbanFabric {
                         add(0,c,h+lift,angle,width,1,length+overlap,6,0xab997c,rise,bank)
                     } else {
                         add(0,c,h+lift,angle,width+curb,1,length+overlap,
-                            width>10 ? 43:42,width>10 ? 0x424648:0x535758,rise,bank)
+                            width>10 ? 43:42,width>10 ? 0x424648:0x535758,rise,bank,
+                            trim:.init(start.packed(length*Double(k-1)),finish.packed(length*Double(n-k))))
                     }
                 }
                 h = y

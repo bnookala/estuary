@@ -1,0 +1,317 @@
+import Foundation
+import simd
+
+/// Circular fillet between two surveyed tangents. Limit each cutback
+/// to a fraction of its shortest leg so adjacent bends cannot meet.
+enum StreetArc {
+    static func points(_ a:Point,_ p:Point,_ b:Point,radius:Double) -> [Point]? {
+        let short = min(simd_distance(a,p),simd_distance(b,p))
+        guard short>65 else { return nil }
+        let u = simd_normalize(a-p), v = simd_normalize(b-p), dot = simd_dot(u,v)
+        guard abs(dot)<0.42 else { return nil }
+        let turn = acos(-dot)
+        let r = min(radius,short*0.32/tan(turn/2))
+        let tangent = r*tan(turn/2)
+        let start = p+u*tangent, end = p+v*tangent
+        let normal = simd_normalize(v-u*dot)
+        let count = Int(ceil(turn/(Double.pi/16)))
+        var points = [start]
+        for step in 1..<count {
+            let t = turn*Double(step)/Double(count)
+            points.append(start-u*(r*sin(t))+normal*(r*(1-cos(t))))
+        }
+        points.append(end)
+        return points
+    }
+}
+
+extension CitySurvey.Graph {
+    /// At the edge of a survey, keep the usable frontage of a narrow grant
+    /// without paving an entire loop around its back garden. Only release a
+    /// private chain of corners with a surviving route around the same block.
+    private func trimmingReturns(_ survey: CitySurvey, _ index: ApproachIndex, fixed:Set<Point>) -> Self {
+        var retired = Set<Int>(), released = Set<Int>(), protected = Set<Int>()
+        for id in occupied {
+            let block = survey.blocks[id], v = block.outline, n = v.count
+            guard (4...5).contains(n), !block.park, !block.industry,
+                  max(abs(block.center.x),abs(block.center.y))<CruiseColumn.width/2-500 else { continue }
+            func p(_ i:Int) -> Point { ApproachIndex.node(v[i % n].p) }
+            for i in v.indices {
+                let a = p(i), b = p(i+1), c = p(i+2), d = p(i+3)
+                guard index.streets[b]?.count == 2 else { continue }
+                let u = a-b, run = c-b, w = d-c
+                let length = simd_length(run)
+                guard length>1 else { continue }
+                let depth = max(simd_length(u),simd_length(w))
+                let edges:Int
+                var start = i
+                if index.streets[c]?.count == 2, depth<56, length>depth*3.2,
+                   abs(simd_dot(run/length,simd_normalize(d-a)))>0.95 {
+                    // A shallow strip with one street along either long side.
+                    if n==4, survey.roads[v[(i+2)%n].incoming].width>=9.5,
+                       survey.roads[v[i].incoming].width<9 {
+                        // Preserve the older, wider alignment. Keep a cross
+                        // street at the end that serves the next grant.
+                        if index.streets[a]?.count==2 { start = i+3 }
+                        else if index.streets[d]?.count==2 { start = i+2 }
+                        else { continue }
+                        edges = 2
+                    } else {
+                        edges = 3
+                    }
+                } else if n==4, index.streets[d]?.count==3,
+                          index.streets[c]?.count==2,
+                          simd_length(w)>100, length<95,
+                          simd_dot(simd_normalize(c-d),simd_normalize(a-d))>0.85,
+                          survey.roads[v[(i+3)%n].incoming].width<9,
+                          survey.roads[v[(i+2)%n].incoming].width>=9.5 {
+                    // An acute fork splits two long approaches. The side
+                    // backed by a collector can use a direct tee instead.
+                    start = i+2
+                    edges = 1
+                } else if n==4, max(length,simd_length(u))<160,
+                          min(length,simd_length(u))>40,
+                          simd_dot(simd_normalize(u),run/length)>0.5,
+                          survey.roads[v[(i+1)%n].incoming].width<9,
+                          survey.roads[v[(i+2)%n].incoming].width<9,
+                          survey.roads[v[(i+3)%n].incoming].width>=9.5,
+                          survey.roads[v[i].incoming].width>=9.5 {
+                    // Two unshared local legs returning to a collector pair.
+                    edges = 2
+                } else { continue }
+                // An intermediate tee must stay on a retained side. Trace
+                // the full return route before removing anything, including
+                // short spans introduced by a grant on the opposite side.
+                var loop = [Int]()
+                for j in start..<(start+n) {
+                    let end = p(j+1), road = v[(j+1)%n].incoming
+                    var at = p(j)
+                    while at != end {
+                        guard let arm = index.streets[at]?.first(where:{
+                            segments[$0.index].road==road && !retired.contains($0.index)
+                                && ($0.point==end || (j>=start+edges && simd_distance_squared($0.point,end)<simd_distance_squared(at,end)))
+                        }) else { break }
+                        loop.append(arm.index)
+                        at = arm.point
+                    }
+                    if at != end { loop.removeAll(); break }
+                }
+                guard loop.count>=n, protected.isDisjoint(with:loop.prefix(edges)),
+                      (1..<edges).allSatisfy({ !fixed.contains(p(start+$0)) }) else { continue }
+                retired.formUnion(loop.prefix(edges))
+                protected.formUnion(loop.dropFirst(edges))
+                // A retired diagonal need not remove homes along the two
+                // surviving parallel streets. Match UrbanFabric's frontage
+                // rule and replat when any row would face a vanished curb.
+                let removedRoads = Set(loop.prefix(edges).map { segments[$0].road })
+                let fronts = v.filter { abs(simd_dot(survey.roads[$0.incoming].axis,block.direction))>0.999999 }
+                if edges>1 || fronts.isEmpty || fronts.contains(where:{ removedRoads.contains($0.incoming) }) {
+                    released.insert(id)
+                }
+                break
+            }
+        }
+        guard !retired.isEmpty else { return self }
+        // DistrictEdge replats the released land solely against surviving curbs.
+        let keep = occupied.indices.filter { !released.contains(occupied[$0]) }
+        return Self(segments:segments.indices.compactMap { retired.contains($0) ? nil:segments[$0] },
+                    occupied:keep.map { occupied[$0] },components:keep.map { components[$0] })
+    }
+
+    /// Finish a missing piece of the original street between two subdivisions,
+    /// and remove the few metres of stagger at an otherwise ordinary tee.
+    func refiningBlocks(_ survey:CitySurvey, clear:(Point,Point)->Bool, reserve:inout Clearing,
+                        landing:(Point)->Bool = { _ in false }) -> Self {
+        let original = ApproachIndex(survey,self)
+        let walkEnds = Set(segments.filter(\.footpath).flatMap {
+            [ApproachIndex.node($0.a),ApproachIndex.node($0.b)]
+        })
+        let graph = trimmingReturns(survey,original,fixed:walkEnds)
+        let index = graph.segments.count==segments.count ? original:ApproachIndex(survey,graph)
+        var lines = graph.segments, removed = Set<Int>(), moved = Set<Point>()
+        typealias Cell = SIMD2<Int>
+        var bins = [Cell:[Int]]()
+        func cells(_ a:Point,_ b:Point, margin:Double = 0, _ visit:(Cell)->Void) {
+            let lo = ((simd_min(a,b)-margin)/160).rounded(.down)
+            let hi = ((simd_max(a,b)+margin)/160).rounded(.down)
+            for x in Int(lo.x)...Int(hi.x) {
+                for y in Int(lo.y)...Int(hi.y) { visit(Cell(x,y)) }
+            }
+        }
+        func interior(_ p:Point) -> Bool { max(abs(p.x),abs(p.y))<CruiseColumn.width/2-240 }
+        func fits(_ a:Point,_ b:Point, skipping:Int = -1,_ second:Int = -1,_ third:Int = -1) -> Bool {
+            guard interior(a),interior(b),clear(a,b) else { return false }
+            var ok = true
+            cells(a,b,margin:14) { cell in
+                guard ok, let nearby = bins[cell] else { return }
+                for i in nearby where i != skipping && i != second && i != third && !removed.contains(i) {
+                    let e = lines[i]
+                    if e.footpath && (simd_distance_squared(a,e.a)<0.0004 || simd_distance_squared(a,e.b)<0.0004 ||
+                        simd_distance_squared(b,e.a)<0.0004 || simd_distance_squared(b,e.b)<0.0004) { continue }
+                    if StreetNetworkMap.conflicts(a,b,with:.init(e.a,e.b,.metro),clearance:14) {
+                        ok = false
+                        return
+                    }
+                }
+            }
+            return ok
+        }
+        func record(_ i:Int) {
+            let e = lines[i]
+            cells(e.a,e.b) { bins[$0,default:[]].append(i) }
+            // Existing grants already include the original street and a
+            // two-metre verge. Reserve only the portion that has left it.
+            let n = max(1,Int(ceil(simd_distance(e.a,e.b)/5)))
+            for j in 0...n {
+                let p = e.a+(e.b-e.a)*(Double(j)/Double(n))
+                if i<graph.segments.count {
+                    let old = graph.segments[i], axis = old.b-old.a
+                    let t = max(0,min(1,simd_dot(p-old.a,axis)/simd_length_squared(axis)))
+                    if simd_distance_squared(p,old.a+axis*t)<4 { continue }
+                }
+                reserve.reserve(p,survey.roads[e.road].width/2+2.5)
+            }
+        }
+        for (i,e) in lines.enumerated() { cells(e.a,e.b) { bins[$0,default:[]].append(i) } }
+        // Graph emits each survey line in increasing chainage. Two surviving
+        // spans of one collector may be separated by a rejected building plot.
+        var previous = [Int:Segment]()
+        for e in graph.segments where !e.footpath && survey.roads[e.road].width>=9.5 {
+            guard let before = previous.updateValue(e,forKey:e.road) else { continue }
+            let a = before.b, b = e.a, gap = simd_distance(a,b)
+            guard gap>18, gap<125,
+                  simd_dot(survey.roads[e.road].axis,(b-a)/gap)>0.99999,
+                  (index.streets[ApproachIndex.node(a)]?.count ?? 4)<4,
+                  (index.streets[ApproachIndex.node(b)]?.count ?? 4)<4,
+                  fits(a,b) else { continue }
+            lines.append(Segment(a:a,b:b,road:e.road,component:e.component,footpath:false))
+            moved.insert(ApproachIndex.node(a))
+            moved.insert(ApproachIndex.node(b))
+            record(lines.count-1)
+        }
+        // A released return may leave one end of a collector short of a
+        // facing junction. Aim that last unshared leg straight at the tee
+        // when the opposite side also continues in the same direction.
+        // Preserve the endpoint of a local frontage when only a short
+        // missing link separates it from a facing collector. Later routing
+        // considers disconnected components, not detours around one block.
+        var linked = Set<Point>()
+        for (i,e) in graph.segments.enumerated() where !e.footpath {
+            for (end,start) in [(e.a,e.b),(e.b,e.a)] {
+                let p = ApproachIndex.node(end), a = ApproachIndex.node(start)
+                guard index.streets[p]?.count==1, original.streets[p]?.count==2, !walkEnds.contains(p),
+                      !moved.contains(p), !moved.contains(a) else { continue }
+                let local = survey.roads[e.road].width<9.5
+                var best = local ? 52.0:145.0, target:Point?
+                cells(p,p,margin:best) { cell in
+                    for j in bins[cell] ?? [] where j != i {
+                        for point in [lines[j].a,lines[j].b] {
+                            let q = ApproachIndex.node(point), gap = simd_distance(p,q)
+                            guard gap>18, gap<best, !linked.contains(q), !moved.contains(q) || local,
+                                  let arms = index.streets[q], arms.count==2,
+                                  simd_dot(simd_normalize(p-a),simd_normalize(q-p))>0.66,
+                                  arms.contains(where:{ (!local || $0.width>=9.5) &&
+                                      simd_dot(simd_normalize($0.point-q),simd_normalize(q-(local ? p:a)))>0.84 }),
+                                  local ? fits(p,q):fits(a,q,skipping:i) else { continue }
+                            best = gap
+                            target = q
+                        }
+                    }
+                }
+                guard let q = target else { continue }
+                if local {
+                    lines.append(Segment(a:end,b:q,road:e.road,component:e.component,footpath:false))
+                    linked.formUnion([p,q])
+                    record(lines.count-1)
+                    continue
+                }
+                lines[i] = Segment(a:end==e.a ? q:e.a,b:end==e.b ? q:e.b,
+                                   road:e.road,component:e.component,footpath:false)
+                moved.formUnion([a,p,q])
+                record(i)
+            }
+        }
+        moved.formUnion(linked)
+        for (i,e) in graph.segments.enumerated() where !e.footpath && simd_distance_squared(e.a,e.b)<18*18 {
+            let a = ApproachIndex.node(e.a), b = ApproachIndex.node(e.b)
+            guard !moved.contains(a), !moved.contains(b) else { continue }
+            let p = index.streets[a]?.count==2 ? a:b, q = p==a ? b:a
+            guard let arms = index.streets[p], arms.count==2, index.streets[q]?.count==3,
+                  let arm = arms.first(where:{ $0.index != i }),
+                  !moved.contains(arm.point), !walkEnds.contains(p),
+                  simd_distance(arm.point,q)>(walkEnds.contains(arm.point) ? 22:40),
+                  fits(arm.point,q,skipping:i,arm.index) else { continue }
+            let old = lines[arm.index]
+            lines[arm.index] = Segment(a:ApproachIndex.node(old.a)==p ? q:old.a,
+                                       b:ApproachIndex.node(old.b)==p ? q:old.b,
+                                       road:old.road,component:old.component,footpath:false)
+            moved.formUnion([a,b,arm.point])
+            removed.insert(i)
+            record(arm.index)
+        }
+        // Two adjacent tees closer than the width of a crossing can be
+        // one four-way junction. Move the pair of shorter approaches as
+        // a unit, keeping the longer through street and every destination.
+        for (i,e) in graph.segments.enumerated() where !e.footpath && simd_distance_squared(e.a,e.b)<14*14 {
+            let a = ApproachIndex.node(e.a), b = ApproachIndex.node(e.b)
+            guard let first = index.streets[a], let last = index.streets[b],
+                  first.count==3, last.count==3, !walkEnds.contains(a), !walkEnds.contains(b),
+                  !moved.contains(a), !moved.contains(b) else { continue }
+            let left = first.filter { $0.index != i }, right = last.filter { $0.index != i }
+            let arms = left+right
+            guard arms.count==4, arms.allSatisfy({ !moved.contains($0.point) &&
+                min(simd_distance(a,$0.point),simd_distance(b,$0.point))>24 }) else { continue }
+            let toMove = left.reduce(0.0){ $0+simd_distance($1.point,a) } <
+                        right.reduce(0.0){ $0+simd_distance($1.point,b) } ? left:right
+            let from = toMove[0].index==left[0].index ? a:b
+            let q = from==a ? b:a
+            let axes = arms.map { simd_normalize($0.point-q) }
+            guard axes.indices.allSatisfy({ j in
+                axes.prefix(j).allSatisfy { simd_dot(axes[j],$0)<0.74 }
+            }), toMove.allSatisfy({ fits(q,$0.point,skipping:i,toMove[0].index,toMove[1].index) }) else { continue }
+            for arm in toMove {
+                let old = lines[arm.index]
+                lines[arm.index] = Segment(a:ApproachIndex.node(old.a)==from ? q:old.a,
+                                           b:ApproachIndex.node(old.b)==from ? q:old.b,
+                                           road:old.road,component:old.component,footpath:false)
+                record(arm.index)
+            }
+            removed.insert(i)
+            moved.formUnion([a,b])
+            moved.formUnion(arms.map(\.point))
+        }
+        // A free two-arm local corner can be a low-speed bend. Preserve
+        // true junctions, drive access, footways and the arterial survey.
+        // The arc goes into the routable graph before any bridge planning.
+        for (i,e) in graph.segments.enumerated() where !e.footpath && survey.roads[e.road].width<8 {
+            for end in [e.a,e.b] {
+                let p = ApproachIndex.node(end)
+                guard let pair = index.streets[p], pair.count==2, pair[0].index==i,
+                      !walkEnds.contains(p), !moved.contains(p), !reserve.contains(p),
+                      pair[1].width<8, abs(pair[0].width-pair[1].width)<0.8 else { continue }
+                let j = pair[1].index, f = lines[j]
+                let a = ApproachIndex.node(lines[i].a)==p ? lines[i].b:lines[i].a
+                let b = ApproachIndex.node(f.a)==p ? f.b:f.a
+                guard let arc = StreetArc.points(a,end,b,radius:13),
+                      let first = arc.first, let last = arc.last, !landing(p),
+                      clear(a,first), clear(last,b),
+                      zip(arc,arc.dropFirst()).allSatisfy({ fits($0,$1,skipping:i,j) && !reserve.contains($0) })
+                      else { continue }
+                func shorten(_ k:Int,_ point:Point) {
+                    let old = lines[k]
+                    lines[k] = Segment(a:ApproachIndex.node(old.a)==p ? point:old.a,
+                                       b:ApproachIndex.node(old.b)==p ? point:old.b,
+                                       road:old.road,component:old.component,footpath:false)
+                }
+                shorten(i,first)
+                shorten(j,last)
+                for (u,v) in zip(arc,arc.dropFirst()) {
+                    lines.append(Segment(a:u,b:v,road:e.road,component:e.component,footpath:false))
+                    record(lines.count-1)
+                }
+            }
+        }
+        return Self(segments:lines.indices.compactMap { removed.contains($0) ? nil:lines[$0] },
+                    occupied:graph.occupied,components:graph.components)
+    }
+}
