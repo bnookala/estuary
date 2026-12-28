@@ -571,7 +571,9 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float radius=1.9;
         float2 q=max(float2(0.),float2(radius-gap,radius-(1.8-edge)));
         curb*=1.-smoothstep(radius-.14,radius+.14,length(q));
-        float2 stop=select(float2(100.),along-max(pos,neg),code!=0u);
+        // Taper bits alone are not a new street mouth. Terrain strip
+        // boundaries inside a narrowing should carry uninterrupted paint.
+        float2 stop=select(float2(100.),along-max(pos,neg),max(pos,neg)>0.);
         float through=smoothstep(.5,3.4,min(stop.x,stop.y));
         float2 median=select(stop,float2(100.),(code&2097152u)!=0u);
         // Where two junction mouths leave less than a car length and
@@ -580,17 +582,25 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float2 inset=max(pos,neg);
         bool crowded=all(inset>0.) && v.size.z-1.3-inset.x-inset.y<10.;
         float stripe=crowded ? 0.:smoothstep(.5,3.4,min(median.x,median.y));
-        c=mix(float3(.31,.33,.34),c,through);
+        // Let the asphalt tone and paint follow the interpolated width.
+        // Local lanes have no stripe. The centre line survives a two-lane
+        // bridge approach, while lane dividers end before the merge.
+        float marked=k==43 ? smoothstep(10.8,13.2,v.size.x):0.;
+        c=mix(float3(.31,.33,.34),mix(float3(.325,.341,.345),c,marked),through);
         float joint=smoothstep(.93,.995,fract(v.local.z/3.12));
-        float center=(k==43 && abs(v.local.x)<.165) ? 1.:0.;
+        float center=abs(v.local.x)<.155 ? marked:0.;
         float paintFade=through*(1.-smoothstep(650.,1640.,dist));
         c=mix(c,float3(.61,.588,.54)-.054*joint,curb);
         float repairs=smoothstep(.48,.64,noise2(p.xz/18.));
         float worn=cos(v.local.x*2.15)*(1.-curb)*paintFade;
         c=mix(c,float3(.90,.795,.44),center*stripe*(1.-smoothstep(650.,1640.,dist)))+.042*grain+.025*worn-.043*repairs;
         // Four-lane streets carry the bridge lane pattern inland.
-        if(!crowded && k==43 && v.size.x>=17.1 && abs(abs(v.local.x)-3.5)<.11 && fract(v.local.z/10.)<.39)
-            c=mix(c,float3(.94),paintFade);
+        if(!crowded && k==43 && abs(abs(v.local.x)-3.5)<.11 && fract(v.local.z/10.)<.39) {
+            float2 taper=float2((code>>17u)&15u)*.25;
+            float fullWidth=v.size.x+2.*mix(taper.x,taper.y,v.local.z/v.size.z+.5);
+            if(fullWidth>=17.1)
+                c=mix(c,float3(.94),paintFade*smoothstep(16.1,17.2,v.size.x));
+        }
         bool bar=((code.x&65536u)!=0u && v.local.x<-.18 && abs(stop.x-2.3)<.24) ||
                  ((code.y&65536u)!=0u && v.local.x>.18 && abs(stop.y-2.3)<.24);
         if(!crowded && bar && edge>2.1)c=mix(c,float3(.86,.85,.78),1.-smoothstep(430.,980.,dist));

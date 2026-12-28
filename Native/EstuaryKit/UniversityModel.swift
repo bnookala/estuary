@@ -1,9 +1,17 @@
 import Foundation
 
 extension SiteModel {
+    /// The vehicle entrance is opposite the residence side. Both the
+    /// site survey and the model use the same position in local metres.
+    static func campusDrive(width w:Double,seed:UInt32) -> Double? {
+        let spare = w/2-min(w*0.25,33)-min(16,w*0.14)-5
+        guard spare>=18 else { return nil }
+        return (seed & 8 == 0 ? -1.0:1.0)*(w/2-2-spare/2)
+    }
+
     /// A walk from the clock gate crosses the lawn to the library. The
     /// teaching and residential ranges face each other across this axis.
-    static func university(width w:Double,depth d:Double,seed:UInt32) -> Self {
+    static func university(width w:Double,depth d:Double,seed:UInt32,parkingAccess:Bool = true) -> Self {
         var site = Self(width:w,depth:d,seed:seed)
         let brick = [0xa5654d,0xb39877,0x9d5540,0xab8367][Int(seed%4)]
         let stone = 0xe5d7bb, slate = seed & 1 == 0 ? 0x487568:0x485964
@@ -56,13 +64,21 @@ extension SiteModel {
                 let rows = min(2,Int(spare/18))
                 let courts = Self.tennis(width:36,depth:18*Double(rows),seed:seed)
                 site.append(courts,at:outer,0,yaw:.pi/2)
-            } else {
+            } else if parkingAccess {
                 // Continue the walk to a crossing over the six-metre drive.
                 // Start the marked bays beyond the pedestrian approach.
                 site.plate(outer,front+3,6,6,0x555959,6,0.06)
                 site.plate(outer,front+1.4,6,2.6,paving,52,0.12)
                 let parking = Self.parking(width:spare,depth:min(34,d*0.4),seed:seed)
                 site.append(parking,at:outer,front+6+parking.depth/2)
+            } else {
+                site.plate(outer,front+d*0.32,2.6,d*0.64,paving,52,0.12)
+                site.plate(outer,front+d*0.64,spare*0.77,3,paving,52,0.12)
+                for sign in [-1.0,1] {
+                    for n in 1...4 {
+                        site.part("crown",outer+sign*5,front+d*0.13*Double(n),0,6.8,9,6.8,0x597c42,9)
+                    }
+                }
             }
         }
         // A pair of piers leaves the full five-metre entrance open.

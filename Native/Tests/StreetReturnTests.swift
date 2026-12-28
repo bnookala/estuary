@@ -33,7 +33,28 @@ final class StreetReturnTests:XCTestCase {
         XCTAssertEqual(net.edges.filter { $0.a==end || $0.b==end }.count,1)
         XCTAssertFalse(net.edges.contains { $0.a==apex || $0.b==apex })
         try checkPath(net,mouth,end,under:113)
-        try checkPath(net,mouth,Point(3901.24,6564.89),under:495)
+        // Retiring that leg leaves a second loop around the last row
+        // of houses. Its rear street and distributor should both go.
+        let tip = Point(3901.24,6564.89)
+        XCTAssertFalse(net.edges.contains { $0.a==tip || $0.b==tip })
+        let second = try XCTUnwrap(net.turningCourts.first {
+            simd_distance($0.center,Point(3845.48,6613.86))<26
+        })
+        let next = ApproachIndex.node(second.center)
+        XCTAssertEqual(net.edges.filter { $0.a==next || $0.b==next }.count,1)
+        try checkPath(net,mouth,Point(3769.46,6508.76),under:350)
+        try checkPath(net,mouth,next,under:495)
+    }
+
+    func testConnectorCompletesTheStreetAcrossTwoAdjacentCorners() throws {
+        let net = try network(2_977_756_056,8606,2960)
+        let corner = Point(6887.82,4308.50), landing = Point(6874.88,4310.65)
+        let left = Point(6796.55,4323.67), right = Point(7041.24,4283)
+        XCTAssertFalse(net.edges.contains { $0.a==corner || $0.b==corner })
+        let path = try XCTUnwrap(net.route(from:left,to:right))
+        XCTAssertEqual(path,[left,landing,right])
+        XCTAssertEqual(net.edges.filter { $0.a==landing || $0.b==landing }.count,4)
+        try checkPath(net,landing,Point(6917,4260.54),under:150)
     }
 
     func testBridgeFeederLosesEmptyElbowButRetainsCrossingAndLocalAccess() throws {

@@ -480,6 +480,43 @@ extension CitySurvey.Graph {
                 record(t.incoming)
             }
         }
+        // Re-check the assembled junctions. A pair of short, opposing
+        // forked accesses must move together or stay on its original land.
+        for i in graph.segments.indices where !removed.contains(i) {
+            let e = lines[i], span = simd_distance_squared(e.a,e.b)
+            guard !e.footpath, survey.roads[e.road].width>=9.5, span>12*12, span<39*39,
+                  let crossing = ApproachIndex.crossing(ApproachIndex.node(e.a),ApproachIndex.node(e.b),
+                                                        via:i,arms:incident),
+                  walkEnds.isDisjoint(with:crossing.moves.keys), !reserve.contains(e.a), !reserve.contains(e.b)
+            else { continue }
+            let replacing = Set(crossing.slots+[i])
+            var edits = [Segment](), slots = [Int]()
+            var valid = true
+            edit: for j in crossing.slots {
+                let old = lines[j]
+                let path = crossing.approach(old.a,old.b)
+                for (k,(a,b)) in zip(path,path.dropFirst()).enumerated() {
+                    guard fits(a,b,replacing:replacing), !edits.contains(where:{
+                        StreetNetworkMap.conflicts(a,b,with:.init($0.a,$0.b,.metro),clearance:14)
+                    }) else { valid = false; break edit }
+                    slots.append(k==0 ? j:-1)
+                    edits.append(.init(a:a,b:b,road:old.road,component:old.component,footpath:false))
+                }
+            }
+            guard valid else { continue }
+            removed.insert(i)
+            for (slot,edit) in zip(slots,edits) {
+                if slot<0 {
+                    lines.append(edit)
+                    record(lines.count-1)
+                } else {
+                    lines[slot] = edit
+                    record(slot)
+                }
+            }
+            moved.formUnion(crossing.fixed)
+            moved.formUnion(crossing.moves.keys)
+        }
         // A free two-arm local corner can be a low-speed bend. Preserve
         // true junctions, drive access, footways and the arterial survey.
         // The arc goes into the routable graph before any bridge planning.

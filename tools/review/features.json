@@ -60,6 +60,12 @@
     "tags": ["Varied rooflines", "Street frontage", "Repeated towers", "Lot overlap", "Floating foundations"]
   },
   {
+    "id": "facilities",
+    "name": "Schools, campuses, hospitals and hotels",
+    "question": "Does the site fit its neighborhood, and can you follow a street or path to the entrance?",
+    "tags": ["Street access", "Walking paths", "Drop-off area", "Site size", "Neighboring buildings", "Distance to similar sites"]
+  },
+  {
     "id": "parks",
     "name": "Parks and recreation",
     "question": "Do paths, sports grounds and green spaces fit the surrounding blocks and entrances?",

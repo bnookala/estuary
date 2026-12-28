@@ -122,7 +122,7 @@ struct TurningCourt {
     /// Survey only after the bridges, public entrances and station drives
     /// have chosen their landings. Preserve these exact connection points.
     static func plan(_ survey:CitySurvey,_ graph:CitySurvey.Graph,_ network:StreetNetworkMap,
-                     ground:(Point)->Double, blocked:(Point)->Bool) -> Plan {
+                     ground:(Point)->Double, blocked:(Point)->Bool, clear:(Point,Point)->Bool) -> Plan {
         let lines = graph.segments
         let index = ApproachIndex(survey,graph)
         var plan = Plan(slots:[Int](repeating:-1,count:lines.count))
@@ -215,6 +215,7 @@ struct TurningCourt {
             } }
             return true
         }
+        var remnants:StreetTerminus?
         func hub(_ p:Point) -> Bool { fixed.contains(p) || index.streets[p]?.count != 2 }
         for (i,e) in lines.enumerated() where !e.footpath && !visited.contains(i) {
             let u = ApproachIndex.node(e.a), v = ApproachIndex.node(e.b)
@@ -239,8 +240,17 @@ struct TurningCourt {
             let terminal = index.streets[b]?.count==1 && !fixed.contains(b)
             let chord = simd_distance(a,b)
             if !terminal && (chain.count<2 || length<chord*1.2) { continue }
-            let uses = chain.map(frontage)
+            var uses = chain.map(frontage)
             guard !uses.contains(where:{ $0.protected }) else { continue }
+            // Never cut a through route on the strength of speculative
+            // infill. Only finish an existing single-ended local street.
+            if terminal && chain.count==1 && length<330 && !uses[0].demand &&
+                survey.roads[e.road].width<8 {
+                if remnants==nil { remnants = StreetTerminus(survey,graph) }
+                if let row = remnants?.serves(e.road,from:a,to:b) {
+                    uses[0] = (true,row.industrial,false,row.metres)
+                }
+            }
             // Do not strand a third leg on a formerly busy junction by
             // removing the returns of two adjoining blocks in succession.
             func canLoseArm(_ q:Point) -> Bool {
@@ -307,6 +317,7 @@ struct TurningCourt {
                     guard let c = fit(center:center,axis:axis,width:pavement,industrial:industrial,
                                       compact:compact,ground:ground,blocked:blocked),
                           room(center,c.radius,ignoring:id,drop:drop),
+                          (center==end || clear(start,center)),
                           !changes.contains(where:{ simd_distance($0.2.center,center)<$0.2.radius+c.radius+12 })
                     else { return nil }
                     return c
@@ -349,6 +360,162 @@ struct TurningCourt {
                 ends[cell(court.center),default:[]].append(court.center)
             }
             plan.removed.formUnion(drop)
+        }
+        // Opening a pointed loop can leave the old distributor wrapped
+        // around the back of the next housing row. Revisit only the now
+        // redundant tip. The two removed sides must have no frontage,
+        // no other exits, and a surviving street across the open end.
+        func live(_ p:Point) -> [ApproachIndex.Arm] {
+            (index.streets[p] ?? []).filter { !plan.removed.contains($0.index) }
+        }
+        func editable(_ i:Int) -> Bool {
+            plan.slots[i]>=0 && plan.replacements[i]==nil && !network.reservedApproach(i) &&
+                !plan.removed.contains(i) && !frontage(i).protected
+        }
+        for i in plan.removed.sorted() {
+            let e = lines[i]
+            guard survey.roads[e.road].width>=9.5 else { continue }
+            for p in [ApproachIndex.node(e.a),ApproachIndex.node(e.b)] where !fixed.contains(p) {
+                let tip = live(p)
+                guard tip.count==2, let trunk = tip.first(where:{ lines[$0.index].road==e.road }),
+                      let side = tip.first(where:{ $0.index != trunk.index }),
+                      side.width<8, !fixed.contains(side.point), live(side.point).count==2,
+                      let row = live(side.point).first(where:{ $0.index != side.index }),
+                      row.width<8, !locked.contains(row.index), !locked.contains(side.index),
+                      [trunk,side,row].allSatisfy({ editable($0.index) &&
+                          max(abs($0.point.x),abs($0.point.y))<CruiseColumn.width/2-240 }),
+                      frontage(trunk.index).occupied==0, frontage(side.index).occupied==0,
+                      frontage(row.index).demand, !frontage(row.index).industrial,
+                      simd_distance(trunk.point,row.point)<25,
+                      let cross = live(trunk.point).first(where:{ $0.point==row.point }),
+                      plan.slots[cross.index]>=0, plan.replacements[cross.index]==nil,
+                      live(trunk.point).count>=3, live(row.point).count>=3 else { continue }
+                let end = side.point, span = end-row.point, length = simd_length(span)
+                let drop = Set([trunk.index,side.index])
+                guard (70...190).contains(length) else { continue }
+                // Try up to one lot inland when a bank or slope clips
+                // the turning area. The most distant safe site wins.
+                let axis = span/length
+                var choice:TurningCourt?
+                for back in stride(from:0.0,through:min(24,length-60),by:4) {
+                    let q = end-axis*back
+                    if let head = fit(center:q,axis:axis,width:row.width,industrial:false,
+                                      compact:true,ground:ground,blocked:blocked),
+                       room(q,head.radius,ignoring:row.index,drop:drop),
+                       (back==0 || clear(row.point,q)) { choice = head; break }
+                }
+                guard let court = choice else { continue }
+                let old = lines[row.index], swap = ApproachIndex.node(old.a)==end
+                plan.heads.append(court)
+                plan.replacements[row.index] = Segment(a:swap ? court.center:old.a,b:swap ? old.b:court.center,
+                                                        road:old.road,component:old.component,footpath:false)
+                ends[cell(court.center),default:[]].append(court.center)
+                plan.removed.formUnion(drop)
+                locked.insert(cross.index)
+            }
+        }
+
+        // Two surveys may stop just short of one another on the same
+        // street. When a connector already serves the far side of a
+        // small triangular detour, continue the street to its landing.
+        // This restores one four-way crossing and a simple bend instead
+        // of two adjacent right turns. Never move a connector endpoint.
+        var links = [Point:[Point]]()
+        var protectedEnds = Set<Point>()
+        for (i,e) in network.edges.enumerated() where e.kind != .metro {
+            guard e.kind == .connector, (network.connectorWidths[i] ?? 10)<8 else {
+                protectedEnds.insert(e.a)
+                protectedEnds.insert(e.b)
+                continue
+            }
+            links[e.a,default:[]].append(e.b)
+            links[e.b,default:[]].append(e.a)
+        }
+        func reaches(_ a:Point,_ b:Point) -> Bool {
+            var p = a, last = a, run = 0.0
+            for _ in 0..<10 {
+                guard let next = links[p]?.first(where:{ $0 != last }) else { return false }
+                run += simd_distance(p,next)
+                if run>125 { return false }
+                if next==b { return true }
+                guard links[next]?.count==2 else { return false }
+                last = p
+                p = next
+            }
+            return false
+        }
+        // A short return can be the only approach to a small housing
+        // row. Every affected face must retain a usable length of curb
+        // along the same survey line before the corner can be removed.
+        func keepsFrontage(_ id:Int,_ next:Int) -> Bool {
+            let e = lines[id], other = lines[next]
+            let axis = simd_normalize(e.b-e.a)
+            func overlap(_ face:Face,_ line:Segment) -> Double {
+                let x = simd_dot(face.a-e.a,axis), y = simd_dot(face.b-e.a,axis)
+                let u = simd_dot(line.a-e.a,axis), v = simd_dot(line.b-e.a,axis)
+                return min(max(x,y),max(u,v))-max(min(x,y),min(u,v))
+            }
+            return (faces[e.road] ?? []).allSatisfy {
+                !$0.front || overlap($0,e)<1 || overlap($0,other)>=60
+            }
+        }
+        var altered = Set<Point>()
+        for landing in links.keys.sorted(by:{ $0.x==$1.x ? $0.y<$1.y : $0.x<$1.x }) {
+            guard let link = links[landing], link.count==1, !protectedEnds.contains(landing),
+                  live(landing).count==2,
+                  index.streets[landing]?.count==2,
+                  max(abs(landing.x),abs(landing.y))<CruiseColumn.width/2-280 else { continue }
+            for lead in live(landing) where lead.width<8 && editable(lead.index) {
+                let road = lines[lead.index].road
+                let axis = simd_normalize(landing-lead.point)
+                // The missing strip can straddle a bin edge.
+                let lo = cell(landing-18), hi = cell(landing+18)
+                var nearby = Set<Int>()
+                for x in lo.x...hi.x { for y in lo.y...hi.y {
+                    for i in bins[Cell(x,y)] ?? [] where i != lead.index && lines[i].road==road { nearby.insert(i) }
+                } }
+                for i in nearby.sorted() where editable(i) {
+                    let e = lines[i], a = ApproachIndex.node(e.a), b = ApproachIndex.node(e.b)
+                    let corner = simd_distance_squared(a,landing)<simd_distance_squared(b,landing) ? a:b
+                    let far = corner==a ? b:a
+                    let gap = simd_distance(corner,landing)
+                    guard (5...18).contains(gap), !fixed.contains(corner),
+                          !altered.contains(landing), !altered.contains(corner), !altered.contains(far),
+                          simd_dot(simd_normalize(link[0]-landing),axis)<0.7,
+                          simd_dot((corner-landing)/gap,axis)>0.998,
+                          simd_dot(simd_normalize(far-corner),axis)>0.998,
+                          live(corner).count==2,
+                          let tail = live(corner).first(where:{ $0.index != i }),
+                          !locked.contains(tail.index), !locked.contains(i),
+                          tail.width<8, editable(tail.index), !frontage(tail.index).industrial,
+                          simd_distance(corner,tail.point)<62, live(tail.point).count==3,
+                          let retained = live(tail.point).first(where:{ $0.index != tail.index &&
+                              lines[$0.index].road==lines[tail.index].road && simd_distance(tail.point,$0.point)>80 }),
+                          plan.slots[retained.index]>=0, plan.replacements[retained.index]==nil,
+                          keepsFrontage(tail.index,retained.index),
+                          let bypass = live(tail.point).first(where:{ reaches(landing,$0.point) }),
+                          plan.slots[bypass.index]>=0, plan.replacements[bypass.index]==nil,
+                          live(landing).allSatisfy({ simd_dot(axis,simd_normalize($0.point-landing))<0.75 }),
+                          !altered.contains(tail.point), !altered.contains(bypass.point),
+                          clear(corner,landing), clear(far,landing) else { continue }
+                    var obstructed = false
+                    for x in lo.x...hi.x { for y in lo.y...hi.y {
+                        for j in bins[Cell(x,y)] ?? [] where j != i && j != tail.index && !plan.removed.contains(j) {
+                            let nearby = plan.replacements[j] ?? lines[j]
+                            if StreetNetworkMap.conflicts(landing,corner,with:.init(nearby.a,nearby.b,.metro),
+                                                          clearance:10) { obstructed = true }
+                        }
+                    } }
+                    guard !obstructed, !network.edges.contains(where: {
+                        $0.kind != .metro && StreetNetworkMap.conflicts(landing,corner,with:$0,clearance:10)
+                    }) else { continue }
+                    altered.formUnion([landing,corner,far,tail.point,bypass.point])
+                    plan.removed.insert(tail.index)
+                    plan.replacements[i] = Segment(a:a==corner ? landing:e.a,b:b==corner ? landing:e.b,
+                                                  road:road,component:e.component,footpath:false)
+                    locked.formUnion([lead.index,bypass.index,retained.index])
+                }
+            }
         }
         return plan
     }

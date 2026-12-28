@@ -6,7 +6,9 @@ struct StreetMouths {
     struct Arm {
         let axis: Point
         let half, length: Double
-        init(_ vector:Point, _ width:Double) {
+        let sidewalk:Bool
+        init(_ vector:Point, _ width:Double, sidewalk:Bool = true) {
+            self.sidewalk = sidewalk
             length = simd_length(vector)
             axis = vector/length
             half = width/2
@@ -21,14 +23,40 @@ struct StreetMouths {
         // The upper bits carry a four-bit taper (quarter metres per side)
         // or a continuation of the centre stripe through an ordinary tee.
         // Subtract distance already travelled on short terrain samples.
-        func packed(_ distance:Double = 0) -> Float {
+        func packed(_ distance:Double = 0, trim:Double? = nil) -> Float {
             func quantize(_ s:Double) -> Int { Int((8*min(31,max(0,s-distance))).rounded()) }
             let code = quantize(negative) | (quantize(positive)<<8)
-            let width = distance==0 ? Int(min(15,(taper*4).rounded())):0
+            let reduction = trim ?? (distance==0 ? taper:0)
+            let width = Int(min(15,max(0,(reduction*4).rounded())))
             let flags = (stop && code != 0 ? 1<<16:0) | (median && code != 0 ? 1<<21:0)
             return Float(code | flags | (width<<17))
         }
     }
+    /// Width belongs to a whole approach. Keep both ends of a terrain
+    /// strip on the same easing curve, including where two tapers meet.
+    struct Profile {
+        let start, finish:Cut
+        let run:Double
+
+        func trim(_ distance:Double) -> Double {
+            func reduction(_ amount:Double,_ remaining:Double) -> Double {
+                guard amount>0 else { return 0 }
+                let t = min(1,max(0,remaining/min(run,max(45,amount*32))))
+                return amount*(1-t*t*(3-2*t))
+            }
+            return max(reduction(start.taper,distance),reduction(finish.taper,run-distance))
+        }
+
+        func cuts(from a:Double,to b:Double) -> SIMD2<Float> {
+            .init(start.packed(a,trim:trim(a)),finish.packed(run-b,trim:trim(b)))
+        }
+
+        var count:Int {
+            let spacing = max(start.taper,finish.taper)>1 && run<180 ? 17.0:37.0
+            return max(1,Int(ceil(run/spacing)))
+        }
+    }
+
     /// Clip the bridge furniture in route metres, independently on each
     /// side of a skew landing. Sidewalks return to the edge of the receiving
     /// carriageway. Parapets start clear of the driven lane.
@@ -69,9 +97,27 @@ struct StreetMouths {
         // a street under a viaduct or for a parallel frontage road.
         for (i,e) in network.edges.enumerated() where e.kind == .connector || e.kind == .stationDrive {
             let width = network.connectorWidths[i] ?? 7.3
-            nodes[Self.key(e.a)]?.append(Arm(e.b-e.a,width))
-            nodes[Self.key(e.b)]?.append(Arm(e.a-e.b,width))
+            nodes[Self.key(e.a)]?.append(Arm(e.b-e.a,width,sidewalk:false))
+            nodes[Self.key(e.b)]?.append(Arm(e.a-e.b,width,sidewalk:false))
         }
+    }
+
+    /// A triangular remnant parallel to a collector need not carry its
+    /// own path when both sidewalks already meet around the same corner.
+    /// Keep substantial shortcuts, park paths and standalone footways.
+    func repeatsSidewalk(_ a:Point,_ b:Point) -> Bool {
+        let distance = simd_distance(a,b)
+        guard distance>1, distance<150, let first = nodes[Self.key(a)],
+              let last = nodes[Self.key(b)] else { return false }
+        let heading = (b-a)/distance
+        for l in first where l.sidewalk {
+            for r in last where r.sidewalk && l.length+r.length<distance*1.18 && min(l.length,r.length)<48 {
+                guard (l.half>=4.75 && simd_dot(heading,l.axis)>0.95) ||
+                      (r.half>=4.75 && simd_dot(-heading,r.axis)>0.95) else { continue }
+                if simd_distance(a+l.axis*l.length,b+r.axis*r.length)<0.03 { return true }
+            }
+        }
+        return false
     }
 
     func footwayInset(_ a:Point, toward b:Point) -> Double {

@@ -999,7 +999,7 @@ final class Settlements {
     }
 
     private func connect(_ start: Point,_ end: Point,express: Bool = false,
-                         alternatives: [(Point,Point)] = []) throws {
+                         alternatives: [(Point,Point)] = [], sideGates:[Point:[Point]] = [:]) throws {
         for e in roads[reserved...] { reservation.add(e.a,e.b) }
         reserved = roads.count
         let planner = RoutePlanner(creeks:map.creeks,reserve:reservation,
@@ -1027,6 +1027,33 @@ final class Settlements {
             guard let option = planner.route(a,b,start:junction(a),end:junction(b),
                                              depart:exit(a),arrive:exit(b)) else { continue }
             if option.cost<(selected?.cost ?? .infinity) { selected = option }
+        }
+        // A fixed outward bearing can force a bridge across a bay and
+        // back before the road has even cleared the town. A turn *inside*
+        // town can instead use existing streets. Reprice only the two
+        // adjacent gates on each affected shore, retaining the same town,
+        // outer passes, grades, structure prices and occupied corridors.
+        if !sideGates.isEmpty, let initial = selected {
+            let a = initial.samples.first!.point, b = initial.samples.last!.point
+            let originalDeck = initial.waterLength()
+            var price = initial.cost
+            func offer(_ p:Point,_ q:Point) {
+                // Allow for extra travel on the established street network.
+                // Do not favour a different gate solely to cut road length.
+                let transfer = simd_distance(a,p)+simd_distance(b,q)
+                guard simd_distance(p,q)+transfer<price,
+                      let option = planner.route(p,q,start:junction(p),end:junction(q),
+                                                 depart:exit(p),arrive:exit(q)),
+                      option.cost+transfer<price, option.waterLength()<originalDeck else { return }
+                selected = option
+                price = option.cost+transfer
+            }
+            if initial.waterLength(to:1800)>90 {
+                for gate in sideGates[a] ?? [] { offer(gate,b) }
+            }
+            if initial.waterLength(from:initial.length-1800)>90 {
+                for gate in sideGates[b] ?? [] { offer(a,gate) }
+            }
         }
         // If the first crossing begins near a gate, compare nearby
         // bearings on the same approach. A few degrees can avoid a long
@@ -1334,6 +1361,7 @@ final class Settlements {
     @discardableResult
     func corridor(_ region: CruiseColumn,to bytes: inout Data,directory d: inout Directory) throws -> Clearing {
         var previous = region.roadWest
+        var sideGates = [Point:[Point]]()
         var towns = [Gates]()
         for site in map.activeSites {
             s = site
@@ -1344,10 +1372,16 @@ final class Settlements {
             towns.append(gates)
             outward[gates.west] = Point(-1,0)
             outward[gates.east] = Point(1,0)
-            if let previous { try connect(previous,gates.west) }
+            if region.procedural {
+                outward[gates.north] = Point(0,-1)
+                outward[gates.south] = Point(0,1)
+                for p in [gates.east,gates.west] { sideGates[p] = [gates.north,gates.south] }
+                for p in [gates.north,gates.south] { sideGates[p] = [gates.east,gates.west] }
+            }
+            if let previous { try connect(previous,gates.west,sideGates:sideGates) }
             previous = gates.east
         }
-        if let previous, let east = region.roadEast { try connect(previous,east) }
+        if let previous, let east = region.roadEast { try connect(previous,east,sideGates:sideGates) }
         if towns.isEmpty && region.procedural && (region.roadWest != nil || region.roadEast != nil ||
             region.northPass != nil || region.southPass != nil) { throw WorldError.invalidScene }
         try airportAccess(towns)
@@ -1356,7 +1390,7 @@ final class Settlements {
             var choices = towns.map { sign<0 ? $0.north:$0.south }
             for gate in choices { outward[gate] = Point(0,sign) }
             choices.sort { simd_distance_squared($0,pass)<simd_distance_squared($1,pass) }
-            do { try connect(choices[0],pass,alternatives:choices.dropFirst().map { ($0,pass) }) }
+            do { try connect(choices[0],pass,alternatives:choices.dropFirst().map { ($0,pass) },sideGates:sideGates) }
             catch WorldError.invalidScene { try branch(to:pass) }
         }
         buildRail(to:&bytes,directory:&d)
@@ -1805,9 +1839,14 @@ private extension Settlements {
         let selected = PublicSpace.winners(scores)
         // A second, sparser competition uses the other eligible blocks.
         // Retain historic port blocks with a specialist use.
-        var options = [Int:FacilitySite](), bids = [(Int,Point,Double,Double)]()
+        var bids = [CivicDistricts.Bid]()
+        let greens = selected.compactMap { proposed[$0]?.center }
+        let catchment = profile
         for (index,c,_,_) in scores where !selected.contains(index) {
-            guard let pad = proposed[index], pad.seed%3==0 else { continue }
+            guard let pad = proposed[index] else { continue }
+            var rng = CitySurvey.Random(state:pad.seed ^ 0xc9b174e5)
+            guard rng.draw()<0.29+0.42*catchment.intensity else { continue }
+            let nearPark = greens.contains { simd_distance_squared(c,$0)<240*240 }
             let field = district.evaluate(c)
             let curbs = faces[index].sides.filter { $0.form.tier.frontage }.map {
                 PublicSpace.Edge(a:$0.a,b:$0.b,margin:$0.form.width/2)
@@ -1816,19 +1855,28 @@ private extension Settlements {
                 let q = simd_abs(airport.local(c))
                 if q.y<1360 && q.x<7240 { continue }
             }
-            guard let option = FacilitySite.fit(pad,streets:curbs,jobs:field.activity,density:field.cover,
-                transit:0,industry:false,ground:s.elevation,blocked:{ self.map.isWet($0) }) else { continue }
-            let score = Double(pad.seed)/4294967296+min(0.72,pad.width*pad.depth/14000)
-            bids.append((index,c,score,460-92*profile.mass))
-            options[index] = option
+            let cover = port == nil ? field.cover:0.85
+            guard let site = FacilitySite.fit(pad,streets:curbs,jobs:field.activity,density:cover,
+                transit:0,industry:false,ground:s.elevation,blocked:{ self.map.isWet($0) },
+                preference:{ catchment.townWeight($0,$1,nearPark:nearPark) }) else { continue }
+            let room = min(1,pad.width*pad.depth/10000)
+            let priority:Double
+            switch site.use {
+            case .elementary,.middle,.high:
+                priority = 0.45*cover-0.25*field.activity+(nearPark ? 0.28:0)
+            case .library,.hotel,.hospital,.university,.fire,.police:
+                priority = 0.50*field.activity+(site.collector ? 0.22:0)
+            default: priority = 0.2*cover
+            }
+            bids.append(.init(block:index,site:site,score:priority+0.30*room+0.35*rng.draw()))
         }
-        let services = PublicSpace.winners(bids)
+        let services = CivicDistricts(bids,existing:facilities).blocks
         var count = 0
         for (index,face) in faces.enumerated() {
             let record = port?[face.indices.sorted()]?.first
             if port != nil && record==nil { continue }
             count += 1
-            if services.contains(index), let site = options[index] {
+            if let site = services[index] {
                 facilities.append(site)
                 continue
             }

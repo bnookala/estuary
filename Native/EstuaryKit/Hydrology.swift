@@ -331,11 +331,17 @@ struct Hydrology {
         return (cell.head,cell.flow,receiver)
     }
 
-    /// A dry elevation above sea level can still be the floor of a
-    /// closed lake. Check the town centre and its four approach corridors
-    /// against the natural pool, before any streets can flatten its bed.
+    /// Survey the approach roads and the blocks between them before
+    /// grading. Keep every probe on the same 900 m ring so a diagonal
+    /// bank has the same clearance as an east–west one.
+    private static let settlementProbes: [Point] = {
+        let r = 900.0, d = r / sqrt(2.0)
+        return [.zero, Point(r,0),Point(-r,0),Point(0,r),Point(0,-r),
+                Point(d,d),Point(d,-d),Point(-d,d),Point(-d,-d)]
+    }()
+
     func canSettle(_ p: Point,world:WorldGeography) -> Bool {
-        for offset in [Point.zero, Point(900,0),Point(-900,0),Point(0,900),Point(0,-900)] {
+        for offset in Self.settlementProbes {
             let q = p+offset
             let h = world.height(q)
             let water = sample(q,ground:h)

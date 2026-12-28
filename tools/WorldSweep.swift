@@ -109,6 +109,32 @@ struct WorldSweep {
         var inlandTiles = 0, waterTriangles = 0, piers = 0
         var urban = 0.0, wild = 0.0
 
+        private var uses = [Facility:Int]()
+
+        /// Check the actual placements, including pairs chosen in different
+        /// passes (e.g. a town hospital and the adjacent metro district).
+        private mutating func checkFacilities(_ sites:[FacilitySite]) throws {
+            var centres = [Facility:[Point]](), schools = [Point]()
+            for site in sites {
+                let use = site.use, p = site.pad.center
+                let distance = CivicDistricts.spacing(use)
+                if centres[use]?.contains(where:{ simd_distance_squared($0,p)<distance*distance }) == true {
+                    throw Problem("Closely spaced \(use.rawValue) sites near \(p)")
+                }
+                if use == .hospital && !site.collector {
+                    throw Problem("Hospital without collector frontage at \(p)")
+                }
+                if use == .elementary || use == .middle || use == .high {
+                    if schools.contains(where:{ simd_distance_squared($0,p)<460*460 }) {
+                        throw Problem("Overlapping school catchments near \(p)")
+                    }
+                    schools.append(p)
+                }
+                centres[use,default:[]].append(p)
+                uses[use,default:0] += 1
+            }
+        }
+
         /// Verify the published road graph independently of the planner's
         /// district labels. One flood from all regional roads covers every
         /// court, even on tiles with hundreds of thousands of street edges.
@@ -160,6 +186,7 @@ struct WorldSweep {
                   coast.piers == 0 || coast.urbanMetres > 0
             else { throw Problem("Missing or inconsistent street or shoreline survey") }
             try checkCourts(roads)
+            try checkFacilities(d.facilities)
             junctions += roads.regionalJunctions
             connectors += roads.connectors
             gradeSeparated += roads.bridgeConnectors
@@ -185,12 +212,13 @@ struct WorldSweep {
 
         var summary: String {
             let coverage = surveyed > 0 ? String(format: "%.2f%%", 100 * served / surveyed) : "n/a"
+            let counts = Facility.allCases.map { "\($0.rawValue)=\(uses[$0, default: 0])" }.joined(separator: " ")
             return "junctions=\(junctions) connectors=\(connectors) metroTilesWithPass=\(metrosWithPass)" +
                 " servedMetres=\(Int(served)) metroMetres=\(Int(surveyed)) served=\(coverage)" +
                 " elevated=\(gradeSeparated) crossTown=\(crossTown)" +
                 " residentialCourts=\(residentialCourts) freightCourts=\(freightCourts)" +
                 " inlandTiles=\(inlandTiles) waterTriangles=\(waterTriangles)" +
-                " urbanShoreMetres=\(Int(urban)) wildShoreMetres=\(Int(wild)) piers=\(piers)"
+                " urbanShoreMetres=\(Int(urban)) wildShoreMetres=\(Int(wild)) piers=\(piers) " + counts
         }
     }
 

@@ -154,7 +154,8 @@ enum Facility: String, CaseIterable {
 
     /// Weights are competing uses of the same land, not probabilities of
     /// spawning overlapping buildings. Give scarce wide plots to big uses.
-    static func choose(_ pad:PublicSpace,_ area:Demand) -> Facility? {
+    static func choose(_ pad:PublicSpace,_ area:Demand,
+                       preference:(Facility)->Double = { _ in 1 }) -> Facility? {
         let slope = hypot(pad.gradeX,pad.gradeZ)
         let busy = max(area.jobs,area.transit)
         let main = area.collector || area.transit>0.25
@@ -162,7 +163,9 @@ enum Facility: String, CaseIterable {
         var choices = [(Facility,Double)](), total = 0.0
         func offer(_ use:Facility,_ weight:Double) {
             guard weight>0, pad.width>=use.minimum.x, pad.depth>=use.minimum.y else { return }
-            total += weight
+            let bid = weight*preference(use)
+            guard bid>0 else { return }
+            total += bid
             choices.append((use,total))
         }
         if area.industrial {
@@ -216,13 +219,16 @@ struct FacilitySite {
     let use: Facility
     let facing: Double
     let entrance: Point
+    var collector = false
+    var parkingEntrance:Point? = nil
     var yaw: Double { pad.yaw + (facing<0 ? 0:.pi) }
 
     /// Intersect the front path with a *surviving* segment. Local road
     /// simplification can retire the original frontage of the cadastral block.
     static func fit(_ pad:PublicSpace, streets:[PublicSpace.Edge], jobs:Double, density:Double,
                     transit:Double, industry:Bool, ground:(Point)->Double,
-                    blocked:(Point)->Bool) -> FacilitySite? {
+                    blocked:(Point)->Bool,
+                    preference:(Facility,Facility.Demand)->Double = { _,_ in 1 }) -> FacilitySite? {
         var best: FacilitySite?, score = Double.infinity
         for side in [-1.0,1] {
             let out = pad.normal*side
@@ -243,22 +249,34 @@ struct FacilitySite {
                 guard cost<score, abs(ground(end)+0.24-y)<0.105*run+0.24 else { continue }
                 let area = Facility.Demand(density:density,jobs:jobs,transit:transit,
                                            collector:collector,industrial:industry)
-                guard let use = Facility.choose(pad,area) else { continue }
-                let along = simd_dot(end-e.a,axis)
-                let half = use.driveWidth(pad)/2
-                guard along>=half, along<=len-half else { continue }
-                let steps = max(1,Int(ceil(run/4)))
-                guard (1...steps).allSatisfy({ i in
-                    let t = Double(i)/Double(steps), q = gate+out*(run*t)
-                    let deck = blend(y+0.07,ground(end)+0.28,t)
-                    for offset in [-half,0,half] {
-                        let p = q+pad.axis*offset
-                        if blocked(p) || ground(p)>deck-0.02 || deck-ground(p)>0.85 { return false }
+                guard let use = Facility.choose(pad,area,preference:{ preference($0,area) }) else { continue }
+                func approach(_ offset:Double,_ width:Double,_ elevation:Double = 0.07) -> Point? {
+                    let start = gate+pad.axis*offset
+                    let span = simd_dot(e.a-start,normal)/cross-e.margin/abs(cross)
+                    guard span>0.8, span<62 else { return nil }
+                    let finish = start+out*span
+                    let along = simd_dot(finish-e.a,axis), half = width/2
+                    let y0 = pad.height(offset,side*pad.depth/2)+elevation, y1 = ground(finish)+0.28
+                    guard along>=half, along<=len-half, half<=2 || abs(y0-y1)<=0.0699*span else { return nil }
+                    let steps = max(1,Int(ceil(span/4)))
+                    for i in 1...steps {
+                        let t = Double(i)/Double(steps), q = start+out*(span*t)
+                        let deck = blend(y0,y1,t)
+                        for dx in [-half,0,half] {
+                            let p = q+pad.axis*dx
+                            if blocked(p) || ground(p)>deck-0.02 || deck-ground(p)>0.85 { return nil }
+                        }
                     }
-                    return true
-                }) else { continue }
+                    return finish
+                }
+                guard let front = approach(0,use.driveWidth(pad)) else { continue }
+                var parking:Point?
+                if use == .university,
+                   let x = SiteModel.campusDrive(width:pad.width,seed:planKey(pad.center,pad.seed ^ 0x73c94f1a)) {
+                    parking = approach(-side*x,6,0.06)
+                }
                 score = cost
-                best = Self(pad:pad,use:use,facing:side,entrance:end)
+                best = Self(pad:pad,use:use,facing:side,entrance:front,collector:collector,parkingEntrance:parking)
             }
         }
         return best
@@ -272,9 +290,17 @@ struct FacilitySite {
         // Low seed bits already selected the parcel. Re-mix before
         // choosing a roof, class layout or parking deck count.
         let seed = planKey(pad.center,pad.seed ^ 0x73c94f1a)
-        let model = use.model(width:w,depth:d,seed:seed)
+        let model = use == .university
+            ? SiteModel.university(width:w,depth:d,seed:seed,parkingAccess:parkingEntrance != nil)
+            : use.model(width:w,depth:d,seed:seed)
         model.emit(to:&kit,center:pad.center,yaw:yaw,datum:pad.datum,
                    gradeX:-facing*pad.gradeX,gradeZ:-facing*pad.gradeZ)
+        if let parkingEntrance, let x = SiteModel.campusDrive(width:w,seed:seed) {
+            let gate = pad.point(-facing*x,facing*d/2)
+            let base = ground(parkingEntrance)+0.28
+            kit.add("surface",(gate+parkingEntrance)/2,base,yaw,6,1,simd_distance(gate,parkingEntrance)+0.2,
+                    0x555959,6,rise:pad.height(-facing*x,facing*d/2)+0.06-base)
+        }
         let gate = pad.point(0,facing*d/2), run = simd_distance(gate,entrance)
         let y = pad.height(0,facing*d/2)+0.07
         kit.add("surface",(gate+entrance)/2,ground(entrance)+0.28,yaw,use.driveWidth(pad),1,run+0.2,
@@ -288,15 +314,24 @@ extension FacilitySite {
     /// seeded tie-breaking independent of block enumeration order.
     static func metro(_ survey:CitySurvey,_ graph:CitySurvey.Graph,widths:[Double],
                       airport:AirportPlan?,regional:RegionalRail,access:(Point)->Double,
-                      setback:(Int)->Double,ground:(Point)->Double,blocked:(Point)->Bool) -> [Int:Self] {
+                      parks:Set<Int>,existing:[FacilitySite],paving:PavementSetbacks,
+                      setback:(Int)->Double,ground:(Point)->Double,blocked:(Point)->Bool) -> CivicDistricts {
         var roads = [[PublicSpace.Edge]](repeating:[],count:survey.roads.count)
-        for (i,e) in graph.segments.enumerated() where !e.footpath {
+        for (i,e) in graph.segments.enumerated() where !e.footpath && widths[i]<12.5 {
             roads[e.road].append(.init(a:e.a,b:e.b,margin:widths[i]/2))
         }
-        var options = [Int:Self](), scores = [(Int,Point,Double,Double)]()
+        // A survey road can extend for kilometres. Require the shared
+        // park frontage to lie within a short walk of this block.
+        var green = [Int:[Point]]()
+        for id in parks {
+            let block = survey.blocks[id]
+            for side in block.outline { green[side.incoming,default:[]].append(block.center) }
+        }
+        var bids = [CivicDistricts.Bid]()
         for id in graph.occupied {
             let b = survey.blocks[id], p = b.center, f = b.field
-            guard !b.park, b.seed%4==1, f.density>=0.23 || b.industry,
+            guard !b.park, !parks.contains(id), b.seed%4==1 || (f.density>0.48 && b.seed%4==3),
+                  f.density>=0.23 || b.industry,
                   max(abs(p.x),abs(p.y))<CruiseColumn.width/2-150 else { continue }
             if let airport {
                 let q = simd_abs(airport.local(p))
@@ -309,18 +344,29 @@ extension FacilitySite {
             }
             guard let pad = PublicSpace.fit(edges,center:p,seed:b.seed,jobs:f.jobs,density:f.density,
                                             ground:ground,blocked:blocked) else { continue }
+            guard let fit = paving.fit(.init(center:pad.center,width:pad.width,depth:pad.depth),along:pad.axis),
+                  fit.width==pad.width, fit.depth==pad.depth else { continue }
             let transit = access(p)
             let streets = poly.flatMap { roads[$0.incoming] }
-            guard let option = fit(pad,streets:streets,jobs:f.jobs,density:f.density,transit:transit,
-                                   industry:b.industry || regional.goods(p),ground:ground,
-                                   blocked:blocked) else { continue }
+            let nearPark = poly.contains { side in
+                green[side.incoming]?.contains { simd_distance_squared(p,$0)<260*260 } == true
+            }
+            guard let site = Self.fit(pad,streets:streets,jobs:f.jobs,density:f.density,transit:transit,
+                industry:b.industry || regional.goods(p),ground:ground,blocked:blocked,preference:{ use,area in
+                    CivicDistricts.weight(use,area,corridor:f.corridor,nearPark:nearPark)
+                }) else { continue }
             let space = min(1,pad.width*pad.depth/11500)
             var rng = CitySurvey.Random(state:b.seed ^ 0xba731562)
-            let score = rng.draw()+space*0.58+f.density*0.18+transit*0.19
-            scores.append((id,p,score,494-121*f.density))
-            options[id] = option
+            var score = rng.draw()*0.47+space*0.35+f.density*0.22
+            switch site.use {
+            case .hospital,.university,.hotel:
+                score += transit*0.65+f.jobs*0.40+f.corridor*0.35
+            case .middle,.high,.elementary:
+                score += (nearPark ? 0.31:0) + f.density*0.4 - f.jobs*0.5
+            default: score += transit*0.15
+            }
+            bids.append(.init(block:id,site:site,score:score))
         }
-        let winners = PublicSpace.winners(scores)
-        return options.filter { winners.contains($0.key) }
+        return CivicDistricts(bids,existing:existing)
     }
 }

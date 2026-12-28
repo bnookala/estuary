@@ -22,6 +22,18 @@ struct Route {
     let samples: [RouteSample]
     let cost: Double
     var length: Double { samples.last!.distance }
+    /// Metres of deck within an interval of the alignment. A wet flag
+    /// describes the span ending at that sample, including a narrow creek.
+    func waterLength(from lower:Double = 0,to upper:Double = .infinity) -> Double {
+        var total = 0.0
+        for (a,b) in zip(samples,samples.dropFirst()) {
+            if a.distance >= upper { break }
+            if b.water || b.creek {
+                total += max(0,min(upper,b.distance)-max(lower,a.distance))
+            }
+        }
+        return total
+    }
     var usesStructure: Bool { samples.contains { $0.water || $0.creek || $0.ground > $0.level+4 } }
 }
 

@@ -221,7 +221,7 @@ enum UrbanFabric {
             }
             let edits = TurningCourt.plan(survey,graph,d.streetNetwork!,ground:height,blocked:{ p in
                 reserved(p) || map.isWet(p) || avenue.contains(p) || track(p) || regional.facilities.contains(p)
-            })
+            },clear:validAdjustment)
             courtFrontages = d.streetNetwork!.adopt(edits,graph:&graph)
             streets = avenue
         }
@@ -383,6 +383,7 @@ enum UrbanFabric {
             var a = edge.a, b = edge.b
             let width = widths[i]
             if edge.footpath {
+                if mouths.repeatsSidewalk(a,b) { continue }
                 let start = mouths.footwayInset(a,toward:b), end = mouths.footwayInset(b,toward:a)
                 guard simd_distance(a,b)>start+end+0.5 else { continue }
                 let axis = simd_normalize(b-a)
@@ -409,7 +410,8 @@ enum UrbanFabric {
                     if rail.near(p) { streets.reserve(p,width/2+2.8) }
                 }
             }
-            let n = max(1,Int(ceil(run/37)))
+            let profile = StreetMouths.Profile(start:start,finish:finish,run:run)
+            let n = profile.count
             let step = (b-a)/Double(n)
             let angle = -atan2(step.x,step.y)
             let lateral = Point(cos(angle),sin(angle))*width/2
@@ -427,9 +429,12 @@ enum UrbanFabric {
                     if edge.footpath {
                         add(0,c,h+lift,angle,width,1,length+overlap,6,0xab997c,rise,bank)
                     } else {
+                        // Carry the two-lane marking across the last collector
+                        // block to the bridge, even at exactly ten metres.
+                        let marked = width>=10
                         add(0,c,h+lift,angle,width+curb,1,length+overlap,
-                            width>10 ? 43:42,width>10 ? 0x424648:0x535758,rise,bank,
-                            trim:.init(start.packed(length*Double(k-1)),finish.packed(length*Double(n-k))))
+                            marked ? 43:42,marked ? 0x424648:0x535758,rise,bank,
+                            trim:profile.cuts(from:length*Double(k-1),to:k==n ? run:length*Double(k)))
                     }
                 }
                 h = y
@@ -455,16 +460,15 @@ enum UrbanFabric {
             }
             for court in courts { paving.court(court) }
         }
-        let facilities = FacilitySite.metro(survey,graph,widths:widths,airport:tile.airport,
-            regional:regional,access:access.strength,setback:setbackWidth,ground:height,blocked:{ p in
+        let civicPlan = FacilitySite.metro(survey,graph,widths:widths,airport:tile.airport,
+            regional:regional,access:access.strength,parks:selected,existing:d.facilities,paving:paving,
+            setback:setbackWidth,ground:height,blocked:{ p in
                 reserved(p) || avenue.contains(p) || courtGround.contains(p) || track(p) ||
                 regional.facilities.contains(p) || map.isWet(p)
             })
+        let frontage = HomeFrontage(graph,roads:survey.roads.count,widths:widths,mouths:mouths)
         for blockIndex in graph.occupied + outskirts {
-            if let site = facilities[blockIndex],
-               let pad = paving.fit(.init(center:site.pad.center,width:site.pad.width,depth:site.pad.depth),
-                                    along:site.pad.axis),
-               pad.width==site.pad.width, pad.depth==site.pad.depth {
+            if let site = civicPlan.blocks[blockIndex] {
                 d.facilities.append(site)
                 site.emit(to:&civic,ground:height)
                 continue
@@ -496,15 +500,17 @@ enum UrbanFabric {
             let vintage = random()
             let industry = block.industry || regional.goods(p)
             let walk = industry ? 0:access.strength(p)
+            let nearby = industry || remnant != nil || block.park ?
+                (homes:0.0,services:0.0):civicPlan.influence(p)
             // Thin the last few streets irregularly. A station, employment
             // centre or historic main street can still sustain a denser node.
             let exposure = edgeSurvey?.exposure(p) ?? 0
             let demand = max(walk,fade(0.12,0.51,f.jobs),0.42*f.corridor)
             let fringe = remnant == nil ? exposure*(1-0.83*demand):1
             let terrace = fringe<0.55 && !industry && (compact || m.profile==8 || vintage<(original ? 0.51:0.18)) && f.density>0.49
-            let grain = f.density+0.18*walk+0.12*map.noise(world.x/870,world.y/780)
+            let grain = f.density+0.18*walk+0.12*nearby.homes+0.12*map.noise(world.x/870,world.y/780)
             let level = (compact ? 1.0:0.69)*f.jobs
-            let baseStoreys = 1+floor(vintage*2+level*3)
+            let baseStoreys = 1+floor(vintage*2+level*3+1.9*nearby.services)
             let edges = poly.indices.map { i -> Wall in
                 let a = poly[(i+poly.count-1)%poly.count].p, b = poly[i].p
                 let axis = simd_normalize(b-a)
@@ -539,7 +545,9 @@ enum UrbanFabric {
                 let row = Double(side)
                 rng.state = planKey(Point(row,-1),blockSeed)
                 let main = edge.age<=1
-                let shop = industry || (remnant == nil && random()<0.26*walk+0.68*peak+0.28*f.jobs+(main ? 0.21:0.035)*f.corridor)
+                let service = nearby.services*(main ? 0.38:0.10)
+                let commercial = 0.26*walk+0.68*peak+0.28*f.jobs+(main ? 0.21:0.035)*f.corridor
+                let shop = industry || (remnant == nil && random()<commercial+service)
                 let typical = industry ? 50.0:shop ? 24.0:terrace ? 16.5:compact ? 19:24
                 let pressure = industry ? 0.2:shop ? 0.25+0.48*f.jobs:0.025+0.12*f.jobs
                 let inset = edge.margin+(shop || terrace ? 1.35:yard)+fringe*(1+4*vintage)
@@ -719,16 +727,26 @@ enum UrbanFabric {
                         let home = SiteModel.house(width:wide,depth:deep,seed:grant.id ^ 0x55ac719b,
                                                    height:h,roof:paint,wall:palette)
                         garageX = home.garageX
-                        if service==nil && remnant==nil {
-                            let gap = simd_dot(foot-dz-edge.a,normal)-edge.margin+0.45
-                            let end = foot-dz+axis*(garageX ?? home.entryX)
+                        let end = foot-dz+axis*(garageX ?? home.entryX)
+                        let apron = garageX==nil ? 1.65:3.3
+                        if service==nil, remnant==nil,
+                           let gap = frontage.gap(poly[side].incoming,from:end,inward:normal,width:apron) {
                             let start = end-normal*gap
-                            let mid = (start+end)/2, width = garageX==nil ? 1.65:3.3
-                            let bank = height(mid+axis*width/2)-height(mid-axis*width/2)
+                            let mid = (start+end)/2
+                            let bank = height(mid+axis*apron/2)-height(mid-axis*apron/2)
                             let rise = height(end)-height(start)
-                            if gap>0.4 && gap<20 && abs(rise)<gap*0.075 && abs(bank)<width*0.07 &&
-                                !reserved(mid) && !track(mid) && !map.isWet(mid) && !avenue.contains(mid) {
-                                civic.add("surface",mid,height(start)+0.16,angle,width,1,gap+0.12,
+                            let steps = max(2,Int(ceil(gap/5)))
+                            // Stay inside this grant's side boundaries. Recheck
+                            // the entire run when the curb moves across a verge.
+                            let reach = abs(simd_dot(end-edge.a,axis)-midpoint)+apron/2
+                            if reach<=grant.span/2 && abs(rise)<=gap*0.07 && abs(bank)<=apron*0.07 &&
+                                (1..<steps).allSatisfy({ i in
+                                    let t = Double(i)/Double(steps)
+                                    let p = start+normal*(gap*t)
+                                    return !reserved(p) && !track(p) && !map.isWet(p) && !avenue.contains(p)
+                                        && abs(height(p)-height(start)-rise*t)<0.14
+                                }) {
+                                civic.add("surface",mid,height(start)+0.16,angle,apron,1,gap+0.12,
                                           0xbdb6a0,6,1,rise:rise,bank:bank)
                             }
                         }

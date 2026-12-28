@@ -108,6 +108,10 @@ At seed 1847 the native generator produces 13,413 building volumes, 5,759 town a
 
 [FacilityPlan](Native/EstuaryKit/FacilityPlan.swift) first finds a buildable rectangle with a path or driveway to a surviving street. The uses that fit compete according to terrain, nearby households, jobs, transit and industry. For example, a hotel needs a busy district. A deep lot can support a courtyard inn, while a compact one gets a stepped hotel with a roof terrace. Data centres need gently graded industrial land. Schools add bus loops, parking, courts and pitches as space allows. Single-family homes and their gardens use the smaller individual lots. [Compare the same lots across four seeds](previews/ModelVariants.jpg).
 
+[CivicDistricts](Native/EstuaryKit/CivicDistricts.swift) ranks eligible sites after parks and street entrances have been surveyed. Schools favour residential streets near parks. Hospitals require a collector, campuses need an employment or transit centre, and hotels favour busy blocks. Schools encourage housing on nearby parcels. A hospital or campus can support shops and taller buildings along neighbouring main streets. A wide campus keeps its pedestrian gate and adds a separate parking entrance only where the road frontage, slope and clearances allow one.
+
+[TownFacilities](Native/EstuaryKit/TownFacilities.swift) also considers settlement size. A small village can support an elementary school or library. A university competes for land only in a city or metropolis. Each 32.768 km tile compares its metropolitan candidates against the town facilities already placed there. Minimum distances between facilities of the same kind include 465 m for hotels and 5.6 km for campuses. These are layout rules. They do not estimate enrolment, traffic or service capacity. Spacing can be closer across tile boundaries.
+
 Within EstuaryKit a caller can also choose the use directly. For example, these two plans keep the baseball diamond the same size. The wider parcel has room for a basketball court and visitor parking in the side strips.
 
 ```swift
@@ -161,6 +165,8 @@ In cruise mode, the settlement atlas initially estimates demand from elevation, 
 
 After moving a junction, the planner checks both ends of the affected streets again. A long residential frontage can keep its original bearing while the final metres curve to a new tee. [StreetTriangles](Native/EstuaryKit/StreetTriangles.swift) identifies redundant diagonals between crowded junctions. The diagonal can disappear only when the other two sides provide a short route and the diagonal has no protected building frontage. A pointed residential return can instead end in a turning court. Trees favour the inland side of waterside courts.
 
+[StreetCrossing](Native/EstuaryKit/StreetCrossing.swift) can replace a cluster of angled approaches with a single crossing and two side junctions. [StreetTerminus](Native/EstuaryKit/StreetTerminus.swift) counts homes on partial blocks when deciding how to end a street. [HomeFrontage](Native/EstuaryKit/HomeFrontage.swift) measures each approach against the remaining curb. Changes in carriageway width can extend across several terrain segments so the pavement and centre line follow the whole transition.
+
 [BridgeAlignment](Native/EstuaryKit/BridgeAlignment.swift) checks whether a bridge beside a recreation ground can continue across open land to a junction that already leads to an avenue. It retains the cross street, converts the former park lane to a path and removes its curb from the lot survey. The through approach carries the collector width to the avenue. [MountainAccess](Native/EstuaryKit/MountainAccess.swift) looks for safe access points along long mountain roads. Each new tee uses an existing profile sample, with at least 300 m between junctions on the pass. The joining road must fit the 7% grade limit and stay clear of waterways and other transport corridors.
 
 [StreetMouths](Native/EstuaryKit/StreetMouths.swift) uses connected arms, their widths and their approach angles to open the sidewalks on the correct sides of each intersection. The Metal road materials carry those cutbacks on each short terrain segment. A grade-separated crossing leaves the street below intact. [RoadsideTrees](Native/EstuaryKit/RoadsideTrees.swift) checks tree trunks and crowns against the completed road, rail and building footprints before baking the distant city.
@@ -190,6 +196,8 @@ ESTUARY_SEED=853347809 ESTUARY_SUBJECT=town "$app" --survey .native/northmere
 tools/sweep-worlds.sh --plans 16384 --tiles 128 --regressions
 tools/sweep-worlds.sh --replay 911549083 553 -553
 ```
+
+[WorldSweep](tools/WorldSweep.swift) counts each kind of facility in the finished tiles. It checks that hospitals have collector frontage and compares distances between sites of the same kind, including pairs on opposite sides of the town and metropolitan planning areas within a tile. Schools of different levels must also be at least 460 m apart.
 
 The native capture modes log the world seed, aim, tile indices and validation results. `--survey` saves the first, middle and last views. `--explore` writes 192 full HD frames for an eight-second pass at 24 fps. A fresh seed is chosen unless one is provided. To replay these flights, set both environment variables.
 
@@ -289,6 +297,8 @@ The seed 1847 release check covers 1,048.576 km in 32 eastbound steps. With the 
 The planner adds costs for tall supports and substantial earthworks. It treats cuts deeper than 4 m as tunnels. Each candidate must meet its junctions at their original height and clear crossings within the grade limit. The inherited port and Northglass tracks are level. The port extension follows a surveyed 3% alignment. Both the native generator and the port authoring tools check the limits. The optional browser preview uses a smaller search on its separate terrain mesh.
 
 A short flooded segment on a long road now triggers the search for alternatives even if the direct route looks inexpensive overall. [RouteTests.swift](Native/Tests/RouteTests.swift) checks the rendered grades, detours, unavoidable crossings and the default route’s open-water distance.
+
+A town can also change its exit. If a route crosses over 90 m of water in the first or last 1.8 km, the planner tries the adjacent sides of the town. A new exit must reduce both water distance and total cost, including an allowance for travel within town. [LakeApproachTests](Native/Tests/LakeApproachTests.swift) checks that the pass still connects when the exit moves.
 
 ## Water crossings
 
