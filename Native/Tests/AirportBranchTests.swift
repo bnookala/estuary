@@ -37,11 +37,52 @@ final class AirportBranchTests: XCTestCase {
         }
     }
 
+    func testStarfishForecourtStaysInsideTheTwoOuterPiers() throws {
+        let plan = AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.starfish)
+        let site = Airfield(plan).assemble()
+        let roof = try XCTUnwrap(site.model.parts.first { $0.mesh == "starRoof" })
+        let centre = try XCTUnwrap(site.model.parts.first { $0.mesh == "starTransfer" })
+        let asset = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Assets/Port.esk")
+        let (d,bytes) = try Directory.cruiseAssets(url:asset,seed:1847)
+        let mesh = try XCTUnwrap(d.meshes["starRoof"])
+        // Measure the roof itself. A generic hall across the full frontage
+        // used to fill the space where the road and station belong.
+        let points = bytes.withUnsafeBytes { buffer in
+            let data = buffer.baseAddress!.advanced(by:mesh.offset).assumingMemoryBound(to:Float.self)
+            return stride(from:0,to:mesh.count*7,by:7).map { i in
+                roof.position+Point(Double(data[i])*roof.width,Double(data[i+2])*roof.depth)
+            }
+        }
+        let front = points.filter { abs($0.x)<230 }
+        XCTAssertLessThan(try XCTUnwrap(front.map(\.y).max()),255)
+        XCTAssertGreaterThan(try XCTUnwrap(front.map(\.y).max()),235)
+        XCTAssertFalse(points.contains { $0.y>325 })
+        XCTAssertLessThan(centre.width,centre.depth)
+        XCTAssertGreaterThan(centre.position.y-centre.extent.y,285)
+        XCTAssertEqual(site.loop.first,site.loop.last)
+        for point in site.loop {
+            XCTAssertLessThan(abs(point.x),300)
+            XCTAssertGreaterThan(point.y,235)
+            XCTAssertFalse(abs(point.x)<centre.extent.x+10 && abs(point.y-centre.position.y)<centre.extent.y+5)
+        }
+        for side in [-1.0,1] {
+            XCTAssertTrue(site.loop.contains { $0.x*side>245 && $0.y<450 })
+            XCTAssertTrue(points.contains { $0.x*side>570 && $0.y>200 })
+            XCTAssertTrue(points.contains { $0.x*side>500 && $0.y < -280 })
+        }
+        // The distant atlas must also leave open space beside the station.
+        plan.family.traceTerminalRoofs { a,b,width in
+            XCTAssertLessThan(width,300)
+            if min(a.y,b.y)>315 { XCTAssertLessThan(width,170) }
+        }
+    }
+
     func testBranchShellGeometry() throws {
         let asset = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Assets/Port.esk")
         let (d,bytes) = try Directory.cruiseAssets(url:asset,seed:1847)
-        for name in ["vaultGrid","tidalRoof","latticeShell","wingShell","palmCourt","starRoof","starWalls"] {
+        for name in ["vaultGrid","tidalRoof","latticeShell","wingShell","palmCourt","starRoof","starWalls","starTransfer"] {
             let mesh = try XCTUnwrap(d.meshes[name])
             XCTAssertEqual(mesh.count%3,0)
             XCTAssertGreaterThan(mesh.count,0)

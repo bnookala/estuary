@@ -338,18 +338,34 @@ extension Airfield {
             let y = Double(i)*42
             line(Point(-970,y),Point(970,y),0.39,0x777d7a,0.21,1)
         }
-        let tight = plan.family == .starfish
+        if plan.family == .starfish {
+            // Keep the two outer pier loops clear all the way round.
+            // The small service buildings now sit between the pier tips.
+            for side in [-1.0,1] {
+                let u = 807*side
+                pad(Point(u,0),115,282,0x8f9292,0.23)
+                line(Point(u+side*18,-135),Point(u+side*18,135),12,asphalt,0.27)
+                line(Point(u+side*18,0),Point(side*970,0),12,asphalt,0.27)
+                for i in -3...3 {
+                    let p = Point(u-side*20,Double(i)*36)
+                    box(p,0.28,38,6.5,34,0x497283)
+                    part("barrel",p,6.78,38,3,35,roof)
+                    part("van",p+Point(side*66,0),0.3,2.6,3.1,7,white)
+                }
+            }
+            return
+        }
         for s in [-1.0,1] {
-            let p = Point(s*786,tight ? 394:365)
-            pad(p,260,tight ? 77:128,0x85888b,0.23)
+            let p = Point(s*786,365)
+            pad(p,260,128,0x85888b,0.23)
             line(Point(s*580,387),Point(s*889,387),12,asphalt,0.26)
             for i in 0..<7 {
                 let x = s*(682+Double(i)*34)
                 box(Point(x,411),0.28,32,6.5,25,0x497283)
                 part("barrel",Point(x,411),6.78,34,3,27,roof)
-                line(Point(x,tight ? 357:311),Point(x,378),0.72,white,0.29,1)
-                for j in 1...3 where !tight || j == 3 {
-                    part("van",Point(x-s*7,(tight ? 320:310)+Double(j)*16),0.28,2.6,3.1,7,j%2==0 ? metal:white,0,0,1)
+                line(Point(x,311),Point(x,378),0.72,white,0.29,1)
+                for j in 1...3 {
+                    part("van",Point(x-s*7,310+Double(j)*16),0.28,2.6,3.1,7,j%2==0 ? metal:white,0,0,1)
                 }
                 box(Point(x,421),0.3,0.92,22,0.92,metal)
                 box(Point(x,421),22.3,9,1,1.4,white)

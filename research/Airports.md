@@ -80,7 +80,7 @@ At [Kansai](https://www.google.com/maps/@34.435,135.24,15z/data=!3m1!1e3), a thi
 
 [AirportRings.swift](../Native/EstuaryKit/AirportRings.swift) sweeps the glazing and roof profile around a closed curve. Gates are spaced by distance along the wall so they stay apart at the ends of the oval. The wall normal sets the aircraft heading. A taxi lane follows the curve 126 m outside it. Raised walks lead into the [parking court](../Native/EstuaryKit/RotundaCourt.swift).
 
-[AirportCrossings.swift](../Native/EstuaryKit/AirportCrossings.swift) defines the four large-field runway patterns in metres. The pavement, numbers, threshold markings, exits and taxiways rotate together. Main-axis paint continues through intersections. Taxiway holds flank the crossings. Only the two long parallel runways have moving aircraft in these configurations. This is a visual model without wind changes, runway clearance or air traffic control.
+[AirportCrossings.swift](../Native/EstuaryKit/AirportCrossings.swift) defines the four large-field runway patterns in metres. The pavement, numbers, threshold markings, exits and taxiways rotate together. At each intersection [the pavement builder](../Native/EstuaryKit/AirportPavement.swift) cuts the secondary surface to the actual outline of the primary runway, including at oblique angles. The two headings share a level deck. Both sets of markings and tyre streaks stop 6 m before the crossing. Taxiway holds flank the crossings. Only the two long parallel runways have moving aircraft in these configurations. This is a visual model without wind changes, runway clearance or air traffic control.
 
 ## Generator
 

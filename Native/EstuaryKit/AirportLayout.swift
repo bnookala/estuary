@@ -58,7 +58,7 @@ extension AirportPlan {
                           piers:[],satelliteBays:0,crescentBays:0,hangars:4,cargoSheds:3,warehouses:4,
                           customGates:family.branchGateCount)
         case .rotunda,.crescent,.delta,.starfish:
-            return Layout(terminals:[Terminal(x:0,width:1180,height:22,accent:copper)],
+            return Layout(terminals:[Terminal(x:0,width:family == .starfish ? 530:1180,height:22,accent:copper)],
                           piers:[],satelliteBays:0,crescentBays:family.largeSite ? 0 : 11,
                           hangars:3,cargoSheds:3,warehouses:3,customGates:family.isBranch ? family.branchGateCount : family.ringGateCount)
         case .courtyard,.piers:

@@ -62,7 +62,7 @@ struct TerminalPass {
                 frame("crossing",Point(ring ? -1570:twin ? -1415:-1460,-1110),0,952,0.44,1.0)
             case .airportBay,.airportFan,.airportLake,.airportWest,.airportDelta,.airportOrchard,.airportStar,.airportTerrace:
                 let settings: [ReferenceSite:(center:Point,pier:Point,front:Point)] = [
-                    .airportStar: (Point(0,-45),Point(-390,-308),Point(0,320)),
+                    .airportStar: (Point(0,25),Point(-390,-238),Point(0,241)),
                     .airportTerrace: (Point(-300,0),Point(-486,100),Point(44,254)),
                     .airportBay: (Point(0,155),Point(-496,-196),Point(0,492)),
                     .airportFan: (Point(0,35),Point(557,43),Point(230,85)),

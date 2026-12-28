@@ -12,8 +12,16 @@ Select a model to see its render or an airport code to open Google Maps. Figures
 | [Boulevard](../previews/Terminals/airportWest-gates.jpg) | 7 | 85 | Six staggered piers flank the road. A vaulted international hall closes the far end, with 13 gates along an 850 m concourse. | [Los Angeles · LAX](https://www.google.com/maps/@33.944,-118.4085,16z/data=!3m1!1e3) |
 | [Delta](../previews/Terminals/airportDelta-gates.jpg) | 1 | 72 | Beyond the fork of the Y, a separate 1,160 m [midfield concourse](https://www.hongkongairport.com/en/media-centre/press-release/2016/pr_1209) has 17 gates per side. | [Hong Kong · HKG](https://www.google.com/maps/@22.313,113.924,15z/data=!3m1!1e3) |
 | [Orchard](../previews/Terminals/airportOrchard-gates.jpg) | 2 | 62 | The fork opens into a 216 m circular court. Palms and water recall [Doha’s indoor garden](https://www.qatarairways.com/en-lb/journeys/inspire/relax-area-at-hamad-international-airport.html). | [Doha · DOH](https://www.google.com/maps/@25.267,51.5955,15z/data=!3m1!1e3) |
-| [Starfish](../previews/Terminals/airportStar-gates.jpg) | 1 | 79 | A copper roof rises 57 m at the centre. [Five aircraft piers](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2020-issue-1.pdf#page=14) radiate from it. The sixth arm leads to the street. | [Beijing Daxing · PKX](https://www.google.com/maps/@39.513,116.414,15z/data=!3m1!1e3) |
+| [Starfish](../previews/Terminals/airportStar-gates.jpg) | 1 | 79 | A copper roof rises 57 m at the centre. [Five aircraft piers](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2020-issue-1.pdf#page=14) radiate from it. A short, two-lobed check-in front faces the transport pavilion. | [Beijing Daxing · PKX](https://www.google.com/maps/@39.513,116.414,16z/data=!3m1!1e3) |
 | [Terraces](../previews/Terminals/airportTerrace-gates.jpg) | 2 | 34 | Two halls join parallel 990 m concourses. Look for the [interterminal shuttle](https://www.taoyuan-airport.com/terminal_transit?lang=en) and 27 rooflights per hall inspired by [Portland’s timber canopy](https://www.zgf.com/work/5683-port-of-portland-pdx-airport-main-terminal-expansion). | [Taipei · TPE](https://www.google.com/maps/@25.079,121.235,15z/data=!3m1!1e3) · [Portland · PDX](https://www.google.com/maps/@45.589,-122.596,16z/data=!3m1!1e3) |
+
+## Starfish at the kerb
+
+[![The five boarding arms and short check-in frontage](../previews/Terminals/airportStar-plan.jpg)](Terminals.html#branches)
+
+The [Daxing satellite view](https://www.google.com/maps/@39.513,116.414,16z/data=!3m1!1e3) shows how the roof widens between piers at the entrance and then narrows again on the way to ground transport. The [architect’s project page](https://www.zaha-hadid.com/architecture/beijing-new-airport-terminal-building/) explains how the roof guides passengers towards the centre.
+
+In [Estuary’s interpretation](../Native/EstuaryKit/AirportStar.swift), the two outer piers curve into the check-in hall. The road bends with the kerb, then encircles a glazed pavilion with a sheltered connection to the hall. The two outer piers give up two inner stands each on the public side. The pier opposite the entrance gains two on each side, retaining 79 gates. Open **Roof** to follow the paths into the station and hotel.
 
 ## An airport offshore
 

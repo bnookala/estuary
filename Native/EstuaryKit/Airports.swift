@@ -225,9 +225,6 @@ final class Airfield {
                 let q = strip.point(p.x, offset:p.y-strip.z)
                 return crossing.contains { $0.inMovementArea(q,margin:17) }
             }
-            // Primary pavement and markings take precedence over crosswind
-            // markings. The small depth bias is below the tyre diameter.
-            let top = plan.family.largeSite && !strip.isCrosswind ? 0.12 : 0.0
             let x = strip.x
             let z = strip.z
             let length = strip.length
@@ -239,6 +236,7 @@ final class Airfield {
             let end = strip.end - 80
             pad(Point(x, z), length + 280, width + 114, 0x93925c, 0.14, 0, 4)
             pad(Point(x, z), length + 222, width + 24, 0x707070, 0.21)
+            let taxiways = model.parts.count
             pavement([Point(start, taxi), Point(end, taxi)])
             // Short yellow dashes distinguish the paved taxiway shoulders
             // from the white strip edges, including on the third runway.
@@ -317,11 +315,13 @@ final class Airfield {
                 if !suffix.isEmpty { mark(suffix, at: Point(threshold + s * 127, z), angle: angle) }
             }
             if plan.family.largeSite {
-                model.placeRunway(strip, from:first, markings:markings, bias:top)
+                model.placeRunway(strip, from:first, taxiways:taxiways, markings:markings, strips:strips)
             }
         }
         if plan.family.largeSite {
+            let links = model.parts.count
             crossingTaxiways(strips)
+            model.trimTaxiways(from:links, strips:strips)
             return
         }
         let last = strips.last!
@@ -807,26 +807,29 @@ final class Airfield {
 
     private func publicRoads() -> [Point] {
         let x = plan.family == .regional ? 293.0 : 576
-        let path = circuit(-x, x, 494, 598, 38)
-        for (a, b) in zip(path, path.dropFirst()) {
-            let v = simd_normalize(b-a)
-            line(a-v, b+v, 20, asphalt, 0.24)
-            line(a, b, 0.48, white, 0.31, 1)
-        }
-        // A sheltered transfer island and crossings face the departure doors.
-        // The shorter regional terminal needs fewer coach positions.
-        let bays = Int((x - 95) / 43)
-        pad(Point(0, 545), 2 * x - 130, 80, 0x6b7275, 0.21)
-        pad(Point(0, 545), 2 * x - 162, 25, metal, 0.24)
-        for j in -bays...bays {
-            let u = Double(j) * 43
-            part("barrel", Point(u, 546), 4, 39, 2.5, 16, white)
-            box(Point(u, 546), 0, 4, 4, 5, glass)
-            for s in [-1.0, 1] {
-                let p = Point(u + 19, 546 + s * 20)
-                pad(p, 2, 18, white, 0.27, s * 0.54, 6, 1)
-                if j % 3 == 0 && j != 0 {
-                    part("coach", p - Point(22, 0), 0.24, 2.6, 3.1, 11.6, liveries[abs(j) % 7], s * Double.pi / 2, 0, 1)
+        let star = plan.family == .starfish
+        if !star {
+            let path = circuit(-x, x, 494, 598, 38)
+            for (a, b) in zip(path, path.dropFirst()) {
+                let v = simd_normalize(b-a)
+                line(a-v, b+v, 20, asphalt, 0.24)
+                line(a, b, 0.48, white, 0.31, 1)
+            }
+            // A sheltered transfer island and crossings face the departure doors.
+            // The shorter regional terminal needs fewer coach positions.
+            let bays = Int((x - 95) / 43)
+            pad(Point(0, 545), 2 * x - 130, 80, 0x6b7275, 0.21)
+            pad(Point(0, 545), 2 * x - 162, 25, metal, 0.24)
+            for j in -bays...bays {
+                let u = Double(j) * 43
+                part("barrel", Point(u, 546), 4, 39, 2.5, 16, white)
+                box(Point(u, 546), 0, 4, 4, 5, glass)
+                for s in [-1.0, 1] {
+                    let p = Point(u + 19, 546 + s * 20)
+                    pad(p, 2, 18, white, 0.27, s * 0.54, 6, 1)
+                    if j % 3 == 0 && j != 0 {
+                        part("coach", p - Point(22, 0), 0.24, 2.6, 3.1, 11.6, liveries[abs(j) % 7], s * Double.pi / 2, 0, 1)
+                    }
                 }
             }
         }
@@ -848,7 +851,7 @@ final class Airfield {
                 line(a - v, b + v, 18, asphalt, 0.24)
                 line(a, b, 0.56, white, 0.29, 1)
             }
-            for i in -3...3 {
+            for i in -3...3 where !star {
                 pad(Point(s * x * 0.34 + Double(i) * 1.8, 508), 0.91, 45, white, 0.32, 0, 6, 1)
             }
             for j in 0..<10 {
@@ -868,6 +871,7 @@ final class Airfield {
         }
         line(Point(plan.family.largeSite ? -905 : -1730, 770), Point(1930, 770), 18, asphalt, 0.24)
         // Offset the vehicle loop four metres into the inner lane.
+        if star { return starDrive(inset:4) }
         return circuit(-x + 4, x - 4, 498, 594, 34)
     }
 

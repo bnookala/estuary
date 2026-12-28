@@ -129,11 +129,36 @@ struct SiteModel {
 extension SiteModel {
     /// Group the pavement with its paint, lights, taxiways and turnoffs.
     /// Rotation uses a separate basis from the overall airport orientation.
-    mutating func placeRunway(_ r:AirportPlan.Runway, from:Int, markings:Int, bias:Double) {
+    mutating func placeRunway(_ r:AirportPlan.Runway, from:Int, taxiways:Int,
+                              markings:Int, strips:[AirportPlan.Runway]) {
         let u = r.axis, v = r.normal
         let pivot = Point(r.x,r.z) - u*r.x - v*r.z
+        // Same deck height on both headings. The aircraft roll along this
+        // datum, including where an oblique runway crosses the main pair.
         for i in from..<parts.count {
-            parts[i].transform(pivot,u,v,i < markings ? 0:bias,r.angle)
+            parts[i].transform(pivot,u,v,i < markings ? 0:0.12,r.angle)
         }
+        let crossing = strips.filter { $0.isCrosswind != r.isCrosswind }
+        guard !crossing.isEmpty else { return }
+        // The first marking layer is the asphalt itself. Retain a single
+        // continuous base on the main heading and cut both sets of paint.
+        trimPavement((markings+1)..<parts.count, against:crossing, setback:6)
+        if r.isCrosswind { trimPavement(markings..<(markings+1), against:crossing) }
+        trimPavement(taxiways..<markings, against:strips)
+        trimPavement(from..<taxiways, against:crossing)
+    }
+
+    mutating func trimTaxiways(from:Int, strips:[AirportPlan.Runway]) {
+        guard strips.contains(where: { $0.isCrosswind }) else { return }
+        trimPavement(from..<parts.count, against:strips)
+    }
+
+    private mutating func trimPavement(_ range:Range<Int>, against strips:[AirportPlan.Runway],
+                                      setback:Double = 0) {
+        var result = [Part]()
+        for index in range {
+            parts[index].trim(against:strips,setback:setback,into:&result)
+        }
+        parts.replaceSubrange(range,with:result)
     }
 }

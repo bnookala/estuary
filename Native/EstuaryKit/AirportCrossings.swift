@@ -153,7 +153,7 @@ extension Airfield {
             }
             fence(Point(-2680,2040),Point(-1080,2040))
         }
-        let edge = plan.family.hasCore ? 205 : layout.frontage/2
+        let edge = plan.family == .starfish ? 310 : plan.family.hasCore ? 205 : layout.frontage/2
         let boundary = plan.family.hasCore ? 650.0 : 452
         fence(Point(-1080,plan.reclamation == nil ? 2040 : 1970),Point(-1080,785))
         fence(Point(-1080,755),Point(-1080,boundary))
@@ -193,7 +193,9 @@ extension Airfield {
             pavement([Point(-1540,-650),Point(-1540,plan.runways[1].taxi)])
         case .grid:
             x = -2250; z = 200; service = -2640; n = 4
+            let link = model.parts.count
             pavement([Point(-2250,20),Point(-1607,20)])
+            model.trimTaxiways(from:link, strips:plan.runways)
         case .diagonal:
             x = -1920; z = 780; service = -2640; n = 6
             let r = plan.runways[2]

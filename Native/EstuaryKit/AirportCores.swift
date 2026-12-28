@@ -483,12 +483,7 @@ extension AirportPlan.Family {
             for x in [-490.0,490] { stroke(Point(x,-470),Point(x,520),62) }
             for z in [-218.0,237] { stroke(Point(-490,z),Point(490,z),105) }
         case .starfish:
-            let c = Point(0,-45)
-            stroke(c,Point(0,390),205)
-            for j in -2...2 {
-                let a = Double(j)*0.3*Double.pi
-                stroke(c,c+Point(sin(a),-cos(a))*(j==0 ? 510:758),85)
-            }
+            AirportPlan.traceStar(stroke)
         case .delta,.orchard:
             let p = Point(0,self == .delta ? 27:-128)
             stroke(Point(0,390),p,68)

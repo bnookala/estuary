@@ -347,6 +347,20 @@ private extension FlightCity {
                 guard min(part.width,part.depth) >= 8 else { continue }
                 let c = part.color
                 let ink = Ink(Float((c>>16)&255),Float((c>>8)&255),Float(c&255))
+                if part.mesh == "surface", part.wall != .zero {
+                    // At oblique junctions the far edge of a clipped surface
+                    // can shift sideways. Preserve both endpoints in the atlas.
+                    let start = p-v*(part.depth/2), end = p+v*(part.depth/2)
+                    let half = part.width/2
+                    let corners = [start-u*half,start+u*half,
+                                   end+u*(half+Double(part.wall.y)),end+u*(Double(part.wall.x)-half)]
+                    let pitch = CruiseColumn.width/Double(side)
+                    FlightShoreline.scan(corners.map { $0/pitch-0.5 }) { row,left,right in
+                        let at = Point((left+right+1)/2,Double(row)+0.5)*pitch
+                        paint(at,axis:Point(1,0),length:(right-left)*pitch,width:pitch,ink:ink)
+                    }
+                    continue
+                }
                 switch part.mesh {
                 case "surface","block","barrel","gable","hip","sawtooth":
                     paint(p,axis:u,length:part.width,width:part.depth,ink:ink)
@@ -414,7 +428,7 @@ private extension FlightCity {
                         paint(field.world(Point(1660,z)),axis:u,length:775,width:104,ink:Ink(199,201,198))
                     }
                 }
-                if !core { paint(field.world(Point(0,418)),axis:u,length:1180,width:103,ink:Ink(196,201,200)) }
+                if !core && field.family != .starfish { paint(field.world(Point(0,418)),axis:u,length:1180,width:103,ink:Ink(196,201,200)) }
                 field.family.traceTerminalRoofs { a,b,width in
                     let first = field.world(a), last = field.world(b)
                     paint((first+last)/2,axis:simd_normalize(last-first),length:simd_distance(first,last)+8,
