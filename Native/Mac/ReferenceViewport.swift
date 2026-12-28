@@ -34,6 +34,7 @@ struct ReferencePlot {
     let exhibit: EstuaryRenderer.Exhibit
     let width, height, depth: Double
     let station: Point
+    let offset: Double
 
     init(_ design:ReferenceDesign,base:Bool,renderer:EstuaryRenderer) throws {
         let model = design.model(base:base)
@@ -41,8 +42,10 @@ struct ReferencePlot {
         let water = field?.reclamation != nil
         let island = water && !base
         station = field?.family.hasCore == true ? Point(0,808) : Point(320,662)
-        width = water ? 7000 : model.width
-        depth = water ? 8040 : model.depth
+        width = water ? 9300 : model.width
+        let inland = (field?.mainland.y ?? 0) + 170
+        depth = water ? inland + 3150 : model.depth
+        offset = water ? inland - depth/2 : 0
         // Keep both sides at exactly the same scale, even when one side
         // includes a steep roof or more floors than the other.
         func top(_ site:SiteModel) -> Double {
@@ -62,10 +65,10 @@ struct ReferencePlot {
         let backdrop = max(3600,4*max(width,depth))
         kit.add("surface",.zero,-pad,0,backdrop,1,backdrop,0xe0e5e2,65)
         if island {
-            kit.add("block",.zero,-pad,0,width,pad,depth,0x346c79,62)
+            kit.add("block",Point(0,offset),-pad,0,width,pad,depth,0x346c79,62)
             let level = AirportReclamation.level - Alignment.sea
-            kit.add("block",Point(0,3935),0,0,width,level,170,0x899155,4)
-            kit.add("surface",Point(0,3935),level+0.24,0,28,1,170,0x44494a,6)
+            kit.add("block",Point(0,inland-85),0,0,width,level,170,0x899155,4)
+            kit.add("surface",Point(0,inland-85),level+0.24,0,28,1,170,0x44494a,6)
             model.emit(to:&kit,center:.zero,yaw:0,datum:level)
         } else {
             kit.add("block",.zero,-pad,0,model.width,pad,model.depth,color,kind)
@@ -94,7 +97,7 @@ struct ReferencePlot {
         }
         let target: SIMD3<Double>
         switch view {
-        case .whole: target = SIMD3(0,focus,0)
+        case .whole: target = SIMD3(0,focus,offset)
         case .gates:
             let large = depth > 3000
             target = SIMD3(0,focus,large ? -48:188)

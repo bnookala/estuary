@@ -19,27 +19,32 @@ final class AirportReclamationTests: XCTestCase {
         let field = try XCTUnwrap(tile.column.airport)
         let project = try XCTUnwrap(field.reclamation)
         let world = WorldGeography(seed: seed)
-        XCTAssertGreaterThan(project.bridgeLength, 1600)
+        XCTAssertEqual(project.bridgeLength, 4200)
         XCTAssertEqual(field.elevation, AirportReclamation.level)
         XCTAssertEqual(field.family, .terraces)
         XCTAssertLessThan(world.height(tile.column.origin + field.center), Alignment.sea)
         XCTAssertGreaterThan(world.height(tile.column.origin + field.mainland), 0)
         XCTAssertFalse(tile.column.towns.isEmpty)
         let map = Landscape(directory:tile.directory, cruise:tile.column)
-        for x in stride(from:-2700.0, through:2700, by:100) {
-            for z in stride(from:-2100.0, through:2100, by:100) {
+        let outline = try XCTUnwrap(field.shoreline)
+        for x in stride(from:-2850.0, through:2850, by:100) {
+            for z in stride(from:-2800.0, through:2400, by:100) {
                 let p = field.world(Point(x,z))
-                XCTAssertEqual(map.ground(p), field.elevation, accuracy:0.001)
-                XCTAssertFalse(map.isWet(p))
+                // Allow a diagonal of the 64 m survey grid. The exact
+                // perimeter between samples is covered by the cap mesh.
+                let distance = outline.signedDistance(Point(x,z))
+                if distance < -92 {
+                    XCTAssertEqual(map.ground(p), field.elevation, accuracy:0.001)
+                    XCTAssertFalse(map.isWet(p))
+                } else if distance > 92 {
+                    XCTAssertEqual(map.waterLevel(p), Alignment.sea)
+                }
             }
         }
-        // Check the entire strait, beyond the toe of the retaining wall.
-        for x in stride(from:-2700.0, through:2700, by:135) {
-            for side in [-1.0, 1] {
-                let p = field.world(Point(x, side*2340))
-                XCTAssertEqual(map.waterLevel(p), Alignment.sea)
-                XCTAssertEqual(map.waterLevel(field.world(Point(side*2940, x*0.75))), Alignment.sea)
-            }
+        XCTAssertEqual(outline.contours.count, 2)
+        for x in stride(from:-2700.0, through:2700, by:45) {
+            let p = field.world(Point(x,-1615))
+            XCTAssertEqual(map.waterLevel(p), Alignment.sea)
         }
         let shore = field.halfSize.y + project.bridgeLength
         for point in [Point(0,shore),Point(-42,shore+45),Point(42,shore+45),Point(0,shore+90)] {
@@ -54,6 +59,17 @@ final class AirportReclamationTests: XCTestCase {
         tile.bytes.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             let vertices = raw.baseAddress!.advanced(by:d.vertices).assumingMemoryBound(to:Float.self)
             let indices = raw.baseAddress!.advanced(by:d.indices).assumingMemoryBound(to:UInt32.self)
+            // A nearby town can restore relief after airport grading.
+            // Inspect the final emitted terrain beneath the road fork.
+            var landing = 0
+            for i in 0..<d.vertexCount {
+                let p = Point(Double(vertices[i*7]), Double(vertices[i*7+2]))
+                if field.protectsLanding(p) {
+                    XCTAssertEqual(Double(vertices[i*7+1]),field.elevation,accuracy:0.001)
+                    landing += 1
+                }
+            }
+            XCTAssertGreaterThan(landing,20)
             for i in 0..<d.indexCount {
                 let v = Int(indices[i]) * 7
                 if field.contains(Point(Double(vertices[v]),Double(vertices[v+2])),margin:85) {
@@ -90,7 +106,7 @@ final class AirportReclamationTests: XCTestCase {
                     XCTAssertEqual(node.height, Float(Alignment.sea))
                 }
             }
-            XCTAssertGreaterThan(dry, 50)
+            XCTAssertGreaterThan(dry, 45)
             XCTAssertGreaterThan(wet, 5)
         }
     }

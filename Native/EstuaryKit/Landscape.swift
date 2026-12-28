@@ -215,6 +215,7 @@ final class Landscape {
             for i in max(0,cx-r)...min(side-1,cx+r) {
                 let k = (j*side+i)*7
                 let p = Point(Double(grid[k]),Double(grid[k+2]))
+                if airport?.protectsLanding(p) == true { continue }
                 let v = p-site.center
                 let weight = fade(1590,1100,abs(v.x))*fade(1620,1140,abs(v.y))
                 // Retain the dry embankment only where a road leaves town.
@@ -299,6 +300,7 @@ final class Landscape {
             for i in x0...x1 {
                 let k = (j*side+i)*7
                 let p = Point(Double(grid[k]),Double(grid[k+2]))
+                if airport?.protectsLanding(p) == true { continue }
                 let local = p-center, d = sqrt(distance[(j-z0)*cols+i-x0])
                 if (site.geo=="coast" || site.geo=="beach") && local.y>0 && abs(local.x)<site.w { continue }
                 if creeks.contains(where: { $0.site==site.i && $0.bankDistance(p)<105 }) { continue }

@@ -652,12 +652,19 @@ enum Main {
             }
             let coast = field.halfSize.y+project.bridgeLength
             if mode=="--island" {
-                shot("island-overview",Point(-1880,coast+1640),3750,Point(0,490))
-                shot("island-bridge",Point(-520,coast-130),377,Point(0,2760))
-                shot("island-shore",Point(4320,-4480),2510,Point(0,574))
+                shot("island-overview",Point(-2390,coast+1320),4750,Point(0,800))
+                shot("island-bridge",Point(-530,coast-475),490,Point(0,3000))
+                shot("island-shore",Point(4080,-4630),2620,Point(0,525))
                 shot("island-access",Point(369,coast-700),436,Point(0,coast+90))
                 shot("island-terminal",Point(-670,-1300),970,Point(0,22))
-                shot("island-plan",Point(0,812),7600,Point(0,809))
+                let mid = (coast-2520)/2
+                shot("island-plan",Point(0,mid+3),coast+3750,Point(0,mid))
+                shot("island-field",Point(0,-225),5700,Point(0,-228))
+                if field.crossingLayout == .parallel {
+                    shot("island-channel",Point(1930,-1830),262,Point(760,-1600))
+                } else {
+                    shot("island-channel",Point(-3390,-3420),1380,Point(-1310,-1150))
+                }
             } else {
                 for i in 0..<432 {
                     let t = Double(i%144)/144
@@ -665,7 +672,7 @@ enum Main {
                     let seconds = Float(i)/24
                     switch i/144 {
                     case 0: shot(name,Point(-2690+2710*t,coast+1750-1360*t),4090-1360*t,Point(0,598-275*t),seconds)
-                    case 1: shot(name,Point(-534+364*t,coast+45-1220*t),433-185*t,Point(0,3100-1150*t),seconds)
+                    case 1: shot(name,Point(2410-1450*t,-1940+305*t),562-298*t,Point(560-1150*t,-1510),seconds)
                     default: shot(name,Point(893-1470*t,1780-916*t),1420-728*t,Point(91-270*t,87),seconds)
                     }
                 }

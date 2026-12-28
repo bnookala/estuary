@@ -2,7 +2,7 @@
 
 Trace the access road in the [comparison gallery](Terminals.html). In Bay arc, drivers pass under a terminal to reach four parking decks. In Boulevard, seven terminals line a long loop around the shuttle. Bridges carry pedestrians above the cars. Aircraft turn in the gaps between piers on the opposite side.
 
-Select a model to see its render or an airport code to open Google Maps. Figures describe the fictional layouts at seed **1847** on **5.4 × 4.2 km** plots. Each hall has its own check-in area. Gate totals include empty stands with boarding bridges. The [runway layout](Airports.md#rings-and-crossings) can vary independently.
+Select a model to see its render or an airport code to open Google Maps. Figures describe the fictional layouts at seed **1847** on **5.4 × 4.2 km** inland plots. Each hall has its own check-in area. Gate totals include empty stands with boarding bridges. The [runway layout](Airports.md#rings-and-crossings) can vary independently.
 
 | Model | Halls | Contact gates | What to look for | Satellite reference |
 | --- | ---: | ---: | --- | --- |
@@ -18,3 +18,6 @@ Select a model to see its render or an airport code to open Google Maps. Figures
 ## An airport offshore
 
 [Osaka Kansai · KIX](https://www.google.com/maps/@34.435,135.24,13z/data=!3m1!1e3) places the airport on islands with a [bridge to the mainland](https://www.kansai-airports.co.jp/en/business/airports-kix/). At [Tokyo Haneda · HND](https://www.google.com/maps/@35.542,139.797,14z/data=!3m1!1e3), [runway D combines reclaimed ground with a platform on piles](https://www.pa.ktr.mlit.go.jp/haneda/haneda/01-gaiyou/d-run/newsletter/pdf/english-report07.pdf#page=1) to leave room for river flow. Estuary’s [coastal survey](../Native/EstuaryKit/AirportReclamation.swift) looks for shallow water, a clear channel and a dry landing for the access bridge. The scenery omits tidal flow, soil settlement and runway control.
+
+
+Compare [four shoreline designs](Airports.md#four-ways-to-meet-the-water) with the same buildings inland. In the [gallery](Terminals.html#offshore), choose **Airfield** for the shape of each island, **Inlets** for the runway ends, or **Coast** for the approach from the mainland. The seawalls respond to the runway layout independently of the terminal architecture.

@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// A serviced rectangle in metres. The host grades the field and connects
+/// A serviced site in metres. The host grades the field and connects
 /// the public entrance. Every strip, vehicle and gate shares this transform.
 struct AirportPlan {
     enum Family: Int, CaseIterable {
@@ -18,6 +18,7 @@ struct AirportPlan {
     let family: Family
     let crossing: CrossingLayout?
     let reclamation: AirportReclamation?
+    let shoreline: AirportShoreline?
     let halfSize: Point
     private let axis, normal: Point
 
@@ -29,6 +30,7 @@ struct AirportPlan {
         self.family = family ?? Family.allCases[Int(seed % UInt32(Family.allCases.count))]
         self.crossing = self.family.largeSite ? crossing : nil
         self.reclamation = reclamation
+        shoreline = reclamation.map { AirportShoreline(project:$0,layout:crossing ?? $0.layout) }
         halfSize = self.family.largeSite ? Point(2700,2100) : Point(2350,1190)
         axis = Point(cos(yaw), sin(yaw))
         normal = Point(-axis.y, axis.x)
@@ -40,6 +42,11 @@ struct AirportPlan {
     func local(_ p: Point) -> Point { Point(simd_dot(p - center, axis), simd_dot(p - center, normal)) }
     func contains(_ p: Point, margin: Double = 0) -> Bool {
         let q = local(p)
+        if let shoreline {
+            let bound = AirportReclamation.shoreReach + max(0,margin)
+            if abs(q.x) > bound.x || abs(q.y) > bound.y { return false }
+            return shoreline.signedDistance(q) <= margin
+        }
         return abs(q.x) <= halfSize.x + margin && abs(q.y) <= halfSize.y + margin
     }
 
@@ -47,6 +54,7 @@ struct AirportPlan {
     func model() -> SiteModel { Airfield(self).assemble().model }
 
     static func installMeshes(to bytes: inout Data, directory d: inout Directory) {
+        installShoreMeshes(to:&bytes,directory:&d)
         installRingMeshes(to:&bytes,directory:&d)
         installCoreMeshes(to:&bytes,directory:&d)
         installTerraceMeshes(to:&bytes,directory:&d)

@@ -102,7 +102,7 @@ extension AirportPlan {
         let length = 3600 + Double(seed % 4) * 100
         switch family {
         case .rotunda,.courtyard,.necklace,.radialCore,.fanCore,.midfieldCore,.boulevard,.terraces,.delta,.orchard,.starfish:
-            return crossingLayout.strips
+            return reclamation == nil ? crossingLayout.strips : crossingLayout.islandStrips
         case .regional:
             return [Runway(x:shift,z:-850,length:2450,width:45,suffix:"",exits:4)]
         case .crescent:

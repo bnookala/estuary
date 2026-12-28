@@ -29,7 +29,7 @@ final class AirportCoreTests: XCTestCase {
     }
 
     func testBridgeApproachesAndRailSeams() throws {
-        for length in [1750.0,1950,2200] {
+        for length in [1750.0,3800,4200,4800,5400] {
             let project = AirportReclamation(bridgeLength:length)
             let plan = AirportPlan(center:Point(2150,-1620),elevation:AirportReclamation.level,
                                    yaw:3.06,seed:1847,family:.terraces,reclamation:project)

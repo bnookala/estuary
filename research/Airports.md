@@ -10,11 +10,24 @@ From a few kilometres up, the most legible details are relationships. A long str
 
 [Eight airport plans](TerminalArchitecture.md) compare the arrangement of roads, passenger buildings and contact gates. The four public loops put a garage, hotel or shuttle inside the roads. The other four plans explore a Y, a garden junction, a radial roof and two linked halls. [Open the same-scale plans](Terminals.html#cores) to compare the footprint independently of camera angle.
 
-[![Two runways on a reclaimed airport island](../previews/Terminals/island-overview.jpg)](Terminals.html#offshore)
+[![Two runway islands and their channel](../previews/Terminals/island-shore.jpg)](Terminals.html#offshore)
 
-The coastal example at seed 1847, tile (5, 30) has a 5,400 × 4,200 m airfield and an 85 m perimeter strip down to the seawalls. Both runways have a full parallel taxiway, four straight exits and two rapid exits. The road and railway share a 1,750 m bridge. Its 590 m end ramps each rise 16 m, a 2.71% grade. The route graph follows those ramps from the city to the island. The train portals suggest the connection to the terminal station. The model has no through train service.
+## Four ways to meet the water
 
-Two more cities from the same seed place [Boulevard in a sheltered bay](../previews/Terminals/west-plan.jpg) and [Starfish beside a string of islands](../previews/Terminals/star-terminal.jpg). Both use 2,200 m bridges. Compare their [mainland landings](Terminals.html#offshore) with Terraces. The western support district occupies land kept clear in a crosswind configuration. Its four service courts and two pairs of drainage basins sit behind the charter apron.
+The [coastal comparison](Terminals.html#offshore) holds seed **1847** fixed. Each airport takes a shoreline idea from a different satellite view. Terminal buildings and runway patterns can be chosen independently in the model viewer.
+
+| Procedural airport | Shoreline study | What changes at the water | Bridge | Enclosed land |
+| --- | --- | --- | ---: | ---: |
+| [Terraces · (5, 30)](../previews/Terminals/island-field.jpg) | [Haneda](https://www.google.com/maps/@35.536,139.798,14z/data=!3m1!1e3) | A 4,230 m runway sits on its own island. [Four taxiway bridges](../previews/Terminals/island-channel.jpg) and a maintenance crossing span 690 m of water. | 4.2 km | 18.65 km² |
+| [Boulevard · (−45, 31)](../previews/Terminals/west-field.jpg) | [San Francisco](https://www.google.com/maps/@37.618,-122.376,14z/data=!3m1!1e3) | The two pairs of intersecting strips project on perpendicular headlands. A narrow inlet shelters the maintenance apron. | 4.2 km | 17.51 km² |
+| [Starfish · (−55, 59)](../previews/Terminals/star-field.jpg) | [Sydney](https://www.google.com/maps/@-33.9552,151.177,14z/data=!3m1!1e3) | Unequal tips cap two runway extensions. The water reaches well inside the airfield between them. | 4.8 km | 17.73 km² |
+| [Fan · (−26, −64)](../previews/Terminals/fan-field.jpg) | [Hong Kong](https://www.google.com/maps/@22.3165,113.918,14z/data=!3m1!1e3) | The outer runway projects beyond a deep inlet. A diagonal runway meets the opposite end. | 4.2 km | 17.75 km² |
+
+The earlier rectangular platform measured 5,570 × 4,370 m, or 24.34 km². The first three sites keep their original mainland junctions. At these sites the area inside the seawalls falls by 23%, 28% and 27% respectively. These measurements exclude bridges, breakwaters and the maintenance landing. They describe plan area only. Water depth and the slope of the underwater works also affect fill volume.
+
+The [seawalls](../Native/EstuaryKit/AirportShoreline.swift) follow the runway thresholds, parallel taxiways, freight yards and fuel farm. A survey compares the distance to land at the two ends of the field. This steers the choice of layout and changes the setbacks of the exposed quays. The terrain grid, close-up grass surface and flight renderer use the same polygons. An 8 m distance texture keeps inlets visible between samples of the 512 m flight grid.
+
+The road and railway share a bridge. Its 590 m ramps rise 16 m at each end, a 2.71% grade. The road graph follows the ramps, with a fork at the mainland. The rail portals imply onward connections. Bridge traffic and the train are static. Lengths in the table measure the bridge between abutments. A neighbouring headland can be closer to the airport. The detached runway uses 63 m taxiway decks inspired by [Haneda’s engineering drawings](https://www.jpci.or.jp/NR/pdf/42.pdf#page=4). The number of decks and the 690 m channel belong to the fictional site.
 
 The [terrain survey](../Native/EstuaryKit/SettlementAtlas.swift) scores 54 potential sites on land. Relief limits the options in valleys. High demand raises the cost of using scarce flat land. The [offshore survey](../Native/EstuaryKit/AirportReclamation.swift) then checks water depth, distance to the city, clearance from headlands and the grade at a possible bridge landing. [Island works](../Native/EstuaryKit/AirportIsland.swift) add the cap, stepped seawalls, maintenance dock, breakwater, viaduct and rail portals. These are scenery choices. Soil settlement, shipping lanes, flood engineering and historical land acquisition are outside the model.
 
@@ -57,7 +70,7 @@ At [Kansai](https://www.google.com/maps/@34.435,135.24,15z/data=!3m1!1e3), a thi
 | 1,276 × 652 m oval, 41 gates | Two 490 m rings, 24 gates each | 308, 342 and 308 m satellites, 53 gates |
 | ![Grid crossing](../previews/Terminals/airportRotunda-crossing.jpg) | ![Oblique crossing](../previews/Terminals/airportCourt-crossing.jpg) | ![Offset crossing](../previews/Terminals/airportWheels-crossing.jpg) |
 
-**Parallel.** Two 4,230 m and 3,670 m strips have 618 m between their centre lines. This is the standard island pair. The terminal and runway controls in the model viewer are independent.
+**Parallel.** Two 4,230 m and 3,670 m strips have 618 m between their centre lines. The detached island version increases spacing to 1,398 m. The terminal and runway controls in the model viewer are independent.
 
 **Grid.** In [San Francisco’s satellite view](https://www.google.com/maps/@37.6165,-122.3881,14z/data=!3m1!1e3) each parallel runway crosses both members of the other pair. The [central garage](https://www.google.com/maps/@37.618,-122.385,16z/data=!3m1!1e3) sits inside a loop of roads and terminals. Estuary wraps that arrangement into a continuous oval. The [FAA layout](https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/SFO-Airport-Capacity-Profile-2019.pdf) also shows the staggered threshold positions.
 
@@ -71,7 +84,7 @@ At [Kansai](https://www.google.com/maps/@34.435,135.24,15z/data=!3m1!1e3), a thi
 
 ## Generator
 
-The host grades and rotates a **4,700 × 2,380 m** rectangle for compact sites or **5,400 × 4,200 m** for the 11 large designs. The local X axis follows the main runway pair. The entrance lies at the midpoint of the +Z edge. The city road, terminal loop and bridges share that axis. [AirportLayout.swift](../Native/EstuaryKit/AirportLayout.swift) schedules the halls, fingers, gate positions, runway lengths, exits, hangars and freight buildings. [Airports.swift](../Native/EstuaryKit/Airports.swift) assembles the plan once for the viewer or instantiates it in a flight, where it adds moving vehicles. [AirportInterchange.swift](../Native/EstuaryKit/AirportInterchange.swift) builds the street and station side from the same seed.
+On land, the host grades and rotates a **4,700 × 2,380 m** rectangle for compact sites or **5,400 × 4,200 m** for the 11 large designs. The local X axis follows the main runway pair. The entrance lies at the midpoint of the +Z edge. The city road, terminal loop and bridges share that axis. [AirportLayout.swift](../Native/EstuaryKit/AirportLayout.swift) schedules the halls, fingers, gate positions, runway lengths, exits, hangars and freight buildings. [Airports.swift](../Native/EstuaryKit/Airports.swift) assembles the plan once for the viewer or instantiates it in a flight, where it adds moving vehicles. [AirportInterchange.swift](../Native/EstuaryKit/AirportInterchange.swift) builds the street and station side from the same seed.
 
 The following compact-site counts apply to seed **1847**. A terminal has its own check-in hall. A finger, satellite or gallery is part of a terminal. A runway exit includes a threshold link or angled turnoff. A connecting taxi route between the parallels is a separate feature.
 

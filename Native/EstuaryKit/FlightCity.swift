@@ -329,42 +329,96 @@ private extension FlightCity {
             }
         }
 
+        /// Project the built site once, on the city worker. Only the atlas
+        /// survives. A runway, hotel or parking court keeps its actual yaw,
+        /// and new service districts need no second set of coordinates here.
+        mutating func islandFacilities(_ field: AirportPlan) {
+            for part in field.model().parts where part.level == 0 && part.y >= 0 {
+                let p = field.world(part.position)
+                let angle = field.yaw+part.yaw
+                let u = Point(cos(angle),sin(angle))
+                let v = Point(-u.y,u.x)
+                if part.mesh == "airliner" {
+                    // Preserve fractional cover of pale fuselages and wings.
+                    paint(p,axis:u,length:38*part.width,width:7*part.width,ink:Ink(239,239,231))
+                    paint(p,axis:v,length:35*part.width,width:8*part.width,ink:Ink(214,218,217))
+                    continue
+                }
+                guard min(part.width,part.depth) >= 8 else { continue }
+                let c = part.color
+                let ink = Ink(Float((c>>16)&255),Float((c>>8)&255),Float(c&255))
+                switch part.mesh {
+                case "surface","block","barrel","gable","hip","sawtooth":
+                    paint(p,axis:u,length:part.width,width:part.depth,ink:ink)
+                case "drum":
+                    // Elliptical stormwater cells, roundabouts and tank roofs.
+                    let rows = max(1,Int(part.depth/38))
+                    let step = part.depth/Double(rows)
+                    for i in 0..<rows {
+                        let t = (Double(i)+0.5)*2/Double(rows)-1
+                        paint(p+v*(t*part.depth/2),axis:u,length:part.width*sqrt(1-t*t),
+                              width:step+2,ink:ink)
+                    }
+                default: break
+                }
+            }
+        }
+
         mutating func airfield(_ field: AirportPlan) {
             let u = Point(cos(field.yaw),sin(field.yaw))
-            paint(field.center,axis:u,length:field.halfSize.x*2,width:field.halfSize.y*2,
-                  ink:Ink(79,96,61),opacity:0.83)
-            let strips = field.runways
-            for r in strips {
-                let along = Point(cos(field.yaw+r.angle),sin(field.yaw+r.angle))
-                paint(field.world(r.point(r.x,offset:173)),axis:along,length:r.length-160,width:30,ink:Ink(132,132,127))
-                for i in 0..<r.exits {
-                    let at = r.start+80+(r.length-160)*Double(i)/Double(r.exits-1)
-                    paint(field.world(r.point(at,offset:86.5)),axis:Point(-along.y,along.x),
-                          length:173,width:27,ink:Ink(129,130,125))
+            let shoreline = field.shoreline
+            let grass = Ink(79,96,61)
+            if let shoreline {
+                // Rasterize the reclaimed lawns in atlas rows. Leave the
+                // tidal channel and the notches in the apron transparent.
+                let step = CruiseColumn.width/Double(side)
+                for polygon in shoreline.contours {
+                    let points = polygon.map { field.world($0)/step-0.5 }
+                    FlightShoreline.scan(points) { row, left, right in
+                        let center = Point((left+right)*0.5+0.5,Double(row)+0.5)*step
+                        paint(center,axis:Point(1,0),length:(right-left)*step,width:step,
+                              ink:grass,opacity:0.83)
+                    }
                 }
+            } else {
+                paint(field.center,axis:u,length:field.halfSize.x*2,width:field.halfSize.y*2,
+                      ink:grass,opacity:0.83)
             }
-            for r in strips {
-                let axis = Point(cos(field.yaw+r.angle),sin(field.yaw+r.angle))
-                paint(field.world(Point(r.x,r.z)),axis:axis,length:r.length,width:r.width,ink:Ink(74,77,79))
+            if shoreline != nil {
+                islandFacilities(field)
+            } else {
+                let strips = field.runways
+                for r in strips {
+                    let along = Point(cos(field.yaw+r.angle),sin(field.yaw+r.angle))
+                    paint(field.world(r.point(r.x,offset:173)),axis:along,length:r.length-160,width:30,ink:Ink(132,132,127))
+                    for i in 0..<r.exits {
+                        let at = r.start+80+(r.length-160)*Double(i)/Double(r.exits-1)
+                        paint(field.world(r.point(at,offset:86.5)),axis:Point(-along.y,along.x),
+                              length:173,width:27,ink:Ink(129,130,125))
+                    }
+                }
+                for r in strips {
+                    let axis = Point(cos(field.yaw+r.angle),sin(field.yaw+r.angle))
+                    paint(field.world(Point(r.x,r.z)),axis:axis,length:r.length,width:r.width,ink:Ink(74,77,79))
+                }
             }
             if field.family.largeSite {
-                let v = Point(-u.y,u.x)
                 let core = field.family.hasCore
-                paint(field.world(Point(0,core ? 0:-90)),axis:u,length:1940,width:core ? 1240:1068,ink:Ink(145,146,143))
-                if let island = field.reclamation {
-                    paint((field.access+field.mainland)/2,axis:v,length:island.bridgeLength,width:44,ink:Ink(72,77,76))
+                if shoreline == nil {
+                    let v = Point(-u.y,u.x)
+                    paint(field.world(Point(0,core ? 0:-90)),axis:u,length:1940,width:core ? 1240:1068,ink:Ink(145,146,143))
+                    paint(field.world(Point(445,-650)),axis:u,length:3250,width:31,ink:Ink(119,122,119))
+                    paint(field.world(Point(0,1270)),axis:v,length:1650,width:40,ink:Ink(72,77,76))
+                    paint(field.world(Point(1710,30)),axis:u,length:1060,width:1030,ink:Ink(139,141,142))
+                    for z in [-86.0,496] {
+                        paint(field.world(Point(1660,z)),axis:u,length:775,width:104,ink:Ink(199,201,198))
+                    }
                 }
-                paint(field.world(Point(445,-650)),axis:u,length:3250,width:31,ink:Ink(119,122,119))
-                paint(field.world(Point(0,1270)),axis:v,length:1650,width:40,ink:Ink(72,77,76))
                 if !core { paint(field.world(Point(0,418)),axis:u,length:1180,width:103,ink:Ink(196,201,200)) }
                 field.family.traceTerminalRoofs { a,b,width in
                     let first = field.world(a), last = field.world(b)
                     paint((first+last)/2,axis:simd_normalize(last-first),length:simd_distance(first,last)+8,
                           width:width,ink:field.family == .starfish ? Ink(217,168,119):Ink(217,224,219))
-                }
-                paint(field.world(Point(1710,30)),axis:u,length:1060,width:1030,ink:Ink(139,141,142))
-                for z in [-86.0,496] {
-                    paint(field.world(Point(1660,z)),axis:u,length:775,width:104,ink:Ink(199,201,198))
                 }
                 for (center,radii) in field.family.ringFootprints {
                     let width = radii.y*0.23

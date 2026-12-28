@@ -84,10 +84,15 @@ final class FlightStream {
         let towerCount: Int
         var axis = SIMD2<Float>(1,0)
         var island: SIMD4<Float> = .zero
+        var shore: MTLTexture?
+        var shoreTransform: SIMD4<Float> = .zero
+        var deckBounds: SIMD4<Float> = .zero
+        var decks: MTLBuffer?
         var ready: TimeInterval
         var bytes: Int {
             let terrain = (nodes?.allocatedSize ?? 0) + (water?.allocatedSize ?? 0)
-            return terrain + (atlas?.allocatedSize ?? 0) + (lots?.allocatedSize ?? 0)
+            let coastal = (shore?.allocatedSize ?? 0) + (decks?.allocatedSize ?? 0)
+            return terrain + coastal + (atlas?.allocatedSize ?? 0) + (lots?.allocatedSize ?? 0)
         }
     }
     struct Tile {
@@ -143,8 +148,24 @@ final class FlightStream {
         }
         if job.pitch != 0 {
             let t = FlightTerrain(seed:seed,origin:job.origin,pitch:job.pitch)
-            return try Product(pitch:job.pitch,nodes:upload(t.nodes),water:upload(t.water),
-                               atlas:nil,towerCount:0,island:t.island,ready:0)
+            var product = try Product(pitch:job.pitch,nodes:upload(t.nodes),water:upload(t.water),
+                                      atlas:nil,towerCount:0,island:t.island,ready:0)
+            if let shore = t.shoreline {
+                let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Snorm,
+                    width:shore.width,height:shore.height,mipmapped:false)
+                desc.storageMode = .shared
+                desc.usage = .shaderRead
+                guard let map = device.makeTexture(descriptor:desc) else { throw WorldError.allocationFailed }
+                shore.distance.withUnsafeBytes { bytes in
+                    map.replace(region:MTLRegionMake2D(0,0,shore.width,shore.height),mipmapLevel:0,
+                                withBytes:bytes.baseAddress!,bytesPerRow:shore.width)
+                }
+                product.shore = map
+                product.shoreTransform = shore.transform
+                product.deckBounds = shore.deckBounds
+                product.decks = try upload(shore.decks)
+            }
+            return product
         }
         let metro = MetroScale(seed:seed,around:job.origin,procedural:true)
         var city = FlightCity(seed:seed,origin:job.origin,metro:metro,

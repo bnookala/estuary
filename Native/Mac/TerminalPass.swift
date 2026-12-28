@@ -79,7 +79,13 @@ struct TerminalPass {
                 frame("transfer",station,14,646,-0.56,0.59)
                 var offshore = design
                 offshore.island = true
-                frame("island",Point(0,585),0,7950,0.19,1.03)
+                switch site {
+                case .airportBay,.airportWest: offshore.crossing = .grid
+                case .airportFan,.airportDelta: offshore.crossing = .diagonal
+                case .airportLake,.airportStar: offshore.crossing = .offset
+                default: offshore.crossing = .parallel
+                }
+                frame("island",Point(0,-90),0,7300,0.05,1.22)
                 exhibits[name+"-island"] = try ReferencePlot(offshore,base:false,renderer:renderer).exhibit
                 frame("court",view.center,13,site == .airportOrchard ? 636:site == .airportStar ? 715:1010,-0.40,site == .airportStar ? 1.02:0.83)
                 frame("apron",view.pier,9,480,.pi+0.73,0.50)

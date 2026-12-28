@@ -16,24 +16,16 @@ struct AirportBridge {
 
 extension Airfield {
     func islandWorks(_ project:AirportReclamation) {
-        let r = plan.halfSize + 85
+        guard let shore = plan.shoreline else { return }
         let sea = Alignment.sea-plan.elevation
-        // An exact cap replaces the survey triangles along the four
-        // engineered edges. The runway surface starts at +0.01.
-        box(.zero,sea-2,r.x*2,2-sea,r.y*2,0x879655,0,4)
-        for side in [-1.0,1] {
-            retainingWall(Point(r.x*side,0),r.y*2,side * .pi/2,sea)
-            if side < 0 {
-                retainingWall(Point(0,-r.y),r.x*2,.pi,sea)
-            } else {
-                for bank in [-1.0,1] {
-                    retainingWall(Point(9+bank*(r.x+44)/2,r.y),r.x-44,0,sea)
-                }
-            }
+        for polygon in shore.contours {
+            reclaim(polygon)
+            seawall(polygon, sea:sea, shoreline:shore)
         }
+        if !shore.crossings.isEmpty { taxiBridges(sea) }
         // A protected maintenance landing and an angled rubble arm keep
         // vessels out of the bridge's clear span.
-        let end = r.y
+        let end = AirportShoreline.dock
         let concrete = 0x999a91
         for j in 0..<3 {
             let x = -635-Double(j)*79
@@ -61,6 +53,46 @@ extension Airfield {
         if plan.crossingLayout == .parallel { islandDistrict() }
     }
 
+    /// All abutments break the raised wave return. A continuous submerged
+    /// foundation still closes the vertical face beneath the deck.
+    private func seawall(_ polygon: [Point], sea: Double, shoreline: AirportShoreline) {
+        var a = polygon.last!
+        for b in polygon {
+            let u = simd_normalize(a-b), n = Point(-u.y,u.x)
+            let yaw = atan2(u.y,u.x), length = simd_distance(a,b)
+            box((a+b)/2,sea-2,length+3,2-sea,5,0x83847f,yaw)
+            line(a-n*22,b-n*22,11,asphalt,0.15)
+            var cuts = [(Double,Double)]()
+            if a.y == b.y {
+                if a.y == plan.halfSize.y { cuts.append((-24,38)) }
+                for deck in shoreline.crossings where a.y == deck.start || a.y == deck.end {
+                    let extent = deck.width/2 + 6
+                    cuts.append((deck.x-extent,deck.x+extent))
+                }
+            }
+            if cuts.isEmpty {
+                retainingWall((a+b)/2,length,yaw,sea)
+            } else {
+                var start = min(a.x,b.x)
+                let end = max(a.x,b.x)
+                for (lo,hi) in cuts + [(end,end)] {
+                    if lo > start {
+                        retainingWall(Point((start+lo)/2,a.y),lo-start,yaw,sea)
+                    }
+                    start = hi
+                }
+            }
+            a = b
+        }
+        // Close short gaps on the inside of the patrol road at bends.
+        for i in polygon.indices {
+            let p = polygon[i], prev = polygon[(i+polygon.count-1)%polygon.count]
+            let next = polygon[(i+1)%polygon.count]
+            let u = simd_normalize(p-prev), v = simd_normalize(next-p)
+            line(p+Point(-u.y,u.x)*22,p+Point(-v.y,v.x)*22,11,asphalt,0.15)
+        }
+    }
+
     private func retainingWall(_ p:Point,_ width:Double,_ yaw:Double,_ sea:Double) {
         let u = Point(cos(yaw),sin(yaw)), n = Point(-u.y,u.x)
         // Low armour shelves, a wave return, a narrow perimeter road
@@ -69,7 +101,6 @@ extension Airfield {
         box(p+n*4,sea+1.5,width+15,3.5,19,0x83847f,yaw)
         box(p,sea+5,width+10,1-sea-5,11,0xa6a699,yaw)
         box(p,1,width+11,0.82,12,metal,yaw)
-        line(p-u*(width/2)-n*22,p+u*(width/2)-n*22,11,asphalt,0.15)
         let count = Int(width/58)
         for i in 0..<count {
             let q = p+u*((Double(i)+0.5)*width/Double(count)-width/2)
@@ -121,6 +152,26 @@ extension Airfield {
             box(p,8.04,15,1.2,21,0x738653)
             for lane in [-3.0,3] {
                 box(p+Point(lane,9.6*direction),0.24,5.6,6.8,0.8,0x202c31)
+            }
+        }
+        // The two carriageways fan out to the mainland distributor
+        // around a small planted median. Both meet the road at +90 m.
+        let foot = Point(0,z+bridge.length)
+        for side in [-1.0,1] {
+            let split = foot + Point(42*side,45)
+            let join = foot + Point(0,90)
+            let start = foot + Point(7*side,0)
+            for (a,b) in [(start,split),(split,join)] {
+                let u = simd_normalize(b-a)
+                line(a-u*4,b+u*4,14,asphalt,0.29)
+                for i in 0..<5 {
+                    let p = a+u*(Double(i)*11+4)
+                    line(p,p+u*4.5,0.4,white,0.35)
+                }
+            }
+            for s in [0.0,1.0] {
+                let p = foot+Point(side*(9+s*6),45)
+                part("crown",p,0,10,10+s*7,10,0x577d3f,0,9)
             }
         }
         for j in 0..<8 {

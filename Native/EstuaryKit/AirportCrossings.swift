@@ -40,7 +40,7 @@ extension AirportPlan {
 
     var crossingLayout: CrossingLayout {
         if let crossing { return crossing }
-        if reclamation != nil { return .parallel }
+        if let reclamation { return reclamation.layout }
         switch family {
         case .rotunda,.radialCore,.starfish: return .grid
         case .boulevard,.terraces,.delta,.orchard: return .parallel
@@ -99,7 +99,7 @@ extension Airfield {
         }
         pavement([Point(970,207),Point(1225,207)])
         pavement([Point(970,-485),Point(1170,-485)])
-        for x in [-810.0,0,820,1160] {
+        for x in AirportShoreline.taxiways {
             let start = strips[0].taxi
             pavement([Point(x,start),Point(x,-650)])
             for sign in [-1.0,1] {
@@ -142,28 +142,30 @@ extension Airfield {
     func ringBoundary(_ fence:(Point,Point)->Void) {
         // Keep the graded shoulders and approach lights clear. The patrol
         // lane follows the outer fence before turning in behind cargo.
-        let path = [Point(-2640,1980), Point(-2640,-1970),Point(-2560,-2040),Point(2550,-2040),
-                    Point(2640,-1950), Point(2640,1910),Point(2550,1980),Point(1530,1980)]
-        let corners = [Point(-2680,2040),Point(-2680,-2080),Point(2680,-2080),Point(2680,2040),Point(1530,2040)]
-        for (a,b) in zip(corners,corners.dropFirst()) { fence(a,b) }
-        for (a,b) in zip(path,path.dropFirst()) {
-            line(a,b,13,0x95958c,0.18)
-            line(a,b,8,asphalt,0.22)
+        if plan.reclamation == nil {
+            let path = [Point(-2640,1980), Point(-2640,-1970),Point(-2560,-2040),Point(2550,-2040),
+                        Point(2640,-1950), Point(2640,1910),Point(2550,1980),Point(1530,1980)]
+            let corners = [Point(-2680,2040),Point(-2680,-2080),Point(2680,-2080),Point(2680,2040),Point(1530,2040)]
+            for (a,b) in zip(corners,corners.dropFirst()) { fence(a,b) }
+            for (a,b) in zip(path,path.dropFirst()) {
+                line(a,b,13,0x95958c,0.18)
+                line(a,b,8,asphalt,0.22)
+            }
+            fence(Point(-2680,2040),Point(-1080,2040))
         }
         let edge = plan.family.hasCore ? 205 : layout.frontage/2
         let boundary = plan.family.hasCore ? 650.0 : 452
-        fence(Point(-2680,2040),Point(-1080,2040))
-        fence(Point(-1080,2040),Point(-1080,785))
+        fence(Point(-1080,plan.reclamation == nil ? 2040 : 1970),Point(-1080,785))
         fence(Point(-1080,755),Point(-1080,boundary))
         line(Point(-905,770),Point(-1130,770),17,asphalt,0.24)
         box(Point(-1080,781),0,11,5,6,glass,0,2)
         box(Point(-1080,770),5.2,16,0.9,30,roof)
         box(Point(-1080,759),0.25,1,5,1,metal)
-        westAnnex()
+        if plan.reclamation == nil || plan.crossingLayout == .parallel { westAnnex() }
         fence(Point(-1080,boundary),Point(-edge,boundary))
         fence(Point(edge,boundary),Point(1150,boundary))
         fence(Point(1150,boundary),Point(1150,670))
-        for (a,b) in [(1150.0,1566.0),(1595.0,1916.0),(1945.0,2476.0),(2504.0,2680.0)] {
+        for (a,b) in [(1150.0,1566.0),(1595.0,1916.0),(1945.0,2476.0),(2504.0,plan.reclamation == nil ? 2680.0 : 2530.0)] {
             fence(Point(a,670),Point(b,670))
         }
         // Four bus gates share the east apron edge.

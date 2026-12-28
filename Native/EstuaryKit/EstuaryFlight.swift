@@ -40,6 +40,8 @@ public final class EstuaryFlight {
         var right, up, forward, tile, lod, pattern, fade, cityAxis: SIMD4<Float>
         var cityLOD: SIMD2<Float>
         var island: SIMD4<Float> = .zero
+        var shore: SIMD4<Float> = .zero
+        var deckBounds: SIMD4<Float> = .zero
     }
     private struct Grid {
         let indices: MTLBuffer
@@ -206,7 +208,9 @@ public final class EstuaryFlight {
             u.fade.y = city.map { Float(fade(0,0.65,now-$0.ready)) } ?? 0
             let axis = city?.axis ?? SIMD2(1,0)
             u.cityAxis = SIMD4(axis.x,axis.y,-axis.y,axis.x)
-            u.island = surface.island
+            u.island = tile.base.island
+            u.shore = tile.base.shoreTransform
+            u.deckBounds = tile.base.deckBounds
             // In the fragment stage tile.w weights the optional lot buffer.
             // The vertex stage sets its own copy to the pitch below.
             if let city, city.lots != nil, let ready = city.lotsReady {
@@ -221,6 +225,8 @@ public final class EstuaryFlight {
             enc.setVertexBuffer(tile.base.nodes,offset:0,index:2)
             enc.setFragmentBuffer(surface.water ?? tile.base.nodes,offset:0,index:0)
             enc.setFragmentTexture(city?.atlas,index:0)
+            enc.setFragmentTexture(tile.base.shore,index:1)
+            enc.setFragmentBuffer(tile.base.decks ?? tile.base.nodes,offset:0,index:3)
             // A 16 km quadrant fits 16-bit strip indices at all three
             // resolutions. Only the part nearest the eye pays for dense
             // geometry. A whole city still uses a single draw.

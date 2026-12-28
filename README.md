@@ -355,12 +355,14 @@ Only passenger entrances increase development pressure. The effect is strongest 
 | [Bay arc](previews/Terminals/airportBay-gates.jpg) | [Starfish](previews/Terminals/airportStar-gates.jpg) |
 | --- | --- |
 | ![Curved halls around a parking loop](previews/Terminals/airportBay-gates.jpg) | ![Five copper wings meeting at a rooflight](previews/Terminals/airportStar-gates.jpg) |
-| [An offshore airport](previews/Terminals/island-overview.jpg) | [The bridge to the mainland](previews/Terminals/island-bridge.jpg) |
-| ![Two runways offshore](previews/Terminals/island-overview.jpg) | ![Road and rail approach](previews/Terminals/island-bridge.jpg) |
+| [An offshore airport](previews/Terminals/island-shore.jpg) | [The bridge to the mainland](previews/Terminals/west-bridge.jpg) |
+| ![Two runways offshore](previews/Terminals/island-shore.jpg) | ![Road and rail approach](previews/Terminals/west-bridge.jpg) |
 
 The [island survey](Native/EstuaryKit/AirportReclamation.swift) compares potential mainland sites with shallow coastal shelves. The city generator weighs the number of flat parcels, local relief and development pressure against fill depth and distance from the centre. A candidate needs a dry mainland landing, space for the island and an open channel. The airport road graph crosses the water on the same grades as the model. The airport train and bridge vehicles are static. City demand approximates development pressure at planning time.
 
-To see the generated site at tile (5, 30), run the following after building the Mac app. The first command captures six views. Set `ESTUARY_COLUMN=-45 ESTUARY_ROW=31` for Boulevard or `ESTUARY_COLUMN=-55 ESTUARY_ROW=59` for Starfish, and choose a separate output directory for each capture. The second records an 18-second pass as 432 frames at 24 fps.
+The [four coastal layouts](research/Terminals.html#offshore) use the same [seawall outlines](Native/EstuaryKit/AirportShoreline.swift) at street and flight scale. The survey compares the two ends of the coastline and tries mainland crossings of 3.8–5.4 km. Parallel places the outer runway on a detached island with four taxiway bridges. Grid turns the coast around two intersecting pairs. Offset leaves a long inlet between two runway peninsulas. Diagonal carries an outer runway along a narrow spit.
+
+To see the generated site at tile (5, 30), run the following after building the Mac app. The first command captures eight views. Set `ESTUARY_COLUMN=-45 ESTUARY_ROW=31` for Boulevard, `ESTUARY_COLUMN=-55 ESTUARY_ROW=59` for Starfish or `ESTUARY_COLUMN=-26 ESTUARY_ROW=-64` for Fan, and choose a separate output directory for each capture. The second records an 18-second pass as 432 frames at 24 fps.
 
 ```sh
 ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --island previews/Terminals

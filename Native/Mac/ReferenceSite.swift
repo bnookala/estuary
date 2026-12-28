@@ -48,7 +48,7 @@ enum ReferenceSite: String, CaseIterable {
         case .airportTerrace: family = .terraces
         default: return nil
         }
-        let works = island && family.largeSite ? AirportReclamation(bridgeLength:1750) : nil
+        let works = island && family.largeSite ? AirportReclamation(bridgeLength:4200) : nil
         return AirportPlan(center:.zero,elevation:works == nil ? 0:AirportReclamation.level,
                            yaw:0,seed:seed,family:family,crossing:crossing,reclamation:works)
     }

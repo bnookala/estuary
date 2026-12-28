@@ -1456,7 +1456,11 @@ final class Settlements {
             let via = field.world(Point(x,shore+45))
             for (a,b) in [(entry,via),(via,field.mainland)] {
                 roads.append(.init(a:a,b:b,form:.distributor))
-                line(a,b,11,field.elevation+0.25,field.elevation+0.25,asphalt,30,0,6)
+                // On reclaimed sites the detailed fork continues the
+                // paired bridge carriageways up to this same junction.
+                if field.reclamation == nil {
+                    line(a,b,11,field.elevation+0.25,field.elevation+0.25,asphalt,30,0,6)
+                }
             }
         }
     }
