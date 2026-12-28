@@ -334,11 +334,12 @@ public extension EstuaryScene {
     }
 }
 public extension EstuaryRenderer {
-    convenience init(scene: EstuaryScene, format: MTLPixelFormat = .bgra8Unorm) throws {
+    convenience init(scene: EstuaryScene, format: MTLPixelFormat = .bgra8Unorm,
+                     cityDetail: EstuaryCityDetail = .automatic) throws {
         guard let shader = Bundle.module.url(forResource:"World",withExtension:"metal",subdirectory:"Assets") else {
             throw WorldError.invalidScene
         }
-        try self.init(scene:scene,shader:shader,format:format)
+        try self.init(scene:scene,shader:shader,format:format,cityDetail:cityDetail)
     }
 }
 #endif

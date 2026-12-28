@@ -1,0 +1,110 @@
+Independent run with a second Metal command queue for generating mipmaps (superseded).
+Device Metal allocated 475136 RSS 11911168 physical footprint 5079688 peak 5079688
+Seed Metal allocated 2260992 RSS 19496960 physical footprint 11780744 peak 11780744
+Apple M3 Max seed 93180043 shared mesh bytes 1779968 flight init seconds 0.0012129166861996055
+Pipelines Metal allocated 2506752 RSS 21315584 physical footprint 12862088 peak 12862088
+
+Streaming 35k 1920×1080 shared target bytes 16973824
+Flight cold seconds to first encode 0.13634212501347065 to completion 0.14812599995639175 terrain draws 96 triangles 196608 towers 0
+First frame Metal allocated 26574848 RSS 44138496 physical footprint 260981384 peak 260981384
+Flight fully prepared seconds 2.016685333335772 resident Statistics(bases: 97, surveys: 37, cities: 2, evicted: 0, bytes: 31650714)
+Flight prepared Metal allocated 51773440 RSS 80625664 physical footprint 95814328 peak 446399160
+Step 32 Metal allocated 56623104 RSS 86409216 physical footprint 504332984 peak 504890040
+Step 64 Metal allocated 63897600 RSS 94224384 physical footprint 516555448 peak 516555448
+Step 96 Metal allocated 62341120 RSS 92700672 physical footprint 364249784 peak 517046968
+Step 128 Metal allocated 62046208 RSS 92487680 physical footprint 515343032 peak 517046968
+Step 160 Metal allocated 55754752 RSS 87588864 physical footprint 509051576 peak 517046968
+Step 192 Metal allocated 58048512 RSS 89882624 physical footprint 359957176 peak 517046968
+Step 224 Metal allocated 57262080 RSS 89096192 physical footprint 359170744 peak 517046968
+Step 256 Metal allocated 51101696 RSS 84328448 physical footprint 353010360 peak 517046968
+256 steps in 8.299809416639619 seconds. Missing 0 peak sampled bytes 44145205
+Median/p95 ms CPU 0.166/0.558 GPU 3.278/6.758 final Statistics(bases: 92, surveys: 33, cities: 4, evicted: 58, bytes: 31065637)
+Suspended Statistics(bases: 0, surveys: 0, cities: 0, evicted: 187, bytes: 118974)
+After suspend Metal allocated 20217856 RSS 56246272 physical footprint 322126520 peak 517046968
+
+In-place CPU mipmaps, no extra command queue, identical route.
+Device Metal allocated 475136 RSS 11812864 physical footprint 4964976 peak 4964976 graphics ledger 81920
+Seed Metal allocated 2260992 RSS 19415040 physical footprint 11682416 peak 11682416 graphics ledger 1867776
+Apple M3 Max seed 93180043 shared mesh bytes 1779968 flight init seconds 0.0017205000622197986
+Pipelines Metal allocated 2506752 RSS 21233664 physical footprint 12747376 peak 12747376 graphics ledger 2146304
+
+Streaming 35k 1920×1080 shared target bytes 16973824
+Flight cold seconds to first encode 0.13725437503308058 to completion 0.15882425010204315 terrain draws 96 triangles 196608 towers 0
+First frame Metal allocated 26574848 RSS 44187648 physical footprint 260997744 peak 260997744 graphics ledger 232439808
+Flight fully prepared seconds 1.9785389166790992 resident Statistics(bases: 97, surveys: 37, cities: 2, evicted: 0, bytes: 31650714)
+Flight prepared Metal allocated 51773440 RSS 79855616 physical footprint 92258976 peak 289555104 graphics ledger 56213504
+Step 32 Metal allocated 56623104 RSS 86982656 physical footprint 341344952 peak 341869240 graphics ledger 254099456
+Step 64 Metal allocated 63897600 RSS 96403456 physical footprint 354042552 peak 354042552 graphics ledger 261373952
+Step 96 Metal allocated 62341120 RSS 94846976 physical footprint 352486072 peak 354321080 graphics ledger 259817472
+Step 128 Metal allocated 62046208 RSS 94584832 physical footprint 352223928 peak 354321080 graphics ledger 259522560
+Step 160 Metal allocated 55754752 RSS 88293376 physical footprint 345932472 peak 354321080 graphics ledger 253231104
+Step 192 Metal allocated 58048512 RSS 90587136 physical footprint 348226232 peak 354321080 graphics ledger 255524864
+Step 224 Metal allocated 57262080 RSS 89800704 physical footprint 347439800 peak 354321080 graphics ledger 254738432
+Step 256 Metal allocated 51101696 RSS 83640320 physical footprint 341279416 peak 354321080 graphics ledger 248578048
+256 steps in 8.397076458320953 seconds. Missing 0 peak sampled bytes 44145205
+Median/p95 ms CPU 0.174/0.604 GPU 3.204/6.841 final Statistics(bases: 92, surveys: 33, cities: 3, evicted: 58, bytes: 31065637)
+Suspended Statistics(bases: 0, surveys: 0, cities: 0, evicted: 186, bytes: 118974)
+After suspend Metal allocated 20217856 RSS 52772864 physical footprint 310379168 peak 354321080 graphics ledger 217694208
+
+Control. Same targets and pipelines, render pass clears only.
+Device Metal allocated 475136 RSS 11796480 physical footprint 4948592 peak 4948592 graphics ledger 81920
+Seed Metal allocated 2260992 RSS 19398656 physical footprint 11666032 peak 11666032 graphics ledger 1867776
+Apple M3 Max seed 93180043 shared mesh bytes 1779968 flight init seconds 0.0003760416293516755
+Pipelines Metal allocated 2506752 RSS 21217280 physical footprint 12730992 peak 12730992 graphics ledger 2146304
+
+Streaming 35k 1920×1080 shared target bytes 16973824
+Before clear Metal allocated 19480576 RSS 21250048 physical footprint 12730992 peak 12730992 graphics ledger 2146304
+Clear only Metal allocated 20217856 RSS 22872064 physical footprint 239813232 peak 239813232 graphics ledger 225951744
+Idle Metal allocated 20217856 RSS 22904832 physical footprint 33161840 peak 239846000 graphics ledger 22282240
+
+Detailed Cruise only. Same stationary opening and no flight tile requests.
+Device Metal allocated 475136 RSS 11894784 physical footprint 5046896 peak 5046896 graphics ledger 81920
+Seed Metal allocated 2260992 RSS 19349504 physical footprint 11616880 peak 11616880 graphics ledger 1867776
+Apple M3 Max seed 93180043 shared mesh bytes 1779968 flight init seconds 0.002487958292476833
+Pipelines Metal allocated 2506752 RSS 21217280 physical footprint 12730992 peak 12730992 graphics ledger 2146304
+
+Streaming 35k 1920×1080 shared target bytes 16973824
+Cruise resident (resident: 5, bytes: 1022271488, evicted: 0) allocated bytes 1022312448 generated buildings 963781
+Cruise payload bytes: level0 426978880 levels 1–3 465855424 terrain 67774452 water 17604872 atlas 29990912 tracks 4344704 other and padding 9722244
+Cruise resident groups/instances (overlapping): all 88951/13950536 level0 49440/6671545 detail 39511/7278991 ordinary atlas 21475/4227177 skyline 54/1117 residences 3281/512567 forest 11982/1360809 global 5/5
+Cruise prepared Metal allocated 1041793024 RSS 2260647936 physical footprint 2189937040 peak 2189937040 graphics ledger 1022312448
+Cruise warm Metal allocated 1042530304 RSS 2261893120 physical footprint 2719861136 peak 2719861136 graphics ledger 1484111872
+Idle Metal allocated 1042530304 RSS 2014527488 physical footprint 2234599824 peak 2740062608 graphics ledger 843300864
+Cruise suspended Metal allocated 20217856 RSS 1193492480 physical footprint 1211827952 peak 2740062608 graphics ledger 22265856
+
+Follow-up diagnostic in a separate process. The VM region totals are
+resident, dirty and reusable bytes from the process's own non-file-backed
+regions. Tag 2 = MALLOC_SMALL, 3 = MALLOC_LARGE, 100 = IOAccelerator.
+The malloc rows report size_in_use, size_allocated and blocks_in_use.
+The allocator pressure request was confined to this diagnostic.
+VM tag/resident/dirty/reusable [:]
+malloc 965168 25165824 6954
+Device Metal allocated 475136 RSS 12042240 physical footprint 5063232 peak 5063232 graphics ledger 81920
+VM tag/resident/dirty/reusable [2: SIMD3<Int>(5160960, 5160960, 0)]
+malloc 982848 25165824 7055
+Seed Metal allocated 2260992 RSS 19496960 physical footprint 11731520 peak 11731520 graphics ledger 1867776
+Apple M3 Max seed 93180043 shared mesh bytes 1779968 flight init seconds 0.0012253334280103445
+VM tag/resident/dirty/reusable [2: SIMD3<Int>(5865472, 5865472, 0)]
+malloc 1320736 25165824 9011
+Pipelines Metal allocated 2506752 RSS 21282816 physical footprint 12780120 peak 12780120 graphics ledger 2146304
+
+Streaming 35k 1920×1080 shared target bytes 16973824
+Cruise resident (resident: 5, bytes: 1022271488, evicted: 0) allocated bytes 1022312448 generated buildings 963781
+Cruise payload bytes: level0 426978880 levels 1–3 465855424 terrain 67774452 water 17604872 atlas 29990912 tracks 4344704 other and padding 9722244
+Cruise resident groups/instances (overlapping): all 88951/13950536 level0 49440/6671545 detail 39511/7278991 ordinary atlas 21475/4227177 skyline 54/1117 residences 3281/512567 forest 11982/1360809 global 5/5
+VM tag/resident/dirty/reusable [100: SIMD3<Int>(1024524288, 1024524288, 0), 2: SIMD3<Int>(694206464, 418004992, 276201472), 3: SIMD3<Int>(758153216, 758153216, 0)]
+malloc 26332144 752304128 18865
+Cruise prepared Metal allocated 1041793024 RSS 2493087744 physical footprint 2066450856 peak 2066450856 graphics ledger 1024458752
+VM tag/resident/dirty/reusable [100: SIMD3<Int>(1028964352, 1028964352, 0), 2: SIMD3<Int>(694353920, 418152448, 276201472), 3: SIMD3<Int>(758153216, 758153216, 0)]
+malloc 26709920 752304128 19225
+Cruise warm Metal allocated 1042530304 RSS 2495741952 physical footprint 2586970536 peak 2586970536 graphics ledger 1484226560
+VM tag/resident/dirty/reusable [100: SIMD3<Int>(1028964352, 1028964352, 0), 2: SIMD3<Int>(694353920, 418152448, 276201472), 3: SIMD3<Int>(758153216, 758153216, 0)]
+malloc 26700560 752304128 19207
+Idle Metal allocated 1042530304 RSS 2495741952 physical footprint 2086881704 peak 2586970536 graphics ledger 1044692992
+VM tag/resident/dirty/reusable [2: SIMD3<Int>(694353920, 418152448, 276201472), 100: SIMD3<Int>(6651904, 6651904, 0), 3: SIMD3<Int>(758153216, 758153216, 0)]
+malloc 1804720 742391808 9518
+Cruise suspended Metal allocated 20217856 RSS 1473429504 physical footprint 1064109832 peak 2586970536 graphics ledger 22380544
+malloc_zone_pressure_relief 0
+VM tag/resident/dirty/reusable [2: SIMD3<Int>(694353920, 418152448, 276201472), 100: SIMD3<Int>(6651904, 6651904, 0), 3: SIMD3<Int>(758153216, 758153216, 0)]
+malloc 1799216 742391808 9513
+after allocator request Metal allocated 20217856 RSS 1473347584 physical footprint 1064027912 peak 2586970536 graphics ledger 22380544

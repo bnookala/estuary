@@ -1,0 +1,309 @@
+#include <metal_stdlib>
+using namespace metal;
+
+// The unrolled projection is the same as World.metal. The output depth is
+// reverse infinite Z, valid ground has depth 5 / forwardMetres, sky clears to 0.
+struct Camera {
+    float4 right, up, forward;
+    float4 tile;        // tile centre relative to eye, stored pitch, vertex pitch / fragment lot flag
+    float4 lod;         // transition ends, focal length in pixels, survey coverage
+    float4 pattern;     // same folded world coordinates as the close-up pass
+    float4 fade;        // horizontal fade start, city arrival weight, quadrant offset
+    float4 cityAxis;    // street axes of the local metropolis
+    float2 cityLOD;     // slant range in metres, zero end = automatic, negative = full
+};
+struct Node { float height; uchar4 land, city; };
+struct Fields { float h; float4 land, city; };
+struct Terrain {
+    float4 clip [[position]];
+    float3 rel;
+    float2 point, gradient;
+    float4 land, city;
+    float coast;
+};
+Fields readNode(device const Node* data,int2 p,constant Camera& cam,int spacing=0) {
+    int pitch=spacing==0 ? int(cam.tile.z):spacing;
+    Node s=data[p.y/pitch*(32768/pitch+1)+p.x/pitch];
+    float2 xz=cam.tile.xy+(float2(p)-16384.);
+    return {s.height-dot(xz,xz)/12742000.,float4(s.land)/255.,float4(s.city)/255.};
+}
+// Collapse odd samples onto the same diagonal used by the parent. Include
+// curvature before interpolation so a finer neighbour has the same edge.
+Fields morph(Fields a,device const Node* data,int2 p,int step,float t,constant Camera& cam) {
+    int2 odd=p & step;
+    if (t<=0. || !any(odd!=0)) return a;
+    int2 d=odd*int2(1,-1);
+    Fields b=readNode(data,p-d,cam), c=readNode(data,p+d,cam);
+    return {mix(a.h,(b.h+c.h)*.5,t),mix(a.land,(b.land+c.land)*.5,t),mix(a.city,(b.city+c.city)*.5,t)};
+}
+vertex Terrain flightVertex(uint id [[vertex_id]],device const Node* data [[buffer(0)]],
+                             device const Node* parent [[buffer(2)]],constant Camera& cam [[buffer(1)]]) {
+    int step=int(cam.tile.w), side=16384/step+1;
+    int2 p=int2(id%side,id/side)*step+int2(cam.fade.zw);
+    // A collinear T junction still leaves pinholes after raster rounding.
+    // Agree on one edge pitch per 512 m segment, then collapse any excess
+    // boundary vertices. Adjacent squares share all surviving endpoints.
+    if ((p.x&16383)==0 || (p.y&16383)==0) {
+        float2 start=cam.tile.xy+float2(p & ~511)-16384.;
+        float range=length(float3(start,cam.right.w));
+        int edge=range>=cam.lod.y ? 512 : range>=cam.lod.x ? 256 : 128;
+        p=(p/edge)*edge;
+    }
+    float2 local=float2(p)-16384., xz=cam.tile.xy+local;
+    Fields f=readNode(data,p,cam);
+    float d=length(float3(xz,cam.right.w));
+    if (step==128) f=morph(f,data,p,128,smoothstep(.65,1.,d/max(1.,cam.lod.x)),cam);
+    // When a 128 m tile spans BOTH transitions, project its odd vertices
+    // directly onto the 512 m parent plane in the outer transition.
+    float t=smoothstep(.65,1.,d/max(1.,cam.lod.y));
+    if (step<512 && t>0.) {
+        int2 q=min(p/512,int2(63))*512;
+        float2 u=float2(p-q)/512.;
+        int sign=1;
+        if(u.x+u.y>1.) { q+=512; u=1.-u; sign=-1; }
+        Fields a=readNode(data,q,cam),b=readNode(data,q+int2(512*sign,0),cam),c=readNode(data,q+int2(0,512*sign),cam);
+        float w=1.-u.x-u.y;
+        f.h=mix(f.h,a.h*w+b.h*u.x+c.h*u.y,t);
+        f.land=mix(f.land,a.land*w+b.land*u.x+c.land*u.y,t);
+        f.city=mix(f.city,a.city*w+b.city*u.x+c.city*u.y,t);
+    }
+    // A shared coverage radius rolls outward as the flood surveys arrive.
+    // At its boundary both meshes already follow the 512 m lattice.
+    float hydro=1.-smoothstep(.66,1.,length(xz)/max(1.,cam.lod.w));
+    float coast=0.;
+    if (hydro<1.) {
+        int2 q=min(p/512,int2(63))*512;
+        float2 u=float2(p-q)/512.;
+        int sign=1;
+        if(u.x+u.y>1.) { q+=512; u=1.-u; sign=-1; }
+        Fields a=readNode(parent,q,cam,512),b=readNode(parent,q+int2(512*sign,0),cam,512);
+        Fields c=readNode(parent,q+int2(0,512*sign),cam,512);
+        float w=1.-u.x-u.y;
+        float4 base=a.land*w+b.land*u.x+c.land*u.y;
+        coast=base.w;
+        f.h=mix(a.h*w+b.h*u.x+c.h*u.y,f.h,hydro);
+        f.land=mix(base,f.land,hydro);
+        f.city=mix(a.city*w+b.city*u.x+c.city*u.y,f.city,hydro);
+    }
+    float3 rel=float3(xz.x,f.h-cam.right.w,xz.y);
+    float4 clip=float4(dot(cam.right.xyz,rel),dot(cam.up.xyz,rel),5.,dot(cam.forward.xyz,rel));
+    // Shading uses the surveyed slope rather than the triangle normal.
+    int stride=int(cam.tile.z), width=32768/stride+1;
+    int at=(p.y/stride)*width+p.x/stride;
+    int span=max(stride,256);
+    int left=min(p.x,span)/stride,right=min(32768-p.x,span)/stride;
+    int top=min(p.y,span)/stride,bottom=min(32768-p.y,span)/stride;
+    float dx=(data[at-left].height-data[at+right].height)/float((left+right)*stride);
+    float dz=(data[at-top*width].height-data[at+bottom*width].height)/float((top+bottom)*stride);
+    return {clip,rel,local*cam.pattern.zw+cam.pattern.xy,float2(dx,dz),f.land,f.city,coast};
+}
+
+float hash(float2 st) {
+    float3 a=fract(st.xyx*float3(.1031,.11369,.13787));
+    a+=dot(a,a.yzx+19.19);
+    return fract((a.x+a.y)*a.z);
+}
+float noise(float2 p) {
+    float2 v=floor(p),q=fract(p);
+    q=q*q*(3.-2.*q);
+    return mix(mix(hash(v),hash(v+float2(1,0)),q.x),mix(hash(v+float2(0,1)),hash(v+1.),q.x),q.y);
+}
+float2 turn(float2 p,float a) { return p*cos(a)+float2(-p.y,p.x)*sin(a); }
+float lane(float2 q,float2 px) {
+    float2 f=abs(fract(q+.5)-.5);
+    float2 v=saturate((.036+.5*px-f)/max(.001,px))*min(1.,.072/max(.001,px));
+    return mix(max(v.x,v.y),.14,smoothstep(.32,1.,max(px.x,px.y)));
+}
+
+float sampleMask(device const uchar* bits,int index) {
+    return float((bits[index>>3]>>(index&7))&1);
+}
+float wetness(device const uchar* bits,float2 uv,int side,int stride) {
+    uv=clamp(uv,0.,float((side-1)/stride));
+    int2 a=min(int2(uv),int2((side-1)/stride-1));
+    float2 f=uv-float2(a);
+    int i=(a.x+side*a.y)*stride, j=i+side*stride;
+    return mix(mix(sampleMask(bits,i),sampleMask(bits,i+stride),f.x),
+               mix(sampleMask(bits,j),sampleMask(bits,j+stride),f.x),f.y);
+}
+float4 atmosphere(float3 color,float lights,float3 rel,constant Camera& cam) {
+    if(cam.forward.w==0.) return float4(color,lights);
+    float a=exp(-.000012*length(rel))*(1.-smoothstep(cam.fade.x,cam.up.w,length(rel.xz)));
+    return float4(mix(float3(.82,.88,.95),color,a),1.);
+}
+
+// Explicit near ranges guarantee the finest available representation
+// regardless of zoom. Automatic keeps the projected-size filters.
+float cityDetail(float slant,constant Camera& cam) {
+    if(cam.cityLOD.y<0.) return 1.;
+    if(cam.cityLOD.y==0.) return 0.;
+    return 1.-smoothstep(cam.cityLOD.x,cam.cityLOD.y,slant);
+}
+
+// FlightLots stores sixteen two-bit codes per word in 1 km pages.
+// Decode first so bilinear filtering can blend across pages and materials.
+constant float3 lotCover[4] = {{0,0,0},{1,0,0},{0,1,0},{0,0,1}};
+float3 lotSample(device const uint* lots,uint2 p) {
+    uint base=lots[(p.y>>7)*32+(p.x>>7)];
+    if (!base) return 0.;
+    uint word=lots[base+(p.y&127)*8+((p.x&127)>>4)];
+    return lotCover[(word>>((p.x&15)*2))&3];
+}
+float3 filteredLots(device const uint* lots,float2 local) {
+    float2 uv=clamp((local+16384.)/8.-.5,0.,4095.);
+    uint2 a=uint2(uv), b=min(a+1,4095u);
+    float2 f=fract(uv);
+    return mix(mix(lotSample(lots,a),lotSample(lots,uint2(b.x,a.y)),f.x),
+               mix(lotSample(lots,uint2(a.x,b.y)),lotSample(lots,b),f.x),f.y);
+}
+
+fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buffer(1)]],
+                              device const uchar* mask [[buffer(0)]],
+                              device const uint* lots [[buffer(2)]],
+                              texture2d<float> atlas [[texture(0)]]) {
+    float2 p=v.point;
+    float slant=length(v.rel), r=length(v.rel.xz);
+    if (r>cam.up.w) discard_fragment();
+    float eye=cam.right.w;
+    float3 ray=v.rel/slant;
+    float h=v.rel.y+eye+r*r/12742000.;
+    float3 n=normalize(float3(v.gradient.x,1.,v.gradient.y));
+    float slope=length(n.xz);
+    float px=slant/cam.lod.z;
+    float coarse=noise(p/113.)-.5;
+    float stands=.55*noise(p/405.)+.29*(coarse+.5)+.16*noise(p/42.);
+    float lush=v.land.x+.21*coarse+.18*(noise(p/442.)-.5);
+    float3 meadow=mix(float3(.595,.597,.34),float3(.16,.32,.175),smoothstep(.28,.62,lush));
+    float2 farm=turn(p,.188)/float2(288,181);
+    farm+=float2(1.18,.93)*(float2(noise(p/1030.),noise(p.yx/743.))-.5);
+    farm.x+=hash(float2(floor(farm.y),21.))*1.86+.08*sin(farm.y*1.15);
+    float crop=mix(hash(floor(farm)),.5,smoothstep(48.,150.,px));
+    float field=v.city.w*(1.-smoothstep(.04,.23,slope))*smoothstep(5.,23.,h);
+    float3 c=mix(meadow,mix(float3(.36,.45,.234),float3(.79,.683,.392),crop),field);
+    float grove=smoothstep(.45,.71,stands+.14*(lush-.5))*(1.-field);
+    c=mix(c,mix(float3(.113,.226,.142),float3(.254,.372,.179),stands),grove);
+    c=mix(c,float3(.48,.447,.399)+.21*coarse,smoothstep(.20,.66,slope));
+    c=mix(c,float3(.84,.71,.46),smoothstep(.12,.81,v.land.y));
+    float winter=v.land.z+.24*coarse+.18*(stands-.5)-.29*slope;
+    c=mix(c,float3(.75,.831,.902)+.10*coarse,smoothstep(.17,.83,winter));
+
+    // Regional coverage remains under the compact survey while it streams.
+    float district=noise(p/523.)-.5;
+    float density=smoothstep(.08,.85,v.city.x+.23*district+.12*coarse)*(1.-smoothstep(.09,.26,slope));
+    float2 bend=float2(noise(p/2250.),noise(p.yx/1930.))-.5;
+    float2 q=turn(p,.21)/float2(166,120)+1.1*bend;
+    float2 width=fwidth(q);
+    float street=lane(q,width);
+    float avenue=lane(q*.22,width*.22);
+    float block=hash(floor(q));
+    float detail=1.-smoothstep(.28,1.1,max(width.x,width.y));
+    float grain=(noise(p/25.)-.5)*(1.-smoothstep(12.,56.,px));
+    float3 paving=mix(float3(.263,.328,.204),float3(.509,.484,.459),density);
+    paving+=.25*grain+.15*detail*(block-.5)+.09*v.city.y;
+    c=mix(c,mix(paving,float3(.335,.346,.35),street*.71+avenue*.23),density);
+    float4 city=0.;
+    float weight=cam.fade.y*(1.-smoothstep(10400.,15400.,r));
+    float2 local=v.rel.xz-cam.tile.xy;
+    // Projected ground area catches grazing angles as well as resolution,
+    // height and zoom. Take derivatives outside the non-uniform branch.
+    float2 dx=dfdx(local), dy=dfdy(local);
+    float footprint=sqrt(abs(dx.x*dy.y-dx.y*dy.x));
+    if (!is_null_texture(atlas) && weight>0.) {
+        constexpr sampler area(filter::linear,mip_filter::linear,address::clamp_to_edge);
+        // Preserve subpixel coverage across mip levels. Keep the procedural
+        // base in vacant areas and feather the very edge of each survey.
+        float edge=16384.-max(abs(local.x),abs(local.y));
+        weight*=smoothstep(0.,90.,edge);
+        city=atlas.sample(area,local/32768.+.5)*weight;
+        c=c*(1.-city.a)+city.rgb;
+        // The 32 m survey stores average cover. Break up long rows only
+        // where the lens can resolve individual lots. Anchor the pattern
+        // to the district, averaging it away before it starts to shimmer.
+        float resolve=city.a*density*(1.-smoothstep(6.,19.,px));
+        float automatic=(1.-smoothstep(6000.,12000.,r))*(1.-smoothstep(9.,18.,max(px,footprint)));
+        float nearLots=cam.tile.w*(cam.cityLOD.y==0. ? automatic : cityDetail(slant,cam));
+        if (nearLots>0.) {
+            float3 cover=filteredLots(lots,local);
+            // Preserve the district's tint as lots merge into the 32 m survey.
+            float3 tint=city.rgb/max(city.a,.01);
+            float variation=hash(floor(local/28.));
+            tint=mix(tint,float3(dot(tint,float3(.30,.59,.11))),.22);
+            float3 roofs=saturate(tint*(1.04+.54*variation)+.043);
+            float3 shade=float3(.125,.18,.118)+.10*grain;
+            float3 roads=float3(.247,.261,.27);
+            float coverage=dot(cover,float3(1.));
+            float3 ink=shade*cover.x+roofs*cover.y+roads*cover.z;
+            c+=(ink-c*coverage)*(weight*nearLots);
+            resolve*=1.-nearLots*coverage;
+        }
+        if (resolve>0.) {
+            float2 parcel=float2(dot(local,cam.cityAxis.xy),dot(local,cam.cityAxis.zw));
+            parcel/=float2(27.,33.);
+            parcel.x+=hash(float2(7.,floor(parcel.y)));
+            float2 id=floor(parcel), at=fract(parcel)-.5;
+            float variation=hash(id), style=hash(id+117.);
+            float2 footprint=float2(.32,.33)+float2(style-.5,variation-.5)*.23;
+            float2 inset=(footprint-abs(at))*float2(27.,33.);
+            float roof=saturate(.5+min(inset.x,inset.y)/max(px,1.));
+            float3 clay=mix(c,float3(.63,.27,.16),.35);
+            float3 paint=style>.85 ? clay : style<.14 ? float3(.26,.46,.55) : c;
+            paint*=.78+.64*variation+.32*step(0.,at.x);
+            float3 yard=mix(c*.76,float3(.13,.29,.115),.5+.36*grain);
+            c=mix(c,mix(yard,paint,roof),resolve);
+        }
+    }
+    c*=1.+.21*coarse;
+    float3 sun=float3(.5683,.6820,-.4603);
+    c*=1.+clamp(dot(n.xz,normalize(sun.xz))*2.9,-.26,.21)*smoothstep(.008,.055,slope);
+    c*=float3(.465,.535,.649)*(.85+.15*n.y)+float3(.86,.801,.689)*max(0.,dot(n,sun));
+    float hydro=1.-smoothstep(.66,1.,r/max(1.,cam.lod.w));
+    float wet=v.coast;
+    if (cam.tile.z<512. && hydro>0.) {
+        float2 uv=(local+16384.)/128.;
+        float w;
+        if(cam.tile.z==128.) {
+            float t=smoothstep(.75,1.,r/max(1.,cam.lod.x));
+            w=wetness(mask,2.*uv,513,1);
+            if(t>0.) w=mix(w,wetness(mask,uv,513,2),t);
+        } else w=wetness(mask,uv,257,1);
+        wet=mix(wet,w,hydro);
+    }
+    float water=mix(smoothstep(.19,.69,wet+.11*coarse),wet,smoothstep(32.,152.,px));
+    float3 sea=mix(float3(.106,.315,.375),float3(.65,.78,.88),.076+.48*pow(1.-saturate(-ray.y),3.));
+    c=mix(c,sea,water);
+    float scatter=noise(p/34.);
+    float bulbs=smoothstep(.55,.92,scatter+.15*coarse);
+    float bulbsAvg=mix(bulbs,.19,smoothstep(16.,70.,px));
+    float line=street+.59*avenue;
+    float lights=density*density*(1.-water)*(.013+.032*v.city.z+.068*v.city.y+
+        .04*line+.19*bulbsAvg*(.25+.75*block)+.48*line*bulbsAvg);
+    lights+=city.a*(.028+.21*bulbsAvg)*(1.-water);
+    return atmosphere(c,lights,v.rel,cam);
+}
+
+struct Tower { float4 origin,size,color; };
+struct TowerOut { float4 clip [[position]]; float3 rel; float4 color; };
+// Only the roof and four sides of each skyline volume. No façade geometry.
+vertex TowerOut towerVertex(uint id [[vertex_id]],uint inst [[instance_id]],
+                            device const Tower* towers [[buffer(0)]],constant Camera& cam [[buffer(1)]]) {
+    constexpr ushort corners[]={0,1,2,2,1,3};
+    constexpr float2 ring[]={float2(-.5,-.5),float2(.5,-.5),float2(.5,.5),float2(-.5,.5)};
+    Tower tower=towers[inst];
+    float2 center=cam.tile.xy+tower.origin.xz;
+    float slant=length(float3(center,cam.right.w-tower.origin.y));
+    float pixels=tower.size.y*cam.lod.z/slant;
+    float keep=cam.fade.y*max(smoothstep(.7,1.5,pixels),cityDetail(slant,cam))
+        *(1.-smoothstep(12200.,15400.,length(center)));
+    if(keep<=0.) return {float4(0,0,2,1),float3(0),float4(0)};
+    int face=id/6, i=corners[id%6];
+    float2 q=face==4 ? float2(i&1,i>>1)-.5:ring[(face+(i&1))&3];
+    float2 xz=center+turn(q*tower.size.xz,tower.origin.w);
+    float h=tower.origin.y+(face==4||i>=2 ? tower.size.y*keep:-8.);
+    float3 rel=float3(xz.x,h-cam.right.w-dot(xz,xz)/12742000.,xz.y);
+    float4 clip=float4(dot(cam.right.xyz,rel),dot(cam.up.xyz,rel),5.,dot(cam.forward.xyz,rel));
+    float shade=face==4 ? 1.04 : .58+.23*float(face&1);
+    return {clip,rel,float4(tower.color.rgb*shade,tower.color.a*keep*.34)};
+}
+fragment float4 towerSurface(TowerOut v [[stage_in]],constant Camera& cam [[buffer(1)]]) {
+    return atmosphere(v.color.rgb,v.color.a,v.rel,cam);
+}

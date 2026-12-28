@@ -6,6 +6,7 @@ private typealias Vector = SIMD4<Float>
 private struct Uniforms {
     var eye, right, up, forward, shadow, pattern: Vector
     var atlas: Vector = .zero
+    var cityLOD: Vector = .zero   // mapped geometry ramp, optional mesh tier ramp
 }
 private struct Instance {
     var origin, size, color, skew: Vector
@@ -15,11 +16,43 @@ private struct Instance {
 /// owns the drawable, clock and camera so the renderer can run without AppKit.
 public final class EstuaryRenderer {
     public let scene: EstuaryScene
+    /// Change between frames on the render thread. Full detail can be expensive
+    /// in dense cities. It does not change which tiles the stream retains.
+    public var cityDetail: EstuaryCityDetail
     private let sky, material, shadow: MTLRenderPipelineState
     private let depth: MTLDepthStencilState
-    private let shadowMap: MTLTexture
+    private let shadowLock = NSLock()
+    private var cachedShadowMap: MTLTexture?
 
-    public init(scene: EstuaryScene, shader: URL, format: MTLPixelFormat = .bgra8Unorm) throws {
+    // Optional benchmark counters for submitted instance batches. Colour
+    // categories overlap. Exclude terrain, inland water and moving actors.
+    struct DrawStatistics {
+        struct Count {
+            var groups = 0, instances = 0
+            mutating func add(_ n: Int) { groups += 1; instances += n }
+        }
+        var colour = Count(), shadows = Count(), ordinary = Count(), skyline = Count()
+        var forest = Count(), residences = Count(), level0 = Count(), detail = Count(), global = Count()
+        var shadowBytes = 0
+        var shadowStrength: Float = 1
+
+        mutating func record(_ g: Directory.Batch, sun: Bool, inAtlas: Bool) {
+            if sun { shadows.add(g.count); return }
+            colour.add(g.count)
+            if inAtlas { ordinary.add(g.count) }
+            if g.skyline == true { skyline.add(g.count) }
+            if g.mesh == "conifer" { forest.add(g.count) }
+            if g.mesh == "residence" { residences.add(g.count) }
+            if g.level == 0 { level0.add(g.count) } else { detail.add(g.count) }
+            if g.global { global.add(g.count) }
+        }
+    }
+    var collectDrawStatistics = false
+    private(set) var lastDrawStatistics = DrawStatistics()
+
+    public init(scene: EstuaryScene, shader: URL, format: MTLPixelFormat = .bgra8Unorm,
+                cityDetail: EstuaryCityDetail = .automatic) throws {
+        self.cityDetail = cityDetail
         self.scene = scene
         let device = scene.buffer.device
         let library = try device.makeLibrary(source: String(contentsOf: shader, encoding: .utf8), options: nil)
@@ -39,14 +72,35 @@ public final class EstuaryRenderer {
         let descriptor = MTLDepthStencilDescriptor()
         descriptor.depthCompareFunction = .lessEqual
         descriptor.isDepthWriteEnabled = true
+        guard let d = device.makeDepthStencilState(descriptor: descriptor) else { throw WorldError.allocationFailed }
+        depth = d
+    }
+
+    // The local sun camera follows at most 1.9 km along the view ray.
+    // Fade out its ground shadows before entering the high cruise band.
+    static func cruiseShadowStrength(altitude: Float) -> Float {
+        Float(fade(6000,4500,Double(altitude)))
+    }
+
+    func releaseShadowMap() {
+        shadowLock.lock()
+        cachedShadowMap = nil
+        shadowLock.unlock()
+    }
+
+    private func shadowTexture(needed: Bool) throws -> MTLTexture? {
+        shadowLock.lock()
+        defer { shadowLock.unlock() }
+        // Previously submitted command buffers retain their own resources.
+        guard needed else { cachedShadowMap = nil; return nil }
+        if let cachedShadowMap { return cachedShadowMap }
         let tex = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float,
                             width: 3072, height: 3072, mipmapped: false)
         tex.usage = [.renderTarget,.shaderRead]
         tex.storageMode = .private
-        guard let d = device.makeDepthStencilState(descriptor: descriptor),
-              let map = device.makeTexture(descriptor: tex) else { throw WorldError.allocationFailed }
-        shadowMap = map
-        depth = d
+        guard let map = scene.buffer.device.makeTexture(descriptor:tex) else { throw WorldError.allocationFailed }
+        cachedShadowMap = map
+        return map
     }
 
     public func encode(command: MTLCommandBuffer, target: MTLRenderPassDescriptor,
@@ -84,7 +138,8 @@ public final class EstuaryRenderer {
         let origin = Point(east,south), eye = origin+Point(Double(view.eye.x),Double(view.eye.z))
         try stream.prefetch(east:eye.x,south:eye.y,velocity:velocity)
         guard let tiles = stream.visible(at:eye) else { return false }
-        try render(command,target,view,seconds,tiles,origin)
+        let strength = stream.generation == .procedural ? Self.cruiseShadowStrength(altitude:view.eye.y) : 1
+        try render(command,target,view,seconds,tiles,origin,shadowStrength:strength)
         return true
     }
 
@@ -114,8 +169,12 @@ public final class EstuaryRenderer {
     }
 
     private func render(_ command: MTLCommandBuffer,_ target: MTLRenderPassDescriptor,
-                        _ camera: WorldCamera,_ seconds: Float,_ tiles: [CruiseTile],_ origin: Point, exhibit:Exhibit? = nil) throws {
+                        _ camera: WorldCamera,_ seconds: Float,_ tiles: [CruiseTile],_ origin: Point,
+                        exhibit:Exhibit? = nil, shadowStrength:Float = 1) throws {
         guard let color = target.colorAttachments[0].texture else { throw WorldError.renderFailed }
+        let shadowMap = try shadowTexture(needed:shadowStrength > 0)
+        var stats = collectDrawStatistics ? DrawStatistics(shadowBytes:shadowMap?.allocatedSize ?? 0,
+                                                          shadowStrength:shadowStrength) : nil
         let d = scene.directory, source = scene.buffer
         let eye = camera.eye, look = camera.forward
         let scale = 1 / tan(camera.fov * .pi / 360)
@@ -123,9 +182,11 @@ public final class EstuaryRenderer {
         let distance = min(1900, max(150, eye.y * 1.32))
         let center = exhibit == nil ? eye + look * distance:.zero
         let radius = exhibit?.radius ?? min(4100, max(480, distance * 1.89))
+        // Positive up.w selects the exhibit backdrop. Negative values
+        // attenuate local shadows without changing the camera layout.
         var u = Uniforms(eye: Vector(eye, seconds), right: Vector(camera.right * scale / aspect, 0),
-                         up: Vector(simd_cross(camera.right,look) * scale,exhibit == nil ? 0:1), forward: Vector(look,0),
-                         shadow: Vector(center, radius),pattern: Vector(0,0,1,0))
+                         up: Vector(simd_cross(camera.right,look) * scale,exhibit == nil ? shadowStrength-1:1),
+                         forward: Vector(look,0),shadow: Vector(center, radius),pattern: Vector(0,0,1,0))
         // Keep silhouettes at the horizon. Budget small fixtures by
         // projected size, accounting for zoom, resolution and altitude.
         let pixels = Float(color.height)*scale*0.5
@@ -136,12 +197,27 @@ public final class EstuaryRenderer {
             guard rise<slant else { return 0 }
             return 500+sqrt(slant*slant-rise*rise)
         }
-        let ranges: [Float] = [11000,range(2450),range(1180),range(650)]
+        let detail = cityDetail
+        let bands = (0...3).map { detail.band(level:$0) }
+        u.cityLOD = Vector(bands[0].x,bands[0].y,0,0)
+        let adaptive = bands[0].y > 0
+        // The CPU only rejects entire batches. Include the roughly 725 m
+        // bin half-diagonal and overhang, then let Metal evaluate each origin.
+        let visible = Float(EstuaryCruise.horizon)+900
+        func batchRange(_ level: Int) -> Float {
+            guard adaptive else { return visible }
+            let reach = EstuaryCityDetail.horizontalReach(slant:bands[level].y,
+                                                         altitude:tiles.isEmpty ? 0 : eye.y)
+            return reach > 0 ? min(visible,reach+900) : 0
+        }
+        let ranges: [Float] = detail == .automatic ? [11000,range(2450),range(1180),range(650)] :
+            [visible,batchRange(1),batchRange(2),batchRange(3)]
         let needles = range(625)
         // At normal zoom all ordinary mesh footprints have switched to
         // filtered coverage by 10.1 km. The extra 900 m encloses a whole
         // kilometre batch, including its longest diagonal overhang.
         let proxyEnd: Float = min(10100,max(7550,10100*zoom-0.043*rise))
+        let mappedLimit = detail == .automatic ? proxyEnd+900 : batchRange(0)
         var localEye = eye
         func near(_ x: Float, _ z: Float, _ limit: Float) -> Bool {
             let a = x-localEye.x, b = z-localEye.z
@@ -184,7 +260,8 @@ public final class EstuaryRenderer {
             }
             encoder.setRenderPipelineState(sun ? shadow : material)
             encoder.setDepthStencilState(depth)
-            func region(_ d: Directory,_ buf: MTLBuffer) {
+            func region(_ d: Directory,_ buf: MTLBuffer,_ uniforms: Uniforms) {
+                var batch = uniforms
                 if !sun {
                     encoder.setFragmentBuffer(buf,offset:d.farCity?.offset ?? 0,index:3)
                     encoder.setVertexBuffer(buf,offset:d.vertices,index:0)
@@ -201,12 +278,14 @@ public final class EstuaryRenderer {
                 }
                 for (i,g) in d.draws.enumerated() {
                     var limit = ranges[g.level]
+                    var inAtlas = false
                     if !tiles.isEmpty && g.skyline != nil {
                         // Keep tower silhouettes until fully hidden by haze,
                         // including ordinary meshes on sparse, unbaked tiles.
                         if let atlas = d.farCity, i>=atlas.firstDraw, i<atlas.endDraw, g.skyline != true {
-                            limit = proxyEnd+900
-                        } else { limit = 14600 }
+                            limit = mappedLimit
+                            inAtlas = true
+                        } else { limit = detail == .automatic ? 14600 : visible }
                     }
                     if sun {
                         if g.global || !near(g.x,g.z,min(limit,radius*2.4+920)) { continue }
@@ -216,6 +295,15 @@ public final class EstuaryRenderer {
                     if forest && !near(g.x,g.z,5100) { continue }
                     let detailed = forest && near(g.x,g.z,needles)
                     guard let mesh = d.meshes[detailed ? "spruce":g.mesh] else { continue }
+                    if adaptive {
+                        let ramp = g.level == 0 || g.global ? SIMD2<Float>.zero : bands[g.level]
+                        if batch.cityLOD.z != ramp.x || batch.cityLOD.w != ramp.y {
+                            batch.cityLOD.z = ramp.x
+                            batch.cityLOD.w = ramp.y
+                            encoder.setVertexBytes(&batch,length:MemoryLayout<Uniforms>.stride,index:2)
+                        }
+                    }
+                    stats?.record(g,sun:sun,inAtlas:inAtlas)
                     encoder.setVertexBuffer(source,offset:mesh.offset,index:0)
                     encoder.setVertexBuffer(buf,offset:g.offset,index:1)
                     encoder.drawPrimitives(type:.triangle, vertexStart:0, vertexCount:mesh.count, instanceCount:g.count)
@@ -223,8 +311,8 @@ public final class EstuaryRenderer {
             }
             if tiles.isEmpty {
                 localEye = eye
-                if let exhibit { region(exhibit.directory,exhibit.instances) }
-                else { region(d,source) }
+                if let exhibit { region(exhibit.directory,exhibit.instances,u) }
+                else { region(d,source,u) }
             } else {
                 for tile in tiles {
                     var local = u
@@ -249,10 +337,10 @@ public final class EstuaryRenderer {
                     }
                     encoder.setVertexBytes(&local,length:MemoryLayout<Uniforms>.stride,index:2)
                     if !sun { encoder.setFragmentBytes(&local,length:MemoryLayout<Uniforms>.stride,index:2) }
-                    region(tile.directory,tile.buffer)
+                    region(tile.directory,tile.buffer,local)
                 }
             }
-            if !tiles.isEmpty && !actors.isEmpty {
+            if (!tiles.isEmpty || adaptive) && !actors.isEmpty {
                 encoder.setVertexBytes(&u,length:MemoryLayout<Uniforms>.stride,index:2)
                 if !sun { encoder.setFragmentBytes(&u,length:MemoryLayout<Uniforms>.stride,index:2) }
             }
@@ -264,14 +352,17 @@ public final class EstuaryRenderer {
             }
             encoder.endEncoding()
         }
-        let pass = MTLRenderPassDescriptor()
-        pass.depthAttachment.texture = shadowMap
-        pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth = 1
-        pass.depthAttachment.storeAction = .store
-        guard let a = command.makeRenderCommandEncoder(descriptor:pass) else { throw WorldError.renderFailed }
-        draw(a,sun:true)
+        if let shadowMap {
+            let pass = MTLRenderPassDescriptor()
+            pass.depthAttachment.texture = shadowMap
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.clearDepth = 1
+            pass.depthAttachment.storeAction = .store
+            guard let a = command.makeRenderCommandEncoder(descriptor:pass) else { throw WorldError.renderFailed }
+            draw(a,sun:true)
+        }
         guard let b = command.makeRenderCommandEncoder(descriptor:target) else { throw WorldError.renderFailed }
         draw(b,sun:false)
+        if let stats { lastDrawStatistics = stats }
     }
 }

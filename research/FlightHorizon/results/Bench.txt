@@ -1,0 +1,23 @@
+Apple M3 Max seed 93180043 mesh bytes 1779968
+Near SIMD2<Int>(0, 0) seconds 8.60365525004454 bytes 345542144 atlas 9437184 skyline 38592 detail 172985920
+Near SIMD2<Int>(1, 0) seconds 9.610311374999583 bytes 350341120 atlas 9437184 skyline 26432 detail 189058816
+Near SIMD2<Int>(0, -1) seconds 4.196311083273031 bytes 182418688 atlas 5947392 skyline 4928 detail 91819776
+Near SIMD2<Int>(0, 1) seconds 0.9683432083111256 bytes 86805760 atlas 1961728 skyline 1536 detail 6008000
+Near SIMD2<Int>(-1, 0) seconds 0.9294726250227541 bytes 57163776 atlas 3207424 skyline 0 detail 5982912
+Near (resident: 5, bytes: 1022271488, evicted: 0)
+Far cold 97 seconds 4.157657541683875 bytes 45169804
+Opening 21k 1080 p, near (resident: 5, bytes: 1022271488, evicted: 0) far 97 bytes 45169804 draws 31 triangles 966656
+stock median/p95 ms (30) CPU 0.781/0.877 GPU 8.007/8.645
+combined median/p95 ms (30) CPU 0.853/0.940 GPU 9.504/9.962
+Opening 35k 1080 p, near (resident: 5, bytes: 1022271488, evicted: 0) far 97 bytes 45169804 draws 31 triangles 966656
+stock median/p95 ms (30) CPU 0.649/0.751 GPU 6.433/7.141
+combined median/p95 ms (30) CPU 0.691/0.813 GPU 7.811/8.606
+farOnly median/p95 ms (30) CPU 0.040/0.066 GPU 1.596/2.203
+Opening 35k 720 p, near (resident: 5, bytes: 1022271488, evicted: 0) far 97 bytes 45169804 draws 31 triangles 475136
+stock median/p95 ms (30) CPU 0.626/0.654 GPU 6.127/6.308
+combined median/p95 ms (30) CPU 0.660/0.702 GPU 6.816/6.978
+farOnly median/p95 ms (30) CPU 0.038/0.044 GPU 0.763/0.784
+Day 21k 1080 p, near (resident: 3, bytes: 878301952, evicted: 2) far 97 bytes 45169804 draws 5 triangles 557056
+stock median/p95 ms (30) CPU 0.871/0.938 GPU 10.344/11.323
+combined median/p95 ms (30) CPU 0.911/1.047 GPU 11.271/12.114
+Far 32 × 1024 m east, builds 14 peak bytes 47784076 total seconds 0.6549524998990819 max step 0.16396204172633588

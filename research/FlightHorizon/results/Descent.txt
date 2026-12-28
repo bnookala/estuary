@@ -1,0 +1,25 @@
+Clear B789 cabin, seed 93180043, detailed, Apple M3 Max, 1920 × 1080
+Loading Clear10000
+Estuary camera 1920×1080, east 0.0 south -0.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.220224, 3053.0493, 3.7492633), azimuth: 2.888849, tilt: 0.42448628, fov: 66.60864), mapping SIMD4<Float>(1.5212306, 0.051565908, 0.5625, 1.0)
+Clear10000: 0.016899708 seconds through completion, 13.556000078096986 ms single host GPU frame.
+Loading Clear5000
+Estuary camera 1920×1080, east 0.0 south -0.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.220224, 1529.0493, 3.7492633), azimuth: 2.888849, tilt: 0.42448628, fov: 66.60864), mapping SIMD4<Float>(1.5212306, 0.051565908, 0.5625, 1.0)
+Clear5000: 0.022675292 seconds through completion, 20.85562504362315 ms single host GPU frame.
+
+Clear B789 cabin, seed 93180043, combined, Apple M3 Max, 1920 × 1080
+Loading Clear10000
+Horizon 97 45169804 31 966656 0 6.333342753350735e-06
+Estuary camera 1920×1080, east 0.0 south -0.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.220224, 3053.0493, 3.7492633), azimuth: 2.888849, tilt: 0.42448628, fov: 66.60864), mapping SIMD4<Float>(1.5212306, 0.051565908, 0.5625, 1.0)
+Clear10000: 0.019169625 seconds through completion, 15.670291730202734 ms single host GPU frame.
+Loading Clear5000
+Horizon 97 45169804 31 966656 0 6.333342753350735e-06
+Estuary camera 1920×1080, east 0.0 south -0.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.220224, 1529.0493, 3.7492633), azimuth: 2.888849, tilt: 0.42448628, fov: 66.60864), mapping SIMD4<Float>(1.5212306, 0.051565908, 0.5625, 1.0)
+Clear5000: 0.021462667 seconds through completion, 19.581791711971164 ms single host GPU frame.
+
+Clear B789 cabin, seed 93180043, flight, Apple M3 Max, 1920 × 1080
+Loading Clear10000
+Statistics(bases: 9, surveys: 9, cities: 2, evicted: 65, bytes: 19688574) Frame(fadeStart: 24424.395, fadeEnd: 42742.69, depthScale: 5.0, elevation: 61.01436, terrainDraws: 15, triangles: 344714, towers: 65)
+Clear10000: 0.007443 seconds through completion, 5.969541613012552 ms single host GPU frame.
+Loading Clear5000
+Statistics(bases: 9, surveys: 9, cities: 2, evicted: 65, bytes: 19688574) Frame(fadeStart: 12232.3955, fadeEnd: 21406.691, depthScale: 5.0, elevation: 61.01436, terrainDraws: 7, triangles: 230026, towers: 65)
+Clear5000: 0.006420834 seconds through completion, 5.391291691921651 ms single host GPU frame.

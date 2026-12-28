@@ -1,0 +1,8 @@
+[
+  {"id":"Flight-10k","east":-9.220224,"south":3.7492633,"altitude":3053.0493,"yaw":2.888849,"tilt":0.42448628,"fov":66.60864,"seconds":0},
+  {"id":"Flight-5k","east":-9.220224,"south":3.7492633,"altitude":1529.0493,"yaw":2.888849,"tilt":0.42448628,"fov":66.60864,"seconds":0},
+  {"id":"Flight-21k","east":-9.220224,"south":3.7492633,"altitude":6405.849,"yaw":2.888849,"tilt":0.42448628,"fov":66.60864,"seconds":0},
+  {"id":"Flight-35k","east":-9.220224,"south":3.7492633,"altitude":10673.05,"yaw":2.888849,"tilt":0.42448628,"fov":66.60864,"seconds":0},
+  {"id":"Flight-40k","east":-9.220224,"south":3.7492633,"altitude":12192,"yaw":2.888849,"tilt":0.42448628,"fov":66.60864,"seconds":0},
+  {"id":"Day","east":1990.776977,"south":-1896.1770744,"altitude":6405.8335,"yaw":2.2564278,"tilt":0.6334469,"fov":39.876053,"seconds":0}
+]

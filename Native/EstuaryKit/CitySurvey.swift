@@ -185,13 +185,21 @@ struct CitySurvey {
     /// Four passes: early catchment boundaries, the route to the old job
     /// centre, municipal surveys and individual local subdivision.
     init(_ tile:CruiseColumn, _ map:Landscape) {
-        let metro = tile.metro
-        let origin = tile.origin, extent = CruiseColumn.width/2
+        self.init(metro:tile.metro,origin:tile.origin,worldSeed:map.seed,
+                  procedural:tile.procedural,height:map.apronHeight)
+    }
+
+    /// The flight atlas can consume each block as soon as it is surveyed.
+    /// Only the street-level graph needs to retain all of the polygons.
+    init(metro:MetroScale, origin:Point, worldSeed:UInt32, procedural:Bool,
+         height:(Point)->Double, visit:((Block,[Road])->Void)? = nil) {
+        let extent = CruiseColumn.width/2
+        let relief = RegionalRelief(seed:worldSeed)
         let profile = metro.profile, compact = profile==4 || profile==5
         let formal = profile==0 || profile==7
         let pitch = [1960.0,1720,1280,1410,1190,1320,1150,1810,1580][profile]
         let variance = [0.076,0.33,0.44,0.40,0.57,0.38,0.59,0.23,0.26][profile]
-        let seed = planKey(metro.center,map.seed)
+        let seed = planKey(metro.center,worldSeed)
         let q = (origin-metro.center)/pitch
         let reach = (extent+pitch*2.3)/pitch
         func site(_ x:Int,_ z:Int) -> Point {
@@ -199,12 +207,20 @@ struct CitySurvey {
             return metro.center-origin + (Point(Double(x),Double(z))+Point(r.draw()-0.5,r.draw()-0.5)*0.91)*pitch
         }
         let halo = 610.0
-        blocks.reserveCapacity(46000)
-        roads.reserveCapacity(42000)
+        if visit == nil {
+            blocks.reserveCapacity(46000)
+            roads.reserveCapacity(42000)
+        }
         for z in Int(floor(q.y-reach))...Int(ceil(q.y+reach)) {
             for x in Int(floor(q.x-reach))...Int(ceil(q.x+reach)) {
                 let s = site(x,z)
                 if max(abs(s.x),abs(s.y))>extent+pitch*1.65+halo { continue }
+                // The atlas only needs road widths for one estate at a
+                // time. Widths on shared boundaries come from stable keys.
+                if visit != nil {
+                    boundaries.removeAll(keepingCapacity:true)
+                    roads.removeAll(keepingCapacity:true)
+                }
                 let state = planKey(Point(Double(x),Double(z)),seed ^ 0xa61d47c3)
                 var r = Random(state:state)
                 let delta = pitch*2
@@ -242,8 +258,8 @@ struct CitySurvey {
                 // alignment without mirroring that turn across the city.
                 for zone in estates {
                     let c = zone.reduce(Point.zero) { $0+$1.p }/Double(zone.count)
-                    let g = Point(map.apronHeight(c+Point(160,0))-map.apronHeight(c-Point(160,0)),
-                                  map.apronHeight(c+Point(0,160))-map.apronHeight(c-Point(0,160)))/320
+                    let g = Point(height(c+Point(160,0))-height(c-Point(160,0)),
+                                  height(c+Point(0,160))-height(c-Point(0,160)))/320
                     let direction = metro.angle
                     var theta = direction
                     let town = metro.centers.min {
@@ -251,12 +267,12 @@ struct CitySurvey {
                     } ?? metro.center
                     let market = town-origin-c
                     let marketInfluence = fade(6000,1200,simd_length(market))
-                    let charter = tile.procedural ? (formal ? 0.43:0.13) : (formal ? 0.78:0.21)
+                    let charter = procedural ? (formal ? 0.43:0.13) : (formal ? 0.78:0.21)
                     let formalSurvey = r.draw()<charter
-                    let radial = tile.procedural && !formalSurvey && r.draw()<0.13+0.57*marketInfluence
+                    let radial = procedural && !formalSurvey && r.draw()<0.13+0.57*marketInfluence
                     if radial {
                         theta = atan2(market.y,market.x)
-                    } else if tile.procedural && !formalSurvey && r.draw()<0.46 {
+                    } else if procedural && !formalSurvey && r.draw()<0.46 {
                         theta = Self.frontageAngle(zone,direction)
                     } else if !formalSurvey {
                         theta += (field.bearing-direction).remainder(dividingBy:.pi/2)*0.54
@@ -298,9 +314,9 @@ struct CitySurvey {
                         // Separate owners redevelop entire groups of plots
                         // together. Keep their shared frontage straight even
                         // when ownership or lot orientation changes next door.
-                        let renewal = tile.procedural && generation==2 && !formalSurvey
+                        let renewal = procedural && generation==2 && !formalSurvey
                         let campus = renewal && r.draw()<0.16
-                        let narrow = tile.procedural && generation==1 && r.draw()<0.36
+                        let narrow = procedural && generation==1 && r.draw()<0.36
                         let depth = spacing*(campus ? 1.55:narrow ? 0.84:1)
                         let module = stretch*(campus ? 1.31:narrow ? 0.83:1)
                         for piece in main {
@@ -323,7 +339,7 @@ struct CitySurvey {
                                 pieces = crossings(piece,bands,transverse,module,&r)
                             } else {
                                 for band in bands {
-                                    let tilt = formalSurvey ? 0:(r.draw()-0.5)*(tile.procedural ? 0.34:0.15)
+                                    let tilt = formalSurvey ? 0:(r.draw()-0.5)*(procedural ? 0.34:0.15)
                                     let secondary = simd_normalize(transverse+normal*tilt)
                                     pieces += divide(band,secondary,module,6.7,2,&r)
                                 }
@@ -334,16 +350,16 @@ struct CitySurvey {
                                 let landscape = r.draw(), reuse = r.draw()
                                 let center = outline.reduce(Point.zero){$0+$1.p}/Double(outline.count)
                                 if max(abs(center.x),abs(center.y))>extent+halo { continue }
-                                let h = map.apronHeight(center)
+                                let h = height(center)
                                 if h<0 || h>480 { continue }
-                                let grad = Point(map.apronHeight(center+Point(45,0))-map.apronHeight(center-Point(45,0)),
-                                                 map.apronHeight(center+Point(0,45))-map.apronHeight(center-Point(0,45)))/90
+                                let grad = Point(height(center+Point(45,0))-height(center-Point(45,0)),
+                                                 height(center+Point(0,45))-height(center-Point(0,45)))/90
                                 let f = metro.sample(origin+center,elevation:h,slope:simd_length(grad))
                                 if f.density<0.08 { continue }
                                 let wp = origin+center
-                                let estate = map.noise(wp.x/870,wp.y/780)
+                                let estate = relief.noise(wp.x/870,wp.y/780)
                                 let skipped = keep>=fade(0.05,0.51,f.density+0.115*estate)*0.978
-                                if skipped && (!tile.procedural || f.density<0.58 || f.jobs<0.18) { continue }
+                                if skipped && (visit != nil || !procedural || f.density<0.58 || f.jobs<0.18) { continue }
                                 var area = 0.0
                                 for k in outline.indices {
                                     let p = outline[k].p-center, t = outline[(k+1)%outline.count].p-center
@@ -352,12 +368,13 @@ struct CitySurvey {
                                 if area<2300 || outline.indices.contains(where: {
                                     simd_distance_squared(outline[$0].p,outline[($0+1)%outline.count].p)<0.0001
                                 }) { continue }
-                                let grove = map.noise(wp.x/555,wp.y/444+49)
+                                let grove = relief.noise(wp.x/555,wp.y/444+49)
                                 let green = grove>0.72+landscape*0.06 || area<6000
                                 let freight = (estate < -0.51 || f.corridor>0.88 && reuse<0.37) && f.jobs<0.44
                                 let block = Block(outline:outline,seed:blockSeed,era:generation,direction:local,
                                                   field:f,center:center,style:style,park:green,industry:freight)
-                                if !skipped { blocks.append(block) }
+                                if let visit { visit(block,roads) }
+                                else if !skipped { blocks.append(block) }
                                 else if !freight && area<46_000 { vacant.append(block) }
                             }
                         }

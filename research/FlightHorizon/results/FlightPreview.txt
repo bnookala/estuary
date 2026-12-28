@@ -1,0 +1,7 @@
+Flight-10k Frame(fadeStart: 24424.395, fadeEnd: 42742.69, depthScale: 5.0, elevation: 61.01436, terrainDraws: 15, triangles: 344714, towers: 65) Statistics(bases: 9, surveys: 9, cities: 1, evicted: 0, bytes: 14032110)
+Flight-5k Frame(fadeStart: 12232.3955, fadeEnd: 21406.691, depthScale: 5.0, elevation: 61.01436, terrainDraws: 7, triangles: 230026, towers: 65) Statistics(bases: 9, surveys: 9, cities: 1, evicted: 0, bytes: 14032110)
+Flight-21k Frame(fadeStart: 51246.793, fadeEnd: 89681.89, depthScale: 5.0, elevation: 61.01436, terrainDraws: 43, triangles: 414346, towers: 65) Statistics(bases: 45, surveys: 37, cities: 1, evicted: 0, bytes: 22586378)
+Flight-35k Frame(fadeStart: 85000.0, fadeEnd: 149422.7, depthScale: 5.0, elevation: 61.01436, terrainDraws: 96, triangles: 492170, towers: 65) Statistics(bases: 97, surveys: 37, cities: 1, evicted: 0, bytes: 25994250)
+Flight-40k Frame(fadeStart: 85000.0, fadeEnd: 150000.0, depthScale: 5.0, elevation: 61.01436, terrainDraws: 97, triangles: 506506, towers: 65) Statistics(bases: 97, surveys: 37, cities: 1, evicted: 0, bytes: 25994250)
+Day Frame(fadeStart: 51246.668, fadeEnd: 89681.67, depthScale: 5.0, elevation: 58.714542, terrainDraws: 10, triangles: 304584, towers: 148) Statistics(bases: 41, surveys: 37, cities: 3, evicted: 56, bytes: 33634666)
+Verified 6 frames on Apple M3 Max for seed 93180043

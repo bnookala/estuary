@@ -421,6 +421,54 @@ let northFork = variant.creekCamera(seconds: 8)
 
 Use a single-sample colour attachment matching the chosen format and a depth32Float attachment cleared to 1. The renderer draws its own sky and scenery. The host submits the buffer and may composite a cabin or wing in another pass. Supply a custom `WorldCamera(eye:azimuth:tilt:fov:)` for window-seat views. Eye coordinates are metres east, up and south. Azimuth starts at north and increases clockwise in radians. Positive tilt looks down in radians. Vertical field of view is in degrees.
 
+### City level of detail
+
+Both renderers accept [`EstuaryCityDetail`](Native/EstuaryKit/CityDetail.swift) at initialization and through their `cityDetail` property. Change it on the render thread between requests. Each camera can use its own setting. Existing clients default to `.automatic`.
+
+| Policy | `EstuaryRenderer` | `EstuaryFlight` |
+|---|---|---|
+| `.automatic` | Budgets mesh tiers by altitude, zoom and resolution. | Uses the compact city map and skyline. The existing `foregroundLots` option enables a projected-size filter for the finer map. |
+| `.full` | Retains all generated city mesh tiers and prevents the transition to mapped buildings. This can be expensive in a dense city. | Keeps the finest aerial roof, street and skyline detail available inside the city coverage area. |
+| `.adaptive(fullThrough:fadeBy:)` | Tapers small fixtures first, then larger details, then mapped buildings. | Blends fine lot markings into the neighbourhood map. Projected size continues to protect prominent towers at a distance. |
+
+```swift
+// Detailed scene. Keep every city tier through 500 m.
+let renderer = try EstuaryRenderer(scene: scene, cityDetail: .full)
+renderer.cityDetail = try .adaptive(fullThrough: 500, fadeBy: 4_000)
+
+// Aerial scene. A plane at 20,000 ft already has 6,096 m of vertical separation at sea level.
+let aerial = try EstuaryFlight(scene: scene, cityDetail: .adaptive(fullThrough: 7_500, fadeBy: 13_000))
+aerial.cityDetail = .automatic  // Restore the original budget on the next request.
+```
+
+Both distances are measured from the camera in **three dimensions**, in metres. Use finite values with `0 <= fullThrough < fadeBy`. Invalid settings throw `EstuaryCityDetail.ConfigurationError.invalidDistanceRange`. In the detailed renderer the three additive mesh tiers and the final transition to mapped buildings each take a quarter of the interval. Colour and shadow passes evaluate each instance origin, even for objects in the same draw. Skyline geometry and buildings without a coverage map remain visible. Filtering, frustum culling, the shadow-map budget, independent woodland and traffic limits, and the outer visibility fades still apply.
+
+Full quality is specific to the renderer. Choose `EstuaryRenderer` for individual 3D buildings and street fixtures. Its policy changes what gets drawn from resident tiles. `EstuaryFlight` keeps representative aerial footprints and sparse skyline shapes. It streams finer maps in the background and releases them on the next request when the policy or camera no longer needs them. Terrain, existing city maps and towers remain available during the change. Use `prepare` after changing settings for a fully settled offline frame. The normal city fade still ends at 15.4 km horizontally in Flight, and detailed Cruise still ends at 13.8 km.
+
+### High-altitude flight
+
+For procedural flights at 21,000–40,000 ft, create [EstuaryFlight](Native/EstuaryKit/EstuaryFlight.swift) with the cruise scene. It owns a bounded stream of curved terrain, filtered city maps and sparse towers. It needs no street-level tiles. If switching from a detailed stream, call `stream.suspend()` to drop its cache. Releasing the detailed renderer also frees its shadow texture. Use the detailed renderer for close approaches, individual buildings, ground traffic and street routing.
+
+```swift
+let flight = try EstuaryFlight(scene: scene, output: .daylight, maximumRange: 150_000)
+try flight.prefetch(east: startEast, south: startSouth, velocity: velocity, camera: camera)
+
+// Each frame. Hold the last drawable during a cold start or long seek.
+if let frame = try flight.encode(command: commandBuffer, target: renderPass,
+                                  east: eastMetres, south: southMetres,
+                                  velocity: velocity, camera: camera) {
+    // frame.elevation gives approximate ground or water height under the eye.
+    commandBuffer.present(drawable)
+    commandBuffer.commit()
+}
+```
+
+With `.automatic`, pass `foregroundLots: true` to draw finer roads, roof footprints and shade near the aircraft. This optional map adds up to 4 MiB plus a 4 KiB page table per developed tile before Metal alignment. Its contribution tapers over 6–12 km horizontally and 9–18 m per pixel. [Matched 20,000 ft measurements](research/FlightHorizon/Optimization.md#foreground-and-weather) compare memory, scenery and host GPU time.
+
+The same single-sample colour and D32 target formats apply. Flight clears its own depth to zero. Forward metres equal `frame.depthScale / depth` for positive depth. Use `.surface` for a compositor that needs lit RGB before haze and an approximate emission mask in alpha. Store both attachments, apply weather and the horizontal `frame.fadeStart...frame.fadeEnd` once, and treat zero depth as no surface. The range is based on camera altitude above datum, capped by `maximumRange` (20–150 km). `flight.statistics.bytes` counts resident tile products and shared indices. `flight.suspend()` releases tile products. Use the blocking `prepare` only for offline renders.
+
+Set `ESTUARY_AERIAL=1` when running the Mac viewer to start at 35,000 ft. Descending below 5,200 m switches to the detailed stream. Climbing back to 6,000 m returns to the aerial view. These are discrete handoffs and a cold stream can take time to load. [Flight measurements and replay instructions](research/FlightHorizon/Optimization.md) cover the memory breakdown, detail transitions, limitations and benchmark commands.
+
 This project is separate from Window Seat. The package exposes a renderer and a local coordinate system. Connecting it to a flight mode, placing the camera relative to the cabin and testing performance on target devices are host work. There is no tvOS app in the project.
 
 ```sh

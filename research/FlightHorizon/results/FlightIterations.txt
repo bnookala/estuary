@@ -1,0 +1,13 @@
+Early single-surface prototype. Read FlightBench.txt for the final measurement. The early benchmark shared a descriptor with a reversed depth clear, so only use the flight cache and geometry counts here.
+Opening 21k 1920×1080 shared target bytes 16973824
+Flight fully prepared seconds 1.9576758333714679 resident Statistics(bases: 45, surveys: 37, cities: 4, evicted: 0, bytes: 40167932)
+Flight terrain draws 15 triangles 837134 towers 155 fade end m 89681.89
+Opening 35k 1920×1080 shared target bytes 16973824
+Flight fully prepared seconds 0.06914104172028601 resident Statistics(bases: 97, surveys: 37, cities: 4, evicted: 0, bytes: 43575804)
+Flight terrain draws 31 triangles 968206 towers 155 fade end m 149422.7
+Opening 35k 1280×720 shared target bytes 7995392
+Flight fully prepared seconds 1.7458340153098106e-05 resident Statistics(bases: 97, surveys: 37, cities: 4, evicted: 0, bytes: 43575804)
+Flight terrain draws 31 triangles 476686 towers 155 fade end m 149422.7
+Day 21k 1920×1080 shared target bytes 16973824
+Flight fully prepared seconds 0.1634883750230074 resident Statistics(bases: 41, surveys: 37, cities: 4, evicted: 57, bytes: 39905980)
+Flight terrain draws 5 triangles 558536 towers 148 fade end m 89681.67

@@ -1,6 +1,6 @@
 #include <metal_stdlib>
 using namespace metal;
-struct Camera { float4 eye, right, up, forward, shadow, pattern, atlas; };
+struct Camera { float4 eye, right, up, forward, shadow, pattern, atlas, cityLOD; };
 struct Instance { float4 origin, size, tint, skew; };
 struct Vertex { packed_float3 point, normal; float slot; };
 struct Varying {
@@ -56,10 +56,12 @@ float3 place(float3 p,Instance obj) {
     v.xz=turn(v.xz,obj.origin.w);
     return v+obj.origin.xyz;
 }
-// Coverage and geometry both use horizontal range in the local square.
-// Full haze is at 13.8 km. Skyline instances never enter this transition.
-float proxyMix(float2 delta,constant Camera& cam) {
-    return smoothstep(cam.forward.w-1850.,cam.forward.w,length(delta));
+// Keep the terrain coverage and both vertex passes on the same ramp.
+// Automatic uses the original horizontal range. Custom bands use slant.
+float proxyMix(float3 delta,constant Camera& cam) {
+    if(cam.cityLOD.y<0.) return 0.;
+    if(cam.cityLOD.y>0.) return smoothstep(cam.cityLOD.x,cam.cityLOD.y,length(delta));
+    return smoothstep(cam.forward.w-1850.,cam.forward.w,length(delta.xz));
 }
 // Both passes spin the swept disc about its hub. Larger rotors turn
 // more slowly at the same tip speed. Phase stays fixed to the site.
@@ -72,7 +74,7 @@ float3 cityPlace(float3 pt,Instance obj,constant Camera& cam) {
         pt.xy=turn(pt.xy-hub,rotorAngle(obj,cam))+hub;
     }
     if(cam.forward.w>0. && obj.tint.w==8.) {
-        float keep=1.-proxyMix(obj.origin.xz-cam.eye.xz,cam);
+        float keep=1.-proxyMix(obj.origin.xyz-cam.eye.xyz,cam);
         if(obj.size.w==42. || obj.size.w==43.) {
             // Keep adjoining endpoints fixed as coverage replaces the lane.
             obj.size.x*=keep;
@@ -82,7 +84,12 @@ float3 cityPlace(float3 pt,Instance obj,constant Camera& cam) {
             obj.size.y*=keep;
         }
     }
-    return place(pt,obj);
+    float3 placed=place(pt,obj);
+    if(cam.cityLOD.w>0.) {
+        float t=smoothstep(cam.cityLOD.z,cam.cityLOD.w,length(obj.origin.xyz-cam.eye.xyz));
+        placed=mix(placed,obj.origin.xyz,t);
+    }
+    return placed;
 }
 float3 lightSpace(float3 p,constant Camera& cam) {
     float3 r=normalize(cross(float3(0,1,0),sun)),u=cross(sun,r);
@@ -488,10 +495,14 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     float3 p=v.p,n=normalize(v.n),c=v.color,rel=p-cam.eye.xyz;
     float dist=length(rel);
     float3 ray=rel/dist;
-    float3 st=lightSpace(p+n*cam.shadow.w*.00043+sun*cam.shadow.w*.00057,cam);
-    constexpr sampler ss(filter::linear,compare_func::less_equal,address::clamp_to_edge);
-    float lit=shadow.sample_compare(ss,st.xy*float2(.5,-.5)+.5,st.z);
-    lit=mix(lit,1.,smoothstep(.86,1.,max(abs(st.x),abs(st.y))));
+    float lit=1.;
+    if (!is_null_texture(shadow)) {
+        float3 st=lightSpace(p+n*cam.shadow.w*.00043+sun*cam.shadow.w*.00057,cam);
+        constexpr sampler ss(filter::linear,compare_func::less_equal,address::clamp_to_edge);
+        lit=shadow.sample_compare(ss,st.xy*float2(.5,-.5)+.5,st.z);
+        lit=mix(lit,1.,smoothstep(.86,1.,max(abs(st.x),abs(st.y))));
+        lit=mix(lit,1.,saturate(-cam.up.w));
+    }
     float streaming=abs(cam.pattern.w);
     if(streaming>.5) p.xz=p.xz*cam.pattern.zw+cam.pattern.xy;
     float coarse=noise2(p.xz/113.)-.5,grain=noise2(p.xz/9.)-.5;
@@ -625,7 +636,7 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float cut=.019*cos(dot(p.xz,float2(.078,.198)));
         c=mix(c,float3(.327,.417,.212)+.096*coarse+.095*grain+cut,grass);
         if(cam.forward.w>0. && grass<1. && p.y>0.) {
-            float proxy=proxyMix(rel.xz,cam);
+            float proxy=proxyMix(rel,cam);
             if(proxy>0.) {
                 float4 city=citySample(v.p.xz,cam,coverageMap);
                 // Ground below the airport, water and unoccupied blocks
