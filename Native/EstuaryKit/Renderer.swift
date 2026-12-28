@@ -51,7 +51,7 @@ public final class EstuaryRenderer {
 
     public func encode(command: MTLCommandBuffer, target: MTLRenderPassDescriptor,
                 camera: WorldCamera, seconds: Float) throws {
-        guard !scene.cruiseOnly else { throw WorldError.invalidScene }
+        guard !scene.cruiseOnly || !scene.directory.draws.isEmpty else { throw WorldError.invalidScene }
         try render(command,target,camera,seconds,[],.zero)
     }
 
@@ -88,18 +88,43 @@ public final class EstuaryRenderer {
         return true
     }
 
+    /// A reference model owns only its instances. Camera moves reuse them
+    /// and design changes reuse the scene's geometry, pipelines and sun map.
+    struct Exhibit {
+        fileprivate let directory: Directory
+        fileprivate let instances: MTLBuffer
+        fileprivate let radius: Float
+    }
+
+    func exhibit(_ kit:CivicBatch, radius:Float) throws -> Exhibit {
+        var directory = scene.directory, data = Data()
+        directory.draws = []
+        kit.write(to:&data,directory:&directory)
+        guard scene.cruiseOnly, !data.isEmpty,
+              directory.draws.allSatisfy({ directory.meshes[$0.mesh] != nil }) else { throw WorldError.invalidScene }
+        guard let gpu = data.withUnsafeBytes({ raw in
+            scene.buffer.device.makeBuffer(bytes:raw.baseAddress!,length:raw.count,options:.storageModeShared)
+        }) else { throw WorldError.allocationFailed }
+        return Exhibit(directory:directory,instances:gpu,radius:radius)
+    }
+
+    func encode(_ exhibit:Exhibit, command:MTLCommandBuffer,target:MTLRenderPassDescriptor,
+                camera:WorldCamera) throws {
+        try render(command,target,camera,11,[],.zero,exhibit:exhibit)
+    }
+
     private func render(_ command: MTLCommandBuffer,_ target: MTLRenderPassDescriptor,
-                        _ camera: WorldCamera,_ seconds: Float,_ tiles: [CruiseTile],_ origin: Point) throws {
+                        _ camera: WorldCamera,_ seconds: Float,_ tiles: [CruiseTile],_ origin: Point, exhibit:Exhibit? = nil) throws {
         guard let color = target.colorAttachments[0].texture else { throw WorldError.renderFailed }
         let d = scene.directory, source = scene.buffer
         let eye = camera.eye, look = camera.forward
         let scale = 1 / tan(camera.fov * .pi / 360)
         let aspect = Float(color.width) / Float(color.height)
         let distance = min(1900, max(150, eye.y * 1.32))
-        let center = eye + look * distance
-        let radius = min(4100, max(480, distance * 1.89))
+        let center = exhibit == nil ? eye + look * distance:.zero
+        let radius = exhibit?.radius ?? min(4100, max(480, distance * 1.89))
         var u = Uniforms(eye: Vector(eye, seconds), right: Vector(camera.right * scale / aspect, 0),
-                         up: Vector(simd_cross(camera.right,look) * scale,0), forward: Vector(look,0),
+                         up: Vector(simd_cross(camera.right,look) * scale,exhibit == nil ? 0:1), forward: Vector(look,0),
                          shadow: Vector(center, radius),pattern: Vector(0,0,1,0))
         // Keep silhouettes at the horizon. Budget small fixtures by
         // projected size, accounting for zoom, resolution and altitude.
@@ -198,7 +223,8 @@ public final class EstuaryRenderer {
             }
             if tiles.isEmpty {
                 localEye = eye
-                region(d,source)
+                if let exhibit { region(exhibit.directory,exhibit.instances) }
+                else { region(d,source) }
             } else {
                 for tile in tiles {
                     var local = u

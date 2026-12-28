@@ -45,6 +45,8 @@ final class Settlements {
     private var railway = RegionalRail()
     private var crossings = RailCrossings()
     private var publicSpaces = [PublicSpace]()
+    private var facilities = [FacilitySite]()
+    private var amenities = CivicBatch()
     private var portSeed: UInt32 = 0
     private var outskirtsEdges = [(Directory.Stop,[RoadEdge])]()
     private var planSeed: UInt32 { s.i==0 ? portSeed:(map.cruise?.seed ?? map.seed) ^ UInt32(s.i*21859) }
@@ -86,12 +88,13 @@ final class Settlements {
     private func color(_ a: [Int]) -> Int { a[Int(rand()*Double(a.count))] }
     private func part(_ mesh: String,_ p: Point,_ y: Double,_ w: Double,_ h: Double,_ d: Double,
                       _ tint: Int,_ kind: Int = 0,_ level: Int = 0,_ angle: Double = 0,
-                      _ rise: Double = 0,_ left: Double = 0,_ right: Double = 0,_ cross: Double = 0,party: Int = 0) {
+                      _ rise: Double = 0,_ left: Double = 0,_ right: Double = 0,_ cross: Double = 0,party: Int = 0,wall:SIMD2<Float>? = nil) {
         let tile = Tile(mesh:mesh,i:Int(floor(p.x/1024)),j:Int(floor(p.y/1024)),level:level)
         if batches[tile] == nil { order.append(tile) }
         let c = SIMD3<Float>(Float(tint >> 16),Float((tint >> 8)&255),Float(tint&255))/255
         let data: [Float] = [Float(p.x),Float(y),Float(p.y),Float(angle),Float(w),Float(h),Float(d),Float(kind),
-                             c.x,c.y,c.z,party==0 ? Float(planKey(p,UInt32(kind)))/4294967296:-Float(party),Float(left),Float(right),Float(rise),Float(cross)]
+                             c.x,c.y,c.z,party==0 ? Float(planKey(p,UInt32(kind)))/4294967296:-Float(party),
+                             wall?.x ?? Float(left),wall?.y ?? Float(right),Float(rise),Float(cross)]
         batches[tile,default:[]].append(contentsOf:data)
     }
     private func line(_ a: Point,_ b: Point,_ w: Double,_ y: Double,_ end: Double,_ tint: Int,
@@ -259,9 +262,22 @@ final class Settlements {
         }
     }
 
+    /// Repeat a finish across inherited frontages. Later work can take
+    /// its own finish without consuming a street or floor allocation draw.
+    private func roofFinish(_ key:UInt32) -> Int {
+        let index = Int((key>>8)%4)
+        if snow { return [0xe2e7e5,0xc8d4d8,0x657987,0xdce5ea][index] }
+        if sand { return [0xe2c29e,0xc69874,0xedd6af,0xd1ad87][index] }
+        if steep || s.geo=="islands" || s.geo=="beach" || id=="boulevard_cuts" {
+            return [0xc16d4a,0x934a39,0xab6041,0x97614f][index]
+        }
+        return [0x495e70,0x9c5642,0x846657,0x487568][index]
+    }
+
     @discardableResult
     private func house(_ p: Point,_ angle: Double,_ w: Double,_ d: Double,_ proposedFloors: Int,
-                       _ style: String,_ step: Double = 0,_ tint: Int? = nil,party: Int = 0,history: FrontageHistory? = nil) -> Double {
+                       _ style: String,_ step: Double = 0,_ tint: Int? = nil,party: Int = 0,history: FrontageHistory? = nil,
+                       kerb:Point? = nil) -> Double {
         let saved = state
         state = planKey(p,planSeed)
         defer { state = saved }
@@ -291,12 +307,51 @@ final class Settlements {
         let streetColor = mill ? [0x9a5842,0xae6e51,0x875441,0xb48166][batch]:
             traditional ? [0xab7157,0xc18867,0xc6a581,0xdcbfa2][batch]:walls[batch]
         let repeatFinish = history != nil && !tower && style != "industry" && rand()<0.71
-        let facade = tint ?? (repeatFinish ? streetColor:color(traditional ? [0xaa7357,0xc18867,0xc6a581,0xdcbfa2,0xe0d0bb]:walls))
+        let inherited = tint ?? (repeatFinish ? streetColor:color(traditional ? [0xaa7357,0xc18867,0xc6a581,0xdcbfa2,0xe0d0bb]:walls))
+        let program: BuildingUse
+        switch style {
+        case "gable","hip": program = .house
+        case "tower","office": program = .office
+        case "shop","podium","arcade": program = .shop
+        case "row": program = .townhouse
+        case "industry": program = .workshop
+        case "school": program = .school
+        default: program = .apartment
+        }
+        let coast = ["islands","beach","coast"].contains(s.geo)
+        let district: Neighborhood = mill || style=="industry" ? .industrial:traditional ? .oldTown:
+            coast ? .waterfront:tower || floors>=7 ? .downtown:home ? .garden:.residential
+        let skin = FacadeStyle.make(use:program,neighborhood:district,seed:planKey(p,planSeed),
+                                    streetSeed:history?.run)
+        let facade = tint != nil || repeatFinish || sand ? inherited:skin.color.rgb
+        let separateDoors = history?.division != nil && !home && !mill
+        let relief = !separateDoors && step==0 && w>5 && !tower && !mill && style != "arcade"
+        let street = skin.encoded(positiveZ:true,door:!separateDoors && step==0,rails:!relief)
+        let upperWall = skin.encoded(positiveZ:true,door:false)
+        let roofKey = planKey(p,planSeed ^ 0x5995e209)
+        let finish = roofFinish(repeatFinish ? (history?.run ?? roofKey):roofKey)
         let h = Double(floors)*(tower ? 3.5:3.19)
         let pad = foundation(p,angle,w,d)
         let y = pad.high+step
         let kind = style=="industry" ? 13:tower ? 2:home ? 12:id=="lane_grid" || traditional ? 1:19
         if step==0 { part("block",p,pad.low,w+0.26,y-pad.low,d+0.26,0x968e82,6,0,angle) }
+        if home && history != nil && w>=6 && d>=7 && state%3 != 0 {
+            // Replacing an individual roof still consumes the original
+            // paint draw, preserving the house plan and garage position.
+            let roof = snow || rand()<0.82 ? finish:roofFinish(roofKey)
+            let model = SiteModel.house(width:w,depth:d,seed:state,height:h+2.1,roof:roof,wall:facade,snow:snow,style:skin)
+            model.emit(to:&amenities,center:p,yaw:angle-Double.pi,datum:y)
+            if let kerb {
+                let front = offset(p,angle,0,d/2)
+                let axis = Point(-cos(angle),-sin(angle))
+                fittedStrip(kerb,front+axis*model.entryX,1.65,0.16,light,6)
+                if let x = model.garageX {
+                    fittedStrip(kerb+axis*x,front+axis*x,3.2,0.17,light,6)
+                }
+            }
+            return h
+        }
+        if let kerb { fittedStrip(kerb,offset(p,angle,0,d/2),1.65,0.16,light,6) }
         let pitched = home || (!mill && !sand && (style=="row" || style=="shop") && floors<=4 &&
                                rand()<(snow ? 0.93:traditional ? 0.73:0.42))
         var cap = p, width = w, depth = d, terrace = h
@@ -305,60 +360,87 @@ final class Settlements {
             // Each mass sits on the one below with the same floor datum.
             let plinth = Double(min(5,2+Int(4*rand())))*3.5
             let stone = color([0xb9a997,0xbcc1be,0x929a9c,0xd1c9b4,0xa48672])
-            part("block",p,y,w,plinth,d,stone,19,0,angle,party:party)
+            part("block",p,y,w,plinth,d,stone,19,0,angle,party:party,wall:street)
             part("block",p,y+plinth-0.52,w+0.43,0.52,d+0.45,linen,6,0,angle)
             width = w*(0.68+0.24*rand())
             depth = d*(0.66+0.21*rand())
             cap = offset(p,angle,(w-width)*(rand()-0.5)*0.74,-(d-depth)*0.21)
             let crown = floors>=17 && rand()<0.63 ? Double(2+Int(rand()*4))*3.5:0
             let glass = rand()<0.54 ? 2:40
-            part("block",cap,y+plinth,width,h-plinth-crown,depth,facade,glass,0,angle)
+            part("block",cap,y+plinth,width,h-plinth-crown,depth,facade,glass,0,angle,wall:upperWall)
             if crown>0 {
                 width *= 0.81
                 depth *= 0.77
-                part("block",cap,y+h-crown,width,crown,depth,facade,glass,0,angle)
+                part("block",cap,y+h-crown,width,crown,depth,facade,glass,0,angle,wall:upperWall)
             }
         } else if history?.division != nil && !pitched && floors >= 5 {
             // Keep the old street wall below a later recessed addition.
             let podium = Double(min(4,floors-2))*3.19
             terrace = podium
-            part("block",p,y,w,podium,d,streetColor,1,0,angle,party:party)
+            part("block",p,y,w,podium,d,streetColor,1,0,angle,party:party,wall:street)
             part("block",p,y+podium-0.4,w+0.35,0.4,d+0.35,linen,6,0,angle)
             depth = d*0.74
             width = w*0.89
             cap = offset(p,angle,0,-d*0.09)
-            part("block",cap,y+podium,width,h-podium,depth,facade,kind,0,angle)
+            part("block",cap,y+podium,width,h-podium,depth,facade,kind,0,angle,wall:upperWall)
         } else {
-            part("block",p,y,w,h,d,facade,kind,0,angle,party:home ? 0:party)
+            part("block",p,y,w,h,d,facade,kind,0,angle,party:home ? 0:party,wall:street)
         }
+        // Roofs on later additions follow the recessed wall above the
+        // podium. Reserve school and tower decks for the bell and plant.
+        let deckWidth = width+(party==0 ? 0.42:0)
+        let available = !tower && !mill && style != "school" && min(width,depth)>=9
         if mill && !tower && history?.retained == true {
             // Daylight roof and the occasional surviving boiler stack.
-            part("sawtooth",p,y+h,w,3.3,d,0x76665c,3,0,angle)
+            part("sawtooth",p,y+h,w,3.3,d,finish,3,0,angle)
             if rand()<0.14 {
                 let chimney = offset(p,angle,-0.31*w,-0.24*d)
                 part("drum",chimney,y+h,2.6,14,2.6,0x8d4d36,1,0,angle)
                 part("drum",chimney,y+h+14,2.95,0.7,2.95,iron,0,0,angle)
             }
+        } else if style=="industry" {
+            // A single roof system per workshop. Divide the entire span
+            // into parallel bays, with their ridges running into the lot.
+            if roofKey%4==0 && min(w,d)>=12 {
+                let roof = SiteModel.roof(width:w,depth:d,seed:roofKey,form:.monitor,color:finish,limit:3)
+                roof.emit(to:&amenities,center:p,yaw:angle,datum:y+h)
+            } else {
+                let bays = max(1,Int((w/10).rounded())), span = w/Double(bays)
+                let form: RoofForm = roofKey%4==1 ? .barrel:.gable
+                let rise = form.rise(span:span,limit:2.6,seed:roofKey)
+                for j in 0..<bays {
+                    let x = (Double(j)+0.5)*span-w/2
+                    part(form.rawValue,offset(p,angle,x,0),y+h,d,rise,span,finish,3,0,angle + .pi/2)
+                }
+            }
         } else if pitched {
-            let warm = steep || s.geo=="islands" || s.geo=="beach" || id=="boulevard_cuts"
-            let roof = snow && rand()<0.63 ? 0xe2e7e5:warm ? color([0xc16d4a,0x934a39,0xb45b42]):
-                (repeatFinish ? [0x4e5156,0x754f43,0x746964,0x455465][history?.roof ?? 0]:
-                 color([0x555452,0x6a5352,0x82726b,0x4c5762,0x894f38,0x505257]))
-            let form = home ? style:rand()<0.62 ? "gable":"hip"
             if let seam = history?.division, !home && abs(seam)<w/2-4 {
                 for (a,b) in [(-w/2,seam),(seam,w/2)] {
                     let q = offset(p,angle,(a+b)/2,0)
-                    part("gable",q,y+h,b-a,min(3.8,(b-a)*0.29),d+0.7,roof,3,0,angle)
+                    part("gable",q,y+h,d+0.7,min(3.8,(b-a)*0.29),b-a,finish,3,0,angle + .pi/2)
                 }
             } else {
-                part(form,p,y+h,w+0.64,min(snow ? 4.8:3.8,w*0.27),d+0.73,roof,3,0,angle)
+                let form: RoofForm
+                if home { form = style=="hip" ? .hip:.gable }
+                else if traditional && roofKey%3==0 { form = .mansard }
+                else { form = roofKey%5<3 ? .gable:.hip }
+                let rise = form.rise(span:d,limit:min(snow ? 4.8:3.8,w*0.27),seed:roofKey)
+                part(form.rawValue,p,y+h,party==0 ? w+0.64:w,rise,d+0.73,finish,3,0,angle)
             }
             if rand()<0.61 { part("block",offset(p,angle,w/4,d*0.17),y+h,1,3.8,1.26,0x965f4e,1,1,angle) }
+        } else if available && floors<=8 && roofKey%10<4 {
+            let form: RoofForm
+            if snow { form = .gable }
+            else if sand || roofKey%10==0 { form = .solar }
+            else if floors>=4 && roofKey%10==1 { form = .garden }
+            else { form = traditional || floors>=4 ? .mansard:.hip }
+            let roof = SiteModel.roof(width:width,depth:depth,seed:roofKey,form:form,color:finish,limit:3.4)
+            roof.emit(to:&amenities,center:cap,yaw:angle,datum:y+h)
         } else {
-            let membrane = color([0x837f75,0x746f66,0xa99e90,0xa19f96,0xbab9ae,0x8e8b84])
+            let membrane = color([0x716555,0x566a77,0xb59e81,0x9f9185,0xc5bbac,0x627d75])
             let roof = snow ? 0xe4e9e8:sand ? 0xdfbd93:membrane
-            part("block",cap,y+h,width+0.42,0.47,depth+0.42,roof,6,0,angle)
-            if width>8 && depth>8 && style != "industry" {
+            part("block",cap,y+h,deckWidth,0.47,depth+0.42,roof,6,0,angle)
+            if width>8 && depth>8 {
                 let r = rand()
                 let plant = offset(cap,angle,-0.16*width,0.11*depth)
                 if r<0.17 && !snow {
@@ -390,21 +472,15 @@ final class Settlements {
                     part("lobby",offset(shop,angle,0,0.65),y,min(3,b-a-0.7),2.9,1.45,linen,0,2,angle)
                 }
             }
-        } else if style=="shop" || style=="podium" {
-            part("block",front(0.12),y,w-0.23,3.2,0.36,0x4d6a71,14,1,angle)
-            part("awning",front(1.2),y+2.9,w*0.85,0.76,2.2,color([0x28746f,0xb45232,0xd99f46]),0,2,angle)
         } else if style=="arcade" {
             part("arcade",front(1.4),y,w,4.3,2.6,facade,0,1,angle)
+        } else if relief {
+            let run = style=="shop" || style=="podium" ? 2.25:1.55
+            var detail = SiteModel(width:w,depth:run*2,seed:skin.seed)
+            detail.frontage(skin,x:0,z:0,width:w,height:terrace,projection:run,sparse:true)
+            detail.emit(to:&amenities,center:front(0),yaw:angle + .pi,datum:y,minimumLevel:1)
         } else if step==0 && w>5 {
-            part(home ? "porch":"lobby",front(0.75),y,min(4.2,w*0.55),2.98,1.55,linen,0,2,angle)
-        }
-        if style=="slab" || (steep && !tower) || (tower && s.geo=="coast" && floors<9) {
-            for j in stride(from:2,to:floors,by:tower ? 3:2) {
-                let level = Double(j)*(tower ? 3.5:3.19)
-                let upper = level>=terrace
-                let at = upper ? offset(cap,angle,0,depth/2+0.83):front(0.83)
-                part("balustrade",at,y+level,(upper ? width:w)*0.82,1.8,1.7,linen,0,1,angle)
-            }
+            part("lobby",front(0.75),y,min(4.2,w*0.55),2.98,1.55,skin.trim,0,2,angle)
         }
         return h
     }
@@ -1139,7 +1215,7 @@ final class Settlements {
             crossings.road(edge.a,edge.b,map.ground(edge.a),map.ground(edge.b),edge.form.width)
         }
         for (a,b) in portGround.lanes { crossings.road(a,b,0.2,0.2,7) }
-        railway = RegionalRail(map:map,roads:crossings,plots:pending,parks:publicSpaces,
+        railway = RegionalRail(map:map,roads:crossings,plots:pending,parks:publicSpaces + facilities.map(\.pad),
                                occupied:addresses,port:portGround,streets:roads,localStops:localStops)
         let saved = s
         if !pendingPavement.isEmpty {
@@ -1213,7 +1289,7 @@ final class Settlements {
             }
         }
         for address in addresses { rightOfWay.reserve(address.point,14) }
-        for site in publicSpaces {
+        for site in publicSpaces + facilities.map(\.pad) {
             for x in stride(from:-site.width/2,through:site.width/2,by:12) {
                 for z in stride(from:-site.depth/2,through:site.depth/2,by:12) {
                     rightOfWay.reserve(site.point(x,z),13)
@@ -1255,13 +1331,18 @@ final class Settlements {
 
     private func flush(to bytes: inout Data,directory d: inout Directory) throws {
         guard validGrades else { throw WorldError.invalidScene }
-        var civic = CivicBatch()
+        for site in facilities {
+            let stop = map.sites[site.pad.town!]
+            site.emit(to:&amenities,ground:stop.elevation)
+        }
+        d.facilities += facilities
         for site in publicSpaces {
             let stop = map.sites[site.town!]
-            site.emit(to:&civic,ground:{ stop.elevation($0) },blocked:{ _ in false })
+            site.emit(to:&amenities,ground:{ stop.elevation($0) },blocked:{ _ in false })
         }
         d.publicSpaces += publicSpaces
-        civic.write(to:&bytes,directory:&d)
+        amenities.write(to:&bytes,directory:&d)
+        amenities = CivicBatch()
         for tile in order {
             guard var values = batches[tile], d.meshes[tile.mesh] != nil else { throw WorldError.invalidScene }
             // Some shelter belts and woodlots predate the survey.
@@ -1780,11 +1861,35 @@ private extension Settlements {
             scores.append((index,c,score,s.i==0 ? 365:280+86*profile.mass))
         }
         let selected = PublicSpace.winners(scores)
+        // A second, sparser competition uses the other eligible blocks.
+        // Retain historic port blocks with a specialist use.
+        var options = [Int:FacilitySite](), bids = [(Int,Point,Double,Double)]()
+        for (index,c,_,_) in scores where !selected.contains(index) {
+            guard let pad = proposed[index], pad.seed%3==0 else { continue }
+            let field = district.evaluate(c)
+            let curbs = faces[index].sides.filter { $0.form.tier.frontage }.map {
+                PublicSpace.Edge(a:$0.a,b:$0.b,margin:$0.form.width/2)
+            }
+            if let airport = map.airport {
+                let q = simd_abs(airport.local(c))
+                if q.y<1360 && q.x<7240 { continue }
+            }
+            guard let option = FacilitySite.fit(pad,streets:curbs,jobs:field.activity,density:field.cover,
+                transit:0,industry:false,ground:s.elevation,blocked:{ self.map.isWet($0) }) else { continue }
+            let score = Double(pad.seed)/4294967296+min(0.72,pad.width*pad.depth/14000)
+            bids.append((index,c,score,460-92*profile.mass))
+            options[index] = option
+        }
+        let services = PublicSpace.winners(bids)
         var count = 0
         for (index,face) in faces.enumerated() {
             let record = port?[face.indices.sorted()]?.first
             if port != nil && record==nil { continue }
             count += 1
+            if services.contains(index), let site = options[index] {
+                facilities.append(site)
+                continue
+            }
             if selected.contains(index), let site = proposed[index] {
                 publicSpaces.append(site)
                 continue
@@ -2041,21 +2146,27 @@ private extension Settlements {
             works ? 0x827e71:color([0x9e9888,0xb2a896,0x9e9a91,0xb7aa95])
         groundPlate(yard,lot.width,lot.depth,angle,tint,lawn ? 4:38,0.091)
         let kerb = gate+normal*(lot.edge.form.width/2)
-        fittedStrip(kerb,front,works ? 6:lawn ? 1.65:3.3,0.16,light,6)
-        house(p,angle,w,depth,floors,style,party:plan.party,history:plan.history)
+        if !detached { fittedStrip(kerb,front,works ? 6:lawn ? 1.65:3.3,0.16,light,6) }
+        house(p,angle,w,depth,floors,style,party:plan.party,history:plan.history,kerb:detached ? kerb:nil)
         if civic {
             let level = foundation(p,angle,w,depth).high+Double(floors)*3.19+0.53
             part("block",p,level,4,4.2,4,0xcba975,1,0,angle)
             part("spire",p,level+4.2,4.1,7,4.1,0x536b63,0,0,angle)
         }
-        if works {
-            for j in 0..<Int(w/9) {
-                let x = -w/2+4.5+Double(j)*9
-                part("gable",offset(p,angle,x,0),foundation(p,angle,w,depth).high+0.51+Double(floors)*3.19,
-                     8.9,2.6,depth,0x969ca0,3,0,angle)
+        let rear = min(22,lot.depth-setback-depth-0.5)
+        let garden = p+normal*((depth+rear)/2+0.25)
+        func gardenClear() -> Bool {
+            let x = lot.axis*lot.width/2, z = normal*rear/2
+            return [garden,garden-x-z,garden+x-z,garden+x+z,garden-x+z].allSatisfy {
+                !railway.near($0) && !map.isWet($0)
             }
         }
-        if lot.depth-setback-depth>5 {
+        if detached && rear>=5.5 && lot.width>=8 && !snow && lot.key%4 != 0 && gardenClear() {
+            let slope = s.streetSlope(garden)
+            let yard = SiteModel.yard(width:min(28,lot.width-0.6),depth:rear,seed:lot.key)
+            yard.emit(to:&amenities,center:garden,yaw:angle-Double.pi,datum:s.elevation(garden)+0.1,
+                      gradeX:simd_dot(slope,lot.axis),gradeZ:simd_dot(slope,normal),minimumLevel:1)
+        } else if lot.depth-setback-depth>5 {
             let back = gate+normal*(lot.rear-2.7)
             if !works && rand()<0.84 {
                 for k in 0..<max(1,Int(w/6)) {

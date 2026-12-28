@@ -81,6 +81,9 @@ struct Directory: Decodable {
     var waterfront: Waterfront.Summary? = nil
     var inlandWater: InlandWater? = nil
     var publicSpaces = [PublicSpace]()
+    var facilities = [FacilitySite]()
+    var turbines = [WindSite]()
+    var barrages = [BarrageSurvey]()
     var draws: [Batch]
     var tracks: [Track]
     var stops: [Stop]
@@ -149,6 +152,9 @@ extension Directory {
         AirportPlan.installMeshes(to:&bytes,directory:&dir)
         RegionalRail.installMeshes(to:&bytes,directory:&dir)
         UrbanFabric.installMeshes(to:&bytes,directory:&dir)
+        SiteModel.installRoofMeshes(to:&bytes,directory:&dir)
+        SiteModel.installFacadeMeshes(to:&bytes,directory:&dir)
+        SiteModel.installWindMeshes(to:&bytes,directory:&dir)
         Waterfront.installMeshes(to:&bytes,directory:&dir)
         let fir = Woodlands.firMesh()
         dir.meshes["conifer"] = .init(offset:bytes.store(fir),count:fir.count/7)
@@ -183,8 +189,14 @@ public final class EstuaryScene {
         return WorldCamera(directory.stops[index].camera)
     }
     /// Start a procedural flight without constructing the reference world.
-    public init(device: MTLDevice, cruiseAssets url: URL, seed: UInt32) throws {
-        let (dir,bytes) = try Directory.cruiseAssets(url:url,seed:seed)
+    public convenience init(device: MTLDevice, cruiseAssets url: URL, seed: UInt32) throws {
+        try self.init(device:device,cruiseAssets:url,seed:seed,models:nil)
+    }
+
+    init(device: MTLDevice, cruiseAssets url: URL, seed: UInt32,models:CivicBatch?) throws {
+        var (dir,bytes) = try Directory.cruiseAssets(url:url,seed:seed)
+        models?.write(to:&bytes,directory:&dir)
+        dir.bytes = bytes.count
         directory = dir
         referenceAirport = nil
         profiles = [:]
@@ -212,6 +224,9 @@ public final class EstuaryScene {
         AirportPlan.installMeshes(to:&bytes,directory:&dir)
         RegionalRail.installMeshes(to:&bytes,directory:&dir)
         UrbanFabric.installMeshes(to:&bytes,directory:&dir)
+        SiteModel.installRoofMeshes(to:&bytes,directory:&dir)
+        SiteModel.installFacadeMeshes(to:&bytes,directory:&dir)
+        SiteModel.installWindMeshes(to:&bytes,directory:&dir)
         Waterfront.installMeshes(to:&bytes,directory:&dir)
         profiles = Dictionary(uniqueKeysWithValues:dir.stops.map { site in
             let defaults = SettlementProfile.defaults(site,seed:seed)

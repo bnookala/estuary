@@ -137,7 +137,10 @@ extension RegionalRail {
                     }
                 }
                 freight.add(e)
-                stop.build(map:map,kit:&kit)
+                // A combined freight/passenger terminal can be a through
+                // station. Only a physical end of the line needs buffers.
+                let end = index==0 ? -1.0:index==stops.count-1 ? 1.0:0
+                stop.build(map:map,kit:&kit,end:end)
             }
             guard index<links.count else { continue }
             let route = links[index].route, nodes = route.samples
@@ -312,7 +315,7 @@ extension RegionalRail {
 }
 
 extension RegionalRail.Stop {
-    func build(map:Landscape,kit:inout CivicBatch) {
+    func build(map:Landscape,kit:inout CivicBatch,end:Double) {
         let angle = -atan2(axis.x,axis.y)
         let ground = map.ground(p)
         let elevated = level-ground>7
@@ -353,24 +356,47 @@ extension RegionalRail.Stop {
             }
         }
         if passenger {
+            let key = planKey(p,map.seed)
+            let terminus = end != 0
+            let width = (terminus ? 64.0:freight ? 52:38)+Double(key%4)*3
+            // Local +Z faces the rails. The front of the hall meets the
+            // inner edge of the drop-off lane at offset -22.5 metres.
+            let yaw = angle-Double.pi/2
+            let hall = SiteModel.station(width:width,depth:9.2,seed:key,terminus:terminus)
+            // Bring the hall up to the train doors, with a stair inside
+            // the street canopy. Leave the drop-off lane unobstructed.
+            add("block",0,-16.9,-0.13,7.2,1.11,width,0xbab4a8,6)
+            for i in 0..<6 {
+                add("block",0,-22.5+(Double(i)+0.5)/3,-0.13,0.34,1.11*Double(i+1)/6,
+                    width*(terminus ? 0.39:0.31),0xd0c7b1,6)
+            }
+            for sign in [-1.0,1] {
+                add("block",sign*width*0.35,-21.17,-0.13,1.35,1.11,width*0.30,0xbab4a8,6)
+            }
+            hall.emit(to:&kit,center:at(0,-17.9),yaw:yaw,datum:level+0.98)
+            if elevated {
+                add("block",0,-17.9,-1.58,9.2,1.45,width,0x929486,6)
+                for sign in [-1.0,1] {
+                    let run = sign*(width/2-4)
+                    let h = level-map.ground(at(run,-18))
+                    add("block",run,-18,-h-0.5,7.5,max(1,h-0.7),6,0x637877,40)
+                    add("block",run,-22.9,-h+3.4,3.3,0.38,7,0x45666a)
+                }
+            }
             add("block",0,-9,0,8.6,0.98,188,0xc4bfb0,6)
             add("surface",0,-5.12,1.01,0.42,1,187,0xffc854)
+            let cover = terminus ? 12.8:8.35
+            let roof = SiteModel.platformRoof(length:terminus ? 168:139,depth:cover,
+                                              color:0x386c70,terminus:terminus)
+            roof.emit(to:&kit,center:at(0,-13.15+cover/2),yaw:yaw,datum:level+0.98)
             for z in stride(from:-63.0,through:63,by:14) {
-                add("block",z,-10,0.95,0.41,4.4,0.47,0x48585b)
-                add("bench",z+2,-10.9,1.03,2.4,1.38,0.86,0x5f442e,0,1,across:true)
+                add("bench",z+2,-11.8,1.03,2.4,1.38,0.86,0x5f442e,0,1,across:true)
                 add("walker",z+4,-7.5,1.01,0.63,1.76,0.64,0x8c4c36,0,1)
             }
-            for x in [-11.3,-6.9] {
-                add("block",0,x,5.2,4.25,0.43,139,0x558181)
-                add("block",0,x,5.65,2,0.21,124,0xabc4be)
-            }
-            let h = max(1,level-ground)
-            add("block",0,-18.1,-h,10,h+8.1,51,0xa99579,19)
-            add("block",0,-18.1,8.1,11.4,0.74,53,0xe1dbcb)
-            add("block",0,-18.1,8.9,7.9,1.6,35,0x88a7a3,40)
-            for z in [-35.0,35] {
-                add("block",z,-15,-h,4.3,h+6,5.8,0x637877,40)
-                add("block",z,-15,6,5,0.41,6.4,0xcac4af)
+            if terminus {
+                let run = end*(half-3)
+                add("block",run,-RegionalRail.gaugeOffset,0,3.2,1.1,1.6,0x4d5354)
+                add("block",run,-RegionalRail.gaugeOffset,1.1,3.4,0.45,1.7,0xc54b33)
             }
             if !elevated {
                 add("surface",0,-27,-0.05,9,1,177,0x605f5b,53)
@@ -437,13 +463,14 @@ extension RegionalRail.Stop {
         }
         add("surface",18,73,-0.04,42,1,9,0x595b5b,6)
         let seed = planKey(p,map.seed)
-        for lane in 1...3 {
-            let x = RegionalRail.gaugeOffset+Double(lane)*5.7
-            let n = 4+Int((seed>>lane)%7)
-            for k in 0..<n {
-                let z = Double(16*k-8*n+8)+(lane%2==0 ? 12:-17)
-                add("flatcar",z,x,0.1,1,1,1,colors[(k*5+lane)%6])
-            }
+        // Park on the three inner sidings. The service follows the
+        // fourth, with the crane and both switch ladders in the clear.
+        let shop = SiteModel.railDepot(length:178,seed:seed,subway:false,color:colors[Int(seed%6)],tracks:false)
+        shop.emit(to:&kit,center:at(0,RegionalRail.gaugeOffset+1.5*5.7),yaw:angle,datum:level)
+        let n = 4+Int((seed>>3)%7)
+        for k in 0..<n {
+            let z = Double(16*k-8*n+8)-17
+            add("flatcar",z,RegionalRail.gaugeOffset+3*5.7,0.1,1,1,1,colors[(k*5+3)%6])
         }
         // Transfer crane straddles the working siding and the first two
         // rows of stacks. A parallel service lane feeds the factory doors.

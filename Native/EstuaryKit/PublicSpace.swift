@@ -208,54 +208,38 @@ struct PublicSpace {
                 y = next
             }
         }
+        let sportsSeed = planKey(center,seed ^ 0x823b23ea)
         var field = Point.zero
         switch use {
-        case .athletics,.football:
-            let track = use == .athletics
-            let pitch = Point(min(105,w-15),min(68,d-13))
-            field = track ? Point(164,88):pitch
-            plate(0,0,field.x,field.y,0x458653,track ? 47:46)
+        case .athletics:
+            field = Point(164,88)
+            plate(0,0,field.x,field.y,0x458653,47)
+            var track = SiteModel(width:w,depth:d,seed:sportsSeed)
+            let stand = SiteModel.grandstand(width:68,depth:min(10,d/2-45),seed:sportsSeed)
             for sign in [-1.0,1.0] {
-                let x = sign*pitch.x/2
-                for k in [-3.66,3.66] { part("block",x,k,0.09,0.16,2.48,0.16,0xf7f4dc,0,1) }
-                part("block",x,0,2.53,0.16,0.15,7.48,0xf7f4dc,0,1)
-                if track {
-                    for tier in 0..<4 {
-                        part("block",0,sign*(44.5+Double(tier)*0.86),0,68,0.7+Double(tier)*0.55,1.05,0x94a6a7)
-                    }
-                }
+                let x = sign*52.5
+                for k in [-3.66,3.66] { track.box(x,k,0.09,0.16,2.48,0.16,0xf7f4dc,0,1) }
+                track.box(x,0,2.53,0.16,0.15,7.48,0xf7f4dc,0,1)
+                track.append(stand,at:0,sign*(44.5+stand.depth/2),yaw:sign<0 ? .pi:0)
                 for side in [-1.0,1.0] {
-                    let x = (field.x/2+1.6)*side, z = sign*(field.y/2+1.1)
-                    part("block",x,z,0,0.38,14,0.38,0x69716e,0,1)
-                    part("block",x,z,14,2.5,1.2,0.45,0xe9ece0,0,1)
+                    track.box(83.6*side,45.1*sign,0,0.38,14,0.38,0x69716e,0,1)
+                    track.box(83.6*side,45.1*sign,14,2.5,1.2,0.45,0xe9ece0,0,1)
                 }
             }
-        case .tennis:
-            let nx = min(2,max(1,Int((w-9)/36))), nz = min(4,max(1,Int((d-9)/18)))
-            let surface = rng.draw()<0.44 ? 0xac5739:0x38729b
-            field = Point(Double(nx)*36,Double(nz)*18)
-            for i in 0..<nx {
-                for j in 0..<nz {
-                    let x = Double(i)*36+18-field.x/2, z = Double(j)*18+9-field.y/2
-                    plate(x,z,35.9,17.9,surface,48)
-                    part("block",x,z,0.1,0.09,0.96,12.8,0x394844,0,1)
-                    part("block",x,z,1.06,0.12,0.09,12.8,0xece6d1,0,1)
-                }
+            track.emit(to:&out,center:center,yaw:yaw,datum:datum,gradeX:gradeX,gradeZ:gradeZ)
+        case .football,.tennis,.basketball:
+            let model: SiteModel
+            if use == .football {
+                model = .football(width:min(109,w-10),depth:min(71,d-9),seed:sportsSeed)
+            } else {
+                let tennis = use == .tennis
+                let run = tennis ? 36.0:32.0
+                let a = run*min(2,max(1,floor((w-7)/run)))
+                let b = 18*min(tennis ? 4:2,max(1,floor((d-7)/18)))
+                model = tennis ? .tennis(width:a,depth:b,seed:sportsSeed):.basketball(width:a,depth:b,seed:sportsSeed)
             }
-            for sign in [-1.0,1.0] {
-                for i in stride(from:-field.y/2,through:field.y/2,by:6) {
-                    part("block",sign*field.x/2,i,0,0.14,3.2,0.14,0x355349,0,1)
-                }
-            }
-        case .basketball:
-            field = Point(32,18)
-            plate(0,0,32,18,0xb7784c,49)
-            for sign in [-1.0,1.0] {
-                part("block",sign*14.6,0,0.08,0.23,3.4,0.23,0x364952,0,1)
-                part("block",sign*13,0,3.1,0.16,1.15,1.84,0xf9f3ea,0,1)
-                part("block",sign*13.8,0,3.22,1.65,0.19,0.25,0x616766,0,1)
-                part("drum",sign*12.56,0,3.08,0.52,0.1,0.52,0xf87e32,0,1)
-            }
+            field = Point(model.width,model.depth)
+            model.emit(to:&out,center:center,yaw:yaw,datum:datum,gradeX:gradeX,gradeZ:gradeZ)
         case .square,.garden:
             let r = min(d*0.33,16.0)
             field = Point(r+6,r+6)
@@ -270,6 +254,7 @@ struct PublicSpace {
                 part("residence",sign*(field.x/2-3),-field.y/2+2,0.1,5,3.6,3.7,0x7e5142,41)
             }
         }
+        if use == .athletics { field.y = d }
         // Leave the paths to all four entrances clear of planting.
         let amount = min(86,Int(w*d/(civic ? 310:127)))
         for _ in 0..<amount {
@@ -281,6 +266,7 @@ struct PublicSpace {
             let tint = snowy ? 0x9baea0:rng.draw()<0.4 ? 0x456635:0x738943
             part(tree,x,z,-0.06,h*0.69,h,h*0.69,tint,9,0,rng.draw()*6)
         }
+        if use == .athletics { return }
         for k in [-1.0,1.0] {
             part("bench",k*w*0.23,d/2-1.4,0.01,2.5,1.15,0.86,0x805a40,0,1)
             part("bench",k*w*0.23,-d/2+1.4,0.01,2.5,1.15,0.86,0x805a40,0,1,.pi)

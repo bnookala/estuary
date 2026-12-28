@@ -7,6 +7,7 @@ struct Varying {
     float4 clip [[position]];
     float3 p, n, local, size, color;
     uint kind [[flat]];
+    uint facade [[flat]];
 };
 constant float3 sun = float3(.5683,.6820,-.4603);
 constant float3 paint[] = {
@@ -18,6 +19,14 @@ constant float3 paint[] = {
 };
 float2 turn(float2 p,float a) {
     return p*cos(a)+float2(-p.y,p.x)*sin(a);
+}
+// Marked building instances reuse the two plan-skew slots. Decode the
+// marker in both passes so even steep grades keep a matching shadow.
+uint facadeCode(Instance obj) {
+    if(obj.skew.x> -1048576.) return 0u;
+    uint k=uint(obj.size.w);
+    bool building=k==1||k==2||k==12||k==13||k==14||k==19||k==40||k==41;
+    return building ? uint(-obj.skew.x):0u;
 }
 float3 place(float3 p,Instance obj) {
     if(obj.size.w==39.) {
@@ -33,7 +42,7 @@ float3 place(float3 p,Instance obj) {
     float3 v=p*obj.size.xyz;
     // These road materials carry pavement cutbacks in the two unused
     // plan skew slots. Neither sun nor colour geometry may apply them.
-    if(obj.size.w!=42. && obj.size.w!=43. && obj.size.w!=30. && obj.size.w!=31.)
+    if(obj.size.w!=42. && obj.size.w!=43. && obj.size.w!=30. && obj.size.w!=31. && facadeCode(obj)==0u)
         v.x+=mix(obj.skew.x,obj.skew.y,p.x+.5)*(p.z+.5);
     // The old port kit supplied a full rectangular floodplain, material
     // 20. Keep its surveyed river edge and a short apron to cover the cut
@@ -52,7 +61,16 @@ float3 place(float3 p,Instance obj) {
 float proxyMix(float2 delta,constant Camera& cam) {
     return smoothstep(cam.forward.w-1850.,cam.forward.w,length(delta));
 }
+// Both passes spin the swept disc about its hub. Larger rotors turn
+// more slowly at the same tip speed. Phase stays fixed to the site.
+float rotorAngle(Instance obj,constant Camera& cam) {
+    return 120.*cam.eye.w/obj.size.x+dot(obj.origin.xz,float2(.043,.035));
+}
 float3 cityPlace(float3 pt,Instance obj,constant Camera& cam) {
+    if(obj.size.w==63.) {
+        float2 hub=float2(0.,.5);
+        pt.xy=turn(pt.xy-hub,rotorAngle(obj,cam))+hub;
+    }
     if(cam.forward.w>0. && obj.tint.w==8.) {
         float keep=1.-proxyMix(obj.origin.xz-cam.eye.xz,cam);
         if(obj.size.w==42. || obj.size.w==43.) {
@@ -96,11 +114,13 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     o.local=float3(v.point)*o.size;
     o.p=cityPlace(v.point,obj,cam);
     float3 n=float3(v.normal)/max(o.size,float3(.0001));
+    if(obj.size.w==63.) n.xy=turn(n.xy,rotorAngle(obj,cam));
     n.x-=n.y*obj.skew.w/max(.001,o.size.x);
     n.z-=n.y*obj.skew.z/max(.001,o.size.z);
     n.xz=turn(n.xz,obj.origin.w);
     o.n=obj.size.w==39. ? float3(0,1,0):normalize(n);
     uint slot=uint(abs(v.slot)),kind=uint(obj.size.w);
+    uint facade=slot==0 && abs(v.normal.y)<.01 ? facadeCode(obj):0u;
     // Horizontal strips only need XZ in the fragment shader.
     if(kind==42 || kind==43 || kind==30 || kind==31) {
         o.local.y=obj.skew.x;
@@ -108,10 +128,11 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     }
     // Swift encodes blocked local +x/-x party walls in negative tint.w.
     // Leave legacy material seeds, roofs and exposed street faces alone.
-    if(obj.tint.w<0. && abs(v.normal.x)>.9 && (kind==1||kind==2||kind==19)) {
+    if(obj.tint.w<0. && abs(v.normal.x)>.9 && (kind==1||kind==2||kind==19||facade!=0u)) {
         uint side=v.normal.x>0. ? 1u:2u;
         if((uint(-obj.tint.w)&side)!=0) kind=6;
     }
+    o.facade=kind==6 ? 0u:facade;
     // Carry signed water depth explicitly. Distant water and bank
     // fragments can otherwise round to the same depth-buffer value.
     if(kind==54) {
@@ -135,6 +156,13 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     } else {
         o.color=slot==0?obj.tint.xyz:paint[min(19u,slot)];
         o.kind=slot==0?kind:(slot>=16 && slot<=18?slot+7:0);
+        // The single-mesh hip keeps its roof paint in tint. All wall
+        // vertices terminate at the eaves, 74 percent of the overall rise.
+        if(obj.size.w==41. && facade!=0u) {
+            uint rgb=uint(obj.skew.y);
+            o.color=float3((rgb>>16)&255,(rgb>>8)&255,rgb&255)/255.;
+            o.size.y*=.74;
+        }
     }
     float3 rel=o.p-cam.eye.xyz;
     float z=dot(cam.forward.xyz,rel),nearPlane=clamp(cam.eye.y*.016,.55,5.);
@@ -166,20 +194,25 @@ vertex Screen skyVS(uint i [[vertex_id]]) {
 fragment float4 skyFS(Screen in [[stage_in]],constant Camera& cam [[buffer(2)]]) {
     float3 r=cam.right.xyz,u=cam.up.xyz;
     float3 ray=normalize(cam.forward.xyz+in.uv.x*r/dot(r,r)+in.uv.y*u/dot(u,u));
+    if(cam.up.w>0.) return float4(.91,.933,.936,1.);
     float2 q=ray.xz*2./max(.04,ray.y);
     float cloud=smoothstep(.56,.81,noise2(q)*.64+noise2(q*3.)*.25+noise2(q*9.)*.11);
     return float4(mix(skyColor(ray),float3(.99,.965,.92),cloud*.76*smoothstep(.04,.22,ray.y)),1.);
 }
 // Atlas texels store coverage and material separately. Filter premultiplied
 // colour to avoid bleeding opaque paint into roadsides and open courtyards.
+constant float3 farRoofs[] = {
+    float3(.43,.26,.21), float3(.58,.36,.26), float3(.29,.425,.36),
+    float3(.295,.36,.42), float3(.38,.346,.31), float3(.528,.505,.46)
+};
 float4 cityInk(uchar texel) {
     uint index=uint(texel)&15u;
     float amount=float(texel>>4)/15.;
     float3 color;
     if(index<2u) color=index==0u ? float3(.314,.33,.34) : float3(.37,.38,.38);
     else if(index<4u) color=index==2u ? float3(.148,.224,.121) : float3(.219,.282,.15);
-    else if(index<10u) color=float3(.246,.224,.197)+float(index-4u)*.046;
-    else color=float3(.369,.359,.344)+float(index-10u)*.052;
+    else if(index<10u) color=float3(.369,.359,.344)+float(index-4u)*.052;
+    else color=farRoofs[index-10u];
     return float4(color*amount,amount);
 }
 float4 citySample(float2 point,constant Camera& cam,device const uchar* data) {
@@ -257,6 +290,24 @@ float3 publicGround(uint k,float3 tint,float2 p,float2 size,float grain,float co
             mark=min(mark,abs(length(metres-float2(41.5,0.))-.19));
         }
         mark=min(mark,boxLine(p,pitch-.16));
+    } else if(k==61) {
+        // Distance from the plate, with foul lines at +/- 45 degrees.
+        // Match the fence, warning track and dugouts on the CPU model.
+        float s=size.x;
+        float2 q=float2(a.x,p.y+.38*s);
+        float r=length(q), foul=(q.y-q.x)*.707107;
+        float2 bag=float2(.183,.183)*s;
+        float diamond=abs(q.y-bag.y)+q.x;
+        float mound=length(q-float2(0.,.176*s));
+        float dirt=min(r-.048*s,max(r-.426*s,-foul-.026*s));
+        dirt=max(dirt,.143*s-diamond);
+        dirt=min(dirt,min(mound-.034*s,abs(r-.634*s)-.016*s));
+        if(foul<0. && r>.53*s) dirt=1.;
+        ground+=.037*cos(diamond*.79);
+        ground=mix(ground,float3(.715,.438,.268),1.-smoothstep(-aa,aa,dirt));
+        if(r<.65*s) mark=abs(foul);
+        float bases=min(length(q-bag),min(r,length(q-float2(0.,.366*s))));
+        if(bases<.007*s || mound<.004*s) ground=float3(.975,.933,.795);
     } else if(k==48) {
         if(a.x>11.89 || a.y>5.49) ground=float3(.18,.395,.306);
         mark=min(boxLine(p,float2(11.89,5.49)),boxLine(p,float2(11.89,4.115)));
@@ -273,6 +324,161 @@ float3 publicGround(uint k,float3 tint,float2 p,float2 size,float grain,float co
     float ink=(1.-smoothstep(max(.0,.097-aa),.116+aa,mark))*min(1.,.18/aa);
     return mix(ground+.073*grain+.035*coarse,float3(.976,.961,.84),ink);
 }
+// Wall detail is measured in metres. Integrate both edges of narrow
+// strips so a muntin or mortar joint can cover a fraction of one pixel.
+float fillEdge(float d,float px) { return saturate(.5-d/px); }
+float strip(float d,float radius,float px) {
+    return fillEdge(d-radius,px)-fillEdge(d+radius,px);
+}
+float rectFill(float2 p,float2 extent,float px) {
+    float2 d=abs(p)-extent;
+    return fillEdge(max(d.x,d.y),px);
+}
+float3 cladding(uint finish,float3 base,float2 p,float storey,float px) {
+    if(finish==5u) return base*.82; // Curtain wall spandrels
+    if(finish==1u) {
+        float plaster=noise2(p*1.7)-.5;
+        return base*(1.+.062*plaster*(1.-smoothstep(.14,.59,px)));
+    }
+    if(finish==2u) {
+        float lap=fract(p.y/.18);
+        float edge=strip((lap-.5)*.18,.012,px);
+        float shade=.11*(.5-fract(lap+.5))-.18*edge;
+        return base*(1.+shade*(1.-smoothstep(.04,.18,px)));
+    }
+    // Brick and ashlar use running bond. Panels line up with floor slabs.
+    bool brick=finish==0u, panels=finish==4u;
+    float2 unit=brick ? float2(.266,.092):panels ? float2(1.2,storey):float2(.89,.38);
+    float fade=1.-smoothstep(.29,1.,px/min(unit.x,unit.y));
+    if(fade<=0.) return base;
+    float2 q=p/unit;
+    if(!panels) q.x+=floor(q.y)*.5;
+    float2 edge=(.5-abs(fract(q)-.5))*unit;
+    float joint=strip(min(edge.x,edge.y),brick ? .008:.013,px);
+    float grain=(random2(floor(q))-.5)*(panels ? .066:.156);
+    float3 mortar=brick ? float3(.78,.72,.63):base*.41;
+    return mix(base,mix(base*(1.+grain),mortar,joint*.64),fade);
+}
+float3 entryDoor(float3 wall,float3 frame,float3 glass,float2 p,float width,float px,bool glazed) {
+    float2 q=p-float2(0.,1.125);
+    float2 opening=float2(width,1.125);
+    float3 paint=glazed ? glass*.74:mix(frame,float3(.134,.227,.221),.86);
+    float2 leaf=glazed ? float2(abs(q.x)-width*.5,q.y):q;
+    float w=glazed ? width*.5:width;
+    float panel=rectFill(leaf-float2(0.,.33),float2(w-.109,.61),px);
+    paint=mix(paint,glass,panel);
+    float rail=glazed ? strip(q.x,.038,px):strip(q.y+.28,.038,px);
+    paint=mix(paint,frame,rail);
+    float handle=rectFill(float2(glazed ? abs(q.x):width-q.x,q.y+.1)-float2(.12,0.),float2(.029,.14),px);
+    paint=mix(paint,float3(.91,.744,.46),handle);
+    wall=mix(wall,frame,rectFill(q,opening+.125,px));
+    return mix(wall,paint,rectFill(q,opening,px));
+}
+// The indices match the CPU style enums. Each bay ends on an entire
+// storey, even for fractional building heights and setback volumes.
+float3 buildingWall(uint code,float3 base,float2 wall,float2 span,bool front,float sky) {
+    uint finish=code&7u, window=(code>>3)&7u, balcony=(code>>6)&3u;
+    uint entry=(code>>8)&7u, accent=(code>>11)&3u;
+    bool curtain=finish==5u, dark=(code&(1u<<15))!=0;
+    float2 bay=span/max(float2(1.),round(span/float2(3.2,3.25)));
+    float2 p=wall+float2(span.x*.5,0.);
+    float2 footprint=fwidth(p);
+    float px=max(.004,max(footprint.x,footprint.y));
+    // Windowless machine rooms and service bays retain the cladding.
+    if((code&(1u<<17))!=0) return cladding(finish,base,p,bay.y,px);
+    float lod=max(footprint.x/bay.x,footprint.y/bay.y);
+    // Sash, paired, ribbon, grid, tall arch and punched openings. All
+    // share a head datum with the awnings and railings in the model.
+    float2 ratio=window==0u ? float2(.406,.52):window==1u ? float2(.63,.51):
+                 window==2u ? float2(.951,.389):window==3u ? float2(.782,.614):
+                 window==4u ? float2(.411,.65):float2(.36,.356);
+    if(curtain) ratio=mix(ratio,float2(.97,.783),.72);
+    float3 glass=mix(float3(.119,.185,.239),float3(.442,.632,.738),sky);
+    if(curtain) glass=mix(glass,base,.56);
+    // At subpixel scale keep the integrated glass area. Do not sample a
+    // moving sequence of individual rooms from the aircraft.
+    float3 distant=mix(curtain ? base*.82:base,glass,ratio.x*ratio.y);
+    if(lod>=.93) return distant;
+    float2 cell=floor(p/bay);
+    float2 local=p-(cell+float2(.5,0.))*bay;
+    bool shop=front && cell.y==0. && entry==3u;
+    bool door=front && cell.y==0. && (code&(1u<<14))!=0;
+    bool rail=front && cell.y>0. && balcony!=0u;
+    if(shop) ratio=float2(.887,.73);
+    else if(accent==1u) ratio.x=min(ratio.x,.621);
+    if(rail) {
+        if((code&(1u<<16))!=0) ratio.y=.713;
+        else {
+            // The sparse frontage uses one stack of decks with up to
+            // three stops. Lower the sill only at the matching door bay.
+            float bays=round(span.x/bay.x);
+            float group=balcony==3u ? min(3.,bays):1.;
+            float stack=floor((bays-group)*.5);
+            float stride=max(1.,ceil((round(span.y/bay.y)-1.)/3.));
+            if(cell.x==stack && fmod(cell.y,stride)==0.) {
+                ratio=float2(.54,.746);
+                window=1u;
+            }
+        }
+    }
+    float2 extent=.5*bay*ratio;
+    float head=bay.y*.8;
+    float2 q=local-float2(0.,head-extent.y);
+    float width=entry>=2u ? .97:.56;
+    // Reserve the centre for the entrance. Split an even frontage into
+    // two narrower lights flanking the door instead of slicing a window.
+    float bayX=wall.x-local.x;
+    if(door && abs(bayX)<bay.x) {
+        float inset=max(0.,width+.19+extent.x-abs(bayX))*.5;
+        extent.x-=inset;
+        q.x-=sign(bayX)*inset;
+        if(abs(bayX)<.1) extent.x=0.;
+    }
+    float3 c=cladding(finish,base,p,bay.y,px);
+    float3 frame=dark ? float3(.208,.282,.325):float3(.953,.906,.812);
+    float3 accentPaint=dark ? float3(.172,.299,.302):float3(.514,.224,.145);
+    if(extent.x>.16) {
+        bool arch=window==4u && !shop && !curtain;
+        float d=max(abs(q.x)-extent.x,abs(q.y)-extent.y);
+        if(arch) d=max(d,length(float2(q.x,max(0.,q.y-extent.y+extent.x)))-extent.x);
+        float room=random2(cell+floor(span*.73));
+        float3 pane=glass*(.72+.51*room)*(.75+.25*smoothstep(.0,.17,-d));
+        float trim=accent==2u ? .126:curtain ? .032:.067;
+        if(accent==1u && !shop) {
+            float w=clamp((.46*bay.x-extent.x-trim)*.5,0.,.183);
+            float shutter=rectFill(float2(abs(q.x)-extent.x-trim-w,q.y),float2(w,extent.y),px);
+            c=mix(c,accentPaint,shutter);
+        }
+        c=mix(c,frame,fillEdge(d-trim,px));
+        c=mix(c,float3(.104,.118,.121),fillEdge(d,px));
+        float mullion=0.;
+        if(window==0u || window==3u) mullion=strip(q.y,.03,px);
+        if(window==1u || window==3u || window==4u || shop)
+            mullion=max(mullion,strip(q.x,window==1u ? .072:.032,px));
+        if(window==3u || window==2u) mullion=max(mullion,strip(abs(q.x)-extent.x*.53,.022,px));
+        if(shop || arch) mullion=max(mullion,strip(q.y-extent.y*.48,.03,px));
+        pane=mix(pane,frame,mullion*.85);
+        c=mix(c,pane,fillEdge(d+.038,px));
+        if(accent==2u && !arch) {
+            float lintel=rectFill(q-float2(0.,extent.y+.123),float2(extent.x+.21,.061),px);
+            c=mix(c,frame*.83,lintel);
+        }
+        if(accent==3u) {
+            float shade=rectFill(local-float2(0.,head-.111),float2(.425*bay.x,.157),px);
+            c=mix(c,accentPaint,shade);
+        }
+    }
+    if(door) c=entryDoor(c,frame,glass,wall,width,px,entry>=2u);
+    if(rail && (code&(1u<<16))!=0) {
+        float edge=balcony==1u ? extent.x+.132:bay.x*(balcony==2u ? .432:.5);
+        float cover=rectFill(local-float2(0.,.58),float2(edge,.493),px);
+        float bars=strip((fract(p.x/.145)-.5)*.145,.016,px);
+        float cap=strip(local.y-1.064,.038,px);
+        c=mix(c,float3(.15,.178,.19),max(cover*(.11+.89*bars),cap*fillEdge(abs(local.x)-edge,px)));
+        if(balcony!=1u) c=mix(c,frame,rectFill(local-float2(0.,.094),float2(edge,.094),px));
+    }
+    return mix(c,distant,smoothstep(.22,.93,lod));
+}
 fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]],
                         device const uchar* coverageMap [[buffer(3)]],
                         depth2d<float> shadow [[texture(0)]]) {
@@ -288,6 +494,12 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     float coarse=noise2(p.xz/113.)-.5,grain=noise2(p.xz/9.)-.5;
     uint k=v.kind;
     if(k==54 && v.local.x<=0.) discard_fragment();
+    if(k==65) {
+        // The model stand blends into the backdrop at every orbit angle.
+        float level=smoothstep(.0,1.2,-ray.y);
+        float3 floor=mix(float3(.91,.933,.936),float3(.984,.982,.959),level);
+        return float4(floor*mix(float3(.66,.715,.747),float3(1.),lit),1.);
+    }
     bool side=abs(v.local.x)*v.size.z>abs(v.local.z)*v.size.x;
     float2 wall=float2(side?v.local.z:v.local.x,v.local.y);
     float ao=1.;
@@ -435,7 +647,11 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float walk=1.-smoothstep(1.31,1.50,abs(x-4.47));
         float3 stone=hardscape(p.xz,float3(.706,.68,.603),length(fwidth(p.xz)));
         c=mix(c+.094*grain,stone,walk);
-    } else if(k>=44 && k<=50) {
+    } else if(k==62) {
+        float2 q=v.local.xz;
+        float ripple=noise2(q*1.8+cam.eye.w*.31)+noise2(q.yx*.9-cam.eye.w*.24);
+        c+=float3(.064,.092,.105)*(ripple-.83)+.015*cos(5.*q.x+3.*q.y);
+    } else if((k>=44 && k<=50) || k==61) {
         if(n.y>.7) c=publicGround(k,c,v.local.xz,v.size.xz,grain,coarse);
         else c=float3(.43,.423,.366)+.13*grain;
     } else if(k==36) {
@@ -444,6 +660,25 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         c=creek+float3(.25,.21,.18)*pow(wave,7.);
     } else if(k==37) {
         c*=.96+.3*grain+.21*coarse+.13*noise2(p.xz/2.);
+    } else if(k==64) {
+        // Filter individual module frames away before they can shimmer.
+        float2 q=(v.local.xz/v.size.xz+.5)*max(float2(1.),round(v.size.xz/float2(1.1,1.9)));
+        float2 edge=abs(fract(q)-.5);
+        float aa=max(fwidth(q.x),fwidth(q.y));
+        float grid=smoothstep(.47-min(.2,aa),.51,max(edge.x,edge.y));
+        c+=.35*grid*(1.-smoothstep(.08,.45,aa))+.06*saturate(reflect(ray,n).y);
+    } else if(k==3 && n.y>.15) {
+        // Tile courses on clay, raised seams on standing-seam metal.
+        bool clay=c.r>c.g+.13;
+        float q=clay ? v.local.z*2.7:v.local.x*1.32;
+        float a=fwidth(q);
+        float joint=smoothstep(.41,.5,abs(fract(q)-.5));
+        c*=1.+.07*grain+(clay ? -.13:.15)*joint*(1.-smoothstep(.08,.54,a));
+    } else if(v.facade!=0u) {
+        bool front=!side && ((v.local.z>0.)==((v.facade&(1u<<13))!=0));
+        float2 span=float2(side ? v.size.z:v.size.x,v.size.y);
+        c=buildingWall(v.facade,c,wall,span,front,saturate(reflect(ray,n).y*.85+.36));
+        ao=.71+.29*smoothstep(0.,6.,v.local.y);
     } else if(k==1||k==2||k==12||k==14||k==19||k==40||k==41) {
         if(n.y>.35 && k==41) {
             float2 q=v.local.xz/v.size.xz;
@@ -456,9 +691,14 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             float plant=1.-smoothstep(-.15,.27,max(box.x,box.y));
             float2 uv=v.local.xz/v.size.xz;
             float vents=step(abs(uv.y-.29),.055)*step(abs(uv.x),.34)*step(.56,fract(uv.x*8.));
-            float weather=random2(floor(v.size.xz*3.));
-            float3 roof=mix(float3(.36,.35,.328),float3(.746,.728,.679),weather);
-            c=mix(c,roof,.80)+.125*rim-.12*plant+.085*grain+.14*vents;
+            // Flat roofs keep their services. Repeated bays share a
+            // finish based on facade and dimensions, stable across tiles.
+            float weather=random2(floor(v.size.xz*3.)+floor(v.color.xy*13.));
+            float3 roof=weather<.15 ? float3(.36,.485,.435):
+                        weather<.31 ? float3(.305,.38,.46):
+                        weather<.49 ? float3(.66,.55,.42):
+                        mix(float3(.41,.395,.375),float3(.785,.769,.698),(weather-.49)*1.96);
+            c=mix(c,roof,.84)+.125*rim-.12*plant+.085*grain+.14*vents;
         } else if(abs(n.y)<.3) {
             if(k==41)c=mix(c,float3(.79,.758,.68),.69);
             float2 span=float2(side?v.size.z:v.size.x,v.size.y);

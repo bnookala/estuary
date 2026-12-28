@@ -21,8 +21,16 @@ struct MetroRail {
             simd_normalize(nodes[min(i+1,nodes.count-1)].p-nodes[max(0,i-1)].p)
         }
     }
+    struct Depot {
+        static let start = 3*MetroRail.step
+        static let length = 100.0
+        let line, stop: Int
+        let center, axis: Point
+        let seed: UInt32
+    }
     static let step = 30.0
     private(set) var lines = [Line]()
+    private(set) var depots = [Depot]()
     private var corridor = Clearing()
     private var platforms = Clearing()
     func near(_ p:Point) -> Bool { !lines.isEmpty && corridor.contains(p) }
@@ -194,6 +202,31 @@ struct MetroRail {
                 if i>0 { corridor.reserve((s.p+route.nodes[i-1].p)/2,atStop ? 20:11) }
             }
         }
+        // Extend one pair of terminal tails per line after both passenger
+        // alignments are fixed. The shop must sit level with the platform.
+        for (index,line) in lines.enumerated() {
+            endpoints: for i in [line.nodes.count-1,0] {
+                let node = line.nodes[i], u = i==0 ? -line.axis(i):line.axis(i)
+                let v = Point(-u.y,u.x)
+                let end = Depot.start+Depot.length
+                for run in stride(from:Depot.start,through:end,by:5) {
+                    for side in [-7.0,0,7] {
+                        let p = node.p+u*run+v*side
+                        guard dry(p), !near(p), (8...33).contains(node.y-terrain.ground(p)) else {
+                            continue endpoints
+                        }
+                    }
+                }
+                let p = node.p+u*(Depot.start+Depot.length/2)
+                depots.append(Depot(line:index,stop:i,center:p,axis:u,seed:planKey(p,terrain.seed)))
+                for run in stride(from:Depot.start,through:end,by:10) {
+                    let q = node.p+u*run
+                    corridor.reserve(q,16)
+                    platforms.reserve(q,16)
+                }
+                break
+            }
+        }
     }
 }
 
@@ -252,6 +285,13 @@ extension MetroRail {
             let deck = 0x8b8b83
             let edge = 0xcac9bb
             let end = nodes.count-1
+            let depot = depots.first { $0.line==index }
+            func support(_ foot:Point,_ u:Point,_ level:Double,_ width:Double) {
+                guard let q = [0.0,5,-5,10,-10].map({ foot+u*$0 }).first(where:{ !roads.contains($0) }) else { return }
+                let h = ground(q), yaw = -atan2(u.x,u.y)
+                kit.add("block",q,h-0.3,yaw,2.45,level-h-1.55,2.1,0xa4a399)
+                kit.add("block",q,level-2.68,yaw,width,1.15,2.4,edge)
+            }
             for i in -3..<(end+3) {
                 let j = min(end-1,max(0,i))
                 let a = nodes[j], b = nodes[j+1]
@@ -290,26 +330,25 @@ extension MetroRail {
                         }
                     }
                 }
-                guard let q = [0.0,5,-5,10,-10].map({ foot+u*$0 }).first(where:{ !roads.contains($0) }) else { continue }
-                let h = ground(q)
-                kit.add("block",q,h-0.3,yaw,2.45,a.y-h-1.55,2.1,0xa4a399)
-                kit.add("block",q,a.y-2.68,yaw,9.6,1.15,2.4,edge)
+                if i != -3 || depot?.stop != 0 { support(foot,u,a.y,9.6) }
             }
             for i in line.stops {
                 let node = nodes[i], u = line.axis(i), v = Point(-u.y,u.x)
                 let yaw = atan2(u.y,u.x)
                 let hub = i==line.interchange
                 let len = hub ? 146.0:122.0
+                let terminus = i==0 || i==end
+                // At a terminus the two roofs meet over the reversing
+                // trains. At a transfer keep the mezzanine clear above.
+                let cover = terminus ? 11.35:7.1
+                let roof = SiteModel.platformRoof(length:len-18,depth:cover,
+                                                  color:line.color,terminus:terminus)
                 for sign in [-1.0,1.0] {
                     let q = node.p+v*(sign*7.95)
                     kit.add("block",q,node.y-1.43,yaw,len,2.49,6.95,edge)
                     kit.add("surface",q-v*(sign*2.96),node.y+1.08,yaw,len,1,0.55,0xf4c450)
-                    kit.add("block",q,node.y+5.28,yaw,len-18,0.55,7.6,0xc1d1cc)
-                    kit.add("block",q+v*(sign*3.72),node.y+4.79,yaw,len-17,0.81,0.39,line.color)
-                    for x in stride(from:-len/2+11,through:len/2-10,by:12) {
-                        kit.add("block",q+u*x,node.y+1.07,yaw,0.38,4.37,0.4,0x394954,0,1)
-                        kit.add("block",q+u*x,node.y+5.86,yaw,4.6,0.12,5.4,0x63838b,0,1)
-                    }
+                    roof.emit(to:&kit,center:node.p+v*(sign*(11.35-cover/2)),
+                              yaw:sign<0 ? yaw:yaw + .pi,datum:node.y+1.06)
                     // Ticket and lift towers. Put entrances on a clear side
                     // of the track where a pedestrian can approach from below.
                     for x in [sign*38,-sign*38,sign*51,-sign*51,sign*25] {
@@ -322,11 +361,22 @@ extension MetroRail {
                         kit.add("block",access+v*sign*3.8,groundY+3.2,yaw,9,0.38,3.7,edge)
                         break
                     }
-                    if i==0 || i==end {
+                    if terminus && depot?.stop != i {
                         let stop = node.p+u*(i==0 ? -82.0:82.0)+v*sign*2.38
                         kit.add("block",stop,node.y+0.15,yaw,1.4,1.45,3.1,0xc03e2b)
                     }
                 }
+            }
+            if let depot {
+                let level = nodes[depot.stop].y, u = depot.axis
+                let yaw = -atan2(u.x,u.y)
+                let shop = SiteModel.railDepot(length:Depot.length,seed:depot.seed,subway:true,
+                                               color:line.color,tracks:true)
+                kit.add("block",depot.center,level-1.65,yaw,shop.width,1.65,shop.depth,deck)
+                for offset in [-50.0,-20,10,40] {
+                    support(depot.center+u*offset,u,level,shop.width-0.8)
+                }
+                shop.emit(to:&kit,center:depot.center,yaw:yaw,datum:level)
             }
             trains(line,bytes:&bytes,directory:&d)
         }

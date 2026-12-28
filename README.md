@@ -20,6 +20,7 @@ The original port and its 6 minute 4 second circuit are available under **Destin
 | Mac control | Action |
 | --- | --- |
 | ⌘N | Generate a new procedural world |
+| ⌘B | Open the [model reference viewer](#model-reference-viewer) |
 | 1 | Load the reference flight from the selected town |
 | 2 | Fly the 102-second port approach |
 | 3 | Watch the tug reach the bridge in twelve seconds |
@@ -27,6 +28,7 @@ The original port and its 6 minute 4 second circuit are available under **Destin
 | 5 | Start or resume continuous cruise at 250 m/s |
 | 6 | Visit the port region airport in free flight |
 | Destinations → Parks and recreation | Visit a generated recreation site on the fixed route |
+| Destinations → Civic buildings and sports | Visit a generated school, service, venue or depot on the fixed route |
 | Reference destinations → Cruise | Jump to the core, airport or station of a fictional region at one of nine real-world scales |
 | 5 from a station view | Resume the flight. Time advances while the aircraft holds at the station |
 | A / D or left / right in cruise | Steer the aircraft |
@@ -77,9 +79,9 @@ Reedbank informed the lot fitting and street hierarchy. The resulting towns keep
 - **Streets.** The planner tests a candidate graph before drawing it. It rejects crossing or overly steep changes and can fall back to a simpler connected survey. Regional routes which would need bridges or tunnels must go through the alternative searches. This is a bounded search.
 - **Property.** [UrbanPlan.swift](Native/EstuaryKit/UrbanPlan.swift) follows directed street edges around a block and measures access over those streets. It clips each frontage against other roads and earlier claims. Joined grants retain their original street intervals and parent identities. Excess ground becomes yards, groves and fields. The mountain, high-street and ferry settlements use a separate bend-aware frontage pass.
 - **Buildings.** A floor-area allowance by use favours reachable parcels for additional floors. Building plans fix orientation, setback, width, depth, floor count and adjoining walls before the renderer gets its meshes. Stepped towers, street walls, pitched roofs, plant rooms and gardens draw from the existing kit. The shader suppresses windows on adjoining sides and filters distant bays. The renderer uses viewing angle, resolution and elevation to choose detail ranges.
-- **Original port.** Only the quay and its nearest inland street carry the river's full and partial bend. The asset supplies the street graph, centres, bridge approaches, Exchange block, rail and special uses. The Swift planner fills ordinary blocks on both banks. Changing the regional seed preserves the bundled port survey. At seed 1847, the two banks retain 1,744 earlier properties, including 163 mill parcels. A further 302 properties combine two previous holdings.
+- **Original port.** Only the quay and its nearest inland street carry the river's full and partial bend. The asset supplies the street graph, centres, bridge approaches, Exchange block, rail and special uses. The Swift planner fills ordinary blocks on both banks. Changing the regional seed preserves the bundled port survey. At seed 1847, the two banks retain 1,673 earlier properties, including 163 mill parcels. A further 295 properties combine two previous holdings.
 
-At seed 1847, the block planner produces 16,269 developed properties across the port and nine surveyed settlements. Of those, 1,563 combine two earlier grants. Of the 4,385 ordinary port properties, 1,240 face predominantly north–south streets. The separate ribbon settlements, scattered fringe homes and specialist port assets are outside those counts.
+At seed 1847, the block planner produces 15,532 developed properties across the port and nine surveyed settlements. Of those, 1,504 combine two earlier grants. Of the 4,136 ordinary port properties, 1,168 face predominantly north–south streets. The separate ribbon settlements, scattered fringe homes and specialist port assets are outside those counts.
 
 The fixed tour still uses predetermined sites. A global drainage graph, routable pedestrian networks and freight dispatch and full building collision checks against every specialist mesh remain open research tasks.
 
@@ -97,7 +99,77 @@ The **Destinations** menu shows the fictional catchment population, size class a
 
 ![Forested creek and hillside town](previews/Creek.jpg)
 
-At seed 1847 the native generator produces 13,919 building volumes, 5,771 town and fringe street segments, 12 streams and 574,718 forest conifers beyond the original port asset. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
+At seed 1847 the native generator produces 13,413 building volumes, 5,759 town and fringe street segments, 12 streams and 574,728 forest conifers beyond the original port asset. One building may contain several volumes. The GPU draws terrain patches and progressively adds roofs, façades, entrances, tree crowns and roadside details as the camera approaches.
+
+## Model reference viewer
+
+Choose **Window → Model Reference** (⌘B) in Estuary, or double-click [view-buildings.command](tools/view-buildings.command) to start the viewer on its own. The launcher builds the Mac app if needed. With the app already built, the direct command is `.native/Estuary.app/Contents/MacOS/Estuary --building-viewer`.
+
+[![The model reference viewer with apartments at seed 1847](previews/BuildingViewer.jpg)](previews/BuildingViewer.jpg)
+
+**Buildings** offers 14 fixed shells. Choose a building and a neighbourhood, then switch between **Base**, **Composed** and **Compare**. The two panes share their camera. Drag to orbit, scroll or pinch to zoom, and use **Front**, **Top** or ⌘0 to reset the view.
+
+Press **New variation** (⌘R) to roll a new seed. Click a pin to keep the current choice, or choose a finish directly from a menu or colour swatch. **Auto** releases that choice. To reproduce a design, use the same building, neighbourhood, seed and pinned values. Try **Apartments** in **Old town** at seed **1849**, pin the stone walls and change the neighbourhood to **Waterfront**.
+
+**Sites** has a searchable collection of 33 full assemblies, including houses with gardens, schools, stadiums, stations, depots and power facilities. Compare the reference site at seed 1847 with another seed on the same plot. Site layouts follow the rules of each facility. For example, hotel wings can form a courtyard, while a court keeps its regulation markings. Site mode has a separate seed and omits individual façade overrides.
+
+### Façades and neighbourhoods
+
+[![Six apartment façades with their neighbourhoods and seeds](previews/Facades.jpg)](previews/Facades.jpg)
+
+[FacadeStyle.swift](Native/EstuaryKit/FacadeStyle.swift) chooses from six materials, ten wall colours, six window patterns, four balcony settings, five entrances and four accent settings. The generator uses the purpose, street identity and local conditions, including density, employment, industrial land, inherited frontages and low-lying coastal terrain. Shops get glazed ground floors. Workshops favour daylight grids. Machine halls can carry the same cladding with no windows. The automatic choices leave balconies off hospitals and workshops.
+
+[FacadeDetails.swift](Native/EstuaryKit/FacadeDetails.swift) fits doors, porches, railings, planters and awnings to the same bay spacing as the Metal windows. The viewer shows the full assembly. Streets use a smaller selection of projecting details where the frontage allows, and shade distant bays and rails directly on the wall. The city retains its own height, lot and roof constraints. Changes to the viewer affect the preview only. [See the details from four streets in the reference port](previews/StreetFacades.jpg).
+
+Within EstuaryKit this example keeps a shopfront and its awnings while letting the seed choose the other components.
+
+```swift
+let style = FacadeStyle.make(use:.shop, neighborhood:.oldTown, seed:1847,
+    overrides:.init(entrance:.shopfront, accent:.awnings))
+let model = BuildingUse.shop.model(style:style)
+```
+
+## Composing buildings and grounds
+
+[![Thirty model studies at seed 1847](previews/ModelKit.jpg)](previews/ModelKit.jpg)
+
+[SiteModel](Native/EstuaryKit/SiteModel.swift) assembles parts in local metres. The entrance faces −Z and X runs along the frontage. `append` places an entire child at an offset, height and angle. `emit` rotates the result onto the site and carries the local grades through each part. Pool decks stay level. A seed fixes the choices so returning to the same site reproduces the design.
+
+[FacilityPlan](Native/EstuaryKit/FacilityPlan.swift) first finds a buildable rectangle with a path or driveway to a surviving street. The uses that fit compete according to terrain, nearby households, jobs, transit and industry. For example, a hotel needs a busy district. A deep lot can support a courtyard inn, while a compact one gets a stepped hotel with a roof terrace. Data centres need gently graded industrial land. Schools add bus loops, parking, courts and pitches as space allows. Single-family homes and their gardens use the smaller individual lots. [Compare the same lots across four seeds](previews/ModelVariants.jpg).
+
+Within EstuaryKit a caller can also choose the use directly. For example, these two plans keep the baseball diamond the same size. The wider parcel has room for a basketball court and visitor parking in the side strips.
+
+```swift
+let compact = Facility.baseball.model(width:80, depth:78, seed:15)
+let wide = Facility.baseball.model(width:160, depth:78, seed:15)
+```
+
+[![Generated sites in their neighbourhoods](previews/ModelSites.jpg)](previews/ModelSites.jpg)
+
+Passenger stations share platform components. Train depots occupy two storage sidings in a freight yard. A metro line can extend one pair of terminal tracks to a maintenance shed if the ground and clearances permit. Parked vehicles illustrate the use of each site. The generator does not dispatch depot vehicles or simulate utilities. Wind farms use exposed ground outside airport approaches. Low-head dams span suitable river sections and leave the water simulation unchanged.
+
+### Roof shapes and finishes
+
+[![The same three sites before and after varying the roofs](previews/Rooftops.jpg)](previews/Rooftops.jpg)
+
+[RoofModel.swift](Native/EstuaryKit/RoofModel.swift) fits one roof at a time to the footprint and height allowance of a wing. The ridge usually follows the longer side. A school can combine a barrel vault over the gym with a planted classroom roof. A workshop can repeat short gables or use a sawtooth roof. Raised windows, solar panels and planted beds turn with the roof. The generator keeps a level surface where the building needs a pool, a helicopter landing area or mechanical equipment.
+
+Roof choices use stable site and street identifiers. This lets neighbouring homes share slate, clay or weathered metal while varying pitch, ridge direction and detailing. [Eight homes on one street](previews/RoofStreet.jpg) show the result. For a custom wing inside EstuaryKit, append a roof at the wall height, using the same dimensions and rotation as the walls.
+
+```swift
+var wing = SiteModel(width:28, depth:14, seed:1847)
+wing.box(0, 0, 0, 28, 8, 14, 0xe4cfb4, 19)
+let roof = SiteModel.roof(width:28, depth:14, seed:wing.seed,
+                          form:.monitor, color:0x49776a, limit:3)
+wing.append(roof, at:0, 0, y:8)
+```
+
+After building the Mac viewer, use these two passes to inspect isolated assemblies and the sites selected in the generated world. Which sites appear in the second pass depends on the seed.
+
+```sh
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --models .native/model-stills
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --commons .native/site-stills
+```
 
 ## Parks and recreation
 
@@ -240,7 +312,7 @@ Press **6** for the airport near Wheatland. Read the [airport map study](researc
 
 ### Reference measurements on an M3 Max
 
-The seed 1847 release run covered 1,048.576 km in 32 eastbound steps. Its 33 centre squares averaged 0.85 seconds per square on an M3 Max. The peak three-square scenery budget was 306.1 MiB. A separate four-way crossing used 340.0 MiB for four squares. The fixed route keeps a separate 114.0 MiB buffer. These are measurements of scenery buffers, excluding CPU temporaries, render targets, commands in flight and driver overhead. Generation time is independent of display frame rate. See [CruiseTests](Native/Tests/CruiseTests.swift) and [CompassTests](Native/Tests/CompassTests.swift) for two-axis boundary comparisons, corner reversals, eviction, long jumps and deterministic replay.
+The seed 1847 release check covers 1,048.576 km in 32 eastbound steps. With façades enabled, the three resident squares peaked at 380.9 MiB and the four-way crossing used 450.3 MiB. The fixed route has a separate 119.1 MiB buffer. With the same roof assemblies before the façade changes, the figures were 364.3, 429.8 and 116.9 MiB respectively. These are measurements of scenery buffers, excluding CPU temporaries, render targets, commands in flight and driver overhead. Generation time is independent of display frame rate. See [CruiseTests](Native/Tests/CruiseTests.swift) and [CompassTests](Native/Tests/CompassTests.swift) for two-axis boundary comparisons, corner reversals, eviction, long jumps and deterministic replay.
 
 ## Terrain and transport
 
