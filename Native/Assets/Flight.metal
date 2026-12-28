@@ -11,6 +11,7 @@ struct Camera {
     float4 fade;        // horizontal fade start, city arrival weight, quadrant offset
     float4 cityAxis;    // street axes of the local metropolis
     float2 cityLOD;     // slant range in metres, zero end = automatic, negative = full
+    float4 island;      // reclaimed airport centre and vector to the mainland
 };
 struct Node { float height; uchar4 land, city; };
 struct Fields { float h; float4 land, city; };
@@ -269,6 +270,22 @@ fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buff
         wet=mix(wet,w,hydro);
     }
     float water=mix(smoothstep(.19,.69,wet+.11*coarse),wet,smoothstep(32.,152.,px));
+    if (any(cam.island.zw!=0.)) {
+        // The survey grid is coarser than the seawall and the 44 m deck.
+        // Clip only the dredged ring. Keep natural mainland shoals intact.
+        float reach=length(cam.island.zw);
+        float2 shore=cam.island.zw/reach, d=local-cam.island.xy;
+        float2 q=float2(dot(d,float2(shore.y,-shore.x)),dot(d,shore));
+        float edge=max(abs(q.x)-2785.,abs(q.y)-2185.);
+        float aa=clamp(.5*max(length(dx),length(dy)),.8,110.);
+        water=mix(smoothstep(-aa,aa,edge),water,smoothstep(180.,260.,edge));
+        float rim=1.-smoothstep(5.,10.+aa,abs(edge));
+        c=mix(c,float3(.52,.54,.49),rim*min(1.,10./aa));
+        float lane=max(abs(q.x)-22.,max(2100.-q.y,q.y-reach));
+        float deck=saturate(.5-lane/(2.*aa))*min(1.,22./aa);
+        c=mix(c,float3(.29,.31,.32),deck*(1.-city.a));
+        water*=1.-deck;
+    }
     float3 sea=mix(float3(.106,.315,.375),float3(.65,.78,.88),.076+.48*pow(1.-saturate(-ray.y),3.));
     c=mix(c,sea,water);
     float scatter=noise(p/34.);

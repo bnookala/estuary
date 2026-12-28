@@ -83,6 +83,7 @@ final class FlightStream {
         var lotsReady: TimeInterval? = nil
         let towerCount: Int
         var axis = SIMD2<Float>(1,0)
+        var island: SIMD4<Float> = .zero
         var ready: TimeInterval
         var bytes: Int {
             let terrain = (nodes?.allocatedSize ?? 0) + (water?.allocatedSize ?? 0)
@@ -143,7 +144,7 @@ final class FlightStream {
         if job.pitch != 0 {
             let t = FlightTerrain(seed:seed,origin:job.origin,pitch:job.pitch)
             return try Product(pitch:job.pitch,nodes:upload(t.nodes),water:upload(t.water),
-                               atlas:nil,towerCount:0,ready:0)
+                               atlas:nil,towerCount:0,island:t.island,ready:0)
         }
         let metro = MetroScale(seed:seed,around:job.origin,procedural:true)
         var city = FlightCity(seed:seed,origin:job.origin,metro:metro,

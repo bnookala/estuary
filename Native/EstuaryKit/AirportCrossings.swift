@@ -7,7 +7,7 @@ extension AirportPlan {
     var activeRunways: [Runway] { runways.filter { !$0.isCrosswind } }
 
     enum CrossingLayout: String, CaseIterable {
-        case grid, diagonal, offset
+        case grid, diagonal, offset, parallel
 
         var strips: [Runway] {
             func primary(_ start: Double, _ z: Double, _ length: Double, _ side: String) -> Runway {
@@ -17,6 +17,8 @@ extension AirportPlan {
                 Runway(x:x,z:north+length/2,length:length,width:45,suffix:side,exits:5,angle:-.pi/2)
             }
             switch self {
+            case .parallel:
+                return [primary(-2250,-1570,4230,"L"),primary(-2000,-952,3670,"R")]
             case .grid:
                 // Close parallel pairs, four shared pavement intersections.
                 return [primary(-2280,-1320,4000,"L"), primary(-2180,-950,3680,"R"),
@@ -38,10 +40,12 @@ extension AirportPlan {
 
     var crossingLayout: CrossingLayout {
         if let crossing { return crossing }
+        if reclamation != nil { return .parallel }
         switch family {
-        case .rotunda: return .grid
-        case .courtyard: return .diagonal
-        case .necklace: return .offset
+        case .rotunda,.radialCore,.starfish: return .grid
+        case .boulevard,.terraces,.delta,.orchard: return .parallel
+        case .courtyard,.fanCore: return .diagonal
+        case .necklace,.midfieldCore: return .offset
         default: preconditionFailure("A compact airfield uses parallel runways")
         }
     }
@@ -146,18 +150,19 @@ extension Airfield {
             line(a,b,13,0x95958c,0.18)
             line(a,b,8,asphalt,0.22)
         }
-        let edge = layout.frontage/2
+        let edge = plan.family.hasCore ? 205 : layout.frontage/2
+        let boundary = plan.family.hasCore ? 650.0 : 452
         fence(Point(-2680,2040),Point(-1080,2040))
         fence(Point(-1080,2040),Point(-1080,785))
-        fence(Point(-1080,755),Point(-1080,452))
+        fence(Point(-1080,755),Point(-1080,boundary))
         line(Point(-905,770),Point(-1130,770),17,asphalt,0.24)
         box(Point(-1080,781),0,11,5,6,glass,0,2)
         box(Point(-1080,770),5.2,16,0.9,30,roof)
         box(Point(-1080,759),0.25,1,5,1,metal)
         westAnnex()
-        fence(Point(-1080,452),Point(-edge,452))
-        fence(Point(edge,452),Point(1150,452))
-        fence(Point(1150,452),Point(1150,670))
+        fence(Point(-1080,boundary),Point(-edge,boundary))
+        fence(Point(edge,boundary),Point(1150,boundary))
+        fence(Point(1150,boundary),Point(1150,670))
         for (a,b) in [(1150.0,1566.0),(1595.0,1916.0),(1945.0,2476.0),(2504.0,2680.0)] {
             fence(Point(a,670),Point(b,670))
         }
@@ -180,6 +185,10 @@ extension Airfield {
     private func westAnnex() {
         let x:Double, z:Double, service:Double, n:Int
         switch plan.crossingLayout {
+        case .parallel:
+            x = -2000; z = 80; service = -2640; n = 7
+            pavement([Point(x,z-180),Point(x,-650),Point(-1170,-650)])
+            pavement([Point(-1540,-650),Point(-1540,plan.runways[1].taxi)])
         case .grid:
             x = -2250; z = 200; service = -2640; n = 4
             pavement([Point(-2250,20),Point(-1607,20)])

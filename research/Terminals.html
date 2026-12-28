@@ -48,13 +48,32 @@ dt[id]{scroll-margin-top:70px}#fields .photo img{aspect-ratio:1.32;object-fit:co
 #fields .label small{letter-spacing:.02em}#rings .label small{letter-spacing:.02em}
 @media(min-width:890px) and (max-width:1020px){#fields .triple,#rings .triple{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:889px){#fields .triple,#rings .triple{grid-template-columns:1fr}}
+#cores .scale,#branches .scale{width:39.83%}
+#cores [data-view=field] .scale,#branches [data-view=field] .scale{width:12.79%}
+@media(max-width:889px){#offshore .triple{grid-template-columns:1fr}}
+@media(min-width:890px){#offshore .triple{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style></head>
 <body><header><small>Estuary &nbsp; / &nbsp; Model reference &nbsp; / &nbsp; Seed 1847</small>
 <h1>Transport terminals</h1>
-<p>Seven airports, three rail termini, three container terminals and two cruise terminals. Open an image to inspect the model and use the arrow keys to compare designs.</p>
+<p>Fifteen airports, three rail termini, three container terminals and two cruise terminals. Open an image to inspect the model and use the arrow keys to compare designs.</p>
 </header>
-<nav><div><a href="#rings">Ring terminals</a><a href="#fields">Runways</a><a href="#air">Other airports</a><a href="#rail">Railways</a><a href="#cargo">Container ports</a><a href="#cruise">Cruise ports</a><a href="#parts">Inventory</a><a href="#maps">Map study</a></div></nav>
+<nav><div><a href="#cores">Road loops</a><a href="#branches">Branching halls</a><a href="#offshore">Island</a><a href="#rings">Rings</a><a href="#fields">Runways</a><a href="#air">Other airports</a><a href="#rail">Railways</a><a href="#cargo">Container ports</a><a href="#cruise">Cruise ports</a><a href="#parts">Inventory</a><a href="#maps">Map study</a></div></nav>
 <main>
+<section id="cores">
+<div class="row"><h2>Terminals around a road loop</h2><div class="tools" role="group" aria-label="Road loop view"></div></div>
+<p>Start at the parking decks. A ring of roads brings passengers to separate check-in halls, then the piers reach out to the aircraft. Compare the four arrangements at the same scale in Plan, or move all four onto reclaimed land with Island.</p>
+<div class="layout"></div>
+</section>
+<section id="branches">
+<div class="row"><h2>Forks, wings and courtyards</h2><div class="tools" role="group" aria-label="Branching hall view"></div></div>
+<p>Each roof follows a different passenger route. The long Y splits at a transfer hall, a glass garden joins two wings, a copper star gathers five piers and two timber roofs span a pair of parallel concourses.</p>
+<div class="layout"></div>
+</section>
+<section id="offshore">
+<div class="row"><h2>Across the channel</h2><div class="tools" role="group" aria-label="Procedural island view"></div></div>
+<p>Three different cities generated from seed 1847. Select Plan to compare the open shore, the enclosed bay and the islands near the star-shaped terminal. Switch to Mainland to follow each bridge into town. The field uses two parallel runways, 4,230 m and 3,670 m long.</p>
+<div class="layout triple"></div>
+</section>
 <section id="rings">
 <div class="row"><h2>Ring terminals</h2><div class="tools" role="group" aria-label="Ring terminal view"></div></div>
 <p>Follow the aircraft noses around each curve. Every gate has its own bridge and lead-in line. The loop outside the aircraft tails connects to the main taxiways.</p>
@@ -67,6 +86,7 @@ dt[id]{scroll-margin-top:70px}#fields .photo img{aspect-ratio:1.32;object-fit:co
 <div class="scroller"><table><caption>Airfield dimensions in metres. Each runway has a parallel taxiway.</caption>
 <thead><tr><th>Layout</th><th>Main runways</th><th>Crosswind runways</th><th>Angle</th><th>Crossings</th><th>Runway exits</th><th>Map reference</th></tr></thead>
 <tbody>
+<tr><th>Parallel</th><td>4,230 · 3,670</td><td>None</td><td>—</td><td>0</td><td>12</td><td><a href="#offshore">Island</a></td></tr>
 <tr><th>Grid</th><td>4,000 · 3,680</td><td>2,530 · 2,820</td><td>90°</td><td>4</td><td>26</td><td><a href="#sfo">San Francisco</a></td></tr>
 <tr><th>Diagonal</th><td>3,760 · 3,370</td><td>2,100</td><td>69°</td><td>2</td><td>20</td><td><a href="#ewr">Newark</a></td></tr>
 <tr><th>Offset</th><td>4,180 · 3,430</td><td>2,700 · 3,240</td><td>90°</td><td>2</td><td>28</td><td><a href="#jfk">New York JFK</a></td></tr>
@@ -138,6 +158,9 @@ dt[id]{scroll-margin-top:70px}#fields .photo img{aspect-ratio:1.32;object-fit:co
 <dt>Apron</dt><dd>Slab seams and patch repairs, contact and remote stands, stop bars, wing clearance stripes, jet bridges with pivot heads, parked aircraft, vans, baggage carts and bus service lanes.</dd>
 <dt>Passenger buildings</dt><dd>Numbered check-in halls, lower connecting galleries, planted courts, vaulted roofs, skylights, entrance canopies and separate concourse modules. Options include straight fingers, an angled arc with three corridors and double-sided satellites with transfer headhouses.</dd>
 <dt>Ring terminals</dt><dd>Continuous curved glass walls, ribbed roof shells, skylight bands, radial galleries and curved taxilanes. The oval surrounds an eight-wing garage and a drop-off road. The smaller rings enclose planted courts, pools or passenger transfer hubs.</dd>
+<dt>Loop terminals</dt><dd>Segmented check-in halls with clerestories, outward-facing piers, round satellites, a double-sided midfield bar, glass footbridges, elevated shuttle stops, multilevel parking, a terminal hotel and an undercroft for arriving cars.</dd>
+<dt>Branching terminals</dt><dd>Y junctions, transfer lanterns, vaulted concourses, an open garden with a pool, a copper roof over radial gates, timber canopies with raised oval skylights and elevated passenger links.</dd>
+<dt>Reclaimed sites</dt><dd>Graded fill, reinforced perimeter, stepped wave barriers, service roads, warning beacons, drainage cells and pump houses, cold stores, maintenance landing, breakwater, road and rail decks, bridge piers, overhead electrification supports and shore portals.</dd>
 <dt>Crossing fields</dt><dd>Transverse runways, parallel taxiways, hold markings, clear crossing surfaces, an eastern maintenance apron, a charter apron, solar arrays and a separate emergency station. A landscaped roundabout serves the hotel, conference hall, shuttle lots, distribution sheds and a stormwater pond.</dd>
 <dt>Rail interchange</dt><dd>Elevated station hall, glass footbridges, lift cores, platforms with tactile edges, benches, canopies, parked trains, buffer stops, viaducts and paired tracks descending to portals.</dd>
 <dt>Public side</dt><dd>Divided entrance, signs, lamps, coach loop and shelters, pedestrian crossings, taxi queue, café terrace and pool, hotel forecourts, short-stay bays, optional garage complexes with ramps, car-hire hall, fleet lots, coach depot and planted walks.</dd>
@@ -158,8 +181,8 @@ dt[id]{scroll-margin-top:70px}#fields .photo img{aspect-ratio:1.32;object-fit:co
 <dt>Transfer</dt><dd>Ground-floor baggage space, two baggage wings, staff annexes, glazed upper hall, ribbed rooflights, sheltered walkways, coach bays, taxi and drop-off lanes, planted crossings, hotel and car park.</dd>
 </dl>
 <h3>What the models cover</h3>
-<p>All seven airport families appear in flight scenery. Regional stations and freight wharves reuse the clock and crane assemblies. The Mac model viewer has all eight complete railway and marine layouts. Placing those layouts in the world would also require fitting the approaches to the railway or the quay to the coast.</p>
-<p>The airport train portals and satellite transfer buildings imply onward travel. Airport trains remain parked. Interiors, baggage systems, signalling logic, aircraft separation, passenger journeys, loading cycles and ship movements are outside these models. The runway dimensions are visual references for fictional scenery.</p>
+<p>All fifteen airport families appear in flight scenery. Regional stations and freight wharves reuse the clock and crane assemblies. The Mac model viewer has all eight complete railway and marine layouts. Placing those layouts in the world would also require fitting the approaches to the railway or the quay to the coast.</p>
+<p>The airport train portals and satellite transfer buildings imply onward travel. Trains and bridge traffic are static. The city survey weighs a flat site on land against the cost of building offshore. It estimates development pressure from demand and available terrain. It does not simulate a city’s construction history. Interiors, baggage systems, signalling logic, aircraft separation, passenger journeys, loading cycles and ship movements are outside these models. The runway dimensions are visual references for fictional scenery.</p>
 <h3>Other facilities to allow for</h3>
 <p>These optional facilities extend the inventory beyond the rendered parts. Use the local climate, traffic and type of service to decide which ones belong at a site.</p>
 <dl>
@@ -172,15 +195,20 @@ dt[id]{scroll-margin-top:70px}#fields .photo img{aspect-ratio:1.32;object-fit:co
 </dl>
 </section>
 <section id="maps"><h2>Reading the satellite views</h2>
-<p>Open the Google Maps views used in the airport study. The fictional plans combine features from several sites. All the images in this guide were drawn by Estuary’s Metal renderer.</p>
+<p>Open the Google Maps views used in the airport study. Airport codes throughout the gallery identify design references. The fictional plans combine features from several sites. All the images in this guide were drawn by Estuary’s Metal renderer.</p>
 <dl>
-<dt><a href="https://www.google.com/maps/@34.435,135.24,15z/data=!3m1!1e3">Osaka Kansai</a></dt><dd>Follow the long narrow concourse back to the broader central hall and parallel station. The <a href="https://www.kansai-airports.co.jp/en/business/airports-kix/">operator’s dimensions</a> put the runway and roof lengths in perspective.</dd>
+<dt><a href="https://www.google.com/maps/@39.513,116.414,15z/data=!3m1!1e3">Beijing Daxing</a></dt><dd>Five boarding arms spring from one roof. Trace the <a href="https://www.archdaily.com/925536/beijing-daxing-international-airport-zaha-hadid-architects">radial plan</a> back to the sixth arm that faces the entrance.</dd>
+<dt><a href="https://www.google.com/maps/@22.315,113.926,15z/data=!3m1!1e3">Hong Kong</a></dt><dd>The main Y and a <a href="https://www.hongkongairport.com/en/media-centre/press-release/2016/pr_1209">separate midfield building</a> give aircraft access to long stretches of wall.</dd>
+<dt><a href="https://www.google.com/maps/@25.267,51.5955,15z/data=!3m1!1e3">Doha Hamad</a></dt><dd>Follow the central spine towards the fork between <a href="https://dohahamadairport.com/sites/default/files/maps/pdf/Map_ConcourseDE-level0.pdf#page=1">concourses D and E</a>. A circular rooflight marks the garden in this model.</dd>
+<dt><a href="https://www.google.com/maps/@25.079,121.235,15z/data=!3m1!1e3">Taipei Taoyuan</a></dt><dd>Two check-in halls link parallel concourses around a shared public district. Follow the <a href="https://www.taoyuan-airport.com/terminal_transit?lang=en">interterminal shuttle</a>.</dd>
+<dt><a href="https://www.google.com/maps/@45.589,-122.596,16z/data=!3m1!1e3">Portland</a></dt><dd>The <a href="https://www.zgf.com/work/5683-port-of-portland-pdx-airport-main-terminal-expansion">timber roof</a> inspired the undulating spans and oval rooflights in Terraces.</dd>
+<dt><a href="https://www.google.com/maps/@34.435,135.24,15z/data=!3m1!1e3">Osaka Kansai</a></dt><dd>Look for the <a href="https://www.kansai-airports.co.jp/en/business/airports-kix/">access bridge and the second runway island</a>. Follow the long narrow concourse back to the broader central hall and parallel station. The <a href="https://www.kansai-airports.co.jp/en/business/airports-kix/">operator’s dimensions</a> put the runway and roof lengths in perspective.</dd>
 <dt><a href="https://www.google.com/maps/@41.978,-87.905,15z/data=!3m1!1e3">Chicago O’Hare</a></dt><dd>Several piers share a central road and parking complex. The <a href="https://www.flychicago.com/ohare/servicesamenities/amenities/pages/hotel.aspx">hotel and train link</a> informed the short covered walks between modes.</dd>
 <dt><a href="https://www.google.com/maps/@47.4488,-122.3094,15z/data=!3m1!1e3">Seattle–Tacoma</a></dt><dd>Follow the curved exits between staggered parallel runways, then look for the satellites, cargo ramp and fire station along one edge. See the <a href="https://portseattle.org/page/sea-airport-basics">airport data</a>.</dd>
 <dt id="sfo"><a href="https://www.google.com/maps/@37.6165,-122.3881,14z/data=!3m1!1e3">San Francisco</a></dt><dd>Each of the two close parallels crosses both strips in the other pair. Zoom into the <a href="https://www.google.com/maps/@37.618,-122.385,16z/data=!3m1!1e3">terminal loop</a> to see its many-sided garage and outward-facing boarding arms. The Rotunda takes this idea around a complete oval. See the <a href="https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/SFO-Airport-Capacity-Profile-2019.pdf">FAA plan</a>.</dd>
-<dt id="ewr"><a href="https://www.google.com/maps/@40.705,-74.163,15z/data=!3m1!1e3">Newark Liberty</a></dt><dd>Runway 11/29 cuts across both longer runways near one end. The diagonal design uses that angle to open up the opposite side for a charter apron. See the <a href="https://www.faa.gov/air_traffic/publications/atpubs/aip_html/part3_ad_2.0_new_jersey.html">FAA runway data</a>.</dd>
-<dt><a href="https://www.google.com/maps/@35.5497,139.7842,15z/data=!3m1!1e3">Tokyo Haneda</a></dt><dd>Opposing apron faces leave room for a dense public transport corridor. Observe how the cargo and maintenance buildings form their own groups.</dd>
-<dt><a href="https://www.google.com/maps/@33.942,-118.415,15z/data=!3m1!1e3">Los Angeles</a></dt><dd>Long gaps between fingers let aircraft reach both sides. The west side has broad hangar fronts, fuel storage and service space.</dd>
+<dt id="ewr"><a href="https://www.google.com/maps/@40.705,-74.163,15z/data=!3m1!1e3">Newark Liberty</a></dt><dd>Look for the round satellites on narrow links at Terminal B. Runway 11/29 cuts across both longer runways near one end. The diagonal design uses that angle to open up the opposite side for a charter apron. See the <a href="https://www.faa.gov/air_traffic/publications/atpubs/aip_html/part3_ad_2.0_new_jersey.html">FAA runway data</a>.</dd>
+<dt><a href="https://www.google.com/maps/@35.5497,139.7842,15z/data=!3m1!1e3">Tokyo Haneda</a></dt><dd>Runway D combines <a href="https://www.pa.ktr.mlit.go.jp/haneda/haneda/01-gaiyou/d-run/newsletter/pdf/english-report07.pdf#page=1">reclaimed ground and a piled platform</a>. Opposing apron faces leave room for a dense public transport corridor. Observe how the cargo and maintenance buildings form their own groups.</dd>
+<dt><a href="https://www.google.com/maps/@33.942,-118.415,15z/data=!3m1!1e3">Los Angeles</a></dt><dd>The World Way loop encloses the parking structures. Long gaps between fingers let aircraft reach both sides. The west side has broad hangar fronts, fuel storage and service space.</dd>
 <dt id="jfk"><a href="https://www.google.com/maps/@40.645,-73.783,14z/data=!3m1!1e3">New York JFK</a></dt><dd>The two 13/31 runways cross 04L/22R. Their ends fall short of the outer 04R/22L strip. This gives the offset field two crossings with four runways. See the <a href="https://www.faa.gov/air_traffic/publications/atpubs/aip_html/part3_ad_2.0_new_york.html">FAA runway data</a>.</dd>
 <dt><a href="https://www.google.com/maps/@-33.938,151.17,14z/data=!3m1!1e3">Sydney</a></dt><dd>Separated domestic and international precincts show how extensive taxi links can be compared with the buildings themselves.</dd>
 <dt><a href="https://www.google.com/maps/@-37.669,144.838,15z/data=!3m1!1e3">Melbourne</a></dt><dd>The runway intersection, rounded infields and changing pavement colour make the movement network legible. The new layouts also use geographical separation between maintenance aprons and runway ends.</dd>
@@ -188,10 +216,37 @@ dt[id]{scroll-margin-top:70px}#fields .photo img{aspect-ratio:1.32;object-fit:co
 <p>For the other sites, compare the twin train sheds at <a href="https://www.networkrail.co.uk/who-we-are/our-history/iconic-infrastructure/the-history-of-london-kings-cross-station/">King’s Cross</a>, the combination of rail and quay equipment in the <a href="https://www.portofrotterdam.com/sites/default/files/2021-06/container-terminals-and-depots-in-the-rotterdam-port-area.pdf">Rotterdam terminal inventory</a> and the separated coach and provisioning movements at <a href="https://www.portseattle.org/page/smith-cove-cruise-terminal-cruise-lines">Smith Cove</a>.</p>
 </section>
 </main>
-<footer><small>Estuary &nbsp; / &nbsp; Swift + Metal</small><p>In the Mac app, choose Window → Model Reference → Sites. Search for Airport, Rail, Container or Cruise. On the three ring sites use Runways to swap patterns. Compare keeps the original layout beside your choice.</p></footer>
+<footer><small>Estuary &nbsp; / &nbsp; Swift + Metal</small><p>In the Mac app, choose Window → Model Reference → Sites. Search for Airport, Rail, Container or Cruise. On large airports, choose a runway pattern and switch on Reclaimed island to compare waterfront sites. Compare keeps the original layout beside your choice.</p></footer>
 <dialog id="zoom" aria-label="Enlarged model"><header><strong></strong><div class="tools"><button id="prev" aria-label="Previous design">←</button><button id="next" aria-label="Next design">→</button><button id="close">Close</button></div><a target="_blank" rel="noopener">Full size ↗</a></header><img alt=""></dialog>
 <script>
+const airportViews={gates:"Overview",plan:"Plan",court:"Centre",entrance:"Roof",apron:"Gates",transfer:"Station",field:"Runways",island:"Island"};
 const collections = {
+ cores:{
+  views:airportViews,
+  sites:[
+   ["airportBay","Bay arc · SFO","4 halls · 57 gates","Three curved halls follow the parking loop. A fourth crosses the entrance road under a 544 m roof. The central pier ends in a T."],
+   ["airportFan","Fan · EWR","3 halls · 65 gates","Three round satellites on slender stems face long straight piers across a narrow loop. Each satellite has eight gates."],
+   ["airportLake","Midfield · ORD","3 halls · 95 gates","The hotel sits within a clipped loop. Two long gate buildings run parallel to each other, with 34 positions on the detached concourse."],
+   ["airportWest","Boulevard · LAX","7 halls · 85 gates","A long road loop wraps six parking decks and three elevated shuttle stops. Staggered piers reach out on both sides."]
+  ]
+ },
+ branches:{
+  views:airportViews,
+  sites:[
+   ["airportDelta","Delta · HKG","1 hall · 72 gates","A glazed lantern rises over the fork. The separate 1,160 m concourse has 17 gates along each face."],
+   ["airportOrchard","Orchard · DOH","2 halls · 62 gates","Palms surround a pool inside a 216 m garden court. Two outer piers branch directly from the check-in halls."],
+   ["airportStar","Starfish · PKX","1 hall · 79 gates","Five piers share a copper shell with a central skylight. A sixth arm opens onto a 1,180 m check-in hall."],
+   ["airportTerrace","Terraces · TPE + PDX","2 halls · 34 gates","Two offset passenger halls connect a pair of 990 m concourses. Each timber canopy has 27 oval skylights."]
+  ]
+ },
+ offshore:{
+  views:{overview:"Approach",shore:"Seawall",bridge:"Bridge",access:"Mainland",terminal:"Terminal",plan:"Plan"},
+  sites:[
+   ["island","Terraces","1,750 m bridge","A direct approach from a built-up shoreline. The road and railway climb 16 m to the central span. Tile (5, 30)."],
+   ["west","Boulevard","2,200 m bridge","The paired runways fit inside a bay on the edge of the street grid. Follow the elevated link across the inlet to a river valley. Tile (−45, 31)."],
+   ["star","Starfish","2,200 m bridge","The five wings face the open water. A string of small headlands and islands borders the approach to the terminal. Tile (−55, 59)."]
+  ]
+ },
  rings:{
   views:{gates:"Terminals",court:"Inside the ring",apron:"Gates",crossing:"Crossings",entrance:"Entrance",transfer:"Rail & hotels"},
   sites:[
@@ -269,8 +324,9 @@ for(const [id,data] of Object.entries(collections)){
     text={grid:"Two perpendicular pairs form four crossings.",diagonal:"A 2,100 m runway cuts across the long pair at 69°.",offset:"The western runway clears the parallel pair."}[view];
    }
    const figure=document.createElement("figure");
+   figure.dataset.view=key;
    const label=name+" · "+data.views[view];
-   figure.innerHTML='<button class="photo" aria-label="Enlarge '+label+'"><img loading="lazy" width="1920" height="1080" alt="'+label+'" src="../previews/Terminals/'+slug+'-'+view+'.jpg">'+(key==="plan"||id==="fields"?'<span class="scale">1 km</span>':'')+'</button><figcaption><div class="label"><h3>'+name+'</h3><small>'+stat+'</small></div><p>'+text+'</p></figcaption>';
+   figure.innerHTML='<button class="photo" aria-label="Enlarge '+label+'"><img loading="lazy" width="1920" height="1080" alt="'+label+'" src="../previews/Terminals/'+slug+'-'+view+'.jpg">'+((key==="plan"&&id!=="offshore")||id==="fields"||key==="field"?'<span class="scale">1 km</span>':'')+'</button><figcaption><div class="label"><h3>'+name+'</h3><small>'+stat+'</small></div><p>'+text+'</p></figcaption>';
    figure.querySelector("button").onclick=()=>{photos=grid.querySelectorAll("img");inspect(i)};
    grid.append(figure);
   });

@@ -39,6 +39,7 @@ public final class EstuaryFlight {
     private struct Uniforms {
         var right, up, forward, tile, lod, pattern, fade, cityAxis: SIMD4<Float>
         var cityLOD: SIMD2<Float>
+        var island: SIMD4<Float> = .zero
     }
     private struct Grid {
         let indices: MTLBuffer
@@ -205,6 +206,7 @@ public final class EstuaryFlight {
             u.fade.y = city.map { Float(fade(0,0.65,now-$0.ready)) } ?? 0
             let axis = city?.axis ?? SIMD2(1,0)
             u.cityAxis = SIMD4(axis.x,axis.y,-axis.y,axis.x)
+            u.island = surface.island
             // In the fragment stage tile.w weights the optional lot buffer.
             // The vertex stage sets its own copy to the pitch below.
             if let city, city.lots != nil, let ready = city.lotsReady {

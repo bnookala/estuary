@@ -12,6 +12,8 @@ struct FlightTerrain {
 
     let nodes: [Node]
     let water: [UInt8]
+    /// Local island centre and offset to the mainland. Zero means natural coastline.
+    let island: SIMD4<Float>
 
     init(seed: UInt32, origin: Point, pitch: Int) {
         precondition(pitch == 128 || pitch == 256 || pitch == 512)
@@ -29,6 +31,18 @@ struct FlightTerrain {
             let margin = CruiseColumn.width / 2 - max(offset.x, offset.y)
             return (town.location, min(margin, max(720, sqrt(Double(town.population)) * 18)))
         }
+        let works: AirportEarthworks?
+        if let project = metro.atlas?.reclamation, !towns.isEmpty,
+           EstuaryCruise.index(metro.airport) == EstuaryCruise.index(origin) {
+            works = AirportEarthworks(center: metro.airport - origin, yaw: metro.airportAngle, project: project)
+            let reach = AirportReclamation.halfSize.y + project.bridgeLength
+            let center = metro.airport - origin
+            island = SIMD4<Float>(Float(center.x), Float(center.y),
+                                  Float(-sin(metro.airportAngle) * reach), Float(cos(metro.airportAngle) * reach))
+        } else {
+            works = nil
+            island = .zero
+        }
         func byte(_ f: Double) -> UInt8 { UInt8((255 * min(1, max(0, f))).rounded()) }
         var vertices = [Node]()
         vertices.reserveCapacity(side * side)
@@ -40,23 +54,32 @@ struct FlightTerrain {
                 let p = origin + Point(Double(x * step - width / 2), Double(y * step - width / 2))
                 let land = world.sample(p)
                 let bed, level, bank, shore: Double
+                let grade: AirportEarthworks.Grade?
                 if let basins {
                     let w = basins.sample(p, ground: land.level)
-                    if w.surface != nil {
+                    grade = works?.grade(p - origin, bed: w.bed)
+                    let surface = grade == nil ? w.surface : grade?.surface
+                    if surface != nil {
                         let i = y * samples + x
                         mask[i >> 3] |= 1 << (i & 7)
                     }
                     // The mesh is every other water sample along both axes.
                     if (x | y) & 1 != 0 { continue }
-                    bed = w.bed
-                    level = w.surface ?? w.bed
-                    bank = w.bank
-                    shore = w.bank
+                    bed = grade?.bed ?? w.bed
+                    level = surface ?? bed
+                    bank = grade == nil ? w.bank : 0
+                    shore = bank
                 } else {
-                    bed = land.level
+                    grade = works?.grade(p - origin, bed: land.level)
+                    bed = grade?.bed ?? land.level
                     level = max(Alignment.sea, bed)
                     bank = 0
                     shore = bed < Alignment.sea ? 1 : 0
+                }
+                if grade?.pad == true {
+                    vertices.append(Node(height: Float(level),
+                        land: SIMD4(byte(land.moisture), 0, 0, 0), city: .zero))
+                    continue
                 }
                 let m = metro.sample(p, elevation: bed)
                 var density = m.density

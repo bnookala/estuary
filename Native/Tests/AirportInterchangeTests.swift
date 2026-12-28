@@ -12,8 +12,9 @@ final class AirportInterchangeTests: XCTestCase {
             let demand: (bridges: Int, hotels: Int, lots: Int, garages: Int)
             switch family {
             case .regional: demand = (1, 1, 2, 0)
-            case .crescent,.rotunda: demand = (2, 1, 2, 1)
-            case .piers,.courtyard: demand = (2, 2, 4, 2)
+            case .radialCore,.fanCore,.midfieldCore,.boulevard,.terraces: continue
+            case .crescent,.rotunda,.delta,.starfish: demand = (2, 1, 2, 1)
+            case .piers,.courtyard,.orchard: demand = (2, 2, 4, 2)
             case .satellites,.necklace: demand = (2, 2, 6, 3)
             }
             for seed: UInt32 in [0, 1847, .max] {
@@ -53,7 +54,7 @@ final class AirportInterchangeTests: XCTestCase {
     }
 
     func testTrainsStandOnLevelTrackBeforeDescent() throws {
-        for family in AirportPlan.Family.allCases {
+        for family in AirportPlan.Family.allCases where !family.hasCore {
             let plan = airport(family, 1847)
             let parts = plan.model().parts
             let tracks = parts.filter { $0.kind == 7 && $0.mesh == "surface" }

@@ -4,7 +4,7 @@ import simd
 
 final class UrbanApproachTests:XCTestCase {
     func testOffsetRoofBaysOnBothApproachesShareLowestLimit() {
-        let airport = AirportPlan(center:Point(-381,233),elevation:46,yaw:1.15,seed:731)
+        let airport = AirportPlan(center:Point(-381,233),elevation:46,yaw:1.15,seed:731,family:.regional)
         for side in [-1.0,1] {
             let center = airport.world(Point(side*3210,100))
             let dx = Point(12,18), dz = Point(-9,6)
@@ -21,7 +21,7 @@ final class UrbanApproachTests:XCTestCase {
     }
 
     func testFootprintEnteringTheCorridorFromOutside() {
-        let field = AirportPlan(center:.zero,elevation:11,yaw:0,seed:121)
+        let field = AirportPlan(center:.zero,elevation:11,yaw:0,seed:121,family:.piers)
         func limit(_ x:Double,_ z:Double) -> Double {
             UrbanFabric.approachLimit(field,center:Point(x,z),dx:Point(17,0),dz:Point(0,9))
         }

@@ -38,12 +38,13 @@ struct AirportInterchange {
             services = [.shuttle]
             lotsPerSide = 1
             garages = []
-        case .crescent,.rotunda:
+        case .radialCore,.fanCore,.midfieldCore,.boulevard,.terraces: preconditionFailure("Use coreAccess for a road loop")
+        case .crescent,.rotunda,.delta,.starfish:
             stationX = 242
             services = [.metro]
             lotsPerSide = 1
             garages = [-151]
-        case .piers,.courtyard:
+        case .piers,.courtyard,.orchard:
             stationX = 312
             services = [.express]
             lotsPerSide = 2

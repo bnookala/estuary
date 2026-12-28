@@ -38,6 +38,7 @@ final class Landscape {
     private var stages = [Float]()
     private var coast = [UInt8]()
     private var banks = [UInt8]()
+    private var island = [Bool]()
 
     init(directory d: Directory, cruise: CruiseColumn? = nil) {
         self.cruise = cruise
@@ -46,7 +47,7 @@ final class Landscape {
                 let site = d.stops[i]
                 return .init(center:site.center+region.origin,radius:Point(site.w,site.d)+520,yaw:0)
             }
-            if let field = region.airport {
+            if let field = region.airport, field.reclamation == nil {
                 pads.append(.init(center:field.center+region.origin,radius:field.halfSize+570,yaw:field.yaw))
             }
             // Deformations must have compact support inside the tile.
@@ -95,7 +96,19 @@ final class Landscape {
             }
         }
         shapeChannels()
-        if let airport {
+        if let airport, let works = AirportEarthworks(airport) {
+            island = [Bool](repeating: false, count: side * side)
+            for i in island.indices {
+                let k = i * 7, p = Point(Double(grid[k]), Double(grid[k+2]))
+                guard let grade = works.grade(p, bed: Double(grid[k+1])) else { continue }
+                grid[k+1] = Float(grade.bed)
+                island[i] = grade.pad
+                stages[i] = -.infinity
+                banks[i] = 0
+                if grade.pad { coast[i] = 0 }
+            }
+            protectApproach(airport.mainland + simd_normalize(airport.mainland - airport.center) * 90)
+        } else if let airport {
             let bound = simd_length(airport.halfSize) + 1180
             // Reserve one diagonal of the actual mesh beneath the full airfield.
             // Blend the embankment into undisturbed ground outside the fence.
@@ -627,6 +640,12 @@ final class Landscape {
                 for z in j..<j+32 {
                     for x in i..<i+32 {
                         if max(height(x,z),height(x+1,z),height(x,z+1),height(x+1,z+1)) < -3.5 { continue }
+                        // The exact seawall and grass cap replace these cells.
+                        // All surrounding bed vertices are below low tide.
+                        if !island.isEmpty {
+                            let i = z * side + x
+                            if island[i] || island[i+1] || island[i+side] || island[i+side+1] { continue }
+                        }
                         let a = UInt32(z*side+x), b = a+UInt32(side)
                         indices.append(contentsOf:[a,b,a+1,a+1,b,b+1])
                     }

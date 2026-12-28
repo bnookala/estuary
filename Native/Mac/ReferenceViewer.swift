@@ -86,13 +86,18 @@ private struct ReferencePanel: View {
                 .labelsHidden().pickerStyle(.segmented).padding(16)
                 if selection.showingSites {
                     SiteList(site:$selection.design.site)
-                    if selection.design.site?.airport(seed:selection.design.seed)?.family.isRing == true {
+                    if selection.design.site?.airport(seed:selection.design.seed)?.family.largeSite == true {
                         Divider()
+                        Toggle("Reclaimed island",isOn:Binding(
+                            get:{ selection.design.island },
+                            set:{ value in selection.updateVariation { $0.island = value } }
+                        )).padding([.top,.horizontal],14)
                         Picker("Runways",selection:Binding(
                             get:{ selection.design.crossing },
                             set:{ value in selection.updateVariation { $0.crossing = value } }
                         )) {
                             Text("Default").tag(AirportPlan.CrossingLayout?.none)
+                            Text("Parallel").tag(AirportPlan.CrossingLayout?.some(.parallel))
                             Text("Grid").tag(AirportPlan.CrossingLayout?.some(.grid))
                             Text("Diagonal").tag(AirportPlan.CrossingLayout?.some(.diagonal))
                             Text("Offset").tag(AirportPlan.CrossingLayout?.some(.offset))
@@ -285,7 +290,7 @@ private struct ReferenceStage: View {
     private var title: String { design.site?.rawValue ?? design.building.rawValue }
 
     private var airport: AirportPlan? {
-        design.site?.airport(seed:mode == .base ? 1847:design.seed,crossing:mode == .base ? nil:design.crossing)
+        design.site?.airport(seed:mode == .base ? 1847:design.seed,crossing:mode == .base ? nil:design.crossing,island:mode != .base && design.island)
     }
 
     private var heading: some View {
@@ -293,7 +298,7 @@ private struct ReferenceStage: View {
             Text(title).font(.system(size:21,weight:.semibold))
             if let airport {
                 let layout = airport.layout
-                let strips = airport.runways.count, halls = layout.terminals.count
+                let strips = airport.runways.count, halls = layout.hallCount
                 Text("\(strips) runway\(strips == 1 ? "" : "s") · \(halls) terminal\(halls == 1 ? "" : "s") · \(layout.contactStands) gates")
                     .foregroundStyle(.secondary)
             } else {
@@ -340,8 +345,9 @@ private struct ReferenceStage: View {
         } else {
             badge = base ? "Base · 1847":"Composed · \(design.seed)"
         }
-        if let plan = design.site?.airport(seed:design.seed,crossing:base ? nil:design.crossing), plan.family.isRing {
+        if let plan = design.site?.airport(seed:design.seed,crossing:base ? nil:design.crossing,island:!base && design.island), plan.family.largeSite {
             badge += " · " + plan.crossingLayout.rawValue.capitalized
+            if plan.reclamation != nil { badge += " · Island" }
         }
         return ReferenceViewport(design:design,base:base,airfieldView:airport == nil ? .whole:airfieldView,yaw:$yaw,pitch:$pitch,zoom:$zoom)
             .frame(maxWidth:.infinity,maxHeight:.infinity)

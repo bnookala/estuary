@@ -465,7 +465,7 @@ enum Main {
               let folder = Bundle.main.resourceURL else { throw WorldError.deviceUnavailable }
         let setting = try String(contentsOf:folder.appendingPathComponent("Seed.txt"),encoding:.utf8)
         let arguments = CommandLine.arguments
-        let wild = arguments.count == 1 || ["--journey","--inspect","--explore","--survey"].contains(arguments[1])
+        let wild = arguments.count == 1 || ["--journey","--inspect","--explore","--island","--island-flight","--survey"].contains(arguments[1])
         let raw = ProcessInfo.processInfo.environment["ESTUARY_SEED"] ??
             (wild ? String(UInt32.random(in:1...UInt32.max)):setting.trimmingCharacters(in:.whitespacesAndNewlines))
         guard let seed = UInt32(raw) else { throw WorldError.invalidScene }
@@ -494,7 +494,7 @@ enum Main {
         let scene = try wild ? EstuaryScene(device:device,cruiseAssets:asset,seed:seed) :
             EstuaryScene(device:device,url:asset,seed:seed)
         let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
-        if arguments.count == 3 && ["--journey","--inspect","--explore","--survey","--check","--flight","--creek","--approaches","--cruise","--districts","--scout","--compass","--airfields","--ring-flight","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(arguments[1]) {
+        if arguments.count == 3 && ["--journey","--inspect","--explore","--island","--island-flight","--survey","--check","--flight","--creek","--approaches","--cruise","--districts","--scout","--compass","--airfields","--ring-flight","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(arguments[1]) {
             try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),mode:arguments[1])
             return
         }
@@ -536,7 +536,7 @@ enum Main {
                               exhibits:[String:EstuaryRenderer.Exhibit] = [:]) throws {
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
         let d = renderer.scene.directory
-        let hd = ["--journey","--inspect","--explore","--survey","--districts","--compass","--airfields","--ring-flight","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
+        let hd = ["--journey","--inspect","--explore","--island","--island-flight","--survey","--districts","--compass","--airfields","--ring-flight","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
         let w = !exhibits.isEmpty ? 1920:hd ? 1920:1280
         let h = !exhibits.isEmpty ? 1080:!models.isEmpty ? 960:hd ? 1080:720
         func texture(_ format:MTLPixelFormat,_ mode:MTLStorageMode) throws -> MTLTexture {
@@ -554,7 +554,7 @@ enum Main {
         target.depthAttachment.texture = depth
         target.depthAttachment.loadAction = .clear
         target.depthAttachment.clearDepth = 1
-        let wild = mode=="--journey" || mode=="--inspect" || mode=="--explore" || mode=="--survey"
+        let wild = mode=="--journey" || mode=="--inspect" || mode=="--explore" || mode=="--survey" || mode=="--island" || mode=="--island-flight"
         var shots = models
         if !wild && models.isEmpty {
             shots = d.stops.enumerated().map { ("Town-\($0.offset)",WorldCamera($0.element.camera),Float(0)) }
@@ -634,6 +634,41 @@ enum Main {
             for shot in try FlightCapture.load(path) {
                 shots.append((shot.id,shot.camera,shot.seconds))
                 coordinates[shot.id] = shot.point
+            }
+        } else if mode=="--island" || mode=="--island-flight" {
+            // Use the survey and the production stream, including the
+            // mainland approach. The default fixture uses seed 1847.
+            let env = ProcessInfo.processInfo.environment
+            let x = Int(env["ESTUARY_COLUMN"] ?? "5") ?? 5
+            let y = Int(env["ESTUARY_ROW"] ?? "30") ?? 30
+            var directory = d
+            let column = CruiseColumn(x,row:y,directory:&directory,procedural:true)
+            guard let field = column.airport, let project = field.reclamation else { throw WorldError.invalidScene }
+            func shot(_ name:String,_ from:Point,_ height:Double,_ aim:Point,_ time:Float = 0) {
+                var cam = field.camera(from:from,height:height,target:aim)
+                coordinates[name] = column.origin+field.world(from)
+                cam.eye = SIMD3(0,Float(field.elevation+height),0)
+                shots.append((name,cam,63+time))
+            }
+            let coast = field.halfSize.y+project.bridgeLength
+            if mode=="--island" {
+                shot("island-overview",Point(-1880,coast+1640),3750,Point(0,490))
+                shot("island-bridge",Point(-520,coast-130),377,Point(0,2760))
+                shot("island-shore",Point(4320,-4480),2510,Point(0,574))
+                shot("island-access",Point(369,coast-700),436,Point(0,coast+90))
+                shot("island-terminal",Point(-670,-1300),970,Point(0,22))
+                shot("island-plan",Point(0,812),7600,Point(0,809))
+            } else {
+                for i in 0..<432 {
+                    let t = Double(i%144)/144
+                    let name = String(format:"Island-%04d",i)
+                    let seconds = Float(i)/24
+                    switch i/144 {
+                    case 0: shot(name,Point(-2690+2710*t,coast+1750-1360*t),4090-1360*t,Point(0,598-275*t),seconds)
+                    case 1: shot(name,Point(-534+364*t,coast+45-1220*t),433-185*t,Point(0,3100-1150*t),seconds)
+                    default: shot(name,Point(893-1470*t,1780-916*t),1420-728*t,Point(91-270*t,87),seconds)
+                    }
+                }
             }
         } else if wild {
             let requested = ProcessInfo.processInfo.environment["ESTUARY_SUBJECT"] ?? "city"

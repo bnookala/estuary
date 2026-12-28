@@ -9,6 +9,7 @@ struct ReferenceDesign: Equatable {
     var overrides = FacadeOverrides()
     var site: ReferenceSite?
     var crossing: AirportPlan.CrossingLayout?
+    var island = false
 
     var style: FacadeStyle {
         .make(use:building,neighborhood:neighborhood,seed:seed,overrides:overrides)
@@ -16,7 +17,7 @@ struct ReferenceDesign: Equatable {
 
     func model(base:Bool) -> SiteModel {
         if let site {
-            if !base, let crossing, let plan = site.airport(seed:seed,crossing:crossing) {
+            if !base, let plan = site.airport(seed:seed,crossing:crossing,island:island) {
                 return plan.model()
             }
             return site.model(seed:base ? 1847:seed)
@@ -32,11 +33,16 @@ enum AirfieldView: String, CaseIterable {
 struct ReferencePlot {
     let exhibit: EstuaryRenderer.Exhibit
     let width, height, depth: Double
+    let station: Point
 
     init(_ design:ReferenceDesign,base:Bool,renderer:EstuaryRenderer) throws {
         let model = design.model(base:base)
-        width = model.width
-        depth = model.depth
+        let field = design.site?.airport(seed:design.seed,island:design.island)
+        let water = field?.reclamation != nil
+        let island = water && !base
+        station = field?.family.hasCore == true ? Point(0,808) : Point(320,662)
+        width = water ? 7000 : model.width
+        depth = water ? 8040 : model.depth
         // Keep both sides at exactly the same scale, even when one side
         // includes a steep roof or more floors than the other.
         func top(_ site:SiteModel) -> Double {
@@ -55,8 +61,16 @@ struct ReferencePlot {
         var kit = CivicBatch()
         let backdrop = max(3600,4*max(width,depth))
         kit.add("surface",.zero,-pad,0,backdrop,1,backdrop,0xe0e5e2,65)
-        kit.add("block",.zero,-pad,0,width,pad,depth,color,kind)
-        model.emit(to:&kit,center:.zero,yaw:0,datum:0)
+        if island {
+            kit.add("block",.zero,-pad,0,width,pad,depth,0x346c79,62)
+            let level = AirportReclamation.level - Alignment.sea
+            kit.add("block",Point(0,3935),0,0,width,level,170,0x899155,4)
+            kit.add("surface",Point(0,3935),level+0.24,0,28,1,170,0x44494a,6)
+            model.emit(to:&kit,center:.zero,yaw:0,datum:level)
+        } else {
+            kit.add("block",.zero,-pad,0,model.width,pad,model.depth,color,kind)
+            model.emit(to:&kit,center:.zero,yaw:0,datum:0)
+        }
         exhibit = try renderer.exhibit(kit,radius:Float(max(width,depth,height)*1.32))
     }
 
@@ -86,7 +100,7 @@ struct ReferencePlot {
             target = SIMD3(0,focus,large ? -48:188)
             distance = max(large ? 2030:1390,3000/aspect)
         case .station:
-            target = SIMD3(320,focus,662)
+            target = SIMD3(station.x,focus,station.y)
             distance = max(465,860/aspect)
         }
         let eye = target+distance*vector

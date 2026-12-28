@@ -55,7 +55,7 @@ struct FlightCity {
         let nearest = simd_max(.zero,simd_abs(metro.center-origin)-CruiseColumn.width/2)
         let urban = metro.urbanWeight > 0 && simd_length(nearest) < 76_000
         if urban || !tile.towns.isEmpty {
-            let survey = Survey(seed:seed, origin:origin, basins:basins)
+            let survey = Survey(seed:seed, origin:origin, basins:basins, airport:tile.airport)
             if urban {
                 let u = Point(cos(metro.angle),sin(metro.angle))
                 _ = CitySurvey(metro:metro, origin:origin, worldSeed:seed, procedural:true,
@@ -85,17 +85,23 @@ private extension FlightCity {
         let world: WorldGeography
         let origin: Point
         let basins: Hydrology
+        let works: AirportEarthworks?
         private var levels = [SIMD2<Float>](repeating: .init(.nan, .nan), count:stride*stride)
 
-        init(seed: UInt32, origin: Point, basins: Hydrology) {
+        init(seed: UInt32, origin: Point, basins: Hydrology, airport: AirportPlan?) {
             world = WorldGeography(seed:seed)
             self.origin = origin
             self.basins = basins
+            works = AirportEarthworks(airport)
         }
 
         func sample(_ p: Point) -> Hydrology.Sample {
             let q = p+origin
-            return basins.sample(q,ground:world.height(q))
+            let water = basins.sample(q,ground:world.height(q))
+            guard let grade = works?.grade(p,bed:water.bed) else { return water }
+            return Hydrology.Sample(bed: grade.bed, surface: grade.surface, stage: grade.surface,
+                                    kind: grade.surface == nil ? .dry : .ocean, flow: 0, bank: 0,
+                                    oceanic: grade.surface != nil)
         }
 
         func level(_ x: Int, _ y: Int) -> SIMD2<Float> {
@@ -171,7 +177,7 @@ private extension FlightCity {
         mutating func draw(_ block: CitySurvey.Block, _ roads: [CitySurvey.Road],
                            tile: CruiseColumn, survey: Survey, axis: Point) {
             let p = block.center, field = block.field
-            if tile.airport?.contains(p) == true || survey.water(p) != nil { return }
+            if tile.airport?.reserves(p,margin:0) == true || survey.water(p) != nil { return }
             var rng = CitySurvey.Random(state:block.seed)
             let family = Self.roofs[Int(block.style % UInt32(Self.roofs.count))]
             let tint = block.industry ? Ink(145,149,147):family
@@ -291,7 +297,7 @@ private extension FlightCity {
             if let west = tile.roadWest { path.insert(west,at:0) }
             if let east = tile.roadEast { path.append(east) }
             var links = Array(zip(path,path.dropFirst()))
-            for p in [tile.northPass,tile.southPass,tile.airport?.access].compactMap({$0}) {
+            for p in [tile.northPass,tile.southPass,tile.airport?.mainland].compactMap({$0}) {
                 if let q = tile.townCenters.min(by:{simd_distance_squared(p,$0)<simd_distance_squared(p,$1)}) {
                     links.append((p,q))
                 }
@@ -341,12 +347,21 @@ private extension FlightCity {
                 let axis = Point(cos(field.yaw+r.angle),sin(field.yaw+r.angle))
                 paint(field.world(Point(r.x,r.z)),axis:axis,length:r.length,width:r.width,ink:Ink(74,77,79))
             }
-            if field.family.isRing {
+            if field.family.largeSite {
                 let v = Point(-u.y,u.x)
-                paint(field.world(Point(0,-90)),axis:u,length:1940,width:1068,ink:Ink(145,146,143))
+                let core = field.family.hasCore
+                paint(field.world(Point(0,core ? 0:-90)),axis:u,length:1940,width:core ? 1240:1068,ink:Ink(145,146,143))
+                if let island = field.reclamation {
+                    paint((field.access+field.mainland)/2,axis:v,length:island.bridgeLength,width:44,ink:Ink(72,77,76))
+                }
                 paint(field.world(Point(445,-650)),axis:u,length:3250,width:31,ink:Ink(119,122,119))
                 paint(field.world(Point(0,1270)),axis:v,length:1650,width:40,ink:Ink(72,77,76))
-                paint(field.world(Point(0,418)),axis:u,length:1180,width:103,ink:Ink(196,201,200))
+                if !core { paint(field.world(Point(0,418)),axis:u,length:1180,width:103,ink:Ink(196,201,200)) }
+                field.family.traceTerminalRoofs { a,b,width in
+                    let first = field.world(a), last = field.world(b)
+                    paint((first+last)/2,axis:simd_normalize(last-first),length:simd_distance(first,last)+8,
+                          width:width,ink:field.family == .starfish ? Ink(217,168,119):Ink(217,224,219))
+                }
                 paint(field.world(Point(1710,30)),axis:u,length:1060,width:1030,ink:Ink(139,141,142))
                 for z in [-86.0,496] {
                     paint(field.world(Point(1660,z)),axis:u,length:775,width:104,ink:Ink(199,201,198))

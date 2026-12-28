@@ -190,7 +190,7 @@ enum Waterfront {
         let half = CruiseColumn.width/2
         func blocked(_ p: Point) -> Bool {
             if max(abs(p.x),abs(p.y))>half-2 || clear.contains(p) || city.blocked(p) { return true }
-            if tile.airport?.contains(p,margin:35)==true || d.metroRail?.near(p)==true { return true }
+            if tile.airport?.reserves(p,margin:35)==true || d.metroRail?.near(p)==true { return true }
             if let railway = d.regionalRail, railway.near(p) || railway.goods(p) { return true }
             return false
         }

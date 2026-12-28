@@ -15,6 +15,7 @@ struct SettlementAtlas {
 
     let center, airport: Point
     let hasAirport: Bool
+    let reclamation: AirportReclamation?
     let profile: Int
     let angle, airportAngle, urbanWeight: Double
     let hints: [Point]
@@ -147,19 +148,22 @@ struct SettlementAtlas {
             options = [0, 1, 3, 5, 7]
         }
         profile = options[Int(rng.unit() * Double(options.count))]
-        let field = weight >= 0.4 ? Self.airfield(seed, world, base, core, axis) : nil
+        let field = weight >= 0.4 ? Self.airfield(seed, world, base, core, axis, weight) : nil
         hasAirport = field != nil
         airport = field?.p ?? Point(repeating: 1e15)
         airportAngle = field?.axis ?? axis
+        reclamation = field?.reclamation
         hints = Self.centers(seed, world, base, core, airport, weight)
     }
 
     private static func airfield(
-        _ seed: UInt32, _ world: WorldGeography, _ base: Point, _ core: Point, _ axis: Double
-    ) -> (p: Point, axis: Double)? {
+        _ seed: UInt32, _ world: WorldGeography, _ base: Point, _ core: Point, _ axis: Double,
+        _ demand: Double
+    ) -> (p: Point, axis: Double, reclamation: AirportReclamation?)? {
         var rng = Stream(seed, base, 0x5534_8dd1_daaf_2d6d)
         var best = Double.infinity
         var choice: (Point, Double)?
+        var available = 0
         for _ in 0..<54 {
             let theta = rng.unit() * 2 * Double.pi
             let distance = 8500 + rng.unit() * 17_000
@@ -185,12 +189,21 @@ struct SettlementAtlas {
                 relief = max(relief, abs(z - h))
             }
             let cost = relief + distance / 1400
+            if relief < 42 { available += 1 }
             if relief < 42 && cost < best {
                 best = cost
                 choice = (p, yaw)
             }
         }
-        return choice
+        // A constrained valley and a heavily developed metropolitan shore
+        // both raise the opportunity cost of a large, level parcel.
+        let pressure = (demand == 1 ? 12.0 : 0) + 10 * fade(10, 0, Double(available))
+        if best + pressure > 23,
+           let island = AirportReclamation.survey(world, core: core, base: base, axis: axis,
+                                                  budget: best + pressure) {
+            return (island.center, island.angle, island.project)
+        }
+        return choice.map { ($0.0, $0.1, nil) }
     }
 
     private static func centers(

@@ -2,10 +2,10 @@ import Foundation
 import simd
 
 extension Airfield {
-    /// One transfer lot per hall and one shared overflow lot. The same
+    /// Up to four transfer lots, allowing for shared use at hubs. The same
     /// junction sets the end of the truck road and the bypass connection.
     var approachLayout: (lots:Int, junction:Double, freightEnd:Double) {
-        let count = layout.terminals.count + 1
+        let count = min(4,layout.hallCount + 1)
         return (count, 1390 + Double(count)*76, 245 + Double(count-1)*214)
     }
 

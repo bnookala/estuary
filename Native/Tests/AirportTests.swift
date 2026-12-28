@@ -25,13 +25,13 @@ final class AirportTests: XCTestCase {
             XCTAssertEqual(entry.x, 0, accuracy: 1e-8)
             XCTAssertEqual(entry.y, plan.halfSize.y, accuracy: 1e-8)
             XCTAssertFalse(plan.contains(plan.world(Point(0, plan.halfSize.y + 1))))
-            XCTAssertEqual(plan.runways.count, family.isRing ? (family == .courtyard ? 3:4) : family == .satellites ? 3 : family == .piers ? 2 : 1)
+            XCTAssertEqual(plan.runways.count, family.largeSite ? (plan.crossingLayout == .parallel ? 2:plan.crossingLayout == .diagonal ? 3:4) : family == .satellites ? 3 : family == .piers ? 2 : 1)
             for strip in plan.runways {
                 XCTAssertGreaterThan(strip.length, strip.isCrosswind ? 2000 : 2300)
                 for station in [strip.start,strip.end] {
                     for side in [-1.0,1] {
                         let corner = strip.point(station,offset:side*strip.width/2)
-                        XCTAssertTrue(plan.contains(plan.world(corner),margin:family.isRing ? -200 : -150))
+                        XCTAssertTrue(plan.contains(plan.world(corner),margin:family.largeSite ? -200 : -150))
                     }
                 }
             }
@@ -188,7 +188,14 @@ final class AirportTests: XCTestCase {
                                     minClearance = min(minClearance, gap)
                                 }
                             } else {
-                                XCTAssertGreaterThan(p.y - radius, 482)
+                                if family.hasCore {
+                                    for plane in parked {
+                                        let gap = simd_distance(plane.point, p) - radius - plane.radius
+                                        XCTAssertGreaterThan(gap, 35)
+                                    }
+                                } else {
+                                    XCTAssertGreaterThan(p.y - radius, 482)
+                                }
                                 XCTAssertLessThan(abs(p.x), 600)
                             }
                         }

@@ -1427,7 +1427,18 @@ final class Settlements {
     // nearest suitable distributor. The fence stays clear of through routes.
     private func airportAccess(_ towns: [Gates]) throws {
         guard let field = map.airport else { return }
-        let entry = field.world(Point(0,field.halfSize.y+90))
+        let shore = field.halfSize.y + (field.reclamation?.bridgeLength ?? 0)
+        if let island = field.reclamation {
+            // Airfield draws the deck. Keep its actual ramp joints in the
+            // road graph so that route validation reaches the island itself.
+            let bridge = AirportBridge(length:island.bridgeLength)
+            for (a,b) in zip(bridge.joints,bridge.joints.dropFirst()) where a<b {
+                let levels = Point(bridge.level(a),bridge.level(b))+field.elevation
+                roads.append(.init(a:field.world(Point(0,field.halfSize.y+a)),
+                                   b:field.world(Point(0,field.halfSize.y+b)),form:.distributor,levels:levels))
+            }
+        }
+        let entry = field.world(Point(0,shore+90))
         outward[entry] = simd_normalize(entry-field.center)
         var options = [Point]()
         for g in towns {
@@ -1442,8 +1453,8 @@ final class Settlements {
         }
         if !linked { try branch(to:entry) }
         for x in [-42.0,42.0] {
-            let via = field.world(Point(x,field.halfSize.y+45))
-            for (a,b) in [(entry,via),(via,field.access)] {
+            let via = field.world(Point(x,shore+45))
+            for (a,b) in [(entry,via),(via,field.mainland)] {
                 roads.append(.init(a:a,b:b,form:.distributor))
                 line(a,b,11,field.elevation+0.25,field.elevation+0.25,asphalt,30,0,6)
             }

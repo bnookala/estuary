@@ -11,6 +11,7 @@ struct TerminalPass {
         let sites: [ReferenceSite] = [
             .airportLocal, .airportArc, .airportPiers, .airportHub,
             .airportRotunda, .airportCourt, .airportWheels,
+            .airportBay,.airportFan,.airportLake,.airportWest,.airportDelta,.airportOrchard,.airportStar,.airportTerrace,
             .railLocal, .railCity, .railGrand, .feeder, .intermodal, .deepwater, .cruise, .cruisePair
         ]
         for site in sites {
@@ -42,7 +43,7 @@ struct TerminalPass {
             case .airportRotunda,.airportCourt,.airportWheels:
                 let ring = site == .airportRotunda, twin = site == .airportCourt
                 // Hold the architecture and seed fixed across all headings.
-                for pattern in AirportPlan.CrossingLayout.allCases {
+                for pattern in AirportPlan.CrossingLayout.allCases where pattern != .parallel {
                     let key = name+"-"+pattern.rawValue
                     frame(pattern.rawValue,.zero,0,6040,0,.pi/2)
                     if pattern != site.airport(seed:seed)?.crossingLayout {
@@ -59,6 +60,30 @@ struct TerminalPass {
                 frame("court",Point(ring ? 0:twin ? -430:0,ring ? -90:twin ? -120:-244),
                       12,ring ? 830:twin ? 538:396,-0.38,0.87)
                 frame("crossing",Point(ring ? -1570:twin ? -1415:-1460,-1110),0,952,0.44,1.0)
+            case .airportBay,.airportFan,.airportLake,.airportWest,.airportDelta,.airportOrchard,.airportStar,.airportTerrace:
+                let settings: [ReferenceSite:(center:Point,pier:Point,front:Point)] = [
+                    .airportStar: (Point(0,-45),Point(-390,-308),Point(0,320)),
+                    .airportTerrace: (Point(-300,0),Point(-486,100),Point(44,254)),
+                    .airportBay: (Point(0,155),Point(-496,-196),Point(0,492)),
+                    .airportFan: (Point(0,35),Point(557,43),Point(230,85)),
+                    .airportLake: (Point(0,175),Point(-456,-231),Point(0,62)),
+                    .airportWest: (Point(0,195),Point(495,185),Point(0,-311)),
+                    .airportDelta: (Point(0,15),Point(-240,-126),Point(0,368)),
+                    .airportOrchard: (Point(0,-128),Point(-295,-336),Point(0,377))
+                ]
+                let view = settings[site]!
+                frame("plan",Point(0,35),0,1940,0,.pi/2)
+                frame("gates",Point(0,35),15,site == .airportWest ? 2080:1890,0.19,0.96)
+                frame("field",.zero,0,6040,0,.pi/2)
+                let station = site.airport(seed:seed)?.family.hasCore == true ? Point(0,811):Point(site == .airportOrchard ? 312:242,663)
+                frame("transfer",station,14,646,-0.56,0.59)
+                var offshore = design
+                offshore.island = true
+                frame("island",Point(0,585),0,7950,0.19,1.03)
+                exhibits[name+"-island"] = try ReferencePlot(offshore,base:false,renderer:renderer).exhibit
+                frame("court",view.center,13,site == .airportOrchard ? 636:site == .airportStar ? 715:1010,-0.40,site == .airportStar ? 1.02:0.83)
+                frame("apron",view.pier,9,480,.pi+0.73,0.50)
+                frame("entrance",view.front,17,710,0.32,0.55)
             case .railLocal,.railCity,.railGrand:
                 shot("overview",plot.camera(aspect:16.0/9,yaw:site == .railGrand ? -1.12:1.12,pitch:0.71,zoom:1.04))
                 let z = -plot.depth/2

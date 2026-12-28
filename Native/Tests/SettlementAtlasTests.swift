@@ -10,6 +10,7 @@ final class SettlementAtlasTests: XCTestCase {
         let b = SettlementAtlas(seed: 0xb107_416c, around: base + Point(81_911, -81_911))
         XCTAssertEqual(a.center, b.center)
         XCTAssertEqual(a.airport, b.airport)
+        XCTAssertEqual(a.reclamation, b.reclamation)
         XCTAssertEqual(a.angle, b.angle)
         XCTAssertEqual(a.hints, b.hints)
         XCTAssertEqual(a.urbanWeight, b.urbanWeight)
@@ -63,7 +64,11 @@ final class SettlementAtlasTests: XCTestCase {
                 let tile = (atlas.airport / CruiseColumn.width).rounded(.toNearestOrAwayFromZero)
                 let local = atlas.airport - tile * CruiseColumn.width
                 XCTAssertLessThan(simd_reduce_max(abs(local)), 12_500)
-                XCTAssertGreaterThan(world.height(atlas.airport), 5)
+                if atlas.reclamation == nil {
+                    XCTAssertGreaterThan(world.height(atlas.airport), 5)
+                } else {
+                    XCTAssertLessThan(world.height(atlas.airport), Alignment.sea)
+                }
                 XCTAssertGreaterThanOrEqual(simd_distance(atlas.airport, atlas.center), 8499)
             }
         }

@@ -6,6 +6,10 @@ import simd
 struct AirportPlan {
     enum Family: Int, CaseIterable {
         case piers, satellites, crescent, regional, rotunda, courtyard, necklace
+        case radialCore, fanCore, midfieldCore, boulevard, delta, orchard, starfish, terraces
+        var hasCore: Bool { self == .radialCore || self == .fanCore || self == .midfieldCore || self == .boulevard || self == .terraces }
+        var isBranch: Bool { self == .delta || self == .orchard || self == .starfish }
+        var largeSite: Bool { isRing || hasCore || isBranch }
         var isRing: Bool { self == .rotunda || self == .courtyard || self == .necklace }
     }
     let center: Point
@@ -13,21 +17,24 @@ struct AirportPlan {
     let seed: UInt32
     let family: Family
     let crossing: CrossingLayout?
+    let reclamation: AirportReclamation?
     let halfSize: Point
     private let axis, normal: Point
 
-    init(center: Point, elevation: Double, yaw: Double, seed: UInt32, family: Family? = nil, crossing: CrossingLayout? = nil) {
+    init(center: Point, elevation: Double, yaw: Double, seed: UInt32, family: Family? = nil, crossing: CrossingLayout? = nil, reclamation: AirportReclamation? = nil) {
         self.center = center
         self.elevation = elevation
         self.yaw = yaw
         self.seed = seed
         self.family = family ?? Family.allCases[Int(seed % UInt32(Family.allCases.count))]
-        self.crossing = self.family.isRing ? crossing : nil
-        halfSize = self.family.isRing ? Point(2700,2100) : Point(2350,1190)
+        self.crossing = self.family.largeSite ? crossing : nil
+        self.reclamation = reclamation
+        halfSize = self.family.largeSite ? Point(2700,2100) : Point(2350,1190)
         axis = Point(cos(yaw), sin(yaw))
         normal = Point(-axis.y, axis.x)
     }
 
+    var mainland: Point { world(Point(0,halfSize.y+(reclamation?.bridgeLength ?? 0))) }
     var access: Point { world(Point(0, halfSize.y)) }
     func world(_ p: Point) -> Point { center + axis * p.x + normal * p.y }
     func local(_ p: Point) -> Point { Point(simd_dot(p - center, axis), simd_dot(p - center, normal)) }
@@ -41,6 +48,9 @@ struct AirportPlan {
 
     static func installMeshes(to bytes: inout Data, directory d: inout Directory) {
         installRingMeshes(to:&bytes,directory:&d)
+        installCoreMeshes(to:&bytes,directory:&d)
+        installTerraceMeshes(to:&bytes,directory:&d)
+        installBranchMeshes(to:&bytes,directory:&d)
         guard d.meshes["airliner"] == nil else { return }
         let mesh = Airframe.build()
         d.meshes["airliner"] = .init(offset: bytes.store(mesh), count: mesh.count / 7)
@@ -209,7 +219,7 @@ final class Airfield {
             }
             // Primary pavement and markings take precedence over crosswind
             // markings. The small depth bias is below the tyre diameter.
-            let top = plan.family.isRing && !strip.isCrosswind ? 0.12 : 0.0
+            let top = plan.family.largeSite && !strip.isCrosswind ? 0.12 : 0.0
             let x = strip.x
             let z = strip.z
             let length = strip.length
@@ -298,11 +308,11 @@ final class Airfield {
                 mark(String(format: "%02d", number), at: Point(threshold + s * 84, z), angle: angle)
                 if !suffix.isEmpty { mark(suffix, at: Point(threshold + s * 127, z), angle: angle) }
             }
-            if plan.family.isRing {
+            if plan.family.largeSite {
                 model.placeRunway(strip, from:first, markings:markings, bias:top)
             }
         }
-        if plan.family.isRing {
+        if plan.family.largeSite {
             crossingTaxiways(strips)
             return
         }
@@ -479,6 +489,7 @@ final class Airfield {
 
     private func terminals() {
         if plan.family.isRing { ringTerminals(); return }
+        if plan.family.isBranch { branchTerminals(); return }
         let terminal = plan.family
         let small = terminal == .regional
         let xSpan = small ? 450.0 : 970
@@ -501,7 +512,7 @@ final class Airfield {
         pad(Point(0, 475), width, 20, 0x9b9d9c, 0.22)
         ticketHalls()
         switch terminal {
-        case .rotunda,.courtyard,.necklace: return
+        case .rotunda,.courtyard,.necklace,.radialCore,.fanCore,.midfieldCore,.boulevard,.terraces,.delta,.orchard,.starfish: return
         case .piers, .regional:
             for pier in layout.piers {
                 let x = pier.x, z = pier.tip
@@ -563,7 +574,7 @@ final class Airfield {
             pavement([Point(-xSpan + 48, z), Point(xSpan - 48, z)])
         }
         switch terminal {
-        case .rotunda,.courtyard,.necklace: return
+        case .rotunda,.courtyard,.necklace,.radialCore,.fanCore,.midfieldCore,.boulevard,.terraces,.delta,.orchard,.starfish: return
         case .piers, .regional:
             let lanes = small ? [-331.0, 0, 331] : [-722.0, -361, 0, 361, 722]
             if !small {
@@ -607,7 +618,7 @@ final class Airfield {
         // Face the doors to airside, keep the tank farm and truck yards on
         // the service road. An independent maintenance apron allows wide bays.
         for side in [-1.0, 1] {
-            if plan.family.isRing && side < 0 { continue }
+            if plan.family.largeSite && side < 0 { continue }
             let bays = side > 0 ? layout.cargoSheds : layout.hangars
             let x = 1580 * side
             pad(Point(x, 367), 800, 540, slab, 0.18)
@@ -653,7 +664,7 @@ final class Airfield {
                 }
             }
         }
-        if plan.family.isRing { eastMaintenance() }
+        if plan.family.largeSite { eastMaintenance() }
         else { westMaintenance() }
         line(Point(1930, 618), Point(1930, 940), 13, asphalt, 0.26)
         line(Point(1930, 940), Point(1310, 940), 14, asphalt, 0.26)
@@ -735,7 +746,7 @@ final class Airfield {
                 box(p, 0, 0.38, 2.6, 0.38, metal, 0, 0, 1)
             }
         }
-        if plan.family.isRing {
+        if plan.family.largeSite {
             ringBoundary(fence)
             return
         }
@@ -847,7 +858,7 @@ final class Airfield {
                 box(Point(s * 13, 1105.6), 8.8 + Double(k) * 0.9, 8 - Double(k), 0.32, 0.2, white, 0, 0, 1)
             }
         }
-        line(Point(plan.family.isRing ? -905 : -1730, 770), Point(1930, 770), 18, asphalt, 0.24)
+        line(Point(plan.family.largeSite ? -905 : -1730, 770), Point(1930, 770), 18, asphalt, 0.24)
         // Offset the vehicle loop four metres into the inner lane.
         return circuit(-x + 4, x - 4, 498, 594, 34)
     }
@@ -861,7 +872,7 @@ final class Airfield {
         for (a, b) in zip(trucks, trucks.dropFirst()) {
             line(a, b, 12, asphalt, 0.27)
         }
-        for u in [ -1580.0, 1580, 1930] where u > 0 || !plan.family.isRing {
+        for u in [ -1580.0, 1580, 1930] where u > 0 || !plan.family.largeSite {
             let p = Point(u + 12, 670)
             box(p, 0, 7, 4.5, 11, glass)
             box(p, 4.5, 9, 0.7, 13, metal)
@@ -869,7 +880,7 @@ final class Airfield {
             box(Point(u, 670), 5, 19, 1.1, 2, white)
         }
         for side in [-1.0, 1] {
-            if plan.family.isRing && side < 0 { continue }
+            if plan.family.largeSite && side < 0 { continue }
             let left = side > 0 ? 1206.0 : -1954
             let right = side > 0 ? 1954.0 : -1206
             let route = circuit(left, right, 284, 416, 23)
@@ -929,16 +940,28 @@ final class Airfield {
                 w: size.x, h: size.y, d: size.z, period: Float(period)))
     }
     func assemble() -> (model:SiteModel, loop:[Point], aprons:[[Point]], trucks:[Point]) {
+        if let project = plan.reclamation { islandWorks(project) }
         runways()
-        terminals()
+        let circulation: [Point]?
+        if plan.family.hasCore {
+            switch plan.family {
+            case .boulevard: circulation = boulevardTerminals()
+            case .terraces: circulation = terraceTerminals()
+            default: circulation = coreTerminals()
+            }
+            coreAccess()
+        } else {
+            terminals()
+            circulation = nil
+        }
         serviceAreas()
         tower()
         airsideBoundary()
-        let loop = publicRoads()
+        let loop = circulation ?? publicRoads()
         let service = serviceRoads()
-        model.append(AirportInterchange.model(plan:plan),at:0,0,y:0.24)
-        let rental = SiteModel.rentalCentre(seed:plan.seed,large:layout.terminals.count>1)
-        let offset = layout.terminals.count>1 ? 565.0 : 390.0
+        if !plan.family.hasCore { model.append(AirportInterchange.model(plan:plan),at:0,0,y:0.24) }
+        let rental = SiteModel.rentalCentre(seed:plan.seed,large:layout.hallCount>1)
+        let offset = layout.hallCount>1 ? 565.0 : 390.0
         model.append(rental,at:-offset,779+rental.depth/2,y:0.24)
         let buses = SiteModel.busDepot(width:112,depth:76,seed:plan.seed)
         model.append(buses,at:offset,817,y:0.24)
@@ -952,7 +975,7 @@ final class Airfield {
                 part("crown",Point(x,z),0,size,size*0.9,size,0x52743c,0,9)
             }
         }
-        if plan.family.isRing { airportApproach() }
+        if plan.family.largeSite { airportApproach() }
         return (model,loop,service.aprons,service.trucks)
     }
 
@@ -977,7 +1000,7 @@ final class Airfield {
             route.append(route[0])
             track(
                 "airliner", route, SIMD3(repeating: i == 0 ? 1.27 : 0.92), liveries[bits(7)],
-                plan.family.isRing ? 0.55 : 0.43, 8.3, i == 0 ? 0.44 : 0.891, to: &bytes, directory: &d)
+                plan.family.largeSite ? 0.55 : 0.43, 8.3, i == 0 ? 0.44 : 0.891, to: &bytes, directory: &d)
         }
         for i in 0..<8 {
             let bus = i % 3 == 0

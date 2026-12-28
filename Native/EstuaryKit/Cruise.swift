@@ -91,26 +91,38 @@ struct CruiseColumn {
         seed = bits()
         let candidates = plan.atlas?.towns(around:tileCenter,revision:revision,basins:basins)
         let field = plan.airport-tileCenter
+        let island = plan.atlas?.reclamation
         if max(abs(field.x),abs(field.y))<Self.width/2-3700 && candidates?.isEmpty != true &&
-            basins?.canSettle(plan.airport,world:WorldGeography(seed:worldSeed)) != false {
+            (island != nil || basins?.canSettle(plan.airport,world:WorldGeography(seed:worldSeed)) != false) {
             let bearing = plan.airportAngle
-            let towardsTown = simd_dot(field,Point(-sin(bearing),cos(bearing)))>0
+            let towardsTown = island == nil && simd_dot(field,Point(-sin(bearing),cos(bearing)))>0
             let compact: AirportPlan.Family = plan.urbanWeight<1 ? .regional:
                 plan.profile==4 ? .satellites:AirportPlan.Family.allCases[plan.profile%4]
             // A larger graded footprint must leave room for the hydrology
             // blend inside this tile. Retain a compact plan on tighter sites.
             let family: AirportPlan.Family
-            if plan.urbanWeight >= 1 && max(abs(field.x),abs(field.y)) < Self.width/2-4700 {
+            if island != nil {
+                // The +Z end faces the surveyed mainland abutment.
+                let coastal: [AirportPlan.Family] = [.terraces,.radialCore,.boulevard,.fanCore,.starfish]
+                family = coastal[plan.profile % coastal.count]
+            } else if plan.urbanWeight >= 1 && max(abs(field.x),abs(field.y)) < Self.width/2-4700 {
                 switch plan.profile {
+                case 0: family = .boulevard
+                case 1: family = .courtyard
                 case 2: family = .rotunda
-                case 1,6: family = .courtyard
+                case 3: family = .fanCore
+                case 4: family = .radialCore
+                case 5: family = seed & 1 == 0 ? .midfieldCore : .terraces
+                case 6: family = seed & 1 == 0 ? .delta : .orchard
+                case 7: family = .starfish
                 case 8: family = .necklace
                 default: family = compact
                 }
             } else { family = compact }
-            let level = procedural ? WorldGeography(seed:worldSeed).height(plan.airport) : 33
+            let level = island != nil ? AirportReclamation.level :
+                procedural ? WorldGeography(seed:worldSeed).height(plan.airport) : 33
             airport = AirportPlan(center:field,elevation:level,yaw:bearing+(towardsTown ? Double.pi:0),
-                                  seed:seed,family:family)
+                                  seed:seed,family:family,reclamation:island)
         } else { airport = nil }
         if let sites = candidates {
             var counts = [String:Int]()
@@ -234,7 +246,8 @@ struct CruiseBake {
         if let basins = terrain.hydrology {
             let world = WorldGeography(seed:UInt32(d.seed))
             let flooded = region.towns.contains { !basins.canSettle(region.origin+d.stops[$0].center,world:world) }
-            if flooded || (region.airport != nil && !basins.canSettle(region.metro.airport,world:world)) {
+            if flooded || (region.airport != nil && region.airport?.reclamation == nil &&
+                           !basins.canSettle(region.metro.airport,world:world)) {
                 d = source
                 region = CruiseColumn(key,row:row,revision:revision,directory:&d,procedural:procedural,basins:basins)
                 terrain = Landscape(directory:d,cruise:region)

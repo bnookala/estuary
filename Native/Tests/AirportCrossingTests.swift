@@ -3,7 +3,7 @@ import simd
 @testable import EstuaryKit
 
 final class AirportCrossingTests: XCTestCase {
-    func testAllNineCombinationsUseTheirOwnSurveyedAxes() throws {
+    func testAllCombinationsUseTheirOwnSurveyedAxes() throws {
         for family in [AirportPlan.Family.rotunda,.courtyard,.necklace] {
             for layout in AirportPlan.CrossingLayout.allCases {
                 let plan = AirportPlan(center:Point(510,-30),elevation:2,yaw:-0.66,seed:1847,family:family,crossing:layout)
@@ -11,7 +11,7 @@ final class AirportCrossingTests: XCTestCase {
                 let parts = plan.model().parts
                 let primary = plan.activeRunways, transverse = strips.filter(\.isCrosswind)
                 XCTAssertEqual(primary.count,2)
-                XCTAssertEqual(transverse.count,layout == .diagonal ? 1:2)
+                XCTAssertEqual(transverse.count,layout == .parallel ? 0:layout == .diagonal ? 1:2)
                 XCTAssertEqual(plan.halfSize,Point(2700,2100))
                 XCTAssertEqual(plan.layout.contactStands,parts.filter { $0.width==4.6 && $0.mesh=="drum" }.count)
                 let pavement = parts.filter { $0.mesh=="surface" && $0.width>2000 && $0.depth>=45 && $0.depth<=60 }
@@ -32,7 +32,7 @@ final class AirportCrossingTests: XCTestCase {
                     }
                 }
                 let crossings = transverse.map { other in primary.compactMap { $0.intersection(with:other) } }
-                XCTAssertEqual(crossings.map(\.count),layout == .offset ? [0,2]:layout == .grid ? [2,2]:[2])
+                XCTAssertEqual(crossings.map(\.count),layout == .parallel ? []:layout == .offset ? [0,2]:layout == .grid ? [2,2]:[2])
                 for point in crossings.flatMap({$0}) {
                     XCTAssertTrue(plan.contains(plan.world(point)))
                     let covering = pavement.filter {

@@ -61,7 +61,7 @@ struct MetroRail {
             if max(abs(p.x),abs(p.y))>CruiseColumn.width/2-210 || blocked(p) { return false }
             if let field = tile.airport {
                 let q = simd_abs(field.local(p))
-                if q.x<5900 && q.y<1410 { return false }
+                if q.x<5900 && q.y<1410 || field.reserves(p,margin:130) { return false }
             }
             return terrain.ground(p)>1.5 && !terrain.isWet(p)
         }

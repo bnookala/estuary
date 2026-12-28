@@ -350,14 +350,29 @@ Only passenger entrances increase development pressure. The effect is strongest 
 
 ### Airports
 
-[Open the transport terminal gallery and component inventory](research/Terminals.html) for 63 views of fifteen designs. The [airport study](research/Airports.md) connects the models to satellite views of ten airports, airport diagrams and published real-world dimensions.
+[Compare 23 designs and open the component inventory](research/Terminals.html). The [airport study](research/Airports.md) and [eight new layouts](research/TerminalArchitecture.md) connect the models to satellite views, airport diagrams and real dimensions. The gallery includes 15 airport families, three rail termini, three container terminals and two cruise ports.
+
+| [Bay arc](previews/Terminals/airportBay-gates.jpg) | [Starfish](previews/Terminals/airportStar-gates.jpg) |
+| --- | --- |
+| ![Curved halls around a parking loop](previews/Terminals/airportBay-gates.jpg) | ![Five copper wings meeting at a rooflight](previews/Terminals/airportStar-gates.jpg) |
+| [An offshore airport](previews/Terminals/island-overview.jpg) | [The bridge to the mainland](previews/Terminals/island-bridge.jpg) |
+| ![Two runways offshore](previews/Terminals/island-overview.jpg) | ![Road and rail approach](previews/Terminals/island-bridge.jpg) |
+
+The [island survey](Native/EstuaryKit/AirportReclamation.swift) compares potential mainland sites with shallow coastal shelves. The city generator weighs the number of flat parcels, local relief and development pressure against fill depth and distance from the centre. A candidate needs a dry mainland landing, space for the island and an open channel. The airport road graph crosses the water on the same grades as the model. The airport train and bridge vehicles are static. City demand approximates development pressure at planning time.
+
+To see the generated site at tile (5, 30), run the following after building the Mac app. The first command captures six views. Set `ESTUARY_COLUMN=-45 ESTUARY_ROW=31` for Boulevard or `ESTUARY_COLUMN=-55 ESTUARY_ROW=59` for Starfish, and choose a separate output directory for each capture. The second records an 18-second pass as 432 frames at 24 fps.
+
+```sh
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --island previews/Terminals
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --island-flight .native/island-flight
+```
 
 | [Rotunda](previews/Terminals/airportRotunda-gates.jpg) | [Twin courts](previews/Terminals/airportCourt-gates.jpg) | [Three wheels](previews/Terminals/airportWheels-gates.jpg) |
 | --- | --- | --- |
 | ![Oval ring and parking court](previews/Terminals/airportRotunda-gates.jpg) | ![Garden courtyards](previews/Terminals/airportCourt-gates.jpg) | ![Round satellites](previews/Terminals/airportWheels-gates.jpg) |
 | [![Four crossings](previews/Terminals/airportRotunda-grid.jpg)](previews/Terminals/airportRotunda-grid.jpg) | [![Two oblique crossings](previews/Terminals/airportCourt-diagonal.jpg)](previews/Terminals/airportCourt-diagonal.jpg) | [![One outlying runway](previews/Terminals/airportWheels-offset.jpg)](previews/Terminals/airportWheels-offset.jpg) |
 
-In **⌘B → Sites**, search for **Airport**. Select **Rotunda**, **Twin courts** or **Three wheels**, then use **Runways** to try Grid, Diagonal or Offset. Choose **Compare** and **Top** to keep the default plan next to the variation. The same nine combinations appear in the [gallery](research/Terminals.html#fields). The crosswind strips are clear of moving traffic while the main pair is active.
+In **⌘B → Sites**, search for **Airport**. The eleven large designs offer **Reclaimed island** and **Runways** controls. Choose **Parallel**, **Grid**, **Diagonal** or **Offset**. Select **Compare** and **Top** to keep the default plan beside the variation. The [crossings gallery](research/Terminals.html#fields) shows the three intersecting patterns on the three rings. The crosswind strips are clear of moving traffic while the main pair is active.
 
 | [Regional](previews/Terminals/airportLocal-gates.jpg) | [Crescent](previews/Terminals/airportArc-gates.jpg) |
 | --- | --- |

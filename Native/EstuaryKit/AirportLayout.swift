@@ -22,10 +22,12 @@ extension AirportPlan {
         let satelliteBays: Int
         let crescentBays: Int
         let hangars, cargoSheds, warehouses: Int
-        var ringGates = 0
-        var frontage: Double { terminals.last!.right - terminals.first!.left }
+        var customGates = 0
+        var customHalls: Int?
+        var hallCount: Int { customHalls ?? terminals.count }
+        var frontage: Double { (terminals.last?.right ?? 0) - (terminals.first?.left ?? 0) }
         var contactStands: Int {
-            if ringGates > 0 { return ringGates }
+            if customGates > 0 { return customGates }
             if satelliteBays > 0 { return 4 * satelliteBays + centralGates }
             return crescentBays * 3 + piers.reduce(0) { $0 + 2 * $1.sideGates + 1 }
         }
@@ -46,21 +48,30 @@ extension AirportPlan {
             return Layout(terminals:[Terminal(x:0,width:518,height:14,accent:teal)],
                           piers:fingers(2,spacing:331,tip:123,step:21),
                           satelliteBays:0,crescentBays:0,hangars:2,cargoSheds:2,warehouses:2)
-        case .rotunda,.crescent:
+        case .radialCore,.fanCore,.midfieldCore,.boulevard,.terraces:
+            let core = family.coreSchedule
+            return Layout(terminals:[],piers:[],satelliteBays:0,crescentBays:0,
+                          hangars:4,cargoSheds:4,warehouses:5,customGates:core.gates,customHalls:core.halls)
+        case .orchard:
+            return Layout(terminals:[Terminal(x:-295,width:590,height:24,accent:blue),
+                                     Terminal(x:295,width:590,height:24,accent:teal)],
+                          piers:[],satelliteBays:0,crescentBays:0,hangars:4,cargoSheds:3,warehouses:4,
+                          customGates:family.branchGateCount)
+        case .rotunda,.crescent,.delta,.starfish:
             return Layout(terminals:[Terminal(x:0,width:1180,height:22,accent:copper)],
-                          piers:[],satelliteBays:0,crescentBays:family.isRing ? 0 : 11,
-                          hangars:3,cargoSheds:3,warehouses:3,ringGates:family.ringGateCount)
+                          piers:[],satelliteBays:0,crescentBays:family.largeSite ? 0 : 11,
+                          hangars:3,cargoSheds:3,warehouses:3,customGates:family.isBranch ? family.branchGateCount : family.ringGateCount)
         case .courtyard,.piers:
             return Layout(terminals:[Terminal(x:-312,width:556,height:24,accent:blue),
                                      Terminal(x:312,width:556,height:20,accent:teal)],
                           piers:family.isRing ? [] : fingers(4,spacing:361,tip:-18,step:40),
-                          satelliteBays:0,crescentBays:0,hangars:4,cargoSheds:3,warehouses:4,ringGates:family.ringGateCount)
+                          satelliteBays:0,crescentBays:0,hangars:4,cargoSheds:3,warehouses:4,customGates:family.ringGateCount)
         case .necklace,.satellites:
             return Layout(terminals:[Terminal(x:-419,width:342,height:20,accent:teal),
                                      Terminal(x:0,width:380,height:29,accent:blue),
                                      Terminal(x:419,width:342,height:23,accent:copper)],
                           piers:[],satelliteBays:family.isRing ? 0 : seed & 1 == 0 ? 7 : 9,crescentBays:0,
-                          hangars:4,cargoSheds:4,warehouses:5,ringGates:family.ringGateCount)
+                          hangars:4,cargoSheds:4,warehouses:5,customGates:family.ringGateCount)
         }
     }
 
@@ -90,7 +101,7 @@ extension AirportPlan {
         let shift = Double(seed % 5) * 45 - 90
         let length = 3600 + Double(seed % 4) * 100
         switch family {
-        case .rotunda,.courtyard,.necklace:
+        case .rotunda,.courtyard,.necklace,.radialCore,.fanCore,.midfieldCore,.boulevard,.terraces,.delta,.orchard,.starfish:
             return crossingLayout.strips
         case .regional:
             return [Runway(x:shift,z:-850,length:2450,width:45,suffix:"",exits:4)]
