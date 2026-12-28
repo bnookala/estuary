@@ -390,11 +390,23 @@ private final class FlightView: MTKView {
 private final class Application: NSObject, NSApplicationDelegate {
     var window: NSWindow?
     var view: FlightView?
+    @objc func showViewer(_ sender:Any?) {
+        do {
+            _ = try ReferenceStudio.shared.get()
+            ReferenceViewer.show()
+        } catch { NSApp.presentError(error) }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard let view else { return }
+        guard let view else {
+            showViewer(nil)
+            NSApp.activate(ignoringOtherApps:true)
+            return
+        }
         let window = NSWindow(contentRect:view.bounds,styleMask:[.titled,.closable,.miniaturizable,.resizable],
                               backing:.buffered,defer:false)
         self.window = window
+        window.isReleasedWhenClosed = false
         window.minSize = NSSize(width:820,height:500)
         window.contentView = view
         window.center()
@@ -431,6 +443,11 @@ enum Main {
             (wild ? String(UInt32.random(in:1...UInt32.max)):setting.trimmingCharacters(in:.whitespacesAndNewlines))
         guard let seed = UInt32(raw) else { throw WorldError.invalidScene }
         let asset = folder.appendingPathComponent("Port.esk")
+        if arguments.count==2 && arguments[1]=="--building-viewer" {
+            _ = try ReferenceStudio.shared.get()
+            launch(view:nil)
+            return
+        }
         if arguments.count==3 && arguments[1]=="--models" {
             let pass = ModelPass(seed:seed)
             let scene = try EstuaryScene(device:device,cruiseAssets:asset,seed:seed,models:pass.kit)
@@ -446,16 +463,34 @@ enum Main {
             try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),mode:arguments[1])
             return
         }
+        launch(view:FlightView(renderer,queue))
+    }
+
+    @MainActor private static func launch(view:FlightView?) {
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         let delegate = Application()
-        delegate.view = FlightView(renderer,queue)
+        delegate.view = view
         let menu = NSMenu()
         let item = menu.addItem(withTitle:"Estuary",action:nil,keyEquivalent:"")
         item.submenu = NSMenu()
         item.submenu?.addItem(withTitle:"Quit Estuary",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
-        let destinations = menu.addItem(withTitle:"Destinations",action:nil,keyEquivalent:"")
-        destinations.submenu = delegate.view?.destinationMenu()
+        let edit = NSMenu(title:"Edit")
+        menu.addItem(withTitle:edit.title,action:nil,keyEquivalent:"").submenu = edit
+        edit.addItem(withTitle:"Cut",action:#selector(NSText.cut(_:)),keyEquivalent:"x")
+        edit.addItem(withTitle:"Copy",action:#selector(NSText.copy(_:)),keyEquivalent:"c")
+        edit.addItem(withTitle:"Paste",action:#selector(NSText.paste(_:)),keyEquivalent:"v")
+        edit.addItem(withTitle:"Select All",action:#selector(NSText.selectAll(_:)),keyEquivalent:"a")
+        if let view {
+            let destinations = menu.addItem(withTitle:"Destinations",action:nil,keyEquivalent:"")
+            destinations.submenu = view.destinationMenu()
+        }
+        let windows = NSMenu(title:"Window")
+        menu.addItem(withTitle:windows.title,action:nil,keyEquivalent:"").submenu = windows
+        windows.addItem(withTitle:"Model Reference",action:#selector(Application.showViewer(_:)),
+                        keyEquivalent:"b").target = delegate
+        windows.addItem(withTitle:"Close",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
+        app.windowsMenu = windows
         app.mainMenu = menu
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }

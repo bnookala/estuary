@@ -269,7 +269,7 @@ struct WorldValidation {
             for batch in d.draws {
                 let f = base.advanced(by:batch.offset).assumingMemoryBound(to:Float.self)
                 guard Self.allFinite(f,count:batch.count*16) else { fail("Nonfinite transform"); continue }
-                let building = batch.skyline != nil && (batch.mesh=="block" || batch.mesh=="residence")
+                let building = batch.skyline != nil && batch.mesh != "surface" && batch.mesh != "crown"
                 if !building && batch.mesh != "surface" && batch.mesh != "block" { continue }
                 for k in stride(from:0,to:batch.count*16,by:16) {
                     let kind = f[k+7]
@@ -299,7 +299,7 @@ struct WorldValidation {
                             }
                         }
                     } else if building, let airport = map.airport,
-                              kind==2 || kind==19 || kind==40 || kind==41 {
+                              kind==2 || kind==3 || kind==12 || kind==13 || kind==19 || kind==40 || kind==41 {
                         let q = simd_abs(airport.local(Point(Double(f[k]),Double(f[k+2]))))
                         if q.x<airport.halfSize.x && q.y<airport.halfSize.y { fail("Urban building on airfield") }
                         if q.y<1220 && q.x<7100 {

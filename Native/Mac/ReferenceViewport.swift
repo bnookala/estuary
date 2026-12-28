@@ -1,0 +1,180 @@
+import AppKit
+import MetalKit
+import SwiftUI
+
+struct ReferenceDesign: Equatable {
+    var building: BuildingUse = .apartment
+    var neighborhood: Neighborhood = .residential
+    var seed: UInt32 = 1847
+    var overrides = FacadeOverrides()
+    var site: ReferenceSite?
+
+    var style: FacadeStyle {
+        .make(use:building,neighborhood:neighborhood,seed:seed,overrides:overrides)
+    }
+
+    func model(base:Bool) -> SiteModel {
+        if let site { return site.model(seed:base ? 1847:seed) }
+        return building.model(style:base ? nil:style)
+    }
+}
+
+struct ReferencePlot {
+    let exhibit: EstuaryRenderer.Exhibit
+    let width, height, depth: Double
+
+    init(_ design:ReferenceDesign,base:Bool,renderer:EstuaryRenderer) throws {
+        let model = design.model(base:base)
+        width = model.width
+        depth = model.depth
+        // Keep both sides at exactly the same scale, even when one side
+        // includes a steep roof or more floors than the other.
+        func top(_ site:SiteModel) -> Double {
+            site.parts.reduce(0) { max($0,$1.y+$1.height+abs($1.rise)/2) }
+        }
+        if design.site == nil {
+            let shell = base ? model:design.model(base:true)
+            let wall = top(shell)
+            height = wall+min(4.2,wall*0.35)+0.22
+        } else {
+            height = max(top(model),top(design.model(base:!base)))
+        }
+        let pad = min(1.15,0.018*max(width,depth))
+        let color = design.site?.ground ?? 0xbdbbb0
+        let kind = design.site == nil ? 0:color == 0x346c79 ? 62:4
+        var kit = CivicBatch()
+        kit.add("surface",.zero,-pad,0,3600,1,3600,0xe0e5e2,65)
+        kit.add("block",.zero,-pad,0,width,pad,depth,color,kind)
+        model.emit(to:&kit,center:.zero,yaw:0,datum:0)
+        exhibit = try renderer.exhibit(kit,radius:Float(max(width,depth,height)*1.32))
+    }
+
+    func camera(aspect:Double,yaw:Double,pitch:Double,zoom:Double) -> WorldCamera {
+        let focus = height*0.46
+        let vector = SIMD3(sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))
+        let right = SIMD3(-cos(yaw),0,-sin(yaw))
+        let up = simd_cross(right,-vector)
+        // Fit all eight corners, including the near edge of the plinth.
+        // Optical zoom leaves the orbit outside the building at 300%.
+        var distance = 0.0
+        let tangent = tan(17.0*Double.pi/180)
+        for x in [-width/2,width/2] {
+            for z in [-depth/2,depth/2] {
+                for y in [-focus-0.45,height-focus] {
+                    let p = SIMD3(x,y,z)
+                    let span = max(abs(simd_dot(p,right))/aspect,abs(simd_dot(p,up)))
+                    distance = max(distance,simd_dot(p,vector)+span*1.11/tangent)
+                }
+            }
+        }
+        let eye = SIMD3(0,focus,0)+distance*vector
+        return WorldCamera(eye:SIMD3<Float>(eye),azimuth:Float(.pi+yaw),tilt:Float(pitch),
+                           fov:Float(360/Double.pi*atan(tangent/zoom)))
+    }
+}
+
+@MainActor
+final class ReferenceStudio {
+    let queue: MTLCommandQueue
+    let renderer: EstuaryRenderer
+    static let shared = Result { try ReferenceStudio() }
+
+    private init() throws {
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
+              let folder = Bundle.main.resourceURL else { throw WorldError.deviceUnavailable }
+        self.queue = queue
+        let scene = try EstuaryScene(device:device,cruiseAssets:folder.appendingPathComponent("Port.esk"),seed:1847)
+        renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
+    }
+}
+
+struct ReferenceViewport: NSViewRepresentable {
+    let design: ReferenceDesign
+    let base: Bool
+    @Binding var yaw: Double
+    @Binding var pitch: Double
+    @Binding var zoom: Double
+
+    func makeNSView(context:Context) -> OrbitView { OrbitView() }
+    func updateNSView(_ view:OrbitView,context:Context) {
+        // Read bindings during SwiftUI's update, before Metal draws. Both
+        // sides of Compare must invalidate even for a change of yaw alone.
+        view.update(self,angles:SIMD3(yaw,pitch,zoom))
+    }
+    func sizeThatFits(_ proposal:ProposedViewSize,nsView:OrbitView,context:Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    final class OrbitView: MTKView {
+        private var state: ReferenceViewport?
+        private var plot: ReferencePlot?
+        private var angles = SIMD3<Double>(0,0,1)
+        private let studio = try? ReferenceStudio.shared.get()
+        private var failed = false
+
+        init() {
+            super.init(frame:.zero,device:studio?.queue.device)
+            colorPixelFormat = .bgra8Unorm
+            depthStencilPixelFormat = .depth32Float
+            isPaused = true
+            enableSetNeedsDisplay = true
+            autoResizeDrawable = true
+        }
+        required init(coder:NSCoder) { fatalError("No storyboards") }
+
+        func update(_ input:ReferenceViewport,angles:SIMD3<Double>) {
+            self.angles = angles
+            if state?.design != input.design || state?.base != input.base {
+                do {
+                    let renderer = try ReferenceStudio.shared.get().renderer
+                    plot = try ReferencePlot(input.design,base:input.base,renderer:renderer)
+                } catch { report(error) }
+            }
+            state = input
+            needsDisplay = true
+        }
+
+        override func resetCursorRects() { addCursorRect(bounds,cursor:.openHand) }
+        override func mouseDown(with event:NSEvent) { NSCursor.closedHand.push() }
+        override func mouseUp(with event:NSEvent) { NSCursor.pop() }
+        override func mouseDragged(with event:NSEvent) {
+            guard let state else { return }
+            state.yaw = (state.yaw-Double(event.deltaX)*0.009).remainder(dividingBy:2 * .pi)
+            state.pitch = min(1.54,max(0.01,state.pitch+Double(event.deltaY)*0.008))
+        }
+        override func scrollWheel(with event:NSEvent) {
+            let step = event.hasPreciseScrollingDeltas ? 0.006:0.10
+            magnify(by:exp(Double(event.scrollingDeltaY)*step))
+        }
+        override func magnify(with event:NSEvent) { magnify(by:1+Double(event.magnification)) }
+        private func magnify(by scale:Double) {
+            guard let state else { return }
+            state.zoom = max(0.5,min(3,state.zoom*scale))
+        }
+
+        private func report(_ error:Error) {
+            guard !failed else { return }
+            failed = true
+            NSLog("Reference viewer: %@",String(describing:error))
+            DispatchQueue.main.async { NSApp.presentError(error) }
+        }
+
+        override func draw(_ dirtyRect:NSRect) {
+            guard let drawable = currentDrawable, let pass = currentRenderPassDescriptor else { return }
+            do {
+                let command = try encode(pass)
+                command.present(drawable)
+                command.commit()
+            } catch { report(error) }
+        }
+
+        private func encode(_ pass:MTLRenderPassDescriptor) throws -> MTLCommandBuffer {
+            guard let studio, let plot, let color = pass.colorAttachments[0].texture,
+                  let command = studio.queue.makeCommandBuffer() else { throw WorldError.renderFailed }
+            let aspect = Double(color.width)/Double(color.height)
+            let camera = plot.camera(aspect:aspect,yaw:angles.x,pitch:angles.y,zoom:angles.z)
+            try studio.renderer.encode(plot.exhibit,command:command,target:pass,camera:camera)
+            return command
+        }
+    }
+}

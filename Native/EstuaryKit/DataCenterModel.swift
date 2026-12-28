@@ -60,7 +60,7 @@ extension SiteModel {
         var site = Self(width:w,depth:d,seed:seed)
         let wall = seed & 8 == 0 ? 0xaaa9a4:0xc6caca
         let intake = 0x374852
-        site.box(0,0.25,0,w-0.5,h,d-0.8,wall)
+        site.box(0,0.25,0,w-0.5,h,d-0.8,wall,13)
         site.box(0,0,h-0.3,w,0.7,d,0xe0ded0)
         site.box(0,0,h+0.4,w-1.6,0.13,d-1.6,0x858e91)
         site.box(0,-d/2+0.45,h-1.4,w-0.5,1.1,0.44,trim)

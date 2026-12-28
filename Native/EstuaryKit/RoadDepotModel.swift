@@ -21,8 +21,10 @@ extension SiteModel {
         let hall = Double(doors)*pitch, eave = buses ? 6.7:4.2
         let x = side*((w-hall)/2-2), z = rear-run/2
         site.plate(0,0,w-2,d,0x626566)
-        site.box(x,z,0,hall,eave,run,0xc6bba1)
-        site.part("sawtooth",x,z,eave,hall,1.55,run,steel,3)
+        site.box(x,z,0,hall,eave,run,0xc6bba1,13)
+        let cover: RoofForm = buses ? (seed & 1 == 0 ? .sawtooth:.barrel):.monitor
+        let sheet = [0x497575,0x95503c,0x4a6478][Int((seed>>4)%3)]
+        site.append(.roof(width:hall,depth:run,seed:seed,form:cover,color:sheet,limit:2.45),at:x,z,y:eave)
         for i in 0..<doors {
             let door = x+(Double(i)+0.5)*pitch-hall/2
             site.box(door,rear-run-0.09,0,pitch-0.7,eave-1,0.2,steel)

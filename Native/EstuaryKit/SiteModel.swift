@@ -10,7 +10,9 @@ struct SiteModel {
         var position: Point
         var y: Double
         let width, height, depth: Double
-        let color, kind, level: Int
+        var color: Int
+        let kind, level: Int
+        var wall: SIMD2<Float> = .zero
         var yaw: Double
         let rise: Double
         var platform: Int?
@@ -72,6 +74,29 @@ struct SiteModel {
         }
     }
 
+    mutating func wall(x:Double,z:Double,y:Double,width:Double,height:Double,depth:Double,
+                       style:FacadeStyle,entry:Bool,solid:Bool = false) {
+        box(x,z,y,width,height,depth,style.color.rgb,19)
+        parts[parts.count-1].wall = style.encoded(door:entry,rails:false,solid:solid)
+    }
+
+    /// Only full occupied wings receive the finish. Keep glazed doors,
+    /// apparatus bays, signs, rooftop equipment and courtyards intact.
+    mutating func finishWalls(_ style:FacadeStyle, paint:Int? = nil, includingGlass:Bool = true) {
+        for i in parts.indices {
+            let p = parts[i]
+            guard p.level==0, p.height>=2.4, min(p.width,p.depth)>=3 else { continue }
+            if !includingGlass && p.kind==2 { continue }
+            if p.mesh=="residence" && p.kind==41 {
+                parts[i].wall = style.encoded(door:false,rails:false,hip:true)
+                if let paint { parts[i].wall.y = Float(paint) }
+            } else if p.mesh=="block" && [1,2,12,13,19,40].contains(p.kind) {
+                parts[i].color = paint ?? style.color.rgb
+                parts[i].wall = style.encoded(door:false,solid:p.kind==13)
+            }
+        }
+    }
+
     /// Rotate the site's two slopes into each part's frame. The shader
     /// measures rise at the near end and bank about the centre line.
     func emit(to out:inout CivicBatch, center:Point, yaw:Double, datum:Double,
@@ -88,7 +113,7 @@ struct SiteModel {
                 let y = datum+simd_dot(grade,deck.position)+lift+p.y
                 let footing = index==i ? lift*2:0
                 out.add(p.mesh,q,y-footing,yaw+p.yaw,p.width,p.height+footing,p.depth,
-                        p.color,p.kind,max(minimumLevel,p.level))
+                        p.color,p.kind,max(minimumLevel,p.level),trim:p.wall)
                 continue
             }
             let a = p.axis, b = Point(-a.y,a.x)
@@ -96,7 +121,7 @@ struct SiteModel {
             let bank = simd_dot(grade,a)*p.width
             let y = datum+p.y+simd_dot(grade,p.position)-rise*0.5
             out.add(p.mesh,q,y,yaw+p.yaw,p.width,p.height,p.depth,p.color,p.kind,max(minimumLevel,p.level),
-                    rise:rise,bank:bank)
+                    rise:rise,bank:bank,trim:p.wall)
         }
     }
 }

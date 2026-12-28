@@ -5,8 +5,12 @@ import simd
 /// yards and shops in a million parcels. Here one persistent street frontage
 /// represents a house, apartment building or a short attached terrace.
 enum UrbanFabric {
+    private enum Mesh: String {
+        case surface, block, crown, residence, tower, gable, hip, mansard, barrel, sawtooth
+    }
     private struct Key: Hashable {
-        let x, z, mesh: Int
+        let x, z: Int
+        let mesh: Mesh
     }
     private typealias Wall = BlockFrontage.Wall
     private struct Part {
@@ -128,7 +132,7 @@ enum UrbanFabric {
             return map.apronHeight(p)
         }
         var batches = [Key:[Part]](), order = [Key]()
-        func add(_ mesh: Int,_ p: Point,_ y: Double,_ yaw: Double,_ w: Double,_ h: Double,_ depth: Double,
+        func add(_ mesh: Mesh,_ p: Point,_ y: Double,_ yaw: Double,_ w: Double,_ h: Double,_ depth: Double,
                  _ material: Int,_ color: Int,_ rise: Double = 0,_ cross: Double = 0,
                  trim:SIMD2<Float> = .zero) {
             let k = Key(x:Int(floor(p.x/1024)),z:Int(floor(p.y/1024)),mesh:mesh)
@@ -233,7 +237,7 @@ enum UrbanFabric {
             courtEnds[ApproachIndex.node(p)] = court
             courtGround.reserve(p,r)
             streets.reserve(p,r+2)
-            add(0,p,height(p)+0.29-rise/2,-atan2(u.x,u.y),2*r,court.streetWidth/2,depth,
+            add(.surface,p,height(p)+0.29-rise/2,-atan2(u.x,u.y),2*r,court.streetWidth/2,depth,
                 court.industrial ? 60:59,0x535758,rise,bank)
 
             // Frame a waterside lane on its inland shoulder, keeping the
@@ -257,7 +261,7 @@ enum UrbanFabric {
                 guard owns(q), !reserved(q), !track(q), !regional.facilities.contains(q),
                       !avenue.contains(q), height(q)>0.65, !map.isWet(q) else { continue }
                 let h = 6+grove.draw()*6
-                add(2,q,height(q)-0.25,grove.draw()*6.28,h*0.68,h,h*0.68,9,
+                add(.crown,q,height(q)-0.25,grove.draw()*6.28,h*0.68,h,h*0.68,9,
                     grove.draw()<0.5 ? 0x42592e:0x597140)
             }
         }
@@ -313,7 +317,7 @@ enum UrbanFabric {
                 let along = arm.skew*offset+shift
                 let p = h.point+across*offset+h.axis*along
                 let y = h.level+lift+h.grade*(along-run/2)
-                add(0,p,y,yaw,width,1,run,6,color,h.grade*run)
+                add(.surface,p,y,yaw,width,1,run,6,color,h.grade*run)
             }
             patch(3.74,0,7.12,10.8+abs(arm.skew)*3,0.058,0x54585c)
             patch(9.2,0,3.86,9.1+abs(arm.skew)*3,0.064,0x505458)
@@ -325,7 +329,7 @@ enum UrbanFabric {
             let axis = simd_normalize(road.b-road.a)
             let side = Point(-axis.y,axis.x)*9.5
             for p in [center-side,center+side] where owns(p) && crossings.treeFits(p) && !track(p) {
-                add(2,p,(h.x+h.y)/2-0.2,atan2(axis.y,axis.x),8,11,8,9,i%2==0 ? 0x516831:0x385735)
+                add(.crown,p,(h.x+h.y)/2-0.2,atan2(axis.y,axis.x),8,11,8,9,i%2==0 ? 0x516831:0x385735)
             }
         }
         // Keep regional woodlands. Compete for level, accessible recreation
@@ -374,7 +378,7 @@ enum UrbanFabric {
             let v = Point(u.y,-u.x)
             let rise = min(0.1398*r,max(-0.1398*r,height(p+u*r)-height(p-u*r)))
             let bank = height(p+v*r)-height(p-v*r)
-            add(0,p,crossings.height(p,terrain:height(p))+0.256-rise/2,-atan2(u.x,u.y),
+            add(.surface,p,crossings.height(p,terrain:height(p))+0.256-rise/2,-atan2(u.x,u.y),
                 2*r,arc.cosine,2*r,58,0x535758,rise,bank)
         }
         var walks = [Int:[PublicSpace.Edge]]()
@@ -427,12 +431,12 @@ enum UrbanFabric {
                     let curb = width>10 ? 4.6:3.3
                     let overlap = 1.3
                     if edge.footpath {
-                        add(0,c,h+lift,angle,width,1,length+overlap,6,0xab997c,rise,bank)
+                        add(.surface,c,h+lift,angle,width,1,length+overlap,6,0xab997c,rise,bank)
                     } else {
                         // Carry the two-lane marking across the last collector
                         // block to the bridge, even at exactly ten metres.
                         let marked = width>=10
-                        add(0,c,h+lift,angle,width+curb,1,length+overlap,
+                        add(.surface,c,h+lift,angle,width+curb,1,length+overlap,
                             marked ? 43:42,marked ? 0x424648:0x535758,rise,bank,
                             trim:profile.cuts(from:length*Double(k-1),to:k==n ? run:length*Double(k)))
                     }
@@ -440,7 +444,8 @@ enum UrbanFabric {
                 h = y
             }
         }
-        let roofs = [0x625f59,0x7c7468,0x54595d,0x918c7e,0x685949,0x755744,0x9b9084,0xa36850]
+        let roofs = [0x546777,0x795e52,0x425665,0x97745d,0x4d776b,0x9c4938,0x827566,0xb46546]
+        let metal = [0x537280,0x647f79,0x9a6954,0x848988,0xb8ae94]
         let walls = [0xc4b9a5,0xa49a8d,0xe2ddd0,0x9f9d93,0xa48975,0x887c71,0xb4afa5,0xdbd4c3]
         let glass = [0x698691,0x456577,0x679299,0x778891,0x344d5c,0x8c9fa6]
         let edgeSurvey = tile.procedural ? DistrictEdge(survey,graph):nil
@@ -510,6 +515,8 @@ enum UrbanFabric {
             let rhythm = (original ? 0.70:0.88)+random()*0.4
             let vintage = random()
             let industry = block.industry || regional.goods(p)
+            let district = Neighborhood.district(industry:industry,jobs:f.jobs,density:f.density,
+                historic:original,coastal:height(p)<8)
             let walk = industry ? 0:access.strength(p)
             let nearby = industry || remnant != nil || block.park ?
                 (homes:0.0,services:0.0):civicPlan.influence(p)
@@ -540,7 +547,7 @@ enum UrbanFabric {
                     let y = height(q)
                     if y<1 || simd_distance(q,p)<min(15,radius*0.12) { continue }
                     let h = 7+random()*13
-                    add(2,q,y-0.4,t*5,h*0.76,h,h*0.76,9,random()<0.5 ? 0x42592e:0x597140)
+                    add(.crown,q,y-0.4,t*5,h*0.76,h,h*0.76,9,random()<0.5 ? 0x42592e:0x597140)
                 }
                 continue
             }
@@ -620,7 +627,7 @@ enum UrbanFabric {
                                     || avenue.contains(q) || map.isWet(q) || height(q)<1 { continue }
                                 if parcel.contains(where:{ simd_dot(q-$0.a,$0.inward)<$0.margin+4 }) { continue }
                                 let h = 7+random()*7
-                                add(2,q,height(q)-0.4,angle,h*0.68,h,h*0.68,9,random()<0.5 ? 0x455d34:0x667847)
+                                add(.crown,q,height(q)-0.4,angle,h*0.68,h,h*0.68,9,random()<0.5 ? 0x455d34:0x667847)
                             }
                         }
                         continue
@@ -766,7 +773,10 @@ enum UrbanFabric {
                     let material = tower ? (random()<0.71 ? 2:40):apartment ? 19:41
                     let paint = tower ? pick(glass):apartment ?
                         (random()<0.44 && !replacement ? palette:pick(walls)):(random()<0.55 ? rowColor:pick(roofs))
-                    let gable = !apartment && !industry && (rng.state & 3 != 0)
+                    let residence = !apartment && !industry && (rng.state & 3 != 0)
+                    let roofKey = planKey(.zero,grant.id ^ 0xdb82cc31)
+                    let finish = industry ? metal[Int((roofKey>>8)%UInt32(metal.count))]:
+                        (roofKey & 32 == 0 ? rowColor:roofs[Int((roofKey>>8)%UInt32(roofs.count))])
                     // A full street wall can survive when the upper
                     // building steps back. Keep every stage inside its lot.
                     let stepped = tower && h>92 && min(wide,deep)>15 && random()<0.64
@@ -782,10 +792,17 @@ enum UrbanFabric {
                             road:poly[side].incoming,seed:grant.id,
                             urban:service==nil && !detached && h>=8))
                     }
+                    let use: BuildingUse
+                    if industry { use = .workshop }
+                    else if tower { use = .office }
+                    else if shop { use = .shop }
+                    else if apartment { use = .apartment }
+                    else { use = tight ? .townhouse:.house }
+                    let style = FacadeStyle.make(use:use,neighborhood:district,seed:grant.id,streetSeed:block.style)
                     var garageX: Double?
                     if detached && deep>=7 && h<=10.5 && high-low<1.1 {
                         let home = SiteModel.house(width:wide,depth:deep,seed:grant.id ^ 0x55ac719b,
-                                                   height:h,roof:paint,wall:palette)
+                                                   height:h,roof:paint,wall:style.color.rgb,style:style)
                         garageX = home.garageX
                         let end = foot-dz+axis*(garageX ?? home.entryX)
                         let apron = garageX==nil ? 1.65:3.3
@@ -814,12 +831,12 @@ enum UrbanFabric {
                             let q = foot+axis*part.position.x+normal*part.position.y
                             let base = part.y==0 ? low-0.23:high+part.y
                             let size = part.height+high+part.y-base
-                            if part.level==0 {
-                                let mesh = part.mesh=="residence" ? 3:part.mesh=="gable" ? 5:1
-                                add(mesh,q,base,angle+part.yaw,part.width,size,part.depth,part.kind,part.color)
+                            if part.level==0, let mesh = Mesh(rawValue:part.mesh) {
+                                add(mesh,q,base,angle+part.yaw,part.width,size,
+                                    part.depth,part.kind,part.color,trim:part.wall)
                             } else {
-                                civic.add(part.mesh,q,base,angle+part.yaw,part.width,size,
-                                          part.depth,part.color,part.kind,part.level)
+                                civic.add(part.mesh,q,base-part.rise/2,angle+part.yaw,part.width,size,
+                                          part.depth,part.color,part.kind,part.level,rise:part.rise,trim:part.wall)
                             }
                         }
                     } else if stepped {
@@ -828,20 +845,56 @@ enum UrbanFabric {
                         let scale = 0.79+0.16*random()
                         let rear = normal*deep*(1-scale)*0.34
                         let stone = original && random()<0.56
-                        let shell = stone ? palette:paint
+                        let shell = stone ? palette:style.color.rgb
                         let skin = stone ? 19:material
-                        add(4,foot,low-0.23,angle,wide,ledge+high-low+0.23,deep,19,palette)
-                        add(4,foot+rear,high+ledge-0.1,angle,wide*scale,shoulder-ledge+0.1,deep*scale,skin,shell)
-                        add(4,foot+rear,high+shoulder-0.1,angle,wide*scale*0.84,h-shoulder+0.1,deep*scale*0.84,skin,shell)
+                        add(.tower,foot,low-0.23,angle,wide,ledge+high-low+0.23,deep,19,palette,trim:style.encoded())
+                        add(.tower,foot+rear,high+ledge-0.1,angle,wide*scale,shoulder-ledge+0.1,deep*scale,skin,shell,trim:style.encoded(door:false))
+                        add(.tower,foot+rear,high+shoulder-0.1,angle,wide*scale*0.84,h-shoulder+0.1,deep*scale*0.84,skin,shell,trim:style.encoded(door:false))
                     } else {
-                        add(tower || h>44 ? 4:gable ? 3:1,foot,low-0.23,angle,wide,h+high-low+0.23,deep,material,paint)
+                        let shopTrim: SiteModel?
+                        if activity.shops>0, apartment, !tower, service==nil {
+                            shopTrim = ShopFront.model(width:wide,depth:deep,height:h,ceiling:ceiling,
+                                activity:activity.shops,shop:shop,joined:replacement,seed:grant.id)
+                        } else { shopTrim = nil }
+                        shopTrim?.emit(to:&civic,center:foot,yaw:angle,datum:high)
+                        let fittedShop = shop && shopTrim != nil
+                        let sky = tower || h>44
+                        let shell: Mesh = sky ? .tower:residence ? .residence:.block
+                        let hip = shell == .residence
+                        let walls = h+high-low+0.23
+                        // Near geometry is reserved for clear, level frontages.
+                        // The painted version keeps the remaining city cheap.
+                        var relief = false
+                        if !sky && !hip && !fittedShop && grant.id%9==0 && high-low<0.45 && remnant==nil && service==nil {
+                            let front = foot-dz
+                            let gap = min(2,simd_dot(front-edge.a,normal)-edge.margin)
+                            let curb = front-normal*gap
+                            if gap>0.75 && !blockedGround(curb) && !paving.contains(curb)
+                                && !parcel.contains(where:{ wall in
+                                    simd_dot(curb-wall.a,wall.inward)-abs(simd_dot(dx,wall.inward))<wall.margin-0.001
+                                }) {
+                                var strip = SiteModel(width:wide,depth:gap*2,seed:grant.id)
+                                strip.frontage(style,x:0,z:0,width:wide,height:walls,projection:gap,sparse:true)
+                                strip.emit(to:&civic,center:front,yaw:angle,datum:low-0.23,minimumLevel:1)
+                                relief = true
+                            }
+                        }
+                        let kind = industry ? 13:(!hip && material==41 ? 12:material)
+                        add(shell,foot,low-0.23,angle,wide,walls,deep,kind,hip ? paint:style.color.rgb,
+                            trim:style.encoded(door:!fittedShop,rails:!relief,hip:hip))
+                        // A hip is already part of a residence. Give other
+                        // low buildings one cap, clipped to the flight limit.
+                        if shell == .block && !replacement && shopTrim==nil && ceiling-h>0.7,
+                           let form = RoofForm.urban(seed:roofKey,industrial:industry,apartment:apartment,
+                                                    original:original,height:h),
+                           let mesh = Mesh(rawValue:form.rawValue) {
+                            let rise = form.rise(span:min(wide,deep),limit:min(ceiling-h,3.8,h*0.36),seed:roofKey)
+                            let turn = deep>wide ? Double.pi/2:0
+                            add(mesh,foot,high+h,angle+turn,max(wide,deep),
+                                rise,min(wide,deep),3,finish)
+                        }
                     }
                     buildings += 1
-                    if activity.shops>0, apartment, !tower, service==nil,
-                       let trim = ShopFront.model(width:wide,depth:deep,height:h,ceiling:ceiling,
-                            activity:activity.shops,shop:shop,joined:replacement,seed:grant.id) {
-                        trim.emit(to:&civic,center:foot,yaw:angle,datum:high)
-                    }
                     if let street = service {
                         let freight = street.head.industrial && industry
                         let apron = min(wide*0.68,freight ? 9.5:3.3)
@@ -854,12 +907,12 @@ enum UrbanFabric {
                             let bank = height(mid+side)-height(mid-side)
                             if abs(rise)<=0.07*gap && abs(bank)<=0.07*apron &&
                                !track(mid) && !map.isWet(mid) && !avenue.contains(mid) {
-                                add(0,mid,height(curb)+0.16,angle,apron,1,gap+0.24,6,
+                                add(.surface,mid,height(curb)+0.16,angle,apron,1,gap+0.24,6,
                                     freight ? 0x95948f:0xb2ab9c,rise,bank)
                                 let tree = foot-dz-axis*(wide*sign*0.29)-normal*min(4,gap/2)
                                 if !freight && gap>6 && wide>13 && grant.id%3 != 0 &&
                                    !reserved(tree) && !track(tree) && !map.isWet(tree) {
-                                    add(2,tree,height(tree)-0.22,angle,5.1,6+Double(grant.id%4),5.1,9,0x546d3b)
+                                    add(.crown,tree,height(tree)-0.22,angle,5.1,6+Double(grant.id%4),5.1,9,0x546d3b)
                                 }
                             }
                         }
@@ -871,8 +924,12 @@ enum UrbanFabric {
                             let roof = ShopFront.roofBay(width:bay,depth:deep,height:h,ceiling:ceiling,
                                                          seed:grant.id,index:k,industrial:industry)
                             let center = foot+axis*((Double(k)+0.5)*bay-wide/2)+normal*roof.shift
+                            if industry && h<=29 {
+                                add(.barrel,center,high+h,angle + .pi/2,deep,1.75,bay,3,finish)
+                                continue
+                            }
                             let turn = roof.pitched && roof.width<roof.depth
-                            add(roof.pitched ? 5:1,center,high+h-0.05,turn ? angle + .pi/2:angle,
+                            add(roof.pitched ? .gable : (h>44 ? .tower:.block),center,high+h-0.05,turn ? angle + .pi/2:angle,
                                 turn ? roof.depth:roof.width,roof.height,turn ? roof.width:roof.depth,
                                 roof.pitched ? 3:6,roof.color)
                         }
@@ -881,16 +938,16 @@ enum UrbanFabric {
                         let trim = pick(walls)
                         if !stepped && random()<0.68 && wide*1.07<slot && deep*1.06<depth {
                             let podium = min(14,h*0.24)
-                            add(4,foot,low-0.25,angle,wide,podium+high-low,deep,19,trim)
+                            add(.tower,foot,low-0.25,angle,wide,podium+high-low,deep,19,trim,trim:style.encoded())
                         }
                         if h>86 && h+min(21,h*0.093)<ceiling && random()<0.58 {
                             let cap = min(21,h*0.093)
-                            add(4,foot,high+h-0.1,angle,wide*0.62,cap,deep*0.52,40,paint)
+                            add(.tower,foot,high+h-0.1,angle,wide*0.62,cap,deep*0.52,40,paint)
                             if h>190 && h+cap+0.139*h<ceiling && random()<0.37 {
-                                add(4,foot,high+h+cap-0.2,angle,2.3,0.139*h,2.3,6,0xd5d0c2)
+                                add(.tower,foot,high+h+cap-0.2,angle,2.3,0.139*h,2.3,6,0xd5d0c2)
                             }
                         } else if h+4<=ceiling {
-                            add(4,foot,high+h-0.1,angle,wide*0.38,4,deep*0.47,6,trim)
+                            add(.tower,foot,high+h-0.1,angle,wide*0.38,4,deep*0.47,6,trim)
                         }
                     }
                     if (industry || shop) && deep==originalDepth && depth-deep>8 && wide>12 {
@@ -937,7 +994,7 @@ enum UrbanFabric {
                         // extends just past the square boundary.
                         if !avenue.contains(tree) && !track(tree) {
                             if infill { sharedCourt.trees.append(tree) }
-                            add(2,tree,height(tree)-0.3,angle,8.8,7+random()*7,8.8,9,random()>0.5 ? 0x44603a:0x5d743e)
+                            add(.crown,tree,height(tree)-0.3,angle,8.8,7+random()*7,8.8,9,random()>0.5 ? 0x44603a:0x5d743e)
                         }
                     }
                 }
@@ -970,11 +1027,10 @@ enum UrbanFabric {
             }
         }
         // Keep towers, podiums and caps together until full haze.
-        let meshes = ["surface","block","crown","residence","block","gable"]
         for k in order {
             let parts = batches[k]!
-            d.draws.append(.init(x:Float(k.x*1024+512),z:Float(k.z*1024+512),mesh:meshes[k.mesh],
-                level:0,offset:bytes.store(parts),count:parts.count,global:false,skyline:k.mesh==4))
+            d.draws.append(.init(x:Float(k.x*1024+512),z:Float(k.z*1024+512),mesh:k.mesh == .tower ? "block":k.mesh.rawValue,
+                level:0,offset:bytes.store(parts),count:parts.count,global:false,skyline:k.mesh == .tower))
         }
         rail.emit(streets,ground:height,kit:&civic,bytes:&bytes,directory:&d)
         civic.write(to:&bytes,directory:&d)

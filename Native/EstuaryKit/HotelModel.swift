@@ -33,15 +33,16 @@ extension SiteModel {
         }
         site.box(0,lobby-0.13,0,9,4.6,0.35,glass,2)
         if courtyard {
+            let tile = [0x995341,0x49776a,0xaa6947,0x455f78][Int(seed>>3 & 3)]
             let run = d-29, wing = min(14,span*0.22), z = lobby+11+run/2
             site.box(0,lobby+5.5,0,span,7.4,11,walls,19)
-            site.part("hip",0,lobby+5.5,7.4,span,2.3,11,0x9b5643,3)
+            site.part("hip",0,lobby+5.5,7.4,span,2.3,11,tile,3)
             site.plate(0,z,span-2*wing,run,0x80975b,4)
             site.append(.pool(width:min(23,span-2*wing-8),depth:10,seed:seed),at:0,z,y:0.07)
             for side in [-1.0,1] {
                 let x = side*(span-wing)/2
                 site.box(x,z,0,wing,7.4,run,walls,19)
-                site.part("hip",x,z,7.4,run,2.3,wing,0x9b5643,3,0,.pi/2)
+                site.part("hip",x,z,7.4,run,2.3,wing,tile,3,0,.pi/2)
                 site.plate(x-side*(wing/2+1.15),z,2.3,run,cream,52,0.09)
                 for end in [-1.0,1] {
                     site.part("fanpalm",side*(span/2-wing-4),z+end*(run/2-3),0.09,5,8,5,0x587442,9)
@@ -65,7 +66,9 @@ extension SiteModel {
                                 at:x,z,y:h+7.45)
                 } else {
                     site.box(x,z,7.45+h,bar-6,3.6,run-6,glass,40)
-                    site.box(x,z,11.05+h,bar-5.2,0.45,run-5.2,accent)
+                    site.append(.roof(width:bar-5.2,depth:run-5.2,seed:seed,
+                                      form:seed & 2 == 0 ? .hip:.monitor,color:accent,limit:2.4),
+                                at:x,z,y:11.05+h)
                 }
             }
             site.box(0,z,6.85,3,Double(floors+3)*3.25,run-2.4,glass,2)

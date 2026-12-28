@@ -53,14 +53,17 @@ struct FarCity {
                         } else if tree {
                             ink = part[9]<0.42 ? 2:3
                         } else {
-                            // Use different finishes for ceramic and membrane
-                            // roofs, preserving their per-building lightness.
-                            let value = 0.30*part[8]+0.58*part[9]+0.12*part[10]
-                            if part[7]==41 {
-                                ink = 4 + UInt8(min(5,max(0,Int((value-0.25)*14))))
+                            // The upper six inks win ties against the
+                            // supporting wall. Retain a roof's hue at range.
+                            if part[7]==41 || part[7]==3 {
+                                let r = part[8], g = part[9], b = part[10]
+                                if r>g+0.12 { ink = r>0.63 ? 11:10 }
+                                else if g>r+0.06 && g>b { ink = 12 }
+                                else if b>r+0.06 { ink = 13 }
+                                else { ink = g>0.50 ? 15:14 }
                             } else {
                                 let hash = (part[4]*3).rounded(.down)*0.35 + (part[6]*3).rounded(.down)*0.27
-                                ink = 10 + UInt8(min(5,max(0,Int((hash-floor(hash))*6))))
+                                ink = 4 + UInt8(min(5,max(0,Int((hash-floor(hash))*6))))
                             }
                         }
                         let center = SIMD2(part[0],part[2])*cellsPerMetre+origin

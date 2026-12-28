@@ -45,6 +45,9 @@ extension SiteModel {
                              stone:stone,residential:residential)
         } else {
             site.box(center,arrival+labs/2,0,clinic,labRoof,labs,stone,19)
+            // Keep the entire emergency wing and helicopter approach clear.
+            site.append(.roof(width:clinic,depth:labs,seed:seed,form:seed & 1 == 0 ? .solar:.garden,
+                              color:0xd8d1b8,limit:1.1),at:center,arrival+labs/2,y:labRoof)
         }
         site.box(left+ward+4.5,arrival+labs/2,0,9,lowRise ? 7.5:8.3,labs-3,steel,2)
         if run-labs>=17 {

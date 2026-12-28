@@ -152,6 +152,8 @@ extension Directory {
         AirportPlan.installMeshes(to:&bytes,directory:&dir)
         RegionalRail.installMeshes(to:&bytes,directory:&dir)
         UrbanFabric.installMeshes(to:&bytes,directory:&dir)
+        SiteModel.installRoofMeshes(to:&bytes,directory:&dir)
+        SiteModel.installFacadeMeshes(to:&bytes,directory:&dir)
         SiteModel.installWindMeshes(to:&bytes,directory:&dir)
         Waterfront.installMeshes(to:&bytes,directory:&dir)
         let fir = Woodlands.firMesh()
@@ -222,6 +224,8 @@ public final class EstuaryScene {
         AirportPlan.installMeshes(to:&bytes,directory:&dir)
         RegionalRail.installMeshes(to:&bytes,directory:&dir)
         UrbanFabric.installMeshes(to:&bytes,directory:&dir)
+        SiteModel.installRoofMeshes(to:&bytes,directory:&dir)
+        SiteModel.installFacadeMeshes(to:&bytes,directory:&dir)
         SiteModel.installWindMeshes(to:&bytes,directory:&dir)
         Waterfront.installMeshes(to:&bytes,directory:&dir)
         profiles = Dictionary(uniqueKeysWithValues:dir.stops.map { site in

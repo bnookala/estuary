@@ -10,7 +10,7 @@ extension SiteModel {
         var site = Self(width:w,depth:d,seed:seed)
         let primary = stage == .elementary, senior = stage == .high
         let walls = [0xb37755,0xcda778,0xb7937b,0xa75f46][Int(seed%4)]
-        let trim = [0x477885,0x485d73,0x437464,0x976237][Int((seed>>3)%4)]
+        let trim = [0x396f82,0x425979,0x377665,0xa45837][Int((seed>>3)%4)]
         let front = -d/2, loop = d>=52 && w>=58
         let entry = front+(loop ? 17:7.5)
         let span = primary ? 10.0:senior ? 15.0:12.0
@@ -116,11 +116,27 @@ extension SiteModel {
             }
             site.box(0,entry-0.3,height,7.6,roof-height+0.9,2.6,0x4f7179,2)
             site.box(0,entry-0.3,roof+0.9,8.1,0.3,3.1,trim)
+            site.box(0,entry-0.5,0,8.2,height,2.2,0x4f7179,2)
+        } else {
+            // Keep the projecting entrance clear of the classroom roof.
+            site.box(0,entry-0.8,0,8.2,height+0.8,1.6,0x4f7179,2)
         }
-        site.box(0,entry-0.5,0,8.2,added>0 ? height:height+0.8,2.2,0x4f7179,2)
         site.box(0,entry-2.2,3.2,10,0.37,3.2,trim)
         let post = entry-(added>0 ? 2.85:3.4)
         for x in [-4.3,4.3] { site.box(x,post,0,0.35,3.2,0.35,0xdcd5bc,0,1) }
+
+        if added==0 {
+            // Keep one finish across the campus. Wider classroom ranges can
+            // support a solar array or daylighting above the circulation spine.
+            let forms: [RoofForm]
+            switch stage {
+            case .elementary: forms = [.gable,.monitor,.garden,.hip]
+            case .middle: forms = [.hip,.solar,.garden,.monitor]
+            case .high: forms = [.monitor,.garden,.sawtooth,.solar]
+            }
+            site.append(.roof(width:room,depth:span,seed:seed,form:forms[Int((seed>>4)%4)],
+                              color:trim,limit:2.5),at:gym/2,(entry+rear)/2,y:height)
+        }
 
         // Primary schools have short classroom wings around the
         // play court. Older pupils share a high clear-span sports hall.
@@ -133,7 +149,8 @@ extension SiteModel {
                 if added==2 {
                     site.box(x,rear+length/2,wingHeight,wing+0.3,0.38,length,trim)
                 } else {
-                    site.part("gable",x,rear+length/2,wingHeight,length,1.9,wing,trim,3,0,.pi/2)
+                    site.append(.roof(width:wing,depth:length,seed:seed,form:seed & 2 == 0 ? .hip:.gable,
+                                      color:trim,limit:1.9),at:x,rear+length/2,y:wingHeight)
                 }
             }
             let court = available-2*wing-3
@@ -176,7 +193,8 @@ extension SiteModel {
             let x = left+gym/2, z = entry+hallDepth/2
             site.box(x,z,0,gym,9.6,hallDepth,0xcac3ab)
             site.box(x,z,8.2,gym+0.2,1.1,hallDepth+0.2,0x547482,40)
-            site.part("gable",x,z,9.6,hallDepth,2.7,gym,trim,3,0,.pi/2)
+            site.append(.roof(width:gym,depth:hallDepth,seed:seed,form:seed & 4 == 0 ? .gable:.barrel,
+                              color:trim,limit:3.2),at:x,z,y:9.6)
             if field {
                 let length = min(109,available), run = min(71,deep-(hallDepth-span))
                 let center = back-1-run/2
@@ -213,6 +231,8 @@ extension SiteModel {
                 if room>=size+23 {
                     let wing = min(deep,27)
                     site.box(-left-4.5,rear+wing/2,0,9,wingHeight-0.4,wing,walls,19)
+                    site.append(.roof(width:9,depth:wing,seed:seed,form:.hip,color:trim,limit:1.8),
+                                at:-left-4.5,rear+wing/2,y:wingHeight-0.4)
                 }
             }
         }

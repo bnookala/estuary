@@ -38,7 +38,7 @@ extension SiteModel {
         let retainGate = busyCorners && paired && storeys<5
         let street = !retainGate && ((short && storeys>=3) || (spare>=18 && paired))
         let metal = [0x486477,0x76534a,0x565d61,0x627366][Int((seed>>8)%4)]
-        let slate = street ? metal:(seed & 1 == 0 ? 0x487568:0x485964)
+        let slate = street ? metal:[0x3d586b,0x4a786e,0x90513f,0x396574][Int((seed>>2)%4)]
         let gate = front+6
         let first = street ? front+15.5:contextual ? gate+5.25:gate
         let cross = (first+rear)/2
@@ -51,6 +51,10 @@ extension SiteModel {
             let x = side*(inner+wing/2)
             let housing = side==dorm
             let original = housing ? 13.4+3.3*Double((seed>>4)%3):10.4
+            // Dormitories share an attic profile along the quadrangle.
+            // Teaching halls repeat a separate daylight or energy system.
+            let teaching: [RoofForm] = [.solar,.monitor,.garden,.hip]
+            let roof: RoofForm = housing ? (seed & 4 == 0 ? .hip:.mansard):teaching[Int((seed>>5)%4)]
             let length = d-12, center = 2.0
             let n = d>=88 ? 3:2
             let bay = length/Double(n)
@@ -64,10 +68,11 @@ extension SiteModel {
                 let upper = contextual ? 0.6+Double(floors)*3.3:original
                 site.box(x,z,0,wing,upper,run,housing ? brick:stone,housing ? 19:1)
                 site.box(x,z,upper,wing+0.4,0.42,run+0.4,stone)
-                if (housing || seed & 1 == 0) && (!contextual || floors<=5) {
-                    site.part("hip",x,z,upper+0.42,run+0.6,3.4,wing+0.6,slate,3,0,.pi/2)
-                } else {
+                if contextual && floors>5 {
                     site.box(x,z,upper+0.42,wing*0.42,1.3,run*0.75,slate,40)
+                } else {
+                    site.append(.roof(width:wing+0.4,depth:run+0.4,seed:seed,form:roof,
+                                      color:slate,limit:3.4),at:x,z,y:upper+0.42)
                 }
                 site.box(side*(inner-0.85),z,3.3,2,0.48,5.4,slate)
             }

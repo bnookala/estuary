@@ -7,18 +7,27 @@ extension SiteModel {
         var site = Self(width:w,depth:d,seed:seed)
         let brick = seed & 1 == 0 ? 0x9f5141:0xaf7456
         let red = 0xb33226, steel = 0x43535a
+        let roof = [0x395e72,0x447264,0x8a4d3e,0x873d34][Int((seed>>4)%4)]
         let bays = min(6,Int((w-20)/5.2))
         let hall = Double(bays)*5.2, side = hall/2
         let run = min(19,d*0.49), apron = min(24,d*0.43)
         let front = apron-d/2, z = front+run/2
         site.plate(0,-d/2+apron/2,hall+1,apron,0x717477)
-        site.box(0,z,0,hall,6.1,run,brick)
-        site.box(0,z,6.1,hall,0.52,run,steel)
+        site.box(0,z,0,hall,6.1,run,brick,13)
+        // Keep the individual skylights for halls with a level deck.
+        let forms: [RoofForm?] = [nil,.monitor,.barrel,.sawtooth]
+        let style = forms[Int((seed>>1)%4)]
+        if let style {
+            site.append(.roof(width:hall,depth:run,seed:seed,form:style,
+                              color:roof,limit:2.35),at:0,z,y:6.1)
+        } else {
+            site.box(0,z,6.1,hall,0.52,run,steel)
+        }
         for i in 0..<bays {
             let x = (Double(i)+0.5)*5.2-side
             site.box(x,front-0.06,0,4.3,4.8,0.13,red)
             site.box(x,front-0.14,2.25,4.06,0.69,0.08,steel,0,1)
-            site.box(x,z,6.62,1.42,0.28,run*0.63,0x8eabab)
+            if style == nil { site.box(x,z,6.62,1.42,0.28,run*0.63,0x8eabab) }
             site.part("surface",x-2.5,front-4.5,0.1,0.13,1,9,0xead69c,0,1)
         }
         // A ladder engine on the apron, facing the exit.
@@ -28,6 +37,8 @@ extension SiteModel {
         let quarters = min(16,(w-hall)/2-1)
         let x = side+quarters/2
         site.box(x,z,0,quarters,7.6,run-3,brick,19)
+        site.append(.roof(width:quarters,depth:run-3,seed:seed,form:seed & 8 == 0 ? .hip:.solar,
+                          color:roof,limit:2.15),at:x,z,y:7.6)
         site.box(x,front+0.3,3,5.2,0.39,2.6,red)
         site.plate(x,front-1,3.4,5,0xccbdab)
         let tower = 16+Double(seed%5)
@@ -69,9 +80,15 @@ extension SiteModel {
         site.box(0,front-1.1,0,5.6,6.1,2.3,0x527280,2)
         site.box(0,front-2.7,3.3,6.6,0.42,3.6,blue)
         site.plate(0,front-5.65,4,6.7,0xd2c3a8,52,0.1)
-        // Dispatch antenna and rooftop equipment above the back offices.
-        site.box(x,front+length*0.68,h,6.5,2.1,5,0x858582)
-        site.box(x,front+length*0.68,h+2.1,0.34,9,0.34,0x575b5e)
+        // Keep the mast on a separate level service deck behind the
+        // public wing, clear of both the ridge and the panel arrays.
+        let cover = [0x39577b,0x376775,0x52756b,0x724d43][Int((seed>>5)%4)]
+        let forms: [RoofForm] = [.monitor,.solar,.hip,.mansard]
+        site.append(.roof(width:span,depth:length/2,seed:seed,form:forms[Int((seed>>2)%4)],
+                          color:cover,limit:2.5),at:x,front+length/4,y:h)
+        site.box(x,front+length*0.75,h,span,0.31,length/2,0xb3aa96)
+        site.box(x,front+length*0.68,h+0.31,6.5,2.1,5,cover)
+        site.box(x,front+length*0.68,h+2.41,0.34,9,0.34,0x575b5e)
         return site
     }
 }

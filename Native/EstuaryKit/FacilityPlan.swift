@@ -35,6 +35,20 @@ enum Facility: String, CaseIterable {
         }
     }
 
+    private var building: BuildingUse? {
+        switch self {
+        case .elementary,.middle,.high: return .school
+        case .university: return .university
+        case .library: return .library
+        case .hospital: return .hospital
+        case .police: return .police
+        case .fire: return .fire
+        case .hotel: return .hotel
+        case .busDepot,.taxiDepot,.dataCenter,.powerPlant: return .workshop
+        default: return nil
+        }
+    }
+
     private func coreWidth(_ w:Double,_ d:Double) -> Double {
         switch self {
         case .baseball: return d
@@ -71,7 +85,21 @@ enum Facility: String, CaseIterable {
     /// A wide site can share its entrance among several uses. Reserve
     /// the strips before building the centre, so a canopy or outfield
     /// can never cover a neighbouring court or visitor parking aisle.
-    func model(width w:Double,depth d:Double,seed:UInt32,streetFloors:Int = 0) -> SiteModel {
+    func model(width w:Double,depth d:Double,seed:UInt32,streetFloors:Int = 0,
+               neighborhood:Neighborhood = .residential) -> SiteModel {
+        var model = compound(width:w,depth:d,seed:seed,streetFloors:streetFloors)
+        finish(&model,neighborhood:neighborhood)
+        return model
+    }
+
+    fileprivate func finish(_ model:inout SiteModel,neighborhood:Neighborhood) {
+        guard let building else { return }
+        let overrides = FacadeOverrides(material:self == .dataCenter ? .panel:nil)
+        let style = FacadeStyle.make(use:building,neighborhood:neighborhood,seed:model.seed,overrides:overrides)
+        model.finishWalls(style,includingGlass:self == .library)
+    }
+
+    fileprivate func compound(width w:Double,depth d:Double,seed:UInt32,streetFloors:Int) -> SiteModel {
         let span = coreWidth(w,d)
         let strip = (w-span)/2
         guard strip>=9 else { return core(width:w,depth:d,seed:seed,streetFloors:streetFloors) }
@@ -231,6 +259,7 @@ struct FacilitySite {
         let end:Point
     }
     var sideAccess:SideAccess? = nil
+    var neighborhood: Neighborhood = .residential
     var yaw: Double { pad.yaw + (facing<0 ? 0:.pi) }
 
     /// Intersect the front path with a *surviving* segment. Local road
@@ -305,8 +334,10 @@ struct FacilitySite {
                     }
                 }
                 score = cost
+                let district = Neighborhood.district(industry:industry,jobs:jobs,density:density,
+                    historic:pad.town != nil && density>0.6,coastal:pad.datum<8)
                 best = Self(pad:pad,use:use,facing:side,entrance:front,collector:collector,
-                            parkingEntrance:parking,sideAccess:extra)
+                            parkingEntrance:parking,sideAccess:extra,neighborhood:district)
             }
         }
         best?.surveyApproach(streets:streets,perimeter:perimeter,ground:ground,blocked:blocked)
@@ -322,7 +353,7 @@ struct FacilitySite {
         // Low seed bits already selected the parcel. Re-mix before
         // choosing a roof, class layout or parking deck count.
         let seed = planKey(pad.center,pad.seed ^ 0x73c94f1a)
-        let model:SiteModel
+        var model:SiteModel
         switch use {
         case .university:
             model = .university(width:w,depth:d,seed:seed,parkingAccess:parkingEntrance != nil,
@@ -333,13 +364,14 @@ struct FacilitySite {
             } else if lowRise {
                 model = .neighborhoodInn(width:w,depth:d,seed:seed)
             } else {
-                model = use.model(width:w,depth:d,seed:seed,streetFloors:streetFloors)
+                model = use.compound(width:w,depth:d,seed:seed,streetFloors:streetFloors)
             }
         case .hospital:
             model = .hospital(width:w,depth:d,seed:seed,lowRise:lowRise,streetFloors:streetFloors)
         default:
-            model = use.model(width:w,depth:d,seed:seed,streetFloors:streetFloors)
+            model = use.compound(width:w,depth:d,seed:seed,streetFloors:streetFloors)
         }
+        use.finish(&model,neighborhood:neighborhood)
         model.emit(to:&kit,center:pad.center,yaw:yaw,datum:pad.datum,
                    gradeX:-facing*pad.gradeX,gradeZ:-facing*pad.gradeZ)
         if let parkingEntrance, let x = SiteModel.campusDrive(width:w,seed:seed) {

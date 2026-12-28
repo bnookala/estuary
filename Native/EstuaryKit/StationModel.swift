@@ -40,6 +40,11 @@ extension SiteModel {
                 hall.part("hip",end,0,14.52,w-0.4,3.1,depth-0.5,roof,3)
             }
         }
+        // Preserve the tall glazed ticket hall and give each masonry
+        // waiting room the same rhythm of openings along the platform.
+        let finish = FacadeStyle.make(use:.civic,neighborhood:terminus ? .oldTown:.residential,
+            seed:seed,overrides:.init(material:terminus ? .stone:.brick,windows:terminus ? .tall:.paired))
+        hall.finishWalls(finish,paint:masonry,includingGlass:false)
         return hall
     }
 
