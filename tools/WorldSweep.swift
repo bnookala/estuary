@@ -110,6 +110,7 @@ struct WorldSweep {
         var urban = 0.0, wild = 0.0
 
         private var uses = [Facility:Int]()
+        private var measuredSites = 0, streetHotels = 0, plantedSites = 0
         private var inns = 0, lowWards = 0, separateSchoolGates = 0, hospitalWalks = 0
 
         /// Check the actual placements, including pairs chosen in different
@@ -130,6 +131,14 @@ struct WorldSweep {
                         throw Problem("Overlapping school catchments near \(p)")
                     }
                     schools.append(p)
+                }
+                if site.streetFloors>0 { measuredSites += 1 }
+                if !site.avenueTrees.isEmpty { plantedSites += 1 }
+                if let floors = site.hotelFloors {
+                    guard use == .hotel, !site.lowRise, (4...10).contains(floors), site.streetFloors>0 else {
+                        throw Problem("Invalid street hotel at \(p)")
+                    }
+                    streetHotels += 1
                 }
                 if site.lowRise {
                     if use == .hotel { inns += 1 }
@@ -235,6 +244,7 @@ struct WorldSweep {
                 " servedMetres=\(Int(served)) metroMetres=\(Int(surveyed)) served=\(coverage)" +
                 " elevated=\(gradeSeparated) crossTown=\(crossTown)" +
                 " residentialCourts=\(residentialCourts) freightCourts=\(freightCourts)" +
+                " measuredSites=\(measuredSites) streetHotels=\(streetHotels) plantedSites=\(plantedSites)" +
                 " inns=\(inns) lowWards=\(lowWards) schoolGates=\(separateSchoolGates) hospitalWalks=\(hospitalWalks)" +
                 " inlandTiles=\(inlandTiles) waterTriangles=\(waterTriangles)" +
                 " urbanShoreMetres=\(Int(urban)) wildShoreMetres=\(Int(wild)) piers=\(piers) " + counts

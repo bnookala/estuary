@@ -93,6 +93,9 @@ Instance streetProfile(Instance obj,float z) {
 }
 vertex float4 sunVS(uint id [[vertex_id]],uint inst [[instance_id]],device const Vertex* verts [[buffer(0)]],
                     device const Instance* items [[buffer(1)]],constant Camera& cam [[buffer(2)]]) {
+    // The roundabout is cut from a square in the fragment pass. Only
+    // its physical island and monument should cast shadows.
+    if(items[inst].size.w==64.) return float4(0,0,2,1);
     float3 point=verts[id].point;
     return float4(lightSpace(cityPlace(point,streetProfile(items[inst],point.z),cam),cam),1);
 }
@@ -528,6 +531,18 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         c*=(1.+.16*coarse+.09*grain+.083*furrow*(1.-smoothstep(420.,1780.,dist)))*mix(.72,1.,smoothstep(.5,3.,edge));
     } else if(k==35) {
         if(abs(fract(v.local.x/3.1)-.5)<.018 && abs(v.local.z)>1.)c=float3(.87);
+    } else if(k==64) {
+        // Ten-metre circulating carriageway. Break the guide stripe at
+        // regular angular intervals, keeping an unbroken inner edge line.
+        float2 xy=v.local.xz;
+        float radius=length(xy), inward=v.size.x*.5-radius;
+        if(inward<0.) discard_fragment();
+        float angle=atan2(xy.y,xy.x);
+        float stripe=fract(angle*(v.size.x>40. ? 3.81972:3.18310));
+        float fade=1.-smoothstep(510.,1400.,dist);
+        float paint=abs(inward-9.35)<.17 || (abs(inward-5.)<.17 && stripe<.49) ? 1.:0.;
+        float wear=smoothstep(.48,.64,noise2(p.xz/18.));
+        c=mix(float3(.31,.33,.34)+.042*grain-.043*wear,float3(.94,.93,.87),paint*fade);
     } else if(k==59 || k==60) {
         // The approach runs in from -Z. Open just its throat in the
         // continuous outer curb. Freight yards get a wider turning T.

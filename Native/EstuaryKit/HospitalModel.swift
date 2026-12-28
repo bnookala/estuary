@@ -3,7 +3,8 @@ import Foundation
 extension SiteModel {
     /// The front drive splits before arrivals. Ambulances turn towards
     /// the emergency tower, visitors pass the lobby to reach parking.
-    static func hospital(width w:Double,depth d:Double,seed:UInt32,lowRise:Bool = false) -> Self {
+    static func hospital(width w:Double,depth d:Double,seed:UInt32,lowRise:Bool = false,
+                         streetFloors:Int = 0) -> Self {
         var site = Self(width:w,depth:d,seed:seed)
         let stone = seed & 1 == 0 ? 0xe3e1d2:0xd6d0bf
         let steel = 0x476b78, white = 0xf8f4e7, orange = 0xd75727
@@ -14,15 +15,44 @@ extension SiteModel {
         let ward = min(29,0.55*(right-left)), emergency = left+ward/2
         // A neighbourhood hospital keeps its clinical footprint, but
         // the ward steps down and parking stays at street level.
-        let height = lowRise ? 12.2+Double(seed%2)*3.3:17+Double(seed%3)*3.5+(w>108 ? 10.5:0)
+        let proposed = lowRise ? 12.2+Double(seed%2)*3.3:17+Double(seed%3)*3.5+(w>108 ? 10.5:0)
+        // Allow two clinical storeys above the street. A regional ward
+        // still needs four floors even among single-storey homes.
+        let limit = 4.4+3.7*Double(max(3,streetFloors+1))
+        let height = streetFloors>0 ? min(proposed,limit):proposed
         let drive = front+6, visitor = w/2-3-lot/2
         let asphalt = 0x606566
 
-        // Recessed glass link between inpatient and outpatient wings.
-        site.box(emergency,(arrival+back)/2,0,ward,height,run,stone,40)
+        // Preserve the full emergency bay and helicopter deck, then step
+        // the long rear elevation down toward adjoining gardens.
+        let terrace = streetFloors>0 && streetFloors<=5 && run>=ward+14
+        let head = terrace ? ward+2:run
+        site.box(emergency,terrace ? arrival+head/2:(arrival+back)/2,0,ward,height,head,stone,40)
+        if terrace {
+            let tail = run-head, z = back-tail/2
+            let lower = height-(height>=19 ? 7.4:3.7)
+            site.box(emergency,z,0,ward,lower,tail,stone,40)
+            site.box(emergency,z,lower,ward-1,0.18,tail-1,0xb9b4a8)
+            site.box(emergency,z,lower+0.18,ward-4,0.24,tail-4,0x779259)
+            site.box(emergency,z,lower+0.42,2.6,0.08,tail-4,0xdecfaf)
+        }
         let clinic = right-left-ward-9, center = right-clinic/2
         let labs = min(run-3,24+run*0.3)
-        site.box(center,arrival+labs/2,0,clinic,lowRise ? 8.3:11.2,labs,stone,19)
+        let labRoof = lowRise ? 8.3:11.2
+        site.box(center,arrival+labs/2,0,clinic,labRoof,labs,stone,19)
+        if streetFloors>0 && clinic>=8 {
+            // Narrow roof lights admit daylight deep into outpatient
+            // suites. Keep the roof plant below the landing deck.
+            let z = arrival+labs/2
+            site.box(center,z,labRoof,clinic-1,0.24,labs-1,0xacaca6)
+            let bays = max(1,Int(clinic/8))
+            let spacing = clinic/Double(bays)
+            for i in 0..<bays {
+                let x = center+spacing*(Double(i)+0.5-Double(bays)/2)
+                site.box(x,z,labRoof+0.24,3.4,0.52,labs-6,white)
+                site.box(x,z,labRoof+0.76,2.6,0.21,labs-7,steel,2)
+            }
+        }
         site.box(left+ward+4.5,arrival+labs/2,0,9,lowRise ? 7.5:8.3,labs-3,steel,2)
         if run-labs>=17 {
             let extensionDepth = run-labs-5
@@ -52,10 +82,17 @@ extension SiteModel {
             site.box(emergency+sign*3,z,height+0.83,1.9,0.06,10,white)
         }
         site.box(emergency,z,height+0.83,4.1,0.06,1.9,white)
-        let garage = !lowRise && lot>=38 && d>=60
-        let depth = min(d-15,garage ? 60:48)
-        let parking = garage ? Self.garage(width:lot,depth:depth,seed:seed)
-                             : Self.parking(width:lot,depth:depth,seed:seed)
+        // A tall parking deck would undo the transition to the houses.
+        let parking:Self = {
+            if !lowRise && lot>=38 && d>=60 {
+                let garage = Self.garage(width:lot,depth:min(d-15,60),seed:seed)
+                if streetFloors==0 || garage.parts.allSatisfy({ $0.y+$0.height<=height }) {
+                    return garage
+                }
+            }
+            return Self.parking(width:lot,depth:min(d-15,48),seed:seed)
+        }()
+        let depth = parking.depth
         site.plate(visitor,drive+4.5,6,3,asphalt)
         site.append(parking,at:visitor,drive+6+depth/2)
         // Walk from the site entrance alongside the vehicle lane, cross

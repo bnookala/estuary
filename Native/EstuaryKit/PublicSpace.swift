@@ -48,7 +48,7 @@ struct PublicSpace {
     let seed: UInt32
     let town: Int?
     let snowy, arid: Bool
-    let exits: [Double]
+    var exits: [Double]
     var normal: Point { Point(-axis.y,axis.x) }
     var yaw: Double { atan2(axis.y,axis.x) }
     func point(_ x:Double,_ z:Double) -> Point { center+axis*x+normal*z }

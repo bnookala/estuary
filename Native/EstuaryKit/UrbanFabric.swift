@@ -184,13 +184,14 @@ enum UrbanFabric {
             return true
         }
         var courtFrontages = TurningCourt.Frontages()
+        var altered = Set<Int>()
         var banks = StreetNetworkMap.BankSurvey()
         graph = boulevards.adopt(graph,ground:height,clear:validAdjustment,reserve:&avenue)
         if tile.procedural {
             graph = graph.retiringWedges(survey)
             graph = graph.refiningBlocks(survey,clear:validAdjustment,reserve:&avenue,landing:{
                 banks.closeToWater(StreetNetworkMap.BankSurvey.cell($0),map:map)
-            })
+            },changedFrontage:{ altered.insert($0) })
         }
         var civic = CivicBatch()
         if tile.procedural {
@@ -223,6 +224,7 @@ enum UrbanFabric {
                 reserved(p) || map.isWet(p) || avenue.contains(p) || track(p) || regional.facilities.contains(p)
             },clear:validAdjustment)
             courtFrontages = d.streetNetwork!.adopt(edits,graph:&graph)
+            if !altered.isEmpty { courtFrontages.refresh(altered,graph:graph) }
             streets = avenue
         }
         let courts = d.streetNetwork?.turningCourts ?? []
@@ -379,6 +381,7 @@ enum UrbanFabric {
             add(0,p,crossings.height(p,terrain:height(p))+0.256-rise/2,-atan2(u.x,u.y),
                 2*r,arc.cosine,2*r,58,0x535758,rise,bank)
         }
+        var walks = [Int:[PublicSpace.Edge]]()
         for (i,edge) in graph.segments.enumerated() {
             var a = edge.a, b = edge.b
             let width = widths[i]
@@ -389,6 +392,7 @@ enum UrbanFabric {
                 let axis = simd_normalize(b-a)
                 a += axis*start
                 b -= axis*end
+                walks[edge.road,default:[]].append(.init(a:a,b:b,margin:width/2))
             }
             var start = mouths.cut(a,toward:b,width:width)
             var finish = mouths.cut(b,toward:a,width:width,atEnd:true)
@@ -466,15 +470,14 @@ enum UrbanFabric {
                 reserved(p) || avenue.contains(p) || courtGround.contains(p) || track(p) ||
                 regional.facilities.contains(p) || map.isWet(p)
             })
+        var neighbours = BuiltFrontage(civicPlan.blocks.values)
         let frontage = HomeFrontage(graph,roads:survey.roads.count,widths:widths,mouths:mouths)
         for blockIndex in graph.occupied + outskirts {
-            if let site = civicPlan.blocks[blockIndex] {
-                d.facilities.append(site)
-                site.emit(to:&civic,ground:height)
-                continue
-            }
-            if selected.contains(blockIndex), let park = sites[blockIndex] {
+            if civicPlan.blocks[blockIndex] != nil { continue }
+            if selected.contains(blockIndex), var park = sites[blockIndex] {
                 if owns(park.center) {
+                    let paths = survey.blocks[blockIndex].outline.flatMap { walks[$0.incoming] ?? [] }
+                    if !paths.isEmpty { park.connectWalks(paths) }
                     d.publicSpaces.append(park)
                     park.emit(to:&civic,ground:height,blocked:{ reserved($0) || avenue.contains($0) || track($0) })
                 }
@@ -729,6 +732,9 @@ enum UrbanFabric {
                     // still fits. Keep the major volumes of a composed house
                     // in the same distant-city bake as its neighbours.
                     let detached = !tight && !industry && !apartment
+                    if !industry {
+                        neighbours.record(foot,floors:Int((h/3.25).rounded()),home:detached)
+                    }
                     var garageX: Double?
                     if detached && deep>=7 && h<=10.5 && high-low<1.1 {
                         let home = SiteModel.house(width:wide,depth:deep,seed:grant.id ^ 0x55ac719b,
@@ -784,6 +790,11 @@ enum UrbanFabric {
                         add(tower || h>44 ? 4:gable ? 3:1,foot,low-0.23,angle,wide,h+high-low+0.23,deep,material,paint)
                     }
                     buildings += 1
+                    if activity.shops>0, apartment, !tower, service==nil,
+                       let trim = ShopFront.model(width:wide,depth:deep,height:h,ceiling:ceiling,
+                            activity:activity.shops,shop:shop,joined:replacement,seed:grant.id) {
+                        trim.emit(to:&civic,center:foot,yaw:angle,datum:high)
+                    }
                     if let street = service {
                         let freight = street.head.industrial && industry
                         let apron = min(wide*0.68,freight ? 9.5:3.3)
@@ -867,6 +878,14 @@ enum UrbanFabric {
                     }
                 }
             }
+        }
+        // Resolve civic silhouettes only after the neighbouring lots are
+        // built. Preserve survey order for deterministic draw buffers.
+        for id in graph.occupied {
+            guard var site = civicPlan.blocks[id] else { continue }
+            site.adapt(to:neighbours)
+            d.facilities.append(site)
+            site.emit(to:&civic,ground:height)
         }
         // Keep towers, podiums and caps together until full haze.
         let meshes = ["surface","block","crown","residence","block","gable"]

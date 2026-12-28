@@ -71,17 +71,17 @@ enum Facility: String, CaseIterable {
     /// A wide site can share its entrance among several uses. Reserve
     /// the strips before building the centre, so a canopy or outfield
     /// can never cover a neighbouring court or visitor parking aisle.
-    func model(width w:Double,depth d:Double,seed:UInt32) -> SiteModel {
+    func model(width w:Double,depth d:Double,seed:UInt32,streetFloors:Int = 0) -> SiteModel {
         let span = coreWidth(w,d)
         let strip = (w-span)/2
-        guard strip>=9 else { return core(width:w,depth:d,seed:seed) }
+        guard strip>=9 else { return core(width:w,depth:d,seed:seed,streetFloors:streetFloors) }
         var site = SiteModel(width:w,depth:d,seed:seed)
         let key = seed ^ 0x87135a4b
         let sports = self == .pool || self == .baseball || self == .middle || self == .high
         let front = -d/2
         let wing = strip-4
         let x = (w+span)/4
-        site.append(core(width:span,depth:d,seed:seed),at:0,0)
+        site.append(core(width:span,depth:d,seed:seed,streetFloors:streetFloors),at:0,0)
         for sign in [-1.0,1] {
             let side = x*sign
             let road = paved || (sign>0 && hasVisitorLot(w,d))
@@ -123,14 +123,15 @@ enum Facility: String, CaseIterable {
         return site
     }
 
-    private func core(width w:Double,depth d:Double,seed:UInt32) -> SiteModel {
+    private func core(width w:Double,depth d:Double,seed:UInt32,streetFloors:Int) -> SiteModel {
         switch self {
         case .playground: return .playground(width:w,depth:d,seed:seed)
         case .pool: return .pool(width:w,depth:d,seed:seed)
         case .baseball: return .baseball(width:w,depth:d,seed:seed)
         case .stadium: return .stadium(width:w,depth:d,seed:seed)
         case .elementary,.middle,.high:
-            return .school(width:w,depth:d,seed:seed,stage:self == .high ? .high:self == .middle ? .middle:.elementary)
+            return .school(width:w,depth:d,seed:seed,stage:self == .high ? .high:self == .middle ? .middle:.elementary,
+                           streetFloors:streetFloors)
         case .university: return .university(width:w,depth:d,seed:seed)
         case .library: return .library(width:w,depth:d,seed:seed)
         case .fire: return .fire(width:w,depth:d,seed:seed)
@@ -143,7 +144,7 @@ enum Facility: String, CaseIterable {
         case .busDepot: return .busDepot(width:w,depth:d,seed:seed)
         case .taxiDepot: return .taxiDepot(width:w,depth:d,seed:seed)
         case .dataCenter: return .dataCenter(width:w,depth:d,seed:seed)
-        case .hotel: return .hotel(width:w,depth:d,seed:seed)
+        case .hotel: return .hotel(width:w,depth:d,seed:seed,streetFloors:streetFloors)
         }
     }
 
@@ -221,6 +222,9 @@ struct FacilitySite {
     let entrance: Point
     var collector = false
     var lowRise = false
+    var avenueTrees = [Point]()
+    var streetFloors = 0
+    var hotelFloors: Int?
     var parkingEntrance:Point? = nil
     struct SideAccess {
         let offset:Double
@@ -231,7 +235,8 @@ struct FacilitySite {
 
     /// Intersect the front path with a *surviving* segment. Local road
     /// simplification can retire the original frontage of the cadastral block.
-    static func fit(_ pad:PublicSpace, streets:[PublicSpace.Edge], jobs:Double, density:Double,
+    static func fit(_ pad:PublicSpace, streets:[PublicSpace.Edge], perimeter:[PublicSpace.Edge] = [],
+                    jobs:Double, density:Double,
                     transit:Double, industry:Bool, ground:(Point)->Double,
                     blocked:(Point)->Bool,
                     preference:(Facility,Facility.Demand)->Double = { _,_ in 1 }) -> FacilitySite? {
@@ -304,6 +309,7 @@ struct FacilitySite {
                             parkingEntrance:parking,sideAccess:extra)
             }
         }
+        best?.surveyApproach(streets:streets,perimeter:perimeter,ground:ground,blocked:blocked)
         return best
     }
 
@@ -319,13 +325,20 @@ struct FacilitySite {
         let model:SiteModel
         switch use {
         case .university:
-            model = .university(width:w,depth:d,seed:seed,parkingAccess:parkingEntrance != nil)
-        case .hotel where lowRise:
-            model = .neighborhoodInn(width:w,depth:d,seed:seed)
+            model = .university(width:w,depth:d,seed:seed,parkingAccess:parkingEntrance != nil,
+                                streetFloors:streetFloors)
+        case .hotel:
+            if let floors = hotelFloors {
+                model = .streetHotel(width:w,depth:d,seed:seed,floors:floors)
+            } else if lowRise {
+                model = .neighborhoodInn(width:w,depth:d,seed:seed)
+            } else {
+                model = use.model(width:w,depth:d,seed:seed,streetFloors:streetFloors)
+            }
         case .hospital:
-            model = .hospital(width:w,depth:d,seed:seed,lowRise:lowRise)
+            model = .hospital(width:w,depth:d,seed:seed,lowRise:lowRise,streetFloors:streetFloors)
         default:
-            model = use.model(width:w,depth:d,seed:seed)
+            model = use.model(width:w,depth:d,seed:seed,streetFloors:streetFloors)
         }
         model.emit(to:&kit,center:pad.center,yaw:yaw,datum:pad.datum,
                    gradeX:-facing*pad.gradeX,gradeZ:-facing*pad.gradeZ)
@@ -348,6 +361,7 @@ struct FacilitySite {
                     simd_distance(start,extra.end)+0.2,pedestrian ? 0xe3d2ae:0x616262,6,
                     rise:pad.height(extra.offset,facing*d/2)+(pedestrian ? 0.10:0.07)-base)
         }
+        landscape(to:&kit,ground:ground)
     }
 }
 
@@ -395,7 +409,7 @@ extension FacilitySite {
             let nearPark = poly.contains { side in
                 green[side.incoming]?.contains { simd_distance_squared(p,$0)<260*260 } == true
             }
-            guard var site = Self.fit(pad,streets:streets,jobs:f.jobs,density:f.density,transit:transit,
+            guard var site = Self.fit(pad,streets:streets,perimeter:edges,jobs:f.jobs,density:f.density,transit:transit,
                 industry:b.industry || regional.goods(p),ground:ground,blocked:blocked,preference:{ use,area in
                     CivicDistricts.weight(use,area,corridor:f.corridor,nearPark:nearPark)
                 }) else { continue }

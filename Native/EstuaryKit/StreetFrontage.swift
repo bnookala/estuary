@@ -121,7 +121,8 @@ extension CitySurvey.Graph {
     /// Finish a missing piece of the original street between two subdivisions,
     /// and remove the few metres of stagger at an otherwise ordinary tee.
     func refiningBlocks(_ survey:CitySurvey, clear:(Point,Point)->Bool, reserve:inout Clearing,
-                        landing:(Point)->Bool = { _ in false }) -> Self {
+                        landing:(Point)->Bool = { _ in false },
+                        changedFrontage:(Int)->Void = { _ in }) -> Self {
         let original = ApproachIndex(survey,self)
         let walkEnds = Set(segments.filter(\.footpath).flatMap {
             [ApproachIndex.node($0.a),ApproachIndex.node($0.b)]
@@ -516,6 +517,35 @@ extension CitySurvey.Graph {
             }
             moved.formUnion(crossing.fixed)
             moved.formUnion(crossing.moves.keys)
+        }
+        // Fold a short collector return back to its last tee only when
+        // every piece fits the final streets, terrain and rail clearances.
+        for i in graph.segments.indices where !removed.contains(i) {
+            let e = lines[i]
+            guard !e.footpath, survey.roads[e.road].width>=9.5,
+                  (144...1024).contains(simd_distance_squared(e.a,e.b)) else { continue }
+            let a = ApproachIndex.node(e.a), b = ApproachIndex.node(e.b)
+            for (tee,end) in [(a,b),(b,a)] {
+                guard let fold = ApproachIndex.fold(tee,end,via:i,arms:incident) else { continue }
+                let corner = fold.cross.point, lane = lines[fold.local.index]
+                let affected = [tee,end,corner,fold.local.point]
+                guard moved.isDisjoint(with:affected), walkEnds.isDisjoint(with:[end,corner]),
+                      !reserve.contains(end), !reserve.contains(corner),
+                      zip(fold.path,fold.path.dropFirst()).allSatisfy({
+                          fits($0,$1,skipping:i,fold.cross.index,fold.local.index)
+                      }) else { continue }
+                // Release the original lot fronts, including the one
+                // that now curves away from its surveyed alignment.
+                for id in [e.road,lines[fold.cross.index].road,lane.road] { changedFrontage(id) }
+                removed.formUnion([i,fold.cross.index])
+                for (k,pair) in zip(fold.path,fold.path.dropFirst()).enumerated() {
+                    let part = Segment(a:pair.0,b:pair.1,road:lane.road,component:lane.component,footpath:false)
+                    if k==0 { lines[fold.local.index] = part; record(fold.local.index) }
+                    else { lines.append(part); record(lines.count-1) }
+                }
+                moved.formUnion(affected)
+                break
+            }
         }
         // A free two-arm local corner can be a low-speed bend. Preserve
         // true junctions, drive access, footways and the arterial survey.

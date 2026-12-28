@@ -3,9 +3,9 @@ import Foundation
 extension SiteModel {
     /// Guest vehicles circulate beneath a covered entrance. Additional
     /// frontage buys parking beside the lobby, independent of room count.
-    static func hotel(width w:Double,depth d:Double,seed:UInt32) -> Self {
+    static func hotel(width w:Double,depth d:Double,seed:UInt32,streetFloors:Int = 0) -> Self {
         var site = Self(width:w,depth:d,seed:seed)
-        let courtyard = w>=54 && d>=52 && seed & 1 == 0
+        let courtyard = streetFloors<8 && w>=54 && d>=52 && seed & 1 == 0
         let parking = w>=88, span = min(78,parking ? w-36:w-5)
         let front = -d/2, lobby = front+15, glass = 0x4f7887, cream = 0xe9dfc9
         let walls = [0xd3c4a4,0xbc7853,0xe0d8bd,0xc5c2ac][Int(seed>>1 & 3)]
@@ -53,7 +53,7 @@ extension SiteModel {
             let run = min(24,d-18), z = lobby+run/2
             site.box(0,z,0,span,6.3,run,glass,2)
             site.box(0,z,6.3,span+0.6,0.55,run+0.6,cream)
-            let floors = 7+Int(seed%6)
+            let floors = streetFloors>=8 ? max(6,streetFloors-4+Int(seed%3)):7+Int(seed%6)
             for sign in [-1.0,1] {
                 let x = sign*span/4, h = Double(floors+(sign<0 ? 0:3))*3.25
                 let bar = span/2-3

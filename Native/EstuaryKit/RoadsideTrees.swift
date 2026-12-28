@@ -56,7 +56,7 @@ enum RoadsideTrees {
                     let inset: Float
                     if g.mesh=="surface" {
                         if kind==42 || kind==43 || kind==59 || kind==60 { inset = 1.65 }
-                        else if kind==5 || kind==7 || (28...33).contains(kind) { inset = 0 }
+                        else if kind==5 || kind==7 || kind==64 || (28...33).contains(kind) { inset = 0 }
                         else { continue }
                     } else {
                         guard p[5]>2 else { continue }
@@ -75,7 +75,7 @@ enum RoadsideTrees {
                                 let q = data.advanced(by:Int(trees[i].offset))
                                 let x = q[0]-p[0], z = q[2]-p[2]
                                 let u = max(0,abs(x*c+z*s)-a), v = max(0,abs(z*c-x*s)-b)
-                                let squared = u*u+v*v
+                                let squared = kind==64 ? pow(max(0,hypot(x,z)-a),2):u*u+v*v
                                 if squared < trees[i].room*trees[i].room {
                                     trees[i].room = sqrt(squared)
                                 }

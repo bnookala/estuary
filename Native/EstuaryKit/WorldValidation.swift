@@ -273,13 +273,16 @@ struct WorldValidation {
                 if !building && batch.mesh != "surface" && batch.mesh != "block" { continue }
                 for k in stride(from:0,to:batch.count*16,by:16) {
                     let kind = f[k+7]
-                    if kind==5 || kind==7 || (28...33).contains(kind) || kind==42 || kind==43 || kind==59 || kind==60 {
+                    if kind==5 || kind==7 || (28...33).contains(kind) || kind==42 || kind==43 || kind==59 || kind==60 || kind==64 {
                         // UrbanFabric extends the surface by 65 cm at each
                         // end to hide raster cracks at intersections.
                         let run = Double(f[k+6])-(kind==42 || kind==43 ? 1.3:0)
                         let rise = Double(f[k+14])
                         if kind==7 { railPieces += 1 } else { roadPieces += 1 }
-                        checkGrade(kind==7 ? .railway:.road,run:run,rise:rise)
+                        // The circulating lane takes every heading on
+                        // the plate. Check its steepest tangent.
+                        let height = kind==64 ? hypot(rise,Double(f[k+15])):rise
+                        checkGrade(kind==7 ? .railway:.road,run:run,rise:height)
                         if kind != 7 {
                             let p = Point(Double(f[k]),Double(f[k+2]))
                             guard max(abs(p.x),abs(p.y),run)<CruiseColumn.width else {

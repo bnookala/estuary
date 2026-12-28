@@ -24,6 +24,12 @@
     "tags": ["Clear hierarchy", "Joined streets", "Near misses", "Unexplained dead ends", "Parallel waves"]
   },
   {
+    "id": "junctions",
+    "name": "Neighbourhood junctions",
+    "question": "Can you follow the roads and walks through the junction and into the surrounding blocks?",
+    "tags": ["Clear junction", "Sharp return", "Redundant road", "Walking connection", "Broken path", "Corner lots"]
+  },
+  {
     "id": "access",
     "name": "Local street endings",
     "question": "Does the street serve the homes or businesses along it, and is there enough room to turn around?",
@@ -63,7 +69,7 @@
     "id": "neighborhood",
     "name": "Neighborhood fit",
     "question": "How well do the building heights, spacing and uses fit the surrounding blocks?",
-    "tags": ["Height transitions", "Building spacing", "Distance from street", "Mix of uses", "Too isolated", "Out of scale"]
+    "tags": ["Height transitions", "Building spacing", "Distance from street", "Mix of uses", "Too isolated", "Out of scale", "Repeated rooflines", "Corner lots"]
   },
   {
     "id": "facilities",

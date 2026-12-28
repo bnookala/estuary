@@ -1093,11 +1093,10 @@ struct StreetNetworkMap {
     /// Apply the same edits to the parcel survey and the measured network.
     /// Only served, unsplit streets can change. Unserved length is invariant.
     mutating func adopt(_ plan:TurningCourt.Plan, graph:inout CitySurvey.Graph) -> TurningCourt.Frontages {
-        detached.removeAll()
         guard !plan.heads.isEmpty || !plan.removed.isEmpty else { return .init() }
         var changed = Set<Int>(), omit = Set<Int>()
         var segments = [CitySurvey.Graph.Segment]()
-        var broad = Set<Int>(), promoted = Set<Int>()
+        var broad = Set<Int>(), promoted = Set<Int>(), unserved = Set<Int>()
         segments.reserveCapacity(graph.segments.count-plan.removed.count)
         for (i,old) in graph.segments.enumerated() {
             let drop = plan.removed.contains(i)
@@ -1113,10 +1112,20 @@ struct StreetNetworkMap {
             }
             if arterialApproaches.contains(i) { broad.insert(segments.count) }
             if collectorApproaches.contains(i) { promoted.insert(segments.count) }
+            if detached.contains(i) { unserved.insert(segments.count) }
             segments.append(next)
         }
+        detached = unserved
         arterialApproaches = broad
         collectorApproaches = promoted
+        dropEdges(omit)
+        graph = .init(segments:segments,occupied:graph.occupied,components:graph.components)
+        turningCourts = plan.heads
+        return .init(changed,graph,heads:plan.heads)
+    }
+
+    private mutating func dropEdges(_ omit:Set<Int>) {
+        guard !omit.isEmpty else { return }
         var widths = [Int:Double](), count = 0
         for i in edges.indices where !omit.contains(i) {
             if let w = connectorWidths[i] { widths[count] = w }
@@ -1125,9 +1134,6 @@ struct StreetNetworkMap {
         }
         edges.removeLast(omit.count)
         connectorWidths = widths
-        graph = .init(segments:segments,occupied:graph.occupied,components:graph.components)
-        turningCourts = plan.heads
-        return .init(changed,graph,heads:plan.heads)
     }
 
     mutating func alignBridges(_ survey:CitySurvey, graph:inout CitySurvey.Graph, parks:Set<Int>,
@@ -1177,6 +1183,20 @@ struct StreetNetworkMap {
             metroMetres += delta
             servedMetres += delta
         }
+        if !curves.isEmpty {
+            graph = .init(segments:lines,occupied:graph.occupied,components:graph.components)
+        }
+        var omit = Set<Int>()
+        for edit in parkWalks(survey,graph:graph,parks:parks) {
+            let old = lines[edit.segment], length = simd_distance(old.a,old.b)
+            lines[edit.segment] = .init(a:old.a,b:old.b,road:old.road,component:old.component,footpath:true)
+            retired.insert(old.road)
+            omit.insert(edit.slot)
+            metroMetres -= length
+            servedMetres -= length
+        }
+        dropEdges(omit)
+        detached.removeAll()
         guard !retired.isEmpty else { return [:] }
         graph = .init(segments:lines,occupied:graph.occupied,components:graph.components)
         frontages.refresh(retired,graph:graph)

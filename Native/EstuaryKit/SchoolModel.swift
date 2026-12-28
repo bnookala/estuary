@@ -5,7 +5,8 @@ extension SiteModel {
 
     /// One spine serves the classroom wings, gym and a protected rear play
     /// area. A deeper parcel buys a bus loop and, eventually, a full pitch.
-    static func school(width w:Double,depth d:Double,seed:UInt32,stage:SchoolStage) -> Self {
+    static func school(width w:Double,depth d:Double,seed:UInt32,stage:SchoolStage,
+                       streetFloors:Int = 0) -> Self {
         var site = Self(width:w,depth:d,seed:seed)
         let primary = stage == .elementary, senior = stage == .high
         let walls = [0xb37755,0xcda778,0xb7937b,0xa75f46][Int(seed%4)]
@@ -15,6 +16,13 @@ extension SiteModel {
         let span = primary ? 10.0:senior ? 15.0:12.0
         let rear = entry+span
         let height = primary ? 4.3:senior ? 11.1:7.6
+        // Fit a classroom extension behind the existing cornice on built-up
+        // streets. Never chase the height of a neighbouring tower. Keep
+        // lower classrooms facing the play yard and the neighbouring gardens.
+        let original = primary ? 1:senior ? 3:2
+        let added = max(0,min(2,streetFloors-original-1))
+        let roof = height+3.35*Double(added)
+        let wingHeight = height+(added==2 ? 3.35:0)
         let available = w-6, left = -available/2
         let gym = primary ? 0.0:min(28,available*0.37)
         let room = available-gym
@@ -60,19 +68,42 @@ extension SiteModel {
         }
         var endWalk = back-1
         site.box(gym/2,(entry+rear)/2,0,room,height,span,walls,19)
-        site.box(0,entry-0.5,0,8.2,height+0.8,2.2,0x4f7179,2)
+        if added>0 {
+            let setback = min(room*0.11,8,(room-gym)/2-4.3)
+            let width = room-2*setback
+            let z = (entry+rear)/2
+            let cap = seed & 32 == 0 ? 0xb0b2ab:0x8f9596
+            site.box(gym/2,z,height,width,roof-height,span-2,walls,19)
+            site.box(gym/2,z,roof,width+0.5,0.38,span-2,cap)
+            // Roof lights run over the corridor in separate banks. The
+            // glazed stair continues to the entrance canopy at the crossing.
+            let banks = max(1,min(5,Int(width/13)))
+            let bay = width/Double(banks)
+            for i in 0..<banks {
+                let x = gym/2+(Double(i)+0.5)*bay-width/2
+                site.box(x,z,roof+0.38,bay*0.59,0.55,2.6,0x597884,0,1)
+            }
+            site.box(0,entry-0.3,height,7.6,roof-height+0.9,2.6,0x4f7179,2)
+            site.box(0,entry-0.3,roof+0.9,8.1,0.3,3.1,trim)
+        }
+        site.box(0,entry-0.5,0,8.2,added>0 ? height:height+0.8,2.2,0x4f7179,2)
         site.box(0,entry-2.2,3.2,10,0.37,3.2,trim)
-        for x in [-4.3,4.3] { site.box(x,entry-3.4,0,0.35,3.2,0.35,0xdcd5bc,0,1) }
+        let post = entry-(added>0 ? 2.85:3.4)
+        for x in [-4.3,4.3] { site.box(x,post,0,0.35,3.2,0.35,0xdcd5bc,0,1) }
 
-        // Primary schools have single-storey pitched fingers around the
+        // Primary schools have short classroom wings around the
         // play court. Older pupils share a high clear-span sports hall.
         if primary {
             let wing = min(13,available*0.21)
             for side in [-1.0,1] {
                 let x = side*(available-wing)/2
                 let length = min(32,deep*0.85)
-                site.box(x,rear+length/2,0,wing,height,length,walls,19)
-                site.part("gable",x,rear+length/2,height,length,1.9,wing,trim,3,0,.pi/2)
+                site.box(x,rear+length/2,0,wing,wingHeight,length,walls,19)
+                if added==2 {
+                    site.box(x,rear+length/2,wingHeight,wing+0.3,0.38,length,trim)
+                } else {
+                    site.part("gable",x,rear+length/2,wingHeight,length,1.9,wing,trim,3,0,.pi/2)
+                }
             }
             let court = available-2*wing-3
             let playWidth = min(36,court), playDepth = min(deep,26)
@@ -150,7 +181,7 @@ extension SiteModel {
                 }
                 if room>=size+23 {
                     let wing = min(deep,27)
-                    site.box(-left-4.5,rear+wing/2,0,9,height-0.4,wing,walls,19)
+                    site.box(-left-4.5,rear+wing/2,0,9,wingHeight-0.4,wing,walls,19)
                 }
             }
         }

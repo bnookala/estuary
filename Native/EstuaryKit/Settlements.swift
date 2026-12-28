@@ -219,7 +219,22 @@ final class Settlements {
         return result
     }
 
-    private func road(_ a: Point,_ b: Point,_ type: RoadForm) {
+    // Render a continuous, grade-aligned annulus rather than overlapping
+    // short rectangular street segments with square ends at every sample.
+    private func plaza(_ circle: BoulevardCircle) {
+        let q = circle.center, d = 2*circle.outer
+        groundPlate(q,d,d,0,asphalt,64,0.39)
+        let slope = s.streetSlope(q), h = s.elevation(q)
+        func drum(_ width: Double, _ base: Double, _ depth: Double, _ tint: Int) {
+            let rise = slope.y*width
+            part("drum",q,h+base-rise/2,width,depth,width,tint,0,0,0,rise,0,0,slope.x*width)
+        }
+        drum(2*circle.island,0.30,0.26,light)
+        drum(2*circle.island-3.4,0.55,0.28,0x5c894b)
+        part("spire",q,h+0.65,3.5,22,3.5,linen)
+    }
+
+    private func road(_ a: Point,_ b: Point,_ type: RoadForm, circle: Bool = false) {
         let field = district.evaluate((a+b)/2)
         let outer = field.cover < (profile.mass>0.62 ? 0.13:0.19)
         let form: RoadForm = outer && type == .street && !snow ? .farm:type
@@ -227,6 +242,7 @@ final class Settlements {
         links[b,default:[]].insert(a)
         roads.append(RoadEdge(a:a,b:b,form:form))
         streets += 1
+        if circle { return }
         // The station survey needs the original street graph. Defer the
         // cross section until its public entrances have been chosen.
         if map.cruise?.procedural == true && form.tier.frontage {
@@ -800,9 +816,28 @@ final class Settlements {
             if turns.count>planned.count && validGeometry(turns,site:s) { planned = turns }
         }
         map.restoreRelief(s,streets:planned)
-        for e in planned { road(e.a,e.b,e.form) }
-        let network = StreetNetwork(Array(roads[firstStreet...]),hubs:district.hubs.map { s.center+$0 })
-        subdivide(network)
+        let firstArc = planned.count
+        let titles = planned
+        var circles = [BoulevardCircle]()
+        if id=="boulevard_cuts" {
+            for i in [n/2-4,n/2,n/2+4] {
+                if let circle = BoulevardCircle.insert(at:corner(i,i),streets:&planned,site:s) {
+                    plaza(circle)
+                    circles.append(circle)
+                }
+            }
+        }
+        for (i,e) in planned.enumerated() { road(e.a,e.b,e.form,circle:i>=firstArc) }
+        // Street routing follows the new ring. Earlier land titles retain
+        // their original frontages and are checked against its footprint.
+        var boundaries = Array(roads[firstStreet...].prefix(firstArc))
+        if !circles.isEmpty {
+            for i in boundaries.indices {
+                boundaries[i] = RoadEdge(a:titles[i].a,b:titles[i].b,form:boundaries[i].form)
+            }
+        }
+        let network = StreetNetwork(boundaries,hubs:district.hubs.map { s.center+$0 })
+        subdivide(network,circles:circles)
         if id=="station_chain" {
             let a = corner(0,m/2), b = corner(n,m/2)
             line(a,b,10.6,s.y+7.32,s.y+7.32,iron,6,1.4)
@@ -822,13 +857,6 @@ final class Settlements {
                     part("block",p,base,98,s.y+9.2-base,11,0x727676,14)
                 }
                 part("trainhall",q,s.y+9.2,127,13,35,0xadc9ca)
-            }
-        } else if id=="boulevard_cuts" {
-            for i in [n/2-4,n/2,n/2+4] {
-                let q = corner(i,i)
-                part("drum",q,s.elevation(q)+0.28,27,0.42,27,light)
-                part("drum",q,s.elevation(q)+0.72,16,0.48,16,0x5c894b)
-                part("spire",q,s.elevation(q)+1.2,3.5,22,3.5,linen)
             }
         } else if id=="stitched_grids" || id=="terraced_towers" {
             var promenade = [Point]()
@@ -1300,7 +1328,13 @@ final class Settlements {
 
     private func flush(to bytes: inout Data,directory d: inout Directory) throws {
         guard validGrades else { throw WorldError.invalidScene }
-        for site in facilities {
+        var neighbours = BuiltFrontage(facilities)
+        for a in addresses where a.use != .industry && a.use != .farm && a.use != .civic {
+            neighbours.record(a.point,floors:a.floors,home:a.use == .detached,town:a.site)
+        }
+        for i in facilities.indices {
+            facilities[i].adapt(to:neighbours)
+            let site = facilities[i]
             let stop = map.sites[site.pad.town!]
             site.emit(to:&amenities,ground:stop.elevation)
         }
@@ -1793,7 +1827,7 @@ private extension Settlements {
     /// The same frontage pass handles the old port and new bounded surveys.
     /// Only reserved port uses and the original Exchange are already built.
     @discardableResult
-    func subdivide(_ network: StreetNetwork, port: [[Int]:[PortPlan.Block]]? = nil) -> Int {
+    func subdivide(_ network: StreetNetwork, port: [[Int]:[PortPlan.Block]]? = nil, circles:[BoulevardCircle] = []) -> Int {
         let saved = state
         defer { state = saved }
         var program = [BuildingPlan]()
@@ -1829,7 +1863,9 @@ private extension Settlements {
                     self.s.i != 0 && (self.map.isWet(p) || abs(self.map.ground(p)-self.s.elevation(p))>0.17 ||
                         self.map.creeks.contains { $0.site==self.s.i && $0.bankDistance(p)<4 })
                 })
-            guard let site else { continue }
+            guard let site, circles.allSatisfy({
+                $0.clears(site.center,axis:site.axis,width:site.width,depth:site.depth)
+            }) else { continue }
             proposed[index] = site
             let street = access.contains { $0.form.tier == .collector } ? 0.19:0
             let room = min(1,site.width*site.depth/7000)
@@ -1867,8 +1903,11 @@ private extension Settlements {
                 if q.y<1360 && q.x<7240 { continue }
             }
             let cover = port == nil ? field.cover:0.85
-            guard var site = FacilitySite.fit(pad,streets:curbs,jobs:field.activity,density:cover,
-                transit:0,industry:false,ground:s.elevation,blocked:{ self.map.isWet($0) },
+            let perimeter = faces[index].sides.map { PublicSpace.Edge(a:$0.a,b:$0.b,margin:$0.form.width/2) }
+            guard var site = FacilitySite.fit(pad,streets:curbs,perimeter:perimeter,jobs:field.activity,density:cover,
+                transit:0,industry:false,ground:s.elevation,blocked:{ p in
+                    self.map.isWet(p) || circles.contains { simd_distance(p,$0.center)<$0.outer+2 }
+                },
                 preference:{ catchment.townWeight($0,$1,nearPark:nearPark) }) else { continue }
             let room = min(1,pad.width*pad.depth/10000)
             let context = neighbours.context(faces[index],index:index)
@@ -1980,7 +2019,8 @@ private extension Settlements {
                     if map.hydrology != nil && (map.isWet(p) || lot.corners.contains(where:map.isWet)) { continue }
                     if let yard, !works && simd_distance(yard,p)<153 { continue }
                     if snow && abs(p.y-s.z)<55 && abs((p.x-s.x).remainder(dividingBy:984))<88 { continue }
-                    if id=="boulevard_cuts" && face.sides.contains(where:{simd_distance($0.a,p)<24}) { continue }
+                    if id=="boulevard_cuts" && face.sides.contains(where:{ simd_distance($0.a,p)<24 }) { continue }
+                    if circles.contains(where:{ !$0.clears(p,axis:walk.axis,width:lot.width,depth:lot.depth) }) { continue }
                     let rate = record != nil ? cover+0.11:0.044+local.cover*(profile.mass<0.4 ? 0.86:1.06)+(collector ? 0.06:0)
                     if !works && rand()>rate {
                         if rand()<0.55 { tree(p,9+rand()*7,0) }
