@@ -4,6 +4,22 @@ import simd
 @testable import EstuaryKit
 
 final class BridgeAlignmentTests:XCTestCase {
+    func testLandingCurveReservesRoomForASideStreetAndRejectsShortApproaches() throws {
+        let landing = Point(140,0), side = Point(140,-80), deck = Point(158,18)
+        let approach = StreetNetworkMap.BridgeCurve.approach
+        let points = try XCTUnwrap(approach(.zero,landing,deck,side))
+        XCTAssertEqual(points.first,.zero)
+        XCTAssertEqual(points.last,landing)
+        XCTAssertGreaterThan(simd_length(points[1]),80)
+        let axes = zip(points,points.dropFirst()).map { simd_normalize($1-$0) }
+        for (u,v) in zip(axes,axes.dropFirst()) {
+            XCTAssertGreaterThan(simd_dot(u,v),0.98)
+        }
+        XCTAssertNil(approach(Point(75,0),landing,deck,side))
+        XCTAssertNil(approach(.zero,landing,deck,Point(60,-30)))
+        XCTAssertNil(approach(.zero,landing,Point(164,1),side))
+    }
+
     func testReplacedLaneStopsServingLotsWithoutClosingTheRestOfTheStreet() {
         var frontages = TurningCourt.Frontages()
         let graph = CitySurvey.Graph(segments:[

@@ -220,7 +220,13 @@ struct FacilitySite {
     let facing: Double
     let entrance: Point
     var collector = false
+    var lowRise = false
     var parkingEntrance:Point? = nil
+    struct SideAccess {
+        let offset:Double
+        let end:Point
+    }
+    var sideAccess:SideAccess? = nil
     var yaw: Double { pad.yaw + (facing<0 ? 0:.pi) }
 
     /// Intersect the front path with a *surviving* segment. Local road
@@ -275,8 +281,27 @@ struct FacilitySite {
                    let x = SiteModel.campusDrive(width:pad.width,seed:planKey(pad.center,pad.seed ^ 0x73c94f1a)) {
                     parking = approach(-side*x,6,0.06)
                 }
+                // Schools have a central crossing. Move vehicles to the
+                // side of that crossing if there is a second safe approach.
+                // Hospitals already have a walk beside the ambulance drive.
+                var extra:SideAccess?
+                if [.elementary,.middle,.high].contains(use), pad.width>=58, pad.depth>=52 {
+                    for x in [-7.5,7.5] {
+                        let padX = -side*x
+                        if let lane = approach(padX,6.1) {
+                            extra = SideAccess(offset:padX,end:lane)
+                            break
+                        }
+                    }
+                } else if use == .hospital {
+                    let padX = -side*4.3
+                    if let walk = approach(padX,2,0.10), simd_distance(walk,front)>4.05 {
+                        extra = SideAccess(offset:padX,end:walk)
+                    }
+                }
                 score = cost
-                best = Self(pad:pad,use:use,facing:side,entrance:front,collector:collector,parkingEntrance:parking)
+                best = Self(pad:pad,use:use,facing:side,entrance:front,collector:collector,
+                            parkingEntrance:parking,sideAccess:extra)
             }
         }
         return best
@@ -285,14 +310,23 @@ struct FacilitySite {
     func emit(to kit:inout CivicBatch,ground:(Point)->Double) {
         let w = pad.width, d = pad.depth
         let lawn = pad.snowy ? 0xe2e8e9:pad.arid ? 0xa09a64:0x779556
+        let paved = use.paved && !(lowRise && use == .hotel)
         kit.add("block",pad.center,pad.datum-pad.gradeZ*d/2-1.65,pad.yaw,w,1.65,d,
-                use.paved ? 0xafa899:lawn,use.paved ? 52:4,rise:pad.gradeZ*d,bank:pad.gradeX*w)
+                paved ? 0xafa899:lawn,paved ? 52:4,rise:pad.gradeZ*d,bank:pad.gradeX*w)
         // Low seed bits already selected the parcel. Re-mix before
         // choosing a roof, class layout or parking deck count.
         let seed = planKey(pad.center,pad.seed ^ 0x73c94f1a)
-        let model = use == .university
-            ? SiteModel.university(width:w,depth:d,seed:seed,parkingAccess:parkingEntrance != nil)
-            : use.model(width:w,depth:d,seed:seed)
+        let model:SiteModel
+        switch use {
+        case .university:
+            model = .university(width:w,depth:d,seed:seed,parkingAccess:parkingEntrance != nil)
+        case .hotel where lowRise:
+            model = .neighborhoodInn(width:w,depth:d,seed:seed)
+        case .hospital:
+            model = .hospital(width:w,depth:d,seed:seed,lowRise:lowRise)
+        default:
+            model = use.model(width:w,depth:d,seed:seed)
+        }
         model.emit(to:&kit,center:pad.center,yaw:yaw,datum:pad.datum,
                    gradeX:-facing*pad.gradeX,gradeZ:-facing*pad.gradeZ)
         if let parkingEntrance, let x = SiteModel.campusDrive(width:w,seed:seed) {
@@ -303,8 +337,17 @@ struct FacilitySite {
         }
         let gate = pad.point(0,facing*d/2), run = simd_distance(gate,entrance)
         let y = pad.height(0,facing*d/2)+0.07
-        kit.add("surface",(gate+entrance)/2,ground(entrance)+0.28,yaw,use.driveWidth(pad),1,run+0.2,
-                use.driveWidth(pad)>4 ? 0x777774:0xc6b69b,6,rise:y-ground(entrance)-0.28)
+        let width = sideAccess != nil && use != .hospital ? 2.8:use.driveWidth(pad)
+        kit.add("surface",(gate+entrance)/2,ground(entrance)+0.28,yaw,width,1,run+0.2,
+                width>4 ? 0x777774:0xc6b69b,6,rise:y-ground(entrance)-0.28)
+        if let extra = sideAccess {
+            let start = pad.point(extra.offset,facing*d/2)
+            let base = ground(extra.end)+0.28
+            let pedestrian = use == .hospital
+            kit.add("surface",(start+extra.end)/2,base,yaw,pedestrian ? 2:6.1,1,
+                    simd_distance(start,extra.end)+0.2,pedestrian ? 0xe3d2ae:0x616262,6,
+                    rise:pad.height(extra.offset,facing*d/2)+(pedestrian ? 0.10:0.07)-base)
+        }
     }
 }
 
@@ -314,7 +357,7 @@ extension FacilitySite {
     /// seeded tie-breaking independent of block enumeration order.
     static func metro(_ survey:CitySurvey,_ graph:CitySurvey.Graph,widths:[Double],
                       airport:AirportPlan?,regional:RegionalRail,access:(Point)->Double,
-                      parks:Set<Int>,existing:[FacilitySite],paving:PavementSetbacks,
+                      parks:Set<Int>,existing:[FacilitySite],paving:PavementSetbacks,edge:DistrictEdge?,
                       setback:(Int)->Double,ground:(Point)->Double,blocked:(Point)->Bool) -> CivicDistricts {
         var roads = [[PublicSpace.Edge]](repeating:[],count:survey.roads.count)
         for (i,e) in graph.segments.enumerated() where !e.footpath && widths[i]<12.5 {
@@ -327,6 +370,7 @@ extension FacilitySite {
             let block = survey.blocks[id]
             for side in block.outline { green[side.incoming,default:[]].append(block.center) }
         }
+        let district = CivicStreet(survey,graph,parks:parks)
         var bids = [CivicDistricts.Bid]()
         for id in graph.occupied {
             let b = survey.blocks[id], p = b.center, f = b.field
@@ -351,10 +395,20 @@ extension FacilitySite {
             let nearPark = poly.contains { side in
                 green[side.incoming]?.contains { simd_distance_squared(p,$0)<260*260 } == true
             }
-            guard let site = Self.fit(pad,streets:streets,jobs:f.jobs,density:f.density,transit:transit,
+            guard var site = Self.fit(pad,streets:streets,jobs:f.jobs,density:f.density,transit:transit,
                 industry:b.industry || regional.goods(p),ground:ground,blocked:blocked,preference:{ use,area in
                     CivicDistricts.weight(use,area,corridor:f.corridor,nearPark:nearPark)
                 }) else { continue }
+            // If a large destination does not belong here, release its
+            // land to the normal grant pass instead of forcing another use.
+            switch site.use {
+            case .hotel,.hospital,.university,.stadium,.taxiDepot,.garage:
+                let context = district.context(b,streets:roads,exposure:edge?.exposure(p) ?? 0)
+                guard context.supports(site.use,collector:site.collector) else { continue }
+                if site.use == .hotel { site.lowRise = !context.commercial }
+                if site.use == .hospital { site.lowRise = !context.builtUp || f.density<0.57 || f.jobs<0.24 }
+            default: break
+            }
             let space = min(1,pad.width*pad.depth/11500)
             var rng = CitySurvey.Random(state:b.seed ^ 0xba731562)
             var score = rng.draw()*0.47+space*0.35+f.density*0.22
@@ -367,6 +421,10 @@ extension FacilitySite {
             }
             bids.append(.init(block:id,site:site,score:score))
         }
-        return CivicDistricts(bids,existing:existing)
+        var plan = CivicDistricts(bids,existing:existing)
+        for (id,site) in plan.blocks {
+            plan.frontage.add(site,block:survey.blocks[id],roads:roads)
+        }
+        return plan
     }
 }

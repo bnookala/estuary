@@ -20,18 +20,45 @@ extension SiteModel {
         let room = available-gym
         let deep = d/2-rear-3
 
+        let stone = 0xd0bfa1
+        let shade = seed&16==0 ? 0x547744:0x65853e
         if loop {
             let lot = w>=80 ? min(32.0,w*0.26):0
             let road = w-4-lot
             site.plate(-lot/2,front+7,road,14,0x616262)
             site.plate(-lot/2,front+7,road-12,4.4,0x758c4c,4,0.10)
+            // Two marked crossings share a planted refuge. Keep the
+            // mouth of the street drive and the bus bay clear of trees.
+            for offset in [0.6,1.8,3.0,4.2,9.8,11.0,12.2,13.4] {
+                site.part("surface",0,front+offset,0.22,3.3,1,0.61,0xf1ecd9,6,1)
+            }
+            site.plate(0,front+7,3.3,4.4,stone,52,0.21)
+            for sign in [-1.0,1] {
+                let length = w/2-8-(sign>0 ? lot:0)
+                let count = Int(length/10)
+                for i in 0..<count {
+                    let x = sign*(3.2+(Double(i)+0.5)*(length-3.2)/Double(count))
+                    site.part("crown",x,front+7.55,0.12,3.0,4.8,2.8,shade,9)
+                }
+            }
             site.part("coach",-10,entry-5.4,0.10,2.6,3.1,11,0xe6ab39,0,1,.pi/2)
             if lot>0 {
                 site.append(.parking(width:lot,depth:14,seed:seed),at:(w-lot)/2-2,front+7)
             }
         }
         site.plate(0,entry-1.6,w-4,3.2,0xc9b795,52,0.12)
-        site.plate(0,(entry+front)/2,3.4,entry-front,0xe0d5bf,52,0.15)
+        if !loop {
+            site.plate(0,(entry+front)/2,3.4,entry-front,stone,52,0.15)
+        }
+        // Keep the front walk connected to the playing grounds around
+        // the outside of the gym. The low screen faces adjoining gardens.
+        let walk = -w/2+1.5
+        let back = d/2
+        site.box(0,back-0.35,0,w-1,1.24,0.5,0x536c40,0,1)
+        for side in [-1.0,1] {
+            site.box(side*(w/2-0.32),(entry+back)/2,0,0.43,1.1,back-entry,0x587542,0,1)
+        }
+        var endWalk = back-1
         site.box(gym/2,(entry+rear)/2,0,room,height,span,walls,19)
         site.box(0,entry-0.5,0,8.2,height+0.8,2.2,0x4f7179,2)
         site.box(0,entry-2.2,3.2,10,0.37,3.2,trim)
@@ -50,8 +77,36 @@ extension SiteModel {
             let court = available-2*wing-3
             let playWidth = min(36,court), playDepth = min(deep,26)
             site.append(.playground(width:playWidth,depth:playDepth,seed:seed),at:0,rear+2+playDepth/2)
-            if court>=34 && deep>=playDepth+21 {
+            let hoop = court>=34 && deep>=playDepth+21
+            site.plate(0,rear+1,2.4,2,stone,52)
+            // Deep plots get a shaded path from the classroom doors
+            // around the play equipment to the rear basketball court.
+            if hoop && court>=playWidth+12 {
+                let lane = playWidth/2+3
+                site.plate(0,rear+1,2*lane+2,1.9,stone,52,0.08)
+                site.plate(0,back-20,2*lane+2,2,stone,52)
+                for side in [-1.0,1] {
+                    let dist = back-20-rear-1
+                    site.plate(side*lane,rear+1+dist/2,2,dist,stone,52,0.09)
+                    if court>=2*lane+18 {
+                        let count = Int(dist/11)
+                        for i in 0..<count {
+                            let z = rear+1+dist*(Double(i)+0.5)/Double(count)
+                            site.part("crown",side*(lane+5),z,0,6.2,8,6.2,shade,9)
+                        }
+                        site.part("bench",side*(lane+1.55),rear+dist/2,0,2.2,1,0.82,0x805a40,0,1,side * .pi/2)
+                    }
+                }
+            }
+            // Approach the side of the court from the street entrance.
+            // A shallow garden finishes at a bench past the classroom wing.
+            if hoop {
+                endWalk = back-14
+                site.plate((walk-16)/2,endWalk,-16-walk,2,stone,52)
                 site.append(.basketball(width:32,depth:18,seed:seed),at:0,d/2-10)
+            } else {
+                endWalk = back-3
+                site.part("bench",walk,back-2,0,1.7,0.95,0.75,0x815c3f,0,1)
             }
         } else {
             let field = senior && deep>=46 && available>=79
@@ -62,7 +117,19 @@ extension SiteModel {
             site.part("gable",x,z,9.6,hallDepth,2.7,gym,trim,3,0,.pi/2)
             if field {
                 let length = min(109,available), run = min(71,deep-(hallDepth-span))
-                site.append(.football(width:length,depth:run,seed:seed),at:0,d/2-1-run/2)
+                let center = back-1-run/2
+                site.append(.football(width:length,depth:run,seed:seed),at:0,center)
+                endWalk = center
+                let margin = -length/2-walk
+                site.plate(walk+margin/2,center,margin,2,stone,52,0.09)
+                if margin>=7 {
+                    for side in [-1.0,1] {
+                        site.part("bench",walk+1.7,center+side*4,0,2.5,1,0.84,0x815c3f,0,1,.pi/2)
+                        for k in [-1.0,1] {
+                            site.part("crown",side*(length/2+3.6),center+k*run*0.29,0,5,7.4,5,shade,9)
+                        }
+                    }
+                }
             } else {
                 let tennis = senior && room>=40 && seed%2==0
                 let court = tennis ? 36.0:32.0
@@ -70,13 +137,25 @@ extension SiteModel {
                 let size = Double(count)*court
                 let courts = tennis ? Self.tennis(width:size,depth:18,seed:seed)
                                     : Self.basketball(width:size,depth:18,seed:seed)
-                site.append(courts,at:gym/2,rear+deep/2+1)
+                let center = rear+deep/2+1
+                site.append(courts,at:gym/2,center)
+                // A shallow site can have a gym extending past the
+                // courts. In that case the hall itself gives access.
+                let aisle = back-1.9
+                if aisle>max(entry+hallDepth,center+9)+1 {
+                    endWalk = aisle
+                    site.plate((walk+gym/2)/2,aisle,gym/2-walk,1.8,stone,52,0.09)
+                    let run = aisle-center-9
+                    site.plate(gym/2,aisle-run/2,1.8,run,stone,52)
+                }
                 if room>=size+23 {
                     let wing = min(deep,27)
                     site.box(-left-4.5,rear+wing/2,0,9,height-0.4,wing,walls,19)
                 }
             }
         }
+        let startWalk = entry-2
+        site.plate(walk,(startWalk+endWalk)/2,1.8,endWalk-startWalk+1.8,stone,52,0.08)
         return site
     }
 }

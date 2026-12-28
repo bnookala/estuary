@@ -15,6 +15,7 @@ struct CivicDistricts {
 
     /// Sites compete first for the scarce regional programmes. Neighbouring
     /// blocks can then offer complementary uses along the same streets.
+    var frontage = CivicFrontage()
     private var sites = [Cell:[FacilitySite]]()
     private var centres = [Facility:[Point]]()
     private(set) var blocks = [Int:FacilitySite]()
@@ -131,9 +132,9 @@ struct CivicDistricts {
                 let distance = simd_distance(p,site.pad.center)
                 switch site.use {
                 case .university,.hospital:
-                    services = max(services,fade(495,100,distance))
+                    services = max(services,(site.lowRise ? 0.52:1)*fade(495,100,distance))
                 case .hotel,.library:
-                    services = max(services,0.55*fade(300,60,distance))
+                    services = max(services,(site.lowRise ? 0.19:0.55)*fade(300,60,distance))
                 case .elementary,.middle,.high:
                     homes = max(homes,fade(385,85,distance))
                 default: break

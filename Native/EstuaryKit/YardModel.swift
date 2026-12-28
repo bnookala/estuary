@@ -17,7 +17,12 @@ extension SiteModel {
         let shade = w>=12 ? min(w*0.34,d-1,6):0
         if shade>0 {
             let tree = side*((w-shade)/2-0.36)
-            yard.part("crown",tree,(d-shade)/2-0.7,0,shade,shade*1.39,shade,
+            // Keep this draw independent so varying the shade strip
+            // cannot change the shed, vegetable beds or pool next door.
+            var planting = CitySurvey.Random(state:seed ^ 0xa53c4db9)
+            let along = (d-shade-1)*(planting.draw()*0.86-0.43)
+            let spread = shade*(0.79+planting.draw()*0.21)
+            yard.part("crown",tree,along,0,spread,spread*(1.12+0.55*planting.draw()),spread,
                       rng.draw()<0.5 ? 0x50783a:0x779143,9)
         }
         let span = w-shade-1, run = d-1.5, x = -side*shade/2

@@ -110,6 +110,7 @@ struct WorldSweep {
         var urban = 0.0, wild = 0.0
 
         private var uses = [Facility:Int]()
+        private var inns = 0, lowWards = 0, separateSchoolGates = 0, hospitalWalks = 0
 
         /// Check the actual placements, including pairs chosen in different
         /// passes (e.g. a town hospital and the adjacent metro district).
@@ -129,6 +130,23 @@ struct WorldSweep {
                         throw Problem("Overlapping school catchments near \(p)")
                     }
                     schools.append(p)
+                }
+                if site.lowRise {
+                    if use == .hotel { inns += 1 }
+                    if use == .hospital { lowWards += 1 }
+                }
+                if let other = site.sideAccess {
+                    let pad = site.pad
+                    let gate = pad.point(other.offset,site.facing*pad.depth/2)
+                    let length = simd_distance(gate,other.end)
+                    let walk = use == .hospital
+                    let half = walk ? 1.0:3.05
+                    guard length>0.8, length<62, abs(other.offset)+half<=pad.width/2,
+                          abs(simd_dot(other.end-gate,pad.axis))<0.001,
+                          simd_dot(other.end-gate,pad.normal)*site.facing>0,
+                          abs(other.offset)>half+(walk ? 3.05:1.4)
+                    else { throw Problem("Conflicting pedestrian and vehicle gates at \(p)") }
+                    if walk { hospitalWalks += 1 } else { separateSchoolGates += 1 }
                 }
                 centres[use,default:[]].append(p)
                 uses[use,default:0] += 1
@@ -217,6 +235,7 @@ struct WorldSweep {
                 " servedMetres=\(Int(served)) metroMetres=\(Int(surveyed)) served=\(coverage)" +
                 " elevated=\(gradeSeparated) crossTown=\(crossTown)" +
                 " residentialCourts=\(residentialCourts) freightCourts=\(freightCourts)" +
+                " inns=\(inns) lowWards=\(lowWards) schoolGates=\(separateSchoolGates) hospitalWalks=\(hospitalWalks)" +
                 " inlandTiles=\(inlandTiles) waterTriangles=\(waterTriangles)" +
                 " urbanShoreMetres=\(Int(urban)) wildShoreMetres=\(Int(wild)) piers=\(piers) " + counts
         }

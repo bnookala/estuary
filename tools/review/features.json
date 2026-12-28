@@ -60,6 +60,12 @@
     "tags": ["Varied rooflines", "Street frontage", "Repeated towers", "Lot overlap", "Floating foundations"]
   },
   {
+    "id": "neighborhood",
+    "name": "Neighborhood fit",
+    "question": "How well do the building heights, spacing and uses fit the surrounding blocks?",
+    "tags": ["Height transitions", "Building spacing", "Distance from street", "Mix of uses", "Too isolated", "Out of scale"]
+  },
+  {
     "id": "facilities",
     "name": "Schools, campuses, hospitals and hotels",
     "question": "Does the site fit its neighborhood, and can you follow a street or path to the entrance?",

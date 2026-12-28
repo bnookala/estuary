@@ -19,6 +19,16 @@ final class UrbanGrovesTests: XCTestCase {
         XCTAssertTrue(mask.contains(Point(16384,0)))
     }
 
+    func testSmallGrovesUseTheFixedBuiltEdge() {
+        var mask = PlantingMask()
+        XCTAssertFalse(mask.besideDevelopment(Point(16380,0)))
+        XCTAssertFalse(mask.besideDevelopment(.zero))
+        mask.reserve(Point(25,-8),Point(50,8))
+        XCTAssertTrue(mask.besideDevelopment(.zero))
+        XCTAssertFalse(mask.besideDevelopment(Point(30,0)))
+        XCTAssertFalse(mask.besideDevelopment(Point(-48,0)))
+    }
+
     func testRotatedRoadAndFieldAreKeptClear() {
         var bytes = Data()
         let road:[Float] = [100,0,50,.pi/2,8,1,90,43,0,0,0,0,0,0,0,0]

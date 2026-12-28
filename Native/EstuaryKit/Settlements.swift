@@ -1842,6 +1842,17 @@ private extension Settlements {
         var bids = [CivicDistricts.Bid]()
         let greens = selected.compactMap { proposed[$0]?.center }
         let catchment = profile
+        let neighbours = TownFrontages(faces,parks:selected,yard:yard) { i,p in
+            if let port {
+                switch port[faces[i].indices.sorted()]?.first?.zone {
+                case "centre","market": return (1,1)
+                case "homes": return (0.85,0)
+                default: return (0,0)
+                }
+            }
+            let field = district.evaluate(p)
+            return (field.cover,field.activity)
+        }
         for (index,c,_,_) in scores where !selected.contains(index) {
             guard let pad = proposed[index] else { continue }
             var rng = CitySurvey.Random(state:pad.seed ^ 0xc9b174e5)
@@ -1856,15 +1867,21 @@ private extension Settlements {
                 if q.y<1360 && q.x<7240 { continue }
             }
             let cover = port == nil ? field.cover:0.85
-            guard let site = FacilitySite.fit(pad,streets:curbs,jobs:field.activity,density:cover,
+            guard var site = FacilitySite.fit(pad,streets:curbs,jobs:field.activity,density:cover,
                 transit:0,industry:false,ground:s.elevation,blocked:{ self.map.isWet($0) },
                 preference:{ catchment.townWeight($0,$1,nearPark:nearPark) }) else { continue }
             let room = min(1,pad.width*pad.depth/10000)
+            let context = neighbours.context(faces[index],index:index)
+            site.lowRise = context.lowRise(site.use,catchment,activity:field.activity)
             let priority:Double
             switch site.use {
             case .elementary,.middle,.high:
                 priority = 0.45*cover-0.25*field.activity+(nearPark ? 0.28:0)
-            case .library,.hotel,.hospital,.university,.fire,.police:
+                    + 0.24*fade(12,130,context.homes)
+            case .hotel:
+                guard context.shops>=18 else { continue }
+                priority = 0.5*field.activity+(site.collector ? 0.22:0)+0.24*fade(18,145,context.shops)
+            case .library,.hospital,.university,.fire,.police:
                 priority = 0.50*field.activity+(site.collector ? 0.22:0)
             default: priority = 0.2*cover
             }

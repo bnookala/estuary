@@ -3,7 +3,7 @@ import Foundation
 extension SiteModel {
     /// The front drive splits before arrivals. Ambulances turn towards
     /// the emergency tower, visitors pass the lobby to reach parking.
-    static func hospital(width w:Double,depth d:Double,seed:UInt32) -> Self {
+    static func hospital(width w:Double,depth d:Double,seed:UInt32,lowRise:Bool = false) -> Self {
         var site = Self(width:w,depth:d,seed:seed)
         let stone = seed & 1 == 0 ? 0xe3e1d2:0xd6d0bf
         let steel = 0x476b78, white = 0xf8f4e7, orange = 0xd75727
@@ -12,7 +12,9 @@ extension SiteModel {
         let arrival = front+min(28,0.35*d+2)
         let back = d/2-3, run = back-arrival
         let ward = min(29,0.55*(right-left)), emergency = left+ward/2
-        let height = 17+Double(seed%3)*3.5+(w>108 ? 10.5:0)
+        // A neighbourhood hospital keeps its clinical footprint, but
+        // the ward steps down and parking stays at street level.
+        let height = lowRise ? 12.2+Double(seed%2)*3.3:17+Double(seed%3)*3.5+(w>108 ? 10.5:0)
         let drive = front+6, visitor = w/2-3-lot/2
         let asphalt = 0x606566
 
@@ -20,11 +22,11 @@ extension SiteModel {
         site.box(emergency,(arrival+back)/2,0,ward,height,run,stone,40)
         let clinic = right-left-ward-9, center = right-clinic/2
         let labs = min(run-3,24+run*0.3)
-        site.box(center,arrival+labs/2,0,clinic,11.2,labs,stone,19)
-        site.box(left+ward+4.5,arrival+labs/2,0,9,8.3,labs-3,steel,2)
+        site.box(center,arrival+labs/2,0,clinic,lowRise ? 8.3:11.2,labs,stone,19)
+        site.box(left+ward+4.5,arrival+labs/2,0,9,lowRise ? 7.5:8.3,labs-3,steel,2)
         if run-labs>=17 {
             let extensionDepth = run-labs-5
-            site.box(center,back-extensionDepth/2,0,clinic,14.8,extensionDepth,stone,40)
+            site.box(center,back-extensionDepth/2,0,clinic,lowRise ? 11.2:14.8,extensionDepth,stone,40)
             site.box(center,labs+arrival+2.5,4,5,3.4,5,steel,2)
         }
         // Ambulance bays have a high protective canopy and a direct lift
@@ -50,12 +52,45 @@ extension SiteModel {
             site.box(emergency+sign*3,z,height+0.83,1.9,0.06,10,white)
         }
         site.box(emergency,z,height+0.83,4.1,0.06,1.9,white)
-        let garage = lot>=38 && d>=60
+        let garage = !lowRise && lot>=38 && d>=60
         let depth = min(d-15,garage ? 60:48)
         let parking = garage ? Self.garage(width:lot,depth:depth,seed:seed)
                              : Self.parking(width:lot,depth:depth,seed:seed)
         site.plate(visitor,drive+4.5,6,3,asphalt)
         site.append(parking,at:visitor,drive+6+depth/2)
+        // Walk from the site entrance alongside the vehicle lane, cross
+        // the arrivals road, then follow the shaded path to the lobby
+        // or the edge of the parking area. Leave the ambulance apron open.
+        let path = 0xe3d2ae, gate = 4.3, walk = drive+4.5
+        let start = min(lobby-3,gate-1), end = right+2.75
+        site.plate(gate,front+1.5,2,3,path,52,0.1)
+        for i in 0..<6 {
+            site.plate(gate,drive-2.5+Double(i),2.3,0.52,white,6,0.12)
+        }
+        site.plate((start+end)/2,walk,end-start,2.6,path,52,0.1)
+        site.plate(end,(walk+arrival)/2,2.5,arrival-walk,path,52,0.1)
+        site.plate((lobby+end)/2,arrival-1.4,end-lobby,2.6,path,52,0.11)
+        // Small courts between the walks and along the residential
+        // edges screen both the ambulance bays and the car park.
+        func garden(_ x0:Double,_ x1:Double,_ z0:Double,_ z1:Double) {
+            let a = x1-x0, b = z1-z0
+            guard min(a,b)>3.5 else { return }
+            site.plate((x0+x1)/2,(z0+z1)/2,a,b,0x82975e,4,0.12)
+            let n = max(1,min(8,Int(max(a,b)/8)))
+            let diameter = min(6.6,min(a,b)-0.4)
+            for i in 0..<n {
+                let t = (Double(i)+0.5)/Double(n)
+                let x = x0+a*(a>b ? t:0.5), z = z0+b*(a>b ? 0.5:t)
+                site.part("crown",x,z,0.12,diameter,diameter*1.32,diameter,
+                          i%2==0 ? 0x557845:0x66884b,9)
+            }
+        }
+        garden(lobby+5.4,right,walk+1.8,arrival-3.3)
+        garden(-w/2+0.6,emergency-9.1,front+0.6,arrival-0.6)
+        garden(right+0.6,w/2-0.6,drive+6+depth+0.8,d/2-0.6)
+        if right-lobby>18 {
+            site.part("bench",lobby+9,walk+1,0.1,2.7,1,0.78,0x825d41,0,1)
+        }
         return site
     }
 }

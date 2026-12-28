@@ -62,7 +62,17 @@ final class StreetReturnTests:XCTestCase {
         let elbow = Point(3203.99,7472.62)
         XCTAssertFalse(net.edges.contains { $0.a==elbow || $0.b==elbow })
         let junction = Point(3221.57,7388.42)
-        try checkPath(net,junction,Point(3117.73,7476.27),under:320)
-        try checkPath(net,junction,Point(3247.09,7379.14),under:28)
+        let landing = Point(3247.09,7379.14), avenue = Point(3134.54,7300.44)
+        XCTAssertFalse(net.edges.contains { $0.a==junction || $0.b==junction })
+        try checkPath(net,landing,Point(3117.73,7476.27),under:320)
+        try checkPath(net,landing,Point(3298.45,7298.8),under:96)
+        try checkPath(net,avenue,landing,under:144)
+        let deck = Point(3250.3,7400.11)
+        let path = try XCTUnwrap(net.route(from:avenue,to:deck))
+        XCTAssertEqual(path.suffix(2),[landing,deck])
+        let headings = zip(path,path.dropFirst()).map { simd_normalize($1-$0) }
+        for (u,v) in zip(headings,headings.dropFirst()) {
+            XCTAssertGreaterThan(simd_dot(u,v),0.84)
+        }
     }
 }

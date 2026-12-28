@@ -1133,8 +1133,7 @@ struct StreetNetworkMap {
     mutating func alignBridges(_ survey:CitySurvey, graph:inout CitySurvey.Graph, parks:Set<Int>,
                                frontages:inout TurningCourt.Frontages,clear:(Point,Point)->Bool) -> [Int:Double] {
         let changes = bridgeAlignments(survey,graph:graph,parks:parks,clear:clear)
-        guard !changes.isEmpty else { return [:] }
-        let retired = Set(changes.map { graph.segments[$0.segment].road })
+        var retired = Set(changes.map { graph.segments[$0.segment].road })
         var widths = [Int:Double]()
         var lines = graph.segments
         for e in changes {
@@ -1150,6 +1149,35 @@ struct StreetNetworkMap {
             lines[e.segment] = .init(a:e.landing,b:e.junction,road:road,component:old.component,footpath:false)
             lines.append(.init(a:old.a,b:old.b,road:old.road,component:old.component,footpath:true))
         }
+        if !changes.isEmpty {
+            graph = .init(segments:lines,occupied:graph.occupied,components:graph.components)
+        }
+        let curves = bridgeCurves(survey,graph:graph,parks:parks,clear:clear)
+        for curve in curves {
+            // Reuse graph slots so all unrelated connector and approach
+            // indices remain stable. The pedestrian frontage now has curbs.
+            let walk = lines[curve.segments.last!]
+            var delta = 0.0
+            for index in curve.segments {
+                let s = lines[index]
+                retired.insert(s.road)
+                if !s.footpath { delta -= simd_distance(s.a,s.b) }
+            }
+            for (j,pair) in zip(curve.points,curve.points.dropFirst()).enumerated() {
+                let (a,b) = pair
+                let i = j<curve.segments.count ? curve.segments[j]:lines.count
+                let next = CitySurvey.Graph.Segment(a:a,b:b,road:walk.road,component:walk.component,footpath:false)
+                if i==lines.count { lines.append(next) } else { lines[i] = next }
+                if j<curve.slots.count { edges[curve.slots[j]] = Edge(a,b,.metro) }
+                else { append(a,b,.metro) }
+                widths[i] = j==0 ? curve.inletWidth:curve.deckWidth
+                collectorApproaches.insert(i)
+                delta += simd_distance(a,b)
+            }
+            metroMetres += delta
+            servedMetres += delta
+        }
+        guard !retired.isEmpty else { return [:] }
         graph = .init(segments:lines,occupied:graph.occupied,components:graph.components)
         frontages.refresh(retired,graph:graph)
         return widths

@@ -33,6 +33,14 @@ struct PlantingMask {
         return bits[z*(Self.side/64)+x/64] & (1 << (x & 63)) != 0
     }
 
+    // Sample the original built footprint, so planting one clump
+    // cannot propagate a line of trees across an empty plain.
+    func besideDevelopment(_ p:Point) -> Bool {
+        guard max(abs(p.x),abs(p.y))<CruiseColumn.width/2-36, !contains(p) else { return false }
+        let east = Point(30,0), south = Point(0,30)
+        return contains(p+east) || contains(p-east) || contains(p+south) || contains(p-south)
+    }
+
     mutating func protect(_ draws:[Directory.Batch],_ bytes:Data) {
         bytes.withUnsafeBytes { raw in
             for g in draws where !g.global {
@@ -105,14 +113,23 @@ enum UrbanGroves {
                             // field mask also drives the Metal crop layer.
                             let tilled = fade(0.24,0.60,map.cultivation(p)) * (1-hill) * (1-bank)
                             let odds = potential*(1-tilled)*(0.06+0.31*grove+0.56*hill*grove+0.39*bank)
-                            if draw()>odds { continue }
+                            let sample = draw()
+                            let pocket = sample>odds
+                            if pocket {
+                                // Spare corners between lots and streets get
+                                // small groups of shade trees. Leave fields,
+                                // exposed dry ground and hill groves intact.
+                                guard density>0.24, density<0.78, grade<0.053,
+                                      site.arid<0.58, tilled<0.4, sample<odds+0.38*climate,
+                                      initial.besideDevelopment(p) else { continue }
+                            }
                             // Long strips of timber survive on contours and along streams.
                             let angle = atan2(gradient.x,-gradient.y)+(draw()-0.5)*(grade>0.02 ? 0.72:6.28)
                             let axis = Point(cos(angle),sin(angle)), normal = Point(-axis.y,axis.x)
-                            let reach = 22+draw()*35, depth = 11+draw()*15
-                            let mature = 9+6*draw()+4*grove
+                            let reach = pocket ? 8+draw()*10:22+draw()*35, depth = pocket ? 6+draw()*5:11+draw()*15
+                            let mature = pocket ? 7+2*draw():9+6*draw()+4*grove
                             let tint = 0.39+0.16*draw()-0.12*hill
-                            let number = Int(6+10*grove+9*hill+8*bank)
+                            let number = pocket ? 5:Int(6+10*grove+9*hill+8*bank)
                             for _ in 0..<number {
                                 let t = draw()*6.283185, radius = sqrt(draw())
                                 let dx = reach*radius*cos(t), dz = depth*radius*sin(t)

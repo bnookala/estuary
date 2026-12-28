@@ -461,7 +461,7 @@ enum UrbanFabric {
             for court in courts { paving.court(court) }
         }
         let civicPlan = FacilitySite.metro(survey,graph,widths:widths,airport:tile.airport,
-            regional:regional,access:access.strength,parks:selected,existing:d.facilities,paving:paving,
+            regional:regional,access:access.strength,parks:selected,existing:d.facilities,paving:paving,edge:edgeSurvey,
             setback:setbackWidth,ground:height,blocked:{ p in
                 reserved(p) || avenue.contains(p) || courtGround.contains(p) || track(p) ||
                 regional.facilities.contains(p) || map.isWet(p)
@@ -510,7 +510,7 @@ enum UrbanFabric {
             let terrace = fringe<0.55 && !industry && (compact || m.profile==8 || vintage<(original ? 0.51:0.18)) && f.density>0.49
             let grain = f.density+0.18*walk+0.12*nearby.homes+0.12*map.noise(world.x/870,world.y/780)
             let level = (compact ? 1.0:0.69)*f.jobs
-            let baseStoreys = 1+floor(vintage*2+level*3+1.9*nearby.services)
+            let floors = vintage*2+level*3+0.65*nearby.services
             let edges = poly.indices.map { i -> Wall in
                 let a = poly[(i+poly.count-1)%poly.count].p, b = poly[i].p
                 let axis = simd_normalize(b-a)
@@ -545,9 +545,14 @@ enum UrbanFabric {
                 let row = Double(side)
                 rng.state = planKey(Point(row,-1),blockSeed)
                 let main = edge.age<=1
-                let service = nearby.services*(main ? 0.38:0.10)
+                // Concentrate shopfronts and flats on the walk to a public
+                // entrance. A quiet street behind a school keeps its houses.
+                let activity = industry || remnant != nil ? CivicFrontage.Activity() :
+                    civicPlan.frontage.activity(poly[side].incoming,from:edge.a,to:poly[side].p)
+                let baseStoreys = 1+floor(floors+1.5*activity.shops)
+                let service = nearby.services*(main ? 0.14:0.04)+0.54*activity.shops
                 let commercial = 0.26*walk+0.68*peak+0.28*f.jobs+(main ? 0.21:0.035)*f.corridor
-                let shop = industry || (remnant == nil && random()<commercial+service)
+                let shop = industry || (remnant == nil && random()<(commercial+service)*(1-0.6*activity.homes))
                 let typical = industry ? 50.0:shop ? 24.0:terrace ? 16.5:compact ? 19:24
                 let pressure = industry ? 0.2:shop ? 0.25+0.48*f.jobs:0.025+0.12*f.jobs
                 let inset = edge.margin+(shop || terrace ? 1.35:yard)+fringe*(1+4*vintage)
@@ -572,7 +577,9 @@ enum UrbanFabric {
                 for grant in grants {
                     rng.state = grant.id
                     let midpoint = lo+(grant.lo+grant.hi)*0.5
-                    let live = min(1,0.32+grain*1.22)*(1-fringe*(0.35+0.29*vintage))
+                    let streetLife = max(activity.homes,activity.shops)
+                    let live = min(1,0.32+grain*1.22+0.15*streetLife) *
+                        (1-fringe*(0.35+0.29*vintage)*(1-0.6*streetLife))
                     // A dedicated spur is evidence of occupied lots, even
                     // in an otherwise sparse subdivision. Let vacancies fall
                     // towards the through road before emptying the last row.
