@@ -87,7 +87,13 @@ extension SiteModel {
             }
         }
         site.plate(0,entry-1.6,w-4,3.2,0xc9b795,52,0.12)
-        if !loop {
+        if !loop && w<120 {
+            // Meet the pedestrian approach at +7 cm, then the crosswalk at
+            // +12 cm. Stop at its near edge instead of stacking two slabs.
+            let run = entry-3.2-front
+            // Carry the walk across the lowered verge with a solid edge.
+            site.part("block",0,front+run/2,0.095-0.36,3.1,0.36,run,stone,52,rise:0.05)
+        } else if !loop {
             site.plate(0,(entry+front)/2,3.4,entry-front,stone,52,0.15)
         }
         // The wall side of the entrance walk doubles as a waiting area.
@@ -112,8 +118,7 @@ extension SiteModel {
         if !loop && w<120 {
             for side in [-1.0,1] {
                 let x = side*min(16,w*0.25)
-                site.plate(x,front+2.15,min(16,w*0.28),3.8,0x779359,4,0.10)
-                site.part("crown",x,front+2.15,0.1,3.6,5.8,3.6,shade,9)
+                site.part("crown",x,front+2.15,0,3.6,5.8,3.6,shade,9)
             }
         }
         // Keep the front walk connected to the playing grounds around
@@ -272,5 +277,30 @@ extension SiteModel {
         let startWalk = entry-2
         site.plate(walk,(startWalk+endWalk)/2,1.8,endWalk-startWalk+1.8,stone,52,0.08)
         return site
+    }
+}
+
+extension FacilitySite {
+    var walkUpSchool:Bool {
+        (use == .elementary || use == .middle || use == .high) &&
+        pad.width<120 && use.driveWidth(pad)<4
+    }
+
+    /// Tie the first two metres of grass into the draped verge. Keep the
+    /// original retaining edge if a single slope cannot safely span the gate.
+    func schoolLawnDrop(ground:(Point)->Double) -> Double? {
+        guard walkUpSchool else { return nil }
+        let front = facing*pad.depth/2
+        let drop = pad.height(0,front)-ground(pad.point(0,front))-0.08
+        guard drop>0.03, drop<=0.24, abs(drop/2-facing*pad.gradeZ)<0.145 else { return nil }
+        let steps = Int(ceil(pad.width/4))
+        for i in 0...steps {
+            let x = pad.width*(Double(i)/Double(steps)-0.5)
+            let lip = pad.height(x,front)-ground(pad.point(x,front))-0.08
+            let mid = front-facing
+            guard abs(lip-drop)<0.035,
+                  pad.height(x,mid)-drop/2>ground(pad.point(x,mid))+0.025 else { return nil }
+        }
+        return drop
     }
 }

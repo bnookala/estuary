@@ -9,6 +9,34 @@ enum CivicVerge {
         let gate: CivicSideGate
     }
 
+    /// Continue the walk by the parents’ shelters when possible. A deep
+    /// playground can have a row of shade trees beside that walk. In that
+    /// case try a branch from the main entrance before the first tree.
+    static func playgroundGates(_ model:SiteModel) -> [CivicSideGate] {
+        let paths = model.parts.filter { $0.mesh=="surface" && $0.kind==52 && $0.position.x==0 }
+        guard let cross = paths.first(where:{ $0.width>$0.depth }),
+              let stem = paths.first(where:{ $0.depth>$0.width }) else { return [] }
+        let front = -model.depth/2
+        var result = [CivicSideGate]()
+        for side in [-1.0,1] {
+            for z in [cross.position.y,(front+cross.position.y)/2,front+4] {
+                let atShelter = z==cross.position.y
+                let path = atShelter ? cross:stem
+                let from = path.width/2
+                guard z-front>=3, abs(z-path.position.y)+1.1<=path.depth/2,
+                      !model.parts.contains(where:{ part in
+                          if part.mesh=="surface" && (part.kind==4 || part.kind==52) { return false }
+                          return side*part.position.x+part.extent.x>from-0.25 &&
+                                 abs(part.position.y-z)<part.extent.y+1.6
+                      }) else { continue }
+                result.append(.init(side:side,fromFront:z-front,
+                    inset:model.width/2-from+0.02,lift:path.y+0.01))
+                break
+            }
+        }
+        return result
+    }
+
     /// Probe farther into a wide garden when the curb falls beyond one
     /// HomeFrontage search radius. Prefer the larger of two school lawns.
     static func visitorWalk(_ site:FacilitySite, block:CitySurvey.Block, frontage:HomeFrontage,
@@ -16,7 +44,9 @@ enum CivicVerge {
                             paving:PavementSetbacks = .init(),model:SiteModel? = nil) -> Walk? {
         let pad = site.pad
         var best: Walk?
-        for gate in CivicSideGate.options(site,model:model) {
+        let gates = site.use == .playground ? playgroundGates(model ?? site.buildingPlan()):
+            CivicSideGate.options(site,model:model)
+        for gate in gates {
             let side = gate.side * -site.facing
             let out = pad.axis*side
             let z = site.facing*(pad.depth/2-gate.fromFront)
@@ -35,7 +65,17 @@ enum CivicVerge {
             let offset = max(0,edge-24)
             guard let gap = frontage.gap(road,from:start+out*offset,inward:-out,width:gate.width) else { continue }
             let run = offset+gap
-            guard run>=4, run<=edge-0.8, site.use == .hospital || run<=36 else { continue }
+            guard run>=4, run<=edge-0.8, site.use == .hospital || site.use == .playground || run<=36 else { continue }
+            if site.use == .playground {
+                let inset = gate.inset
+                let inner = start-out*(inset/2)
+                let checks = max(1,Int(ceil(inset/2)))
+                guard (0...checks).allSatisfy({ i in
+                    let p = start-out*(inset*Double(i)/Double(checks))
+                    return [-gate.width/2,0,gate.width/2].allSatisfy { !blocked(p+pad.normal*$0) }
+                }), let strip = paving.fit(.init(center:inner,width:inset,depth:gate.width),along:out),
+                      strip.width==inset, strip.depth==gate.width else { continue }
+            }
             let rise = ground(start+out*run)+0.20-level
             guard abs(rise)<=run*0.05 else { continue }
             let steps = Int(ceil(run/3))
@@ -70,7 +110,7 @@ enum CivicVerge {
         let lawn = pad.snowy ? 0xe2e8e9:pad.arid ? 0xa09a64:0x779556
         let reach = site.use == .hospital ? 96.0:36.0
         ParkVerge.emit(pad,block:block,frontage:frontage,ground:ground,blocked:lawnBlocked,to:&batch,
-                       tint:lawn,reach:site.use == .parking ? nil:reach)
+                       tint:lawn,reach:(site.use == .parking || site.use == .playground) ? nil:reach)
         let walk = visitorWalk(site,block:block,frontage:frontage,ground:ground,blocked:blocked,paving:paving,model:model)
         if let w = walk {
             let side = -site.facing*w.gate.side, inset = w.gate.inset, width = w.gate.width
@@ -161,7 +201,7 @@ enum CivicVerge {
 
         // Keep existing shade trees. Fit a single bench and planting beds
         // beside the visitor walk only after the canopy is known.
-        if site.use == .hospital, let w = walk,
+        if site.use == .hospital || site.use == .playground, let w = walk,
            let rest = landing(w,pad:pad,grove:grove,paving:paving,ground:ground,clear:clear) {
             var seat = SiteModel(width:7,depth:3.4,seed:pad.seed)
             seat.box(0,0,-0.62,7,0.62,3.4,0xd8cbb0,52)

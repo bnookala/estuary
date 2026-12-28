@@ -254,6 +254,7 @@ struct FacilitySite {
     var streetFloors = 0
     var hotelFloors: Int?
     var parkingEntrance:Point? = nil
+    var parkingLayoutSeed:UInt32?
     struct SideAccess {
         let offset:Double
         let end:Point
@@ -262,23 +263,29 @@ struct FacilitySite {
     struct FireApron {
         let width, sidewalk:Double
 
-        /// Split the approved plane at the sidewalk edges. The street shader
-        /// draws paving on its outer 1.8 m, leaving a shoulder on wide roads.
-        /// Each band spans all bays with the same slope and crossfall.
+        /// Continue the hall asphalt to the road. The sidewalk turns down
+        /// into a short, flush end on either side of the truck exit. All
+        /// panels share the original plane, including its crossfall.
         func emit(to kit:inout CivicBatch,entrance:Point,gate:Point,yaw:Double,
                   base:Double,top:Double,bank:Double) {
             let run = simd_distance(entrance,gate), depth = run+0.2
-            let inward = (gate-entrance)/run, slope = (top-base)/depth
-            let start = sidewalk>1.8 ? sidewalk-1.8 : -0.1
+            let inward = (gate-entrance)/run, across = Point(cos(yaw),sin(yaw))
+            let slope = (top-base)/depth, cross = bank/width
+            let start = min(run+0.1,sidewalk>1.8 ? sidewalk-1.8 : -0.1)
             let end = min(sidewalk,run+0.1)
-            func band(_ a:Double,_ b:Double,_ walk:Bool) {
+            let lip = min(0.72,width*0.05)
+            func panel(_ a:Double,_ b:Double,_ x:Double,_ span:Double,_ walk:Bool) {
                 guard b>a else { return }
-                kit.add("surface",entrance+inward*((a+b)/2),base+(a+0.1)*slope,yaw,width,1,b-a,
-                        walk ? 0x9c968a:0x777774,walk ? 52:6,rise:(b-a)*slope,bank:bank)
+                let center = entrance+inward*((a+b)/2)+across*x
+                kit.add("surface",center,base+(a+0.1)*slope+x*cross,yaw,span,1,b-a,
+                        walk ? 0x9c968a:0x717477,walk ? 52:6,rise:(b-a)*slope,bank:span*cross)
             }
-            band(-0.1,start,false)
-            band(start,end,true)
-            band(end,run+0.1,false)
+            panel(-0.1,run+0.1,0,width-2*lip,false)
+            for x in [-(width-lip)/2,(width-lip)/2] {
+                panel(-0.1,start,x,lip,false)
+                panel(start,end,x,lip,true)
+                panel(end,run+0.1,x,lip,false)
+            }
         }
     }
     var fireApron:FireApron?
@@ -448,7 +455,7 @@ struct FacilitySite {
         let w = pad.width, d = pad.depth
         // Low seed bits already selected the parcel. Re-mix before
         // choosing a roof, class layout or parking deck count.
-        let seed = planKey(pad.center,pad.seed ^ 0x73c94f1a)
+        let seed = parkingLayoutSeed ?? planKey(pad.center,pad.seed ^ 0x73c94f1a)
         var model:SiteModel
         switch use {
         case .university:
@@ -476,8 +483,20 @@ struct FacilitySite {
         let w = pad.width, d = pad.depth
         let lawn = pad.snowy ? 0xe2e8e9:pad.arid ? 0xa09a64:0x779556
         let paved = use.paved && !(lowRise && use == .hotel)
-        kit.add("block",pad.center,pad.datum-pad.gradeZ*d/2-1.65,pad.yaw,w,1.65,d,
-                paved ? 0xafa899:lawn,paved ? 52:4,rise:pad.gradeZ*d,bank:pad.gradeX*w)
+        if let drop = schoolLawnDrop(ground:ground) {
+            // Same pad bounds and building datum. Only the turf ahead of
+            // the shade trees slopes down to the surrounding lawn.
+            let inward = -facing*pad.normal
+            let front = pad.height(0,facing*d/2)
+            let slope = -facing*pad.gradeZ, bank = -facing*pad.gradeX*w
+            kit.add("block",pad.center-inward*(d/2-1),front-drop-1.65,yaw,w,1.65,2,
+                    lawn,4,rise:2*slope+drop,bank:bank)
+            kit.add("block",pad.center+inward,front+2*slope-1.65,yaw,w,1.65,d-2,
+                    lawn,4,rise:(d-2)*slope,bank:bank)
+        } else {
+            kit.add("block",pad.center,pad.datum-pad.gradeZ*d/2-1.65,pad.yaw,w,1.65,d,
+                    paved ? 0xafa899:lawn,paved ? 52:4,rise:pad.gradeZ*d,bank:pad.gradeX*w)
+        }
         let model = buildingPlan()
         let seed = model.seed
         model.emit(to:&kit,center:pad.center,yaw:yaw,datum:pad.datum,
@@ -496,8 +515,13 @@ struct FacilitySite {
                            bank:-facing*pad.gradeX*fireApron.width)
         } else {
             let width = sideAccess != nil && use != .hospital ? 2.8:use.driveWidth(pad)
-            kit.add("surface",(gate+entrance)/2,base,yaw,width,1,run+0.2,
-                    width>4 ? 0x777774:0xc6b69b,6,rise:y-base)
+            if walkUpSchool {
+                kit.add("block",(gate+entrance)/2,base-0.36,yaw,width,0.36,run,
+                        0xd0bfa1,52,rise:y-base,bank:-facing*pad.gradeX*width)
+            } else {
+                kit.add("surface",(gate+entrance)/2,base,yaw,width,1,run+0.2,
+                        width>4 ? 0x777774:0xc6b69b,6,rise:y-base)
+            }
         }
         if let extra = sideAccess {
             let start = pad.point(extra.offset,facing*d/2)
@@ -532,21 +556,27 @@ extension FacilitySite {
             for side in block.outline { green[side.incoming,default:[]].append(block.center) }
         }
         let district = CivicStreet(survey,graph,parks:parks)
+        func perimeter(_ poly:CitySurvey.Polygon) -> [PublicSpace.Edge] {
+            poly.indices.map { j in
+                PublicSpace.Edge(a:poly[(j+poly.count-1)%poly.count].p,b:poly[j].p,
+                                 margin:setback(poly[j].incoming)/2+4)
+            }
+        }
+        func eligibleCenter(_ p:Point) -> Bool {
+            guard max(abs(p.x),abs(p.y))<CruiseColumn.width/2-150 else { return false }
+            if let airport {
+                let q = simd_abs(airport.local(p))
+                if q.y<1360 && q.x<7240 { return false }
+            }
+            return true
+        }
         var bids = [CivicDistricts.Bid]()
         for id in graph.occupied {
             let b = survey.blocks[id], p = b.center, f = b.field
             guard !b.park, !parks.contains(id), b.seed%4==1 || (f.density>0.48 && b.seed%4==3),
-                  f.density>=0.23 || b.industry,
-                  max(abs(p.x),abs(p.y))<CruiseColumn.width/2-150 else { continue }
-            if let airport {
-                let q = simd_abs(airport.local(p))
-                if q.y<1360 && q.x<7240 { continue }
-            }
+                  f.density>=0.23 || b.industry, eligibleCenter(p) else { continue }
             let poly = b.outline
-            let edges = poly.indices.map { j in
-                PublicSpace.Edge(a:poly[(j+poly.count-1)%poly.count].p,b:poly[j].p,
-                                 margin:setback(poly[j].incoming)/2+4)
-            }
+            let edges = perimeter(poly)
             guard let pad = PublicSpace.fit(edges,center:p,seed:b.seed,jobs:f.jobs,density:f.density,
                                             ground:ground,blocked:blocked) else { continue }
             guard let fit = paving.fit(.init(center:pad.center,width:pad.width,depth:pad.depth),along:pad.axis),
@@ -583,6 +613,19 @@ extension FacilitySite {
             bids.append(.init(block:id,site:site,score:score))
         }
         var plan = CivicDistricts(bids,existing:existing)
+        // Choose programmes first. A shorter driveway must not change
+        // which block wins a school, park or neighbouring parking lot.
+        for id in plan.blocks.keys.sorted() {
+            guard let site = plan.blocks[id], site.use == .parking else { continue }
+            let block = survey.blocks[id], poly = block.outline, f = block.field
+            let demand = Facility.Demand(density:f.density,jobs:f.jobs,transit:access(block.center),
+                collector:site.collector,industrial:block.industry || regional.goods(block.center))
+            if let moved = ParkingFrontage.fit(site,streets:poly.flatMap { roads[$0.incoming] },
+                perimeter:perimeter(poly),paving:paving,ground:ground,blocked:blocked,demand:demand,
+                eligibleCenter:eligibleCenter) {
+                plan.moveParking(in:id,to:moved)
+            }
+        }
         for (id,site) in plan.blocks {
             plan.frontage.add(site,block:survey.blocks[id],roads:roads)
         }

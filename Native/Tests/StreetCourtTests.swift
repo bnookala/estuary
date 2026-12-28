@@ -115,6 +115,37 @@ final class StreetCourtTests: XCTestCase {
         XCTAssertFalse(divided.contains { $0[7]==4 && abs($0[2]-40)<1 })
     }
 
+    func testMixedLawnKeepsShadeAndSeatOnPublicSideOfBackLine() throws {
+        var a = lot(20,13), b = lot(20,67,back:true,urban:false)
+        a.title = .init(lo:-7,hi:7)
+        b.title = a.title
+        a.rearDepth = 21
+        b.rearDepth = 21
+        a.loading = 5
+        b.detached = true
+        let grade = Point(0.01,0.02)
+        let parts = try panels([a,b],grade:grade,rearRoad:80)
+        let tree = try XCTUnwrap(parts.first { $0[7]==9 })
+        let hedge = try XCTUnwrap(parts.first { $0[7]==0 && $0[4]<1 })
+        let seat = try XCTUnwrap(parts.first { $0[7]==0 && $0[4]>2 })
+        XCTAssertGreaterThan(tree[2]-tree[6]/2,23)
+        XCTAssertLessThan(tree[2]+tree[6]/2,39)
+        XCTAssertGreaterThan(hedge[2]-hedge[6]/2,23)
+        XCTAssertLessThan(hedge[2]+hedge[6]/2,39)
+        XCTAssertEqual(hedge[14]/hedge[6],0.02,accuracy:0.0001)
+        XCTAssertEqual(abs(seat[0]-hedge[0]),1.12,accuracy:0.001)
+        XCTAssertGreaterThan(abs(seat[0]-20)-seat[6]/2,3)
+        XCTAssertEqual(seat[1],8.083+seat[0]*0.01+seat[2]*0.02,accuracy:0.001)
+        let older = Point(Double(tree[0]),Double(tree[2]))
+        let retained = try panels([a,b],trees:[older],rearRoad:80)
+        XCTAssertTrue(retained.contains { $0[7]==4 })
+        XCTAssertFalse(retained.contains { $0[7]==9 || $0[7]==0 })
+        let crossing = try panels([a,b],rearRoad:80,crossing:34)
+        XCTAssertFalse(crossing.contains { $0[7]==9 || $0[7]==0 })
+        let slope = try panels([a,b],grade:Point(0,0.06),rearRoad:80)
+        XCTAssertFalse(slope.contains { $0[7]==9 || $0[7]==0 })
+    }
+
     func testNewThroughStreetInterruptsShortRearAlley() throws {
         let lots = [lot(20,13),lot(20,33,back:true)]
         let result = try panels(lots,crossing:23)

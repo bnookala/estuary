@@ -27,12 +27,21 @@ struct StreetWallSetback {
             let limit = floor((height-7)/3.25)
             return (along>0,max(3,min(limit,round(other.height/3.25))))
         }
-        let a = cornice(previous), b = cornice(next)
+        var a = cornice(previous), b = cornice(next)
+        // A common ledge works between neighbours within a storey of
+        // one another. Across a larger height change, align to the lower
+        // roof and keep the party wall against the taller building flush.
+        // This also leaves more of the upper floor for the original bays.
+        if let first = a, let second = b, abs(first.floors-second.floors)>=2 {
+            if first.floors>second.floors { a = nil } else { b = nil }
+        }
         let left = a?.left==true || b?.left==true
         let right = a?.left==false || b?.left==false
         let count = (left ? 1:0)+(right ? 1:0)
         let datum = count==0 ? max(3,streetFloors+1):max(a?.floors ?? 0,b?.floors ?? 0)
-        let cut = min(3.6,width*0.19,(width-10)/Double(max(1,count)))
+        // Two full side cuts can leave only 62% of a mid-sized lot.
+        // Keep at least seventy percent for a usable floor plate.
+        let cut = min(3.6,width*(count==2 ? 0.15:0.19),(width-10)/Double(max(1,count)))
         let offset = ((left ? cut:0)-(right ? cut:0))/2
         let wall = 0.5+3.25*datum
         // Reserve at least two complete upper floors and avoid

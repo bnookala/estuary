@@ -115,6 +115,23 @@ struct CivicDistricts {
         }
     }
 
+    /// The replacement must also preserve the spacing of the final
+    /// neighbours, including other car parks repositioned earlier.
+    mutating func moveParking(in id:Int,to moved:FacilitySite) {
+        guard let old = blocks[id],old.use == .parking,moved.use == .parking else { return }
+        let p = moved.pad.center, key = Self.cell(p)
+        for x in -1...1 { for y in -1...1 {
+            for other in sites[key &+ Cell(x,y)] ?? [] where other.pad.center != old.pad.center {
+                let gap = other.use == .parking ? Self.spacing(.parking):other.use == .stadium ? 160:325
+                if simd_distance_squared(p,other.pad.center)<gap*gap { return }
+            }
+        } }
+        sites[Self.cell(old.pad.center)]?.removeAll { $0.use == .parking && $0.pad.center==old.pad.center }
+        centres[.parking]?.removeAll { $0==old.pad.center }
+        insert(moved)
+        blocks[id] = moved
+    }
+
     private mutating func insert(_ site:FacilitySite) {
         let p = site.pad.center
         centres[site.use,default:[]].append(p)

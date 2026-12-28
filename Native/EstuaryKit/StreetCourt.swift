@@ -143,7 +143,7 @@ struct StreetCourt {
             // Terrain panels sit under the sidewalk, private walks and
             // loading bays. Split creases instead of raising the whole lot.
             func panel(_ x0:Double,_ x1:Double,_ z0:Double,_ z1:Double,_ tint:Int,
-                       _ kind:Int = 52, _ budget:Int = 2) {
+                       _ kind:Int = 52, _ budget:Int = 2, shade:Bool = false) {
                 let w = x1-x0, d = z1-z0
                 guard w>0.1,d>0.1 else { return }
                 let p = a.center+u*((x0+x1)/2)+v*((z0+z1)/2)
@@ -162,6 +162,34 @@ struct StreetCourt {
                            hypot(rise/d,bank/w)<=0.07
                 if flat && safe(p) && corners.allSatisfy(safe) {
                     batch.add("surface",p,avg+0.083-rise/2,theta,w,1,d,tint,kind,1,rise:rise,bank:bank)
+                    // Use only a fully accepted plane. A split panel may have
+                    // lost part of its lawn to a crossing or a terrain crease.
+                    guard shade, w>=8.5, d>=13, hypot(rise/d,bank/w)<=0.042 else { return }
+                    var rng = CitySurvey.Random(state:planKey(p,a.seed ^ 0xc93d8e51))
+                    let side = rng.draw()<0.5 ? -1.0:1.0
+                    let spread = 4.3+1.3*rng.draw()
+                    let along = min(d/2-5,1.5+2*rng.draw())
+                    let tree = p+u*(side*(w/2-3.7))+v*along
+                    guard !trees.contains(where:{ simd_distance_squared($0,tree)<64 }),
+                          safe(tree), [u,-u,v,-v].allSatisfy({ safe(tree+$0*3) }) else { return }
+                    batch.add("crown",tree,ground(tree)-0.12,theta,spread,spread*1.4,spread,
+                              rng.draw()<0.5 ? 0x557844:0x70904c,9,1)
+
+                    // Keep the middle open for play. On broader lawns a short
+                    // hedge backs an inward-facing seat beside the shade tree.
+                    guard w>=10, d>=15 else { return }
+                    let length = min(7,d*0.35), offset = along-4
+                    let x = side*(w/2-1), screen = p+u*x+v*offset
+                    let seat = screen-u*(side*1.12)
+                    let top = avg+0.083+bank*x/w+rise*offset/d
+                    let grade = rise*length/d
+                    guard safe(seat), safe(screen), safe(screen+v*(length/2)), safe(screen-v*(length/2)),
+                          !trees.contains(where:{ simd_distance_squared($0,seat)<36 ||
+                              simd_distance_squared($0,screen)<49 }) else { return }
+                    batch.add("block",screen,top-0.15-grade/2,theta,0.7,1.32,length,0x537442,0,1,
+                              rise:grade,bank:bank*0.7/w)
+                    batch.add("bench",seat,top-side*1.12*bank/w,theta+side * .pi/2,
+                              2.35,1,0.8,0x825a3e,0,1,bank:side*rise*2.35/d)
                 } else if budget>0 {
                     if w>d {
                         let m = (x0+x1)*0.5
@@ -190,7 +218,7 @@ struct StreetCourt {
                         }
                     }
                 }
-                panel(r.lo,r.hi,start,end,0x789353,4)
+                panel(r.lo,r.hi,start,end,0x789353,4,shade:a.urban)
             }
             if i>=walls.count {
                 for j in houses.indices where j>i-walls.count {

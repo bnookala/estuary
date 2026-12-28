@@ -53,6 +53,45 @@ final class StreetWallSetbackTests:XCTestCase {
         XCTAssertGreaterThanOrEqual(22-plan.wall,6.5)
     }
 
+    func testDifferentRooflinesReserveTheLedgeForTheLowerNeighbour() throws {
+        let axis = Point(0.6,0.8)
+        for sign in [-1.0,1] {
+            let low = StreetWallSetback.Neighbour(center:axis*(20*sign),width:16,height:13.5)
+            let high = StreetWallSetback.Neighbour(center:axis*(-20*sign),width:17,height:23.25)
+            let reference = try XCTUnwrap(terrace(low,height:36.25))
+            for (a,b) in [(low,high),(high,low)] {
+                let plan = try XCTUnwrap(StreetWallSetback.fit(center:.zero,axis:axis,
+                    width:22,depth:26,height:36.25,streetFloors:4,previous:a,next:b))
+                XCTAssertEqual(plan.wall,13.5)
+                XCTAssertEqual(plan.side,reference.side)
+                XCTAssertEqual(plan.width,reference.width)
+                XCTAssertEqual(plan.rear,reference.rear)
+                XCTAssertEqual(plan.width/2-sign*plan.side,11,accuracy:0.001)
+            }
+        }
+    }
+
+    func testSimilarNeighboursShareTheLedgeWithoutPinchingRoofBays() throws {
+        for width in stride(from:13.0,through:36.0,by:0.5) {
+            let offset = width/2+9
+            let a = StreetWallSetback.Neighbour(center:Point(-offset,0),width:16,height:13.5)
+            let b = StreetWallSetback.Neighbour(center:Point(offset,0),width:16,height:16.75)
+            let plan = try XCTUnwrap(StreetWallSetback.fit(center:.zero,axis:Point(1,0),
+                width:width,depth:19,height:26.5,streetFloors:3,previous:a,next:b))
+            XCTAssertEqual(plan.wall,16.75)
+            XCTAssertEqual(plan.side,0)
+            XCTAssertLessThan(plan.width,width)
+            XCTAssertGreaterThanOrEqual(plan.width+0.001,max(10,0.7*width))
+            let bay = plan.width/3
+            for i in 0..<3 {
+                let roof = ShopFront.roofBay(width:bay,depth:plan.depth,height:26.5,
+                    ceiling:30,seed:7,index:i,industrial:false)
+                XCTAssertLessThanOrEqual(roof.width,bay)
+                XCTAssertLessThanOrEqual(abs(roof.shift)+roof.depth/2,plan.depth/2)
+            }
+        }
+    }
+
     func testUpperStoreysCannotRepeatTheShopEntrance() {
         let style = FacadeStyle.make(use:.shop,neighborhood:.downtown,seed:27,
                                      overrides:.init(entrance:.shopfront))
