@@ -38,6 +38,22 @@ final class ParkVergeTests:XCTestCase {
         XCTAssertEqual(area,109.4*70.05-80*46,accuracy:0.01)
     }
 
+    func testLandscapedLotReachesBothTaperedCorners() {
+        // The two wedges beyond 36 m still belong to this block.
+        let lot = [Point(-123,-32),Point(117,-32),Point(90,32),Point(-100,32)].map {
+            CitySurvey.Vertex(p:$0,incoming:0)
+        }
+        var area = 0.0
+        for band in ParkVerge.strips(park,lot:lot,reach:nil) {
+            ParkVerge.drape(band,ground:{ _ in 8 },blocked:{ _ in false }) { _,b,c,d,_,_ in
+                area += (b.x*c.y-c.x*b.y+c.x*d.y-d.x*c.y)/2
+            }
+        }
+        XCTAssertEqual(area,(240+190)*32-park.width*park.depth,accuracy:0.001)
+        let clipped = ParkVerge.strips(park,lot:lot)
+        XCTAssertTrue(clipped.flatMap { $0 }.allSatisfy { abs($0.p.x)<=76.001 })
+    }
+
     func testMergeCoplanarLawnWithoutBridgingAReservedStrip() {
         let strip = [Point(-72,-12),Point(72,-12),Point(72,12),Point(-72,12)].map {
             CitySurvey.Vertex(p:$0,incoming:0)

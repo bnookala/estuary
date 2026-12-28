@@ -84,6 +84,37 @@ final class StreetCourtTests: XCTestCase {
         }
     }
 
+    func testPairAmongHousesKeepsLoadingAndFillsOnlyClearGaps() throws {
+        func row(_ x:Double,back:Bool = false,home:Bool = false) -> StreetCourt.Lot {
+            var a = lot(x,back ? 67:13,back:back,urban:!home)
+            a.detached = home
+            a.title = .init(lo:-7,hi:7)
+            a.rearDepth = 21
+            a.loading = home ? 0:5
+            return a
+        }
+        var block = [row(20),row(20,back:true),row(36,home:true),
+                     row(36,back:true,home:true),row(52,home:true)]
+        // The same lots with unplanted gardens must not leave a
+        // narrow grass strip on its own between two bare titles.
+        let bare = try panels(block,rearRoad:80)
+        XCTAssertFalse(bare.contains { $0[7]==4 && abs($0[0]-36)<1 && abs($0[2]-40)<1 })
+        for i in [2,3] {
+            let lot = block[i]
+            let pad = PavementSetbacks.Pad(center:lot.center+lot.inward*(5+0.35+20.35/2),
+                                           width:lot.width,depth:20.35)
+            block[i].recordTurf(pad)
+        }
+        let parts = try panels(block,rearRoad:80)
+        let yard = try XCTUnwrap(parts.first { $0[7]==4 && abs($0[0]-20)<1 && abs($0[2]-40)<1 })
+        XCTAssertEqual(yard[2]-yard[6]/2,23)
+        XCTAssertEqual(yard[2]+yard[6]/2,57)
+        let margin = try XCTUnwrap(parts.first { $0[7]==4 && abs($0[0]-36)<1 && abs($0[2]-40)<1 })
+        XCTAssertEqual(margin[6],2.6,accuracy:0.001)
+        let divided = try panels(block,rearRoad:80,crossing:40)
+        XCTAssertFalse(divided.contains { $0[7]==4 && abs($0[2]-40)<1 })
+    }
+
     func testNewThroughStreetInterruptsShortRearAlley() throws {
         let lots = [lot(20,13),lot(20,33,back:true)]
         let result = try panels(lots,crossing:23)

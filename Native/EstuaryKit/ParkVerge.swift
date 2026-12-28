@@ -30,7 +30,7 @@ enum ParkVerge {
 
     static func emit(_ park: PublicSpace, block: CitySurvey.Block, frontage: HomeFrontage,
                      ground: (Point)->Double, blocked: (Point)->Bool, to batch: inout CivicBatch,
-                     tint: Int? = nil, reach: Double = 36) {
+                     tint: Int? = nil, reach: Double? = 36) {
         // Match the first two material choices in PublicSpace.emit.
         var rng = CitySurvey.Random(state:park.seed)
         let grass = park.snowy ? 0xe2e8e9:park.arid ? 0x9c9c56:rng.draw()<0.5 ? 0x719349:0x769f59
@@ -49,13 +49,17 @@ enum ParkVerge {
 
     /// Peel four disjoint strips from the lot. Use the original half planes
     /// even at skew intersections and limit landscaping on very deep sites.
-    static func strips(_ park: PublicSpace, lot: CitySurvey.Polygon, reach: Double = 36) -> [CitySurvey.Polygon] {
+    static func strips(_ park: PublicSpace, lot: CitySurvey.Polygon, reach: Double? = 36) -> [CitySurvey.Polygon] {
         var inner = lot, result = [CitySurvey.Polygon]()
         let sides = [park.axis,-park.axis,park.normal,-park.normal].enumerated().map { i,n in
             (n,simd_dot(n,park.center)+(i<2 ? park.width:park.depth)/2)
         }
-        for (n,end) in sides {
-            inner = CitySurvey.cut(inner,normal:n,offset:end+reach,street:-1)
+        // Where the whole remainder of a block is landscaped, use its
+        // surveyed curb as the outer edge even on an acute corner.
+        if let reach {
+            for (n,end) in sides {
+                inner = CitySurvey.cut(inner,normal:n,offset:end+reach,street:-1)
+            }
         }
         for (n,end) in sides {
             let band = CitySurvey.cut(inner,normal:-n,offset:-end,street:-1)

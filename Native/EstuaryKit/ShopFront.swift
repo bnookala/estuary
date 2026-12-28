@@ -124,8 +124,8 @@ enum ShopFront {
     }
 
     /// Leave the rear stair landing and its route to the centre open.
-    /// Deep roofs can return the planting up the quiet side. A shallower
-    /// terrace has a single raised bed with an exposed stone coping.
+    /// Use the longer axis for planting. A split garden can put a seat
+    /// beside a planted island, leaving a path clear to the street edge.
     static func terrace(_ site:inout SiteModel,at h:Double,rng:inout CitySurvey.Random) {
         let w = site.width, d = site.depth
         let side = rng.draw()<0.5 ? -1.0:1.0
@@ -144,7 +144,24 @@ enum ShopFront {
         // The stair starts 4.9 m from the back and needs a clear 2 m landing.
         let deep = min(d-8.4,(d-2.8)*(0.26+0.12*rng.draw()))
         let green = [0x617c45,0x80944e,0x628157,0x89965f][Int(4*rng.draw())]
-        if d>=15 && (d>w || rng.draw()<0.52) {
+        let layout = rng.draw()
+        if (d>=15 || w>=19) && layout<0.58 {
+            // The freestanding bed sits across the walk from the stair.
+            // Leave paving around both ends, even on shallow, wide decks.
+            let width = (edge-2.25)*(0.75+0.22*rng.draw())
+            let run = (-2*front-0.2)*(0.65+0.15*rng.draw())
+            let offset = (-2*front-run)*(rng.draw()-0.5)*0.42
+            site.box(-side*(2.25+width/2),offset,deck,width,0.75,run,green,4,1)
+            let span = (edge-1.5)*0.90
+            site.box(side*(1.5+span/2),front+deep*0.525,deck,span,0.44,deep*0.95,0x526f41,4,1)
+            // Face the shorter bed, with more than two metres of walk
+            // between it and the seat. Three-tenancy shops can omit it.
+            if site.parts.count<10 {
+                site.part("bench",-side*1.5,0,deck,2.5,1,0.8,0x805a40,0,1,side * .pi/2)
+            }
+            return
+        }
+        if d>=15 && (d>w || layout<0.80) {
             let span = 2*edge*(0.74+0.25*rng.draw())
             site.box(side*(span/2-edge),front+deep/2,deck,span,0.44,deep,green,4,1)
             let width = min(edge-1.2,2*edge*(0.19+0.16*rng.draw()))

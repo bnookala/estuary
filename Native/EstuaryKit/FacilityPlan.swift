@@ -168,7 +168,7 @@ enum Facility: String, CaseIterable {
         case .cemetery: return .cemetery(width:w,depth:d,seed:seed)
         case .powerPlant: return .powerPlant(width:w,depth:d,seed:seed)
         case .garage: return .garage(width:w,depth:d,seed:seed)
-        case .parking: return .parking(width:w,depth:d,seed:seed)
+        case .parking: return .streetParking(width:w,depth:d,seed:seed)
         case .busDepot: return .busDepot(width:w,depth:d,seed:seed)
         case .taxiDepot: return .taxiDepot(width:w,depth:d,seed:seed)
         case .dataCenter: return .dataCenter(width:w,depth:d,seed:seed)
@@ -259,7 +259,30 @@ struct FacilitySite {
         let end:Point
     }
     var sideAccess:SideAccess? = nil
-    var fireApronWidth:Double?
+    struct FireApron {
+        let width, sidewalk:Double
+
+        /// Split the approved plane at the sidewalk edges. The street shader
+        /// draws paving on its outer 1.8 m, leaving a shoulder on wide roads.
+        /// Each band spans all bays with the same slope and crossfall.
+        func emit(to kit:inout CivicBatch,entrance:Point,gate:Point,yaw:Double,
+                  base:Double,top:Double,bank:Double) {
+            let run = simd_distance(entrance,gate), depth = run+0.2
+            let inward = (gate-entrance)/run, slope = (top-base)/depth
+            let start = sidewalk>1.8 ? sidewalk-1.8 : -0.1
+            let end = min(sidewalk,run+0.1)
+            func band(_ a:Double,_ b:Double,_ walk:Bool) {
+                guard b>a else { return }
+                kit.add("surface",entrance+inward*((a+b)/2),base+(a+0.1)*slope,yaw,width,1,b-a,
+                        walk ? 0x9c968a:0x777774,walk ? 52:6,rise:(b-a)*slope,bank:bank)
+            }
+            band(-0.1,start,false)
+            band(start,end,true)
+            band(end,run+0.1,false)
+        }
+    }
+    var fireApron:FireApron?
+    var fireApronWidth:Double? { fireApron?.width }
     var neighborhood: Neighborhood = .residential
     var yaw: Double { pad.yaw + (facing<0 ? 0:.pi) }
 
@@ -267,7 +290,7 @@ struct FacilitySite {
     /// longer run gives trucks room to converge before reaching the curb.
     /// Use the actual central apron, excluding any compound parking wings.
     private func widenedApron(on road:PublicSpace.Edge, paving:PavementSetbacks?,
-                              ground:(Point)->Double,blocked:(Point)->Bool) -> Double? {
+                              ground:(Point)->Double,blocked:(Point)->Bool) -> FireApron? {
         let gate = pad.point(0,facing*pad.depth/2)
         let run = simd_distance(gate,entrance)
         guard use == .fire, run<=24, abs(pad.gradeX)<=0.02,
@@ -303,7 +326,7 @@ struct FacilitySite {
                 if j==nz && abs(lift-0.28)>0.065 { return nil }
             }
         }
-        return width
+        return FireApron(width:width,sidewalk:walk)
     }
 
     /// Intersect the front path with a *surviving* segment. Local road
@@ -399,7 +422,7 @@ struct FacilitySite {
                 var candidate = Self(pad:pad,use:use,facing:side,entrance:front,collector:collector,
                             parkingEntrance:parking,sideAccess:extra,neighborhood:district)
                 if use == .fire {
-                    candidate.fireApronWidth = candidate.widenedApron(on:e,paving:paving,ground:ground,blocked:blocked)
+                    candidate.fireApron = candidate.widenedApron(on:e,paving:paving,ground:ground,blocked:blocked)
                 }
                 best = candidate
             }
@@ -467,10 +490,15 @@ struct FacilitySite {
         }
         let gate = pad.point(0,facing*d/2), run = simd_distance(gate,entrance)
         let y = pad.height(0,facing*d/2)+0.07
-        let width = sideAccess != nil && use != .hospital ? 2.8:(fireApronWidth ?? use.driveWidth(pad))
-        let bank = -facing*pad.gradeX*(fireApronWidth ?? 0)
-        kit.add("surface",(gate+entrance)/2,ground(entrance)+0.28,yaw,width,1,run+0.2,
-                width>4 ? 0x777774:0xc6b69b,6,rise:y-ground(entrance)-0.28,bank:bank)
+        let base = ground(entrance)+0.28
+        if let fireApron {
+            fireApron.emit(to:&kit,entrance:entrance,gate:gate,yaw:yaw,base:base,top:y,
+                           bank:-facing*pad.gradeX*fireApron.width)
+        } else {
+            let width = sideAccess != nil && use != .hospital ? 2.8:use.driveWidth(pad)
+            kit.add("surface",(gate+entrance)/2,base,yaw,width,1,run+0.2,
+                    width>4 ? 0x777774:0xc6b69b,6,rise:y-base)
+        }
         if let extra = sideAccess {
             let start = pad.point(extra.offset,facing*d/2)
             let base = ground(extra.end)+0.28

@@ -36,9 +36,9 @@ enum GardenEdge {
 
     static func emit(center:Point,axis:Point,width:Double,depth:Double,spare:Double,
                      seed:UInt32,planted:Bool,paving:PavementSetbacks,ground:(Point)->Double,
-                     blocked:(Point)->Bool,to batch:inout CivicBatch) {
+                     blocked:(Point)->Bool,to batch:inout CivicBatch) -> PavementSetbacks.Pad? {
         guard let lawn = fit(center:center,axis:axis,width:width,depth:depth,spare:spare,
-                             planted:planted,paving:paving,ground:ground,blocked:blocked) else { return }
+                             planted:planted,paving:paving,ground:ground,blocked:blocked) else { return nil }
         let p = lawn.pad.center, w = lawn.pad.width, d = lawn.pad.depth
         let n = Point(-axis.y,axis.x), yaw = atan2(axis.y,axis.x)
         var rng = CitySurvey.Random(state:seed ^ 0xafc754e1)
@@ -51,13 +51,14 @@ enum GardenEdge {
                       w,1.15+rng.draw()*0.65,0.74,0x496d39,0,1,bank:lawn.bank)
         }
         // Use the far end of deep plots and leave a central lawn open.
-        guard d>=10, rng.draw()<0.71 else { return }
+        guard d>=10, rng.draw()<0.71 else { return lawn.pad }
         let side = rng.draw()<0.5 ? -1.0:1.0
         let q = p+axis*(side*(w/2-3.2))+n*(d/2-4)
         let rear = simd_dot(q-center,n)-depth/2
-        guard planted || rear>12 else { return }
+        guard planted || rear>12 else { return lawn.pad }
         let spread = 4.1+1.7*rng.draw()
         batch.add("crown",q,ground(q)-0.1,yaw,spread,spread*1.34,spread,
                   rng.draw()<0.5 ? 0x617f43:0x527240,9,1)
+        return lawn.pad
     }
 }

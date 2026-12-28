@@ -63,14 +63,14 @@ enum CivicVerge {
                      to batch:inout CivicBatch,paving:PavementSetbacks) {
         switch site.use {
         case .hospital,.university,.hotel,.elementary,.middle,.high,.library,
-             .fire,.police,.playground,.pool,.baseball: break
+             .fire,.police,.playground,.pool,.baseball,.parking: break
         default: return
         }
         let pad = site.pad
         let lawn = pad.snowy ? 0xe2e8e9:pad.arid ? 0xa09a64:0x779556
         let reach = site.use == .hospital ? 96.0:36.0
         ParkVerge.emit(pad,block:block,frontage:frontage,ground:ground,blocked:lawnBlocked,to:&batch,
-                       tint:lawn,reach:reach)
+                       tint:lawn,reach:site.use == .parking ? nil:reach)
         let walk = visitorWalk(site,block:block,frontage:frontage,ground:ground,blocked:blocked,paving:paving,model:model)
         if let w = walk {
             let side = -site.facing*w.gate.side, inset = w.gate.inset, width = w.gate.width

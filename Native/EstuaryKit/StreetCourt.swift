@@ -1,7 +1,7 @@
 import simd
 
 /// Work from the buildings that survived the terrain, setback and access
-/// checks. Leave detached houses, service courts and outlying gardens alone.
+/// checks. Pair the rear grants without crossing a loading apron or private fence.
 struct StreetCourt {
     struct Lot {
         let center, axis: Point
@@ -18,6 +18,19 @@ struct StreetCourt {
         var rearDepth: Double? = nil
         var detached = false
         var inward: Point { Point(-axis.y,axis.x) }
+
+        // A long title may extend well beyond the last fitted lawn.
+        // Record only grass that actually reached the rear margin.
+        private(set) var rearTurf: Interval? = nil
+        mutating func recordTurf(_ pad:PavementSetbacks.Pad) {
+            guard let title, let rearDepth else { return }
+            let delta = pad.center-center
+            let end = simd_dot(delta,inward)+(pad.depth-depth)/2
+            guard abs(end-(rearDepth-0.30))<0.001 else { return }
+            let x = simd_dot(delta,axis)
+            let span = Interval(lo:max(title.lo,x-pad.width/2),hi:min(title.hi,x+pad.width/2))
+            if span.width>=0.6 { rearTurf = span }
+        }
     }
     struct Interval {
         let lo, hi: Double
@@ -84,6 +97,26 @@ struct StreetCourt {
         return (common,end)
     }
 
+    /// Two enclosed gardens each leave 30 cm behind the hedge, in addition
+    /// to the metre reserved by each street survey. Join only that narrow
+    /// common margin. A clipped title can leave a larger, unrelated void.
+    static func backLine(_ a:Lot,_ b:Lot) -> (Interval,Double,Double)? {
+        guard a.detached, b.detached, a.road != b.road,
+              a.title != nil, b.title != nil,
+              let first = a.rearTurf, let second = b.rearTurf,
+              let da = a.rearDepth, let db = b.rearDepth,
+              da>=0.30, db>=0.30, a.loading==0, b.loading==0,
+              simd_dot(a.axis,b.axis)<(-0.999999) else { return nil }
+        let delta = b.center-a.center
+        let gap = simd_dot(delta,a.inward)-(a.depth+b.depth)/2
+        let seam = gap-da-db
+        guard seam >= -0.001, seam <= 2.001 else { return nil }
+        let x = simd_dot(delta,a.axis)
+        let overlap = Interval(lo:max(first.lo,x-second.hi),hi:min(first.hi,x-second.lo))
+        guard overlap.width>=0.6 else { return nil }
+        return (overlap,da-0.30,gap-db+0.30)
+    }
+
     func emit(edges:[BlockFrontage.Wall],frontage:HomeFrontage,paving:PavementSetbacks,
               ground:(Point)->Double,blocked:(Point)->Bool,to batch:inout CivicBatch) {
         guard lots.count>=2 else { return }
@@ -101,10 +134,10 @@ struct StreetCourt {
         guard shared || !houses.isEmpty else { return }
         let spans = walls.map(bands)
         var beds = Set<Point>()
-        for (i,a) in walls.enumerated() {
+        for i in 0..<(walls.count+houses.count) {
+            let a = i<walls.count ? walls[i] : houses[i-walls.count]
             let u = a.axis, v = a.inward, theta = atan2(u.y,u.x)
             let x = a.width/2, z = a.depth/2
-            let side = spans[i].paved, garden = spans[i].garden, gap = gaps[i]
             let stone = [0xb2a893,0xa8a298,0xaba191,0xa69986][Int(a.seed%4)]
 
             // Terrain panels sit under the sidewalk, private walks and
@@ -141,28 +174,40 @@ struct StreetCourt {
                     }
                 }
             }
-            // A private row can outnumber the shops across the block.
-            // Keep the public court density test separate from these lawns.
-            for house in houses {
-                guard let (r,limit) = Self.mixedGarden(a,house,span:garden) else { continue }
-                let start = z+a.loading, end = z+limit, d = end-start
+            func lawn(_ r:Interval, _ start:Double, _ end:Double) {
+                let d = end-start
                 let center = a.center+u*((r.lo+r.hi)/2)+v*((start+end)/2)
                 guard let pad = paving.fit(.init(center:center,width:r.width,depth:d),along:u),
-                      pad.width==r.width, pad.depth==d else { continue }
+                      pad.width==r.width, pad.depth==d else { return }
                 let nx = max(2,Int(ceil(r.width/5))), nz = max(2,Int(ceil(d/5)))
-                var clear = true
-                survey: for ix in 0...nx {
+                for ix in 0...nx {
                     let line = a.center+u*(r.lo+r.width*Double(ix)/Double(nx))
                     for iz in 0...nz {
                         let q = line+v*(start+d*Double(iz)/Double(nz))
                         if blocked(q) || ground(q)<0.65 ||
                             edges.contains(where:{simd_dot(q-$0.a,$0.inward)<$0.margin}) {
-                            clear = false
-                            break survey
+                            return
                         }
                     }
                 }
-                if clear { panel(r.lo,r.hi,start,end,0x789353,4) }
+                panel(r.lo,r.hi,start,end,0x789353,4)
+            }
+            if i>=walls.count {
+                for j in houses.indices where j>i-walls.count {
+                    if let (r,lo,hi) = Self.backLine(a,houses[j]) { lawn(r,z+lo,z+hi) }
+                }
+                continue
+            }
+            let side = spans[i].paved, garden = spans[i].garden, gap = gaps[i]
+            // A private row can outnumber the shops across the block.
+            // Keep the public court density test separate from these lawns.
+            for house in houses {
+                guard let (r,limit) = Self.mixedGarden(a,house,span:garden) else { continue }
+                // The private grass ends 30 cm before the surveyed boundary.
+                let gap = simd_dot(house.center-a.center,v)-z-house.depth/2
+                let yard = house.rearDepth ?? 0
+                let margin = abs(gap-limit-yard)<0.001 ? min(0.30,yard):0
+                lawn(r,z+a.loading,z+limit+margin)
             }
             // A single shop among houses still needs a public approach.
             guard shared || a.title != nil && a.rearDepth != nil else { continue }
@@ -184,7 +229,19 @@ struct StreetCourt {
             }
             flank(garden.lo,side.lo)
             flank(side.hi,garden.hi)
-            guard shared else { continue }
+            // Two facing apartment lots still need grass when most of the
+            // block is houses. Only the denser rows receive alleys or walks.
+            if !shared {
+                for j in walls.indices where j>i {
+                    let b = walls[j]
+                    guard let da = a.rearDepth, let db = b.rearDepth,
+                          let (range,distance) = Self.rear(a,b,garden,spans[j].garden,limit:72),
+                          distance>=da+db-0.001, distance<=da+db+2.001,
+                          distance-a.loading-b.loading>=2 else { continue }
+                    lawn(range,z+a.loading,z+distance-b.loading)
+                }
+                continue
+            }
             for j in walls.indices where j>i {
                 let b = walls[j]
                 guard let (range,distance) = Self.rear(a,b,garden,spans[j].garden,limit:72) else { continue }

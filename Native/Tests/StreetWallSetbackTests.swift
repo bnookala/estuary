@@ -22,6 +22,37 @@ final class StreetWallSetbackTests:XCTestCase {
         }
     }
 
+    func testSurveyOrderCannotChooseWhichNeighbourGetsLight() throws {
+        let axis = Point(0.6,0.8)
+        let left = StreetWallSetback.Neighbour(center:axis*(-15),width:14,height:10.25)
+        let right = StreetWallSetback.Neighbour(center:axis*16,width:14,height:13.5)
+        func fit(_ a:StreetWallSetback.Neighbour?,_ b:StreetWallSetback.Neighbour?) throws -> StreetWallSetback {
+            try XCTUnwrap(StreetWallSetback.fit(center:.zero,axis:axis,width:13,depth:20,height:20,
+                streetFloors:6,previous:a,next:b))
+        }
+        let both = try fit(left,right), reverse = try fit(right,left)
+        XCTAssertEqual(both.width,10,accuracy:0.001)
+        XCTAssertEqual(both.side,0)
+        XCTAssertEqual(both.wall,13.5)
+        XCTAssertEqual(reverse.width,both.width)
+        XCTAssertEqual(reverse.wall,both.wall)
+        let onlyNext = try fit(nil,right), onlyPrevious = try fit(right,nil)
+        XCTAssertLessThan(onlyNext.side,0)
+        XCTAssertEqual(onlyNext.side,onlyPrevious.side)
+        XCTAssertEqual(onlyNext.width,onlyPrevious.width)
+        XCTAssertEqual(onlyNext.wall,onlyPrevious.wall)
+    }
+
+    func testClippedNeighbourStillLeavesTwoFloorsAboveCornice() throws {
+        let low = StreetWallSetback.Neighbour(center:Point(-15,0),width:14,height:10.25)
+        let clipped = StreetWallSetback.Neighbour(center:Point(15,0),width:14,height:15.5)
+        let plan = try XCTUnwrap(StreetWallSetback.fit(center:.zero,axis:Point(1,0),
+            width:15,depth:20,height:22,streetFloors:4,previous:low,next:clipped))
+        XCTAssertEqual(plan.wall,13.5)
+        XCTAssertEqual(plan.side,0)
+        XCTAssertGreaterThanOrEqual(22-plan.wall,6.5)
+    }
+
     func testUpperStoreysCannotRepeatTheShopEntrance() {
         let style = FacadeStyle.make(use:.shop,neighborhood:.downtown,seed:27,
                                      overrides:.init(entrance:.shopfront))

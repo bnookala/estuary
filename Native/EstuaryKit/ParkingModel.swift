@@ -18,6 +18,59 @@ extension SiteModel {
         return lot
     }
 
+    /// A lot with its own street entrance can soften the boundary without
+    /// taking space from a host building's emergency or service routes.
+    static func streetParking(width w:Double,depth d:Double,seed:UInt32) -> SiteModel {
+        guard w>=31, d>=22 else { return parking(width:w,depth:d,seed:seed) }
+        var lot = SiteModel(width:w,depth:d,seed:seed)
+        let pairs = min(7,Int(d/16))
+        // Preserve every pair of 5 m rows and a minimum 6 m transverse aisle.
+        let spare = d-Double(pairs)*16
+        let front = spare>=2.4 ? min(6.5,spare*0.8):0
+        let band = (d-front)/Double(pairs)
+        let bays = Int((w-12)/5.4)
+        let edge = 3+2.7*Double(bays)
+        let walk = 1.6, strip = w/2-edge-walk
+        var rng = CitySurvey.Random(state:seed ^ 0x2f99fc21)
+        lot.plate(0,0,w,d,0x555959,6)
+        lot.parkingRows(width:w-6,depth:d-front,z:front/2,y:0.10,outdoors:true)
+        for sign in [-1.0,1] {
+            let x = sign*(edge+strip/2)
+            // Give each end of each driving aisle a clear crossing onto
+            // the continuous outer walk. Trees sit beside the striped rows.
+            lot.plate(sign*(w-walk)/2,0,walk,d,0xbcb19d,52,0.11)
+            for i in 0..<pairs {
+                let start = front-d/2+Double(i)*band
+                let first = rng.draw()<0.5
+                for leading in [true,false] {
+                    let z = start+(leading ? 2.5:band-2.5)
+                    lot.plate(x,z,strip,4.9,0x789353,4,0.13)
+                    if leading==first {
+                        let size = min(strip+1.3,4.5)
+                        lot.part("crown",x,z,0.12,size,4.3+2*rng.draw(),size,0x59753f,9,1)
+                    }
+                }
+            }
+            // A low planted shoulder keeps the view across the driveway
+            // open. Set taller planting back from the entrance itself.
+            guard front>0 else { continue }
+            let z = (front-d)/2, span = w/2-walk-4.2
+            lot.plate(sign*(4.2+span/2),z,span,front,0x7e9657,4,0.14)
+            let count = min(5,max(1,Int(span/11)))
+            let spacing = (span-4)/Double(count)
+            for i in 0..<count {
+                let along = 7+spacing*(Double(i)+0.38+0.24*rng.draw())
+                let size = min(front-0.4,5.1,spacing-0.4)
+                if size>=2.6 {
+                    lot.part("crown",sign*along,z,0.13,size,size*1.42,size,0x537840,9,1)
+                } else {
+                    lot.box(sign*along,z,0.12,spacing*0.72,0.73,0.86,0x537840,4,1)
+                }
+            }
+        }
+        return lot
+    }
+
     /// Stripe whole 2.7 m bays. Leave a continuous throat from the
     /// street to every transverse aisle, including on the top deck.
     private mutating func parkingRows(width:Double,depth:Double,z:Double,y:Double,outdoors:Bool = false) {

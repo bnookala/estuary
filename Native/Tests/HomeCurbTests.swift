@@ -3,7 +3,7 @@ import simd
 @testable import EstuaryKit
 
 final class HomeCurbTests:XCTestCase {
-    private func panels(_ title:StreetCourt.Interval?, crossing:Bool = false,
+    private func panels(_ title:StreetCourt.Interval?, crossing:Bool = false,plan:SiteModel? = nil,
                         blocked:(Point)->Bool = { _ in false }) throws -> [[Float]] {
         let graph = CitySurvey.Graph(segments:[
             .init(a:Point(-40,0),b:Point(40,0),road:0,component:0,footpath:false)
@@ -16,7 +16,7 @@ final class HomeCurbTests:XCTestCase {
         var home = SiteModel(width:16,depth:14,seed:19)
         home.entryX = -3
         home.garageX = 5
-        HomeGarden.emit(front:Point(0,12),axis:Point(1,0),width:16,home:home,foundation:10.16,
+        HomeGarden.emit(front:Point(0,12),axis:Point(1,0),width:16,home:plan ?? home,foundation:10.16,
                         road:0,frontage:frontage,paving:paving,parcel:[],title:title,
                         ground:{ 10+0.02*$0.x+0.01*$0.y },blocked:blocked,to:&batch)
         let url = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
@@ -31,6 +31,46 @@ final class HomeCurbTests:XCTestCase {
                 }
             }
         }
+    }
+
+    func testRecessUsesActualWingsPorchAndTitle() throws {
+        var garage = 0, wing = 0, simple = 0
+        for seed:UInt32 in 1...160 {
+            let home = SiteModel.house(width:16,depth:14,seed:seed,height:7,roof:0,wall:0)
+            let wall = try XCTUnwrap(home.parts.first { $0.kind==12 })
+            let porch = try XCTUnwrap(home.parts.first { $0.mesh=="porch" })
+            let projection = home.parts.first { $0.mesh=="residence" }
+            if home.garageX != nil { garage += 1 }
+            else if projection != nil { wing += 1 }
+            else { simple += 1 }
+            let strips = HomeGarden.recesses(home,title:.init(lo:-7.8,hi:7.6))
+            XCTAssertEqual(strips.count,2)
+            for strip in strips {
+                XCTAssertGreaterThanOrEqual(strip.x-strip.width/2,-7.801)
+                XCTAssertLessThanOrEqual(strip.x+strip.width/2,7.601)
+                XCTAssertEqual(strip.depth,7+wall.position.y-wall.extent.y,accuracy:0.001)
+                for obstacle in [porch]+[projection].compactMap({ $0 }) {
+                    XCTAssertGreaterThanOrEqual(abs(strip.x-obstacle.position.x)+0.001,
+                                                strip.width/2+obstacle.extent.x)
+                }
+            }
+        }
+        XCTAssertGreaterThan(min(garage,wing,simple),0)
+    }
+
+    func testRecessContinuesLawnPlaneAndRespectsReservations() throws {
+        let home = SiteModel.house(width:16,depth:14,seed:37,height:7,roof:0,wall:0)
+        let parts = try panels(nil,plan:home)
+        let strips = parts.filter { $0[7]==4 && $0[2]>12 }
+        XCTAssertEqual(strips.count,2)
+        for strip in strips {
+            XCTAssertEqual(strip[2]-strip[6]/2,12,accuracy:0.001)
+            XCTAssertEqual(strip[1],10.20+0.02*strip[0],accuracy:0.001)
+            XCTAssertEqual(strip[14]/strip[6],0.01,accuracy:0.001)
+            XCTAssertEqual(strip[15]/strip[4],0.02,accuracy:0.001)
+        }
+        let blocked = try panels(nil,plan:home,blocked:{ $0.y>12 })
+        XCTAssertEqual(blocked.filter { $0[7]==4 }.count,1)
     }
 
     func testAsymmetricGardenMeetsCurbWithoutMovingEntry() throws {

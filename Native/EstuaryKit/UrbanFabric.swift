@@ -620,7 +620,10 @@ enum UrbanFabric {
                 }
                 let pitch = typical*rhythm*(1+fringe*(industry ? 0.13:0.52))
                 let grants = CitySurvey.frontage(hi-lo,pitch:pitch,pressure:pressure*(1-fringe),seed:rng.state)
+                // One building of lookahead. A rejected grant is not a
+                // neighbour, and the last lot never sees around a corner.
                 var previous:StreetWallSetback.Neighbour?
+                var pending:((StreetWallSetback.Neighbour?) -> Void)?
                 for grant in grants {
                     rng.state = grant.id
                     let midpoint = lo+(grant.lo+grant.hi)*0.5
@@ -821,7 +824,9 @@ enum UrbanFabric {
                     else if apartment { use = .apartment }
                     else { use = tight ? .townhouse:.house }
                     let style = FacadeStyle.make(use:use,neighborhood:district,seed:grant.id,streetSeed:block.style)
-                    var transition:StreetWallSetback?
+                    let current = StreetWallSetback.Neighbour(center:foot,width:wide,height:h)
+                    pending?(current)
+                    pending = nil
                     var garageX: Double?
                     if detached && deep>=7 && h<=10.5 && high-low<1.1 {
                         let home = SiteModel.house(width:wide,depth:deep,seed:grant.id ^ 0x55ac719b,
@@ -897,50 +902,79 @@ enum UrbanFabric {
                         let sky = tower || h>44
                         let shell: Mesh = sky ? .tower:residence ? .residence:.block
                         let hip = shell == .residence
-                        if infill && apartment && !sky && service==nil && shopTrim==nil {
-                            transition = StreetWallSetback.fit(center:foot,axis:axis,width:wide,depth:deep,
-                                height:h,streetFloors:baseStoreys,previous:previous)
-                        }
-                        let walls = (transition?.wall ?? h)+high-low+0.23
-                        // Near geometry is reserved for clear, level frontages.
-                        // The painted version keeps the remaining city cheap.
-                        var relief = false
-                        if !sky && !hip && !fittedShop && grant.id%9==0 && high-low<0.45 && remnant==nil && service==nil {
-                            let front = foot-dz
-                            let gap = min(2,simd_dot(front-edge.a,normal)-edge.margin)
-                            let curb = front-normal*gap
-                            if gap>0.75 && !blockedGround(curb) && !paving.contains(curb)
-                                && !parcel.contains(where:{ wall in
-                                    simd_dot(curb-wall.a,wall.inward)-abs(simd_dot(dx,wall.inward))<wall.margin-0.001
-                                }) {
-                                var strip = SiteModel(width:wide,depth:gap*2,seed:grant.id)
-                                strip.frontage(style,x:0,z:0,width:wide,height:walls,projection:gap,sparse:true)
-                                strip.emit(to:&civic,center:front,yaw:angle,datum:low-0.23,minimumLevel:1)
-                                relief = true
+                        let untrimmed = shopTrim==nil
+                        func emitShell(_ transition:StreetWallSetback?) {
+                            let walls = (transition?.wall ?? h)+high-low+0.23
+                            // Near geometry is reserved for clear, level frontages.
+                            // The painted version keeps the remaining city cheap.
+                            var relief = false
+                            if !sky && !hip && !fittedShop && grant.id%9==0 && high-low<0.45 && remnant==nil && service==nil {
+                                let front = foot-dz
+                                let gap = min(2,simd_dot(front-edge.a,normal)-edge.margin)
+                                let curb = front-normal*gap
+                                if gap>0.75 && !blockedGround(curb) && !paving.contains(curb)
+                                    && !parcel.contains(where:{ wall in
+                                        simd_dot(curb-wall.a,wall.inward)-abs(simd_dot(dx,wall.inward))<wall.margin-0.001
+                                    }) {
+                                    var strip = SiteModel(width:wide,depth:gap*2,seed:grant.id)
+                                    strip.frontage(style,x:0,z:0,width:wide,height:walls,projection:gap,sparse:true)
+                                    strip.emit(to:&civic,center:front,yaw:angle,datum:low-0.23,minimumLevel:1)
+                                    relief = true
+                                }
+                            }
+                            let kind = industry ? 13:(!hip && material==41 ? 12:material)
+                            add(shell,foot,low-0.23,angle,wide,walls,deep,kind,hip ? paint:style.color.rgb,
+                                trim:style.encoded(door:!fittedShop,rails:!relief,hip:hip))
+                            if let step = transition {
+                                let upper = foot+axis*step.side+normal*step.rear
+                                add(.block,upper,high+step.wall,angle,step.width,h-step.wall,
+                                    step.depth,kind,style.color.rgb,trim:style.encoded(upper:true))
+                            }
+                            // A hip is already part of a residence. Give other
+                            // low buildings one cap, clipped to the flight limit.
+                            if shell == .block && !replacement && untrimmed && ceiling-h>0.7,
+                               let form = RoofForm.urban(seed:roofKey,industrial:industry,apartment:apartment,
+                                                        original:original,height:h),
+                               let mesh = Mesh(rawValue:form.rawValue) {
+                                let w = transition?.width ?? wide, d = transition?.depth ?? deep
+                                let roof = transition.map { foot+axis*$0.side+normal*$0.rear } ?? foot
+                                let rise = form.rise(span:min(w,d),limit:min(ceiling-h,3.8,h*0.36),seed:roofKey)
+                                let turn = d>w ? Double.pi/2:0
+                                add(mesh,roof,high+h,angle+turn,max(w,d),rise,min(w,d),3,finish)
+                            }
+                            if replacement && !tower && h>10 && h+1.8<ceiling {
+                                // Each former title retains its own roof volume.
+                                let roofWidth = transition?.width ?? wide, roofDepth = transition?.depth ?? deep
+                                let roofCenter = transition.map { foot+axis*$0.side+normal*$0.rear } ?? foot
+                                let bay = roofWidth/Double(grant.parents)
+                                for k in 0..<grant.parents {
+                                    let roof = ShopFront.roofBay(width:bay,depth:roofDepth,height:h,ceiling:ceiling,
+                                                                 seed:grant.id,index:k,industrial:industry)
+                                    let center = roofCenter+axis*((Double(k)+0.5)*bay-roofWidth/2)+normal*roof.shift
+                                    if industry && h<=29 {
+                                        add(.barrel,center,high+h,angle + .pi/2,deep,1.75,bay,3,finish)
+                                        continue
+                                    }
+                                    let turn = roof.pitched && roof.width<roof.depth
+                                    add(roof.pitched ? .gable : (h>44 ? .tower:.block),center,high+h-0.05,turn ? angle + .pi/2:angle,
+                                        turn ? roof.depth:roof.width,roof.height,turn ? roof.width:roof.depth,
+                                        roof.pitched ? 3:6,roof.color)
+                                }
                             }
                         }
-                        let kind = industry ? 13:(!hip && material==41 ? 12:material)
-                        add(shell,foot,low-0.23,angle,wide,walls,deep,kind,hip ? paint:style.color.rgb,
-                            trim:style.encoded(door:!fittedShop,rails:!relief,hip:hip))
-                        if let step = transition {
-                            let upper = foot+axis*step.side+normal*step.rear
-                            add(.block,upper,high+step.wall,angle,step.width,h-step.wall,
-                                step.depth,kind,style.color.rgb,trim:style.encoded(upper:true))
-                        }
-                        // A hip is already part of a residence. Give other
-                        // low buildings one cap, clipped to the flight limit.
-                        if shell == .block && !replacement && shopTrim==nil && ceiling-h>0.7,
-                           let form = RoofForm.urban(seed:roofKey,industrial:industry,apartment:apartment,
-                                                    original:original,height:h),
-                           let mesh = Mesh(rawValue:form.rawValue) {
-                            let w = transition?.width ?? wide, d = transition?.depth ?? deep
-                            let roof = transition.map { foot+axis*$0.side+normal*$0.rear } ?? foot
-                            let rise = form.rise(span:min(w,d),limit:min(ceiling-h,3.8,h*0.36),seed:roofKey)
-                            let turn = d>w ? Double.pi/2:0
-                            add(mesh,roof,high+h,angle+turn,max(w,d),rise,min(w,d),3,finish)
+                        if infill && apartment && !sky && service==nil && untrimmed &&
+                           wide>=13 && deep>=14 && h>=16 {
+                            // Resolve the cornice once the next surviving
+                            // footprint is known. Roof bays use the same cut.
+                            pending = { [previous] next in
+                                emitShell(StreetWallSetback.fit(center:foot,axis:axis,width:wide,depth:deep,
+                                    height:h,streetFloors:baseStoreys,previous:previous,next:next))
+                            }
+                        } else {
+                            emitShell(nil)
                         }
                     }
-                    previous = .init(center:foot,width:wide,height:h)
+                    previous = current
                     buildings += 1
                     if let street = service {
                         let freight = street.head.industrial && industry
@@ -962,25 +996,6 @@ enum UrbanFabric {
                                     add(.crown,tree,height(tree)-0.22,angle,5.1,6+Double(grant.id%4),5.1,9,0x546d3b)
                                 }
                             }
-                        }
-                    }
-                    if replacement && !tower && h>10 && h+1.8<ceiling {
-                        // Each former title retains its own roof volume.
-                        let roofWidth = transition?.width ?? wide, roofDepth = transition?.depth ?? deep
-                        let roofCenter = transition.map { foot+axis*$0.side+normal*$0.rear } ?? foot
-                        let bay = roofWidth/Double(grant.parents)
-                        for k in 0..<grant.parents {
-                            let roof = ShopFront.roofBay(width:bay,depth:roofDepth,height:h,ceiling:ceiling,
-                                                         seed:grant.id,index:k,industrial:industry)
-                            let center = roofCenter+axis*((Double(k)+0.5)*bay-roofWidth/2)+normal*roof.shift
-                            if industry && h<=29 {
-                                add(.barrel,center,high+h,angle + .pi/2,deep,1.75,bay,3,finish)
-                                continue
-                            }
-                            let turn = roof.pitched && roof.width<roof.depth
-                            add(roof.pitched ? .gable : (h>44 ? .tower:.block),center,high+h-0.05,turn ? angle + .pi/2:angle,
-                                turn ? roof.depth:roof.width,roof.height,turn ? roof.width:roof.depth,
-                                roof.pitched ? 3:6,roof.color)
                         }
                     }
                     if tower {
@@ -1027,14 +1042,16 @@ enum UrbanFabric {
                             }
                             planted = clear && SiteModel.plantYard(pad,axis:axis,seed:grant.id,
                                                                   ground:height,to:&civic)
+                            if planted && infill { sharedCourt.lots[sharedCourt.lots.count-1].recordTurf(pad) }
                         }
                     }
                     if tile.procedural && detached && remnant==nil && ceiling>=10 &&
                        f.density>=0.28 && fringe<0.65 && depth-deep>=(infill && service==nil && reverse != nil ? 6.65:10.65) {
-                        GardenEdge.emit(center:foot,axis:axis,width:wide,depth:deep,spare:depth-deep-0.65,
+                        let lawn = GardenEdge.emit(center:foot,axis:axis,width:wide,depth:deep,spare:depth-deep-0.65,
                                         seed:grant.id,planted:planted,paving:paving,ground:height,blocked:{ q in
                             blockedGround(q) || parcel.contains { simd_dot(q-$0.a,$0.inward)<$0.margin }
                         },to:&civic)
+                        if infill, let lawn { sharedCourt.lots[sharedCourt.lots.count-1].recordTurf(lawn) }
                     }
                     if infill && detached && service==nil && reverse != nil {
                         HomeGarden.sides(center:foot,axis:axis,width:wide,depth:deep,spare:depth-deep,
@@ -1054,6 +1071,7 @@ enum UrbanFabric {
                         }
                     }
                 }
+                pending?(nil)
             }
             if infill {
                 sharedCourt.emit(edges:edges,frontage:frontage,paving:paving,ground:height,

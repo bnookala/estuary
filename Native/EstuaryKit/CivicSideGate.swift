@@ -10,6 +10,23 @@ struct CivicSideGate {
     static func options(_ site:FacilitySite, model:SiteModel? = nil) -> [CivicSideGate] {
         let w = site.pad.width, d = site.pad.depth
         switch site.use {
+        case .parking:
+            // Match a real transverse aisle to the side street. Deriving
+            // this from the finished markings accounts for the depth of
+            // the planted strip taken from the front of the lot.
+            let lot = model ?? site.buildingPlan()
+            guard lot.parts.contains(where:{ $0.mesh=="surface" && $0.kind==52 &&
+                abs($0.width-1.6)<0.001 && abs($0.depth-d)<0.001 }) else { return [] }
+            let rows = lot.parts.filter { $0.kind==53 && $0.position.x>0 }
+                .sorted { $0.position.y<$1.position.y }
+            var aisles = [Double]()
+            for (a,b) in zip(rows,rows.dropFirst()) {
+                let lo = a.position.y+a.depth/2, hi = b.position.y-b.depth/2
+                if hi-lo>=5.99 { aisles.append((lo+hi)/2) }
+            }
+            return aisles.sorted { abs($0)<abs($1) }.flatMap { z in
+                [-1.0,1].map { Self(side:$0,fromFront:d/2+z,inset:1.61,lift:0.12) }
+            }
         case .hospital:
             return hospitalAisles(model ?? site.buildingPlan())
         case .elementary, .middle, .high:

@@ -61,6 +61,27 @@ enum HomeGarden {
         let tint = [0x749052,0x789455,0x718d51,0x799358][Int((home.seed>>4)%4)]
         batch.add("surface",mid+axis*shift,base+0.08+slope*shift,yaw,hi-lo,1,depth,tint,4,1,
                   rise:rise,bank:slope*(hi-lo))
+        // The front of a projecting wing is not the front of the whole
+        // house. Continue the lawn into each open recess on its own.
+        for strip in recesses(home,title:title) {
+            let x = strip.x, w = strip.width, run = strip.depth
+            let p = front+axis*x+n*(run/2)
+            let bed = PavementSetbacks.Pad(center:p,width:w,depth:run)
+            guard let fit = paving.fit(bed,along:axis),
+                  fit.width==w, fit.depth==run else { continue }
+            let grade = rise/depth, start = base+rise+slope*x
+            let steps = max(2,Int(ceil(w/3)))
+            let clear = (0...steps).allSatisfy { i in
+                let dx = w*(Double(i)/Double(steps)-0.5)
+                return [0.0,run/2,run].allSatisfy { z in
+                    let q = front+axis*(x+dx)+n*z, h = ground(q)
+                    return h>0.65 && abs(h-start-slope*dx-grade*z)<0.04 && !blocked(q)
+                        && !parcel.contains { simd_dot(q-$0.a,$0.inward)<$0.margin }
+                }
+            }
+            guard clear else { continue }
+            batch.add("surface",p,start+0.08,yaw,w,1,run,tint,4,1,rise:grade*run,bank:slope*w)
+        }
         // On garage plans the car apron bypasses the door. Carry the
         // narrow entrance walk out to the same curb, above the lawn.
         let entry = home.entryX
@@ -107,6 +128,32 @@ enum HomeGarden {
         let p = curb+axis*x+n*1.7
         batch.add("block",p,base+bank*x/width+rise*1.7/depth-0.06,yaw,
                   length,0.91,0.62,0x48693c,0,1,bank:bank*length/width)
+    }
+
+    /// Derive the open ground from the assembled home's actual wall and
+    /// projecting wing. Reserve the walk and any wider landing at the door.
+    static func recesses(_ home:SiteModel,title:StreetCourt.Interval?) -> [(x:Double,width:Double,depth:Double)] {
+        guard let wall = home.parts.first(where:{ $0.mesh=="block" && $0.kind==12 && $0.level==0 })
+            else { return [] }
+        let depth = home.depth/2+wall.position.y-wall.extent.y
+        guard depth>=0.6 && depth<=home.depth else { return [] }
+        var lo = max(-home.width/2,title?.lo ?? -home.width/2)
+        var hi = min(home.width/2,title?.hi ?? home.width/2)
+        var gate = 0.825
+        for part in home.parts where part.y==0 && part.position.y-part.extent.y < depth-home.depth/2 {
+            let x = part.position.x, r = part.extent.x
+            if part.mesh=="residence" {
+                if x<home.entryX { lo = max(lo,x+r) }
+                else { hi = min(hi,x-r) }
+            } else if part.mesh=="porch" || (part.mesh=="block" && part.height<0.2) {
+                gate = max(gate,abs(x-home.entryX)+r)
+            }
+        }
+        var strips = [(x:Double,width:Double,depth:Double)]()
+        for (a,b) in [(lo,min(hi,home.entryX-gate)),(max(lo,home.entryX+gate),hi)] where b-a>=0.55 {
+            strips.append(((a+b)/2,b-a,depth))
+        }
+        return strips
     }
 
     /// The enclosure follows the building width, but the planted ground

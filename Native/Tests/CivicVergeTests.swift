@@ -4,11 +4,11 @@ import simd
 
 final class CivicVergeTests: XCTestCase {
     private func walk(_ side:Double, distance:Double = 30, road:Bool = true,
-                      grade:Double = 0, blocked:(Point)->Bool = { _ in false }) -> CivicVerge.Walk? {
+                      grade:Double = 0, use:Facility = .hospital, blocked:(Point)->Bool = { _ in false }) -> CivicVerge.Walk? {
         let w = 50+distance
         let pad = PublicSpace(center:.zero,axis:Point(1,0),width:100,depth:68,datum:8.24,
                               gradeX:0,gradeZ:0,use:.garden,seed:21,town:nil,snowy:false,arid:false,exits:[])
-        let site = FacilitySite(pad:pad,use:.hospital,facing:side,entrance:Point(0,side*45))
+        let site = FacilitySite(pad:pad,use:use,facing:side,entrance:Point(0,side*45))
         let vertices = [Point(-w,-50),Point(w,-50),Point(w,50),Point(-w,50)]
         let block = CitySurvey.Block(outline:vertices.indices.map { .init(p:vertices[$0],incoming:$0) },
                                      seed:21,era:1,direction:pad.axis,field:.rural,center:.zero,
@@ -34,6 +34,22 @@ final class CivicVergeTests: XCTestCase {
                 XCTAssertLessThanOrEqual(abs(route.rise),route.run*0.05)
             }
         }
+    }
+
+    func testParkingWalkFollowsMarkedAisleAcrossBothOrientations() throws {
+        for side in [-1.0,1] {
+            let w = try XCTUnwrap(walk(side,use:.parking))
+            XCTAssertEqual(abs(w.start.x),50,accuracy:0.001)
+            XCTAssertEqual(w.run,25.2,accuracy:0.001)
+            // A 68 m lot uses 3.2 m of planting before four aisle pairs.
+            let index = (w.gate.fromFront-3.2)/16.2
+            XCTAssertEqual(index-floor(index),0.5,accuracy:0.001)
+            XCTAssertEqual(w.start.y,side*(34-w.gate.fromFront),accuracy:0.001)
+            XCTAssertEqual(w.gate.inset,1.61)
+        }
+        XCTAssertNil(walk(-1,road:false,use:.parking))
+        XCTAssertNil(walk(1,grade:0.08,use:.parking))
+        XCTAssertNil(walk(-1,use:.parking,blocked:{ abs($0.x)>60 }))
     }
 
     func testSideGateNeedsAnUnobstructedGentleRouteToAnExistingStreet() {

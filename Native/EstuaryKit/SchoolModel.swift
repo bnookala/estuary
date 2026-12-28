@@ -47,6 +47,13 @@ extension SiteModel {
                 for i in 0..<count {
                     let x = sign*(3.2+(Double(i)+0.5)*(length-3.2)/Double(count))
                     site.part("crown",x,front+7.55,0.12,3.0,4.8,2.8,shade,9)
+                    // Low shrubs between trees stop before the crossing,
+                    // the end turns and the six-metre visitor-lot aisle.
+                    if i>0 && (i+Int(seed & 1))%2==1 {
+                        let bay = (length-3.2)/Double(count)
+                        let mid = x-sign*bay/2
+                        site.box(mid,front+7.65,0.10,bay-3.8,0.69,2.6,shade,4,1)
+                    }
                 }
             }
             site.part("coach",-10,entry-5.4,0.10,2.6,3.1,11,0xe6ab39,0,1,.pi/2)
@@ -82,6 +89,32 @@ extension SiteModel {
         site.plate(0,entry-1.6,w-4,3.2,0xc9b795,52,0.12)
         if !loop {
             site.plate(0,(entry+front)/2,3.4,entry-front,stone,52,0.15)
+        }
+        // The wall side of the entrance walk doubles as a waiting area.
+        // Keep two metres free across its whole length, including the
+        // approach to the playing fields. The shelter faces the bus stop.
+        let waiting = loop ? -1.0:(seed & 32 == 0 ? -1.0:1.0)
+        let bench = waiting*9
+        site.part("bench",bench,entry-0.62,0.12,2.6,1,0.84,0x835837,0,1)
+        if loop {
+            site.box(bench,entry-1.15,2.84,6.6,0.25,2.3,trim,0,1)
+        }
+        func planter(_ x:Double,_ length:Double) {
+            site.box(x,entry-0.62,0.12,length,0.42,1.04,stone,0,1)
+            site.box(x,entry-0.62,0.54,length-0.24,0.63,0.8,shade,4,1)
+        }
+        for offset in [-2.5,2.5] { planter(bench+offset,1.7) }
+        let bed = min(9,w*0.11)
+        planter(-waiting*(5.8+bed/2),bed)
+        // A compact school without a bus loop can have shade trees
+        // beside the gate. Wider compound sites share this strip with
+        // a cross drive to the visitor lot.
+        if !loop && w<120 {
+            for side in [-1.0,1] {
+                let x = side*min(16,w*0.25)
+                site.plate(x,front+2.15,min(16,w*0.28),3.8,0x779359,4,0.10)
+                site.part("crown",x,front+2.15,0.1,3.6,5.8,3.6,shade,9)
+            }
         }
         // Keep the front walk connected to the playing grounds around
         // the outside of the gym. The low screen faces adjoining gardens.

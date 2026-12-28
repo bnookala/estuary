@@ -5,12 +5,12 @@ import simd
 final class FireApronTests: XCTestCase {
     private func station(_ width:Double, side:Double = 1, end:Double = 50,
                          skew:Double = 0, obstruction:Bool = false, ridge:Bool = false,
-                         lane:Bool = false) throws -> FacilitySite {
+                         lane:Bool = false, margin:Double = 6) throws -> FacilitySite {
         let p = PublicSpace(center:.zero,axis:Point(0.8,0.6),width:width,depth:52,datum:8.2,
                             gradeX:0,gradeZ:0,use:.garden,seed:21,town:nil,snowy:false,arid:false,exits:[])
-        let street = PublicSpace.Edge(a:p.point(-50,side*42-skew),b:p.point(end,side*42+skew),margin:6)
+        let street = PublicSpace.Edge(a:p.point(-50,side*42-skew),b:p.point(end,side*42+skew),margin:margin)
         var roads = PavementSetbacks()
-        roads.street(street.a,street.b,halfWidth:8.3)
+        roads.street(street.a,street.b,halfWidth:margin+(margin>5 ? 2.3:1.65))
         if lane { roads.street(p.point(11,26),p.point(11,38),halfWidth:2) }
         return try XCTUnwrap(FacilitySite.fit(p,streets:[street],jobs:0.6,density:0.72,
             transit:0.42,industry:false,ground:{ ridge && simd_dot($0,p.axis)>9 ? 9:8 },
@@ -29,6 +29,55 @@ final class FireApronTests: XCTestCase {
             XCTAssertGreaterThan(b,a)
             XCTAssertLessThanOrEqual(b,try XCTUnwrap(large.buildingPlan().parts.first).width)
             XCTAssertEqual(b,try station(120,side:side).fireApronWidth)
+        }
+    }
+
+    func testWalkContinuesAcrossAllBaysOnOnePlane() throws {
+        let url = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Assets/Port.esk")
+        for side in [-1.0,1] {
+            for margin in [5.0,6] {
+                let site = try station(72,side:side,margin:margin)
+                let apron = try XCTUnwrap(site.fireApron)
+                let inward = -side*site.pad.normal
+                for run in [1.1,10] {
+                    var batch = CivicBatch()
+                    apron.emit(to:&batch,entrance:site.entrance,gate:site.entrance+inward*run,
+                               yaw:site.yaw,base:8,top:8.05,bank:side*0.2)
+                    var (directory,bytes) = try Directory.cruiseAssets(url:url,seed:1)
+                    batch.write(to:&bytes,directory:&directory)
+                    var bands = [(start:Double,end:Double,walk:Bool)]()
+                    for draw in directory.draws where draw.mesh=="surface" {
+                        bytes.withUnsafeBytes { raw in
+                            let f = raw.bindMemory(to:Float.self)
+                            for i in 0..<draw.count {
+                                let k = draw.offset/4+i*16
+                                let center = Point(Double(f[k]),Double(f[k+2]))
+                                let mid = simd_dot(center-site.entrance,inward), d = Double(f[k+6])
+                                let start = mid-d/2, end = mid+d/2
+                                bands.append((start,end,f[k+7]==52))
+                                XCTAssertEqual(Double(f[k+4]),apron.width,accuracy:0.001)
+                                XCTAssertEqual(Double(f[k+15]),side*0.2,accuracy:0.001)
+                                XCTAssertEqual(Double(f[k+1]),8+(start+0.1)*0.05/(run+0.2),accuracy:0.001)
+                                XCTAssertEqual(Double(f[k+14]),d*0.05/(run+0.2),accuracy:0.001)
+                            }
+                        }
+                    }
+                    bands.sort { $0.start<$1.start }
+                    var edge = -0.1
+                    for band in bands {
+                        XCTAssertEqual(band.start,edge,accuracy:0.001)
+                        XCTAssertGreaterThan(band.end,band.start)
+                        edge = band.end
+                    }
+                    XCTAssertEqual(edge,run+0.1,accuracy:0.001)
+                    let walks = bands.filter { $0.walk }
+                    XCTAssertEqual(walks.count,1)
+                    let walk = try XCTUnwrap(walks.first)
+                    XCTAssertEqual(walk.start,margin>5 ? 0.5 : -0.1,accuracy:0.001)
+                    XCTAssertEqual(walk.end,min(run+0.1,margin>5 ? 2.3:1.65),accuracy:0.001)
+                }
+            }
         }
     }
 
