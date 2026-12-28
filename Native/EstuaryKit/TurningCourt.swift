@@ -79,6 +79,14 @@ struct TurningCourt {
             }
             for road in roads where spans[road]==nil { spans[road] = [] }
         }
+        // Converting a park lane to a path changes the available curb
+        // after the original court survey. Keep every other span and head.
+        mutating func refresh(_ roads:Set<Int>,graph:CitySurvey.Graph) {
+            for id in roads { spans[id] = [] }
+            for e in graph.segments where roads.contains(e.road) && !e.footpath {
+                spans[e.road,default:[]].append((e.a,e.b))
+            }
+        }
         func access(_ road:Int,at p:Point) -> Street? {
             serving[road]?.first { $0.serves(p) }
         }
@@ -145,7 +153,7 @@ struct TurningCourt {
         }
         // Classify only the portion of each surveyed line that fronts
         // this block. The same survey ID can continue for kilometres.
-        func frontage(_ i:Int) -> (demand:Bool,industrial:Bool,protected:Bool) {
+        func frontage(_ i:Int) -> (demand:Bool,industrial:Bool,protected:Bool,occupied:Double) {
             let e = lines[i], length = simd_distance(e.a,e.b), axis = (e.b-e.a)/length
             var occupied = 0.0, freight = false, dense = false
             for f in faces[e.road] ?? [] {
@@ -158,7 +166,7 @@ struct TurningCourt {
                     freight = freight || f.freight
                 }
             }
-            return (occupied>length*0.48,freight,dense)
+            return (occupied>length*0.48,freight,dense,occupied)
         }
         // A bounded alternate route is required before opening a loop.
         // Lock every witness street against later edits in the same pass.
@@ -229,9 +237,34 @@ struct TurningCourt {
                     !network.reservedApproach($0) && survey.roads[lines[$0].road].width<12 }),
                   points.allSatisfy({ max(abs($0.x),abs($0.y))<CruiseColumn.width/2-240 }) else { continue }
             let terminal = index.streets[b]?.count==1 && !fixed.contains(b)
-            if !terminal && (chain.count<2 || length<simd_distance(a,b)*1.28) { continue }
+            let chord = simd_distance(a,b)
+            if !terminal && (chain.count<2 || length<chord*1.2) { continue }
             let uses = chain.map(frontage)
             guard !uses.contains(where:{ $0.protected }) else { continue }
+            // Do not strand a third leg on a formerly busy junction by
+            // removing the returns of two adjoining blocks in succession.
+            func canLoseArm(_ q:Point) -> Bool {
+                (index.streets[q] ?? []).filter { !plan.removed.contains($0.index) }.count>=3
+            }
+            // A short, unoccupied service elbow next to a promoted bridge
+            // approach adds a junction without serving a lot. Retire both
+            // legs together only if both mouths remain usable and the
+            // frontage street itself provides a short alternative route.
+            if !terminal && chain.count==2 && length<=225 && uses.allSatisfy({ $0.occupied==0 }) {
+                func opensOnFeeder(_ q:Point) -> Bool {
+                    (index.streets[q] ?? []).contains { arm in
+                        (network.collectorApproaches.contains(arm.index) ||
+                         network.arterialApproaches.contains(arm.index)) && simd_distance(q,arm.point)<55
+                    }
+                }
+                if (opensOnFeeder(a) || opensOnFeeder(b)) && canLoseArm(a) && canLoseArm(b),
+                   let path = bypass(a,b,omitting:Set(chain),limit:min(length*1.85,350)) {
+                    locked.formUnion(path)
+                    plan.removed.formUnion(chain)
+                }
+                continue
+            }
+            if !terminal && length<chord*1.28 { continue }
             let demand = chain.indices.filter { uses[$0].demand && simd_distance(points[$0],points[$0+1])>32 }
             guard !demand.isEmpty else { continue }
             // Serve the frontages from either end. A long unfronted rear
@@ -252,11 +285,6 @@ struct TurningCourt {
                 gap = span
                 if gap.lowerBound>0 { tips.append((gap.lowerBound-1,true)) }
                 if gap.upperBound<chain.count { tips.append((gap.upperBound,false)) }
-            }
-            // Do not strand a third leg on a formerly busy junction by
-            // removing the returns of two adjoining blocks in succession.
-            func canLoseArm(_ q:Point) -> Bool {
-                (index.streets[q] ?? []).filter { !plan.removed.contains($0.index) }.count>=3
             }
             if !terminal && ((gap.lowerBound==0 && !canLoseArm(a)) ||
                              (gap.upperBound==chain.count && !canLoseArm(b))) { continue }
@@ -306,7 +334,13 @@ struct TurningCourt {
             }
             guard changes.count==tips.count, !changes.isEmpty else { continue }
             if !terminal {
-                guard let path = bypass(a,b,omitting:Set(chain),limit:min(length+95,510)) else { continue }
+                // At a pointed return, compare the route along the other
+                // sides of the block. The old linear allowance can miss a
+                // nearby path around a triangular block by one short street.
+                let pointed = chain.count==2 && tips.count==1 && length>chord*2 &&
+                    simd_dot(simd_normalize(a-points[1]),simd_normalize(b-points[1]))>0.72
+                let allowance = pointed ? max(95,0.65*length):95
+                guard let path = bypass(a,b,omitting:Set(chain),limit:min(length+allowance,510)) else { continue }
                 locked.formUnion(path)
             }
             for (id,edge,court) in changes {

@@ -97,6 +97,23 @@ extension ApproachIndex {
         let stubs:[Arm]
         let branch, receiver:Int
         let outer:[Arm]
+
+        /// Keep the existing building line. Only the final approach
+        /// swings over to the new tee, easing the turn on a quadratic.
+        func approach(from end:Point,center:Point) -> [Point]? {
+            let span = simd_distance(end,center)
+            let shift = tee-center, reach = simd_length(shift)
+            let turn = max(44,reach*1.3)
+            guard span>turn+65 else { return nil }
+            let axis = (end-center)/span
+            let bend = center+axis*turn
+            let out = simd_normalize(tee-bend)
+            // Approach the receiving road nearly square and avoid
+            // doubling back along the same frontage.
+            guard abs(simd_dot(out,shift))<reach*0.55, simd_dot(-axis,out)>0.54 else { return nil }
+            let a = bend+axis*13, b = bend+out*13
+            return [end,a,(a+2*bend+b)*0.25,b,tee]
+        }
     }
 
     func cluster(_ center:Point,first:Int) -> Cluster? {

@@ -4,13 +4,12 @@ import simd
 /// (such as an overpass) is never a junction without a shared endpoint.
 enum RouteContinuity {
     static func servesTowns(_ tile: CruiseColumn, roads: [RoadEdge]) -> Bool {
-        guard let atlas = tile.metro.atlas else { return true }
+        guard tile.procedural else { return true }
         let entries = [tile.roadWest, tile.roadEast, tile.northPass, tile.southPass,
                        tile.airport?.access].compactMap { $0 }
-        let centers = atlas.towns(around: tile.origin, revision: tile.revision).map {
-            $0.location - tile.origin
-        }
-        return connected(entries: entries, centers: centers, roads: roads)
+        // The flood survey can move a settlement. Check the final
+        // centres and all original passes in the same connected component.
+        return connected(entries: entries, centers: tile.townCenters, roads: roads)
     }
 
     static func connected(entries: [Point], centers: [Point], roads: [RoadEdge]) -> Bool {

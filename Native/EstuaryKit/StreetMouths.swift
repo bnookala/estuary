@@ -5,9 +5,10 @@ import simd
 struct StreetMouths {
     struct Arm {
         let axis: Point
-        let half: Double
+        let half, length: Double
         init(_ vector:Point, _ width:Double) {
-            axis = simd_normalize(vector)
+            length = simd_length(vector)
+            axis = vector/length
             half = width/2
         }
     }
@@ -100,14 +101,29 @@ struct StreetMouths {
                 c.taper = outer-inner
             }
             if cosine < -0.98 {
-                if arms.count==3 && width>10 && other.half>5 { c.median = true }
+                // The centre line can cross a simple side entrance. A
+                // stagger shorter than the junction envelope, an oblique
+                // merge, or a change in lane count needs a clear centre.
+                if arms.count==3 && cosine < -0.998 && width>10 && other.half>5 &&
+                   (width>=12.5)==(other.half>=6.25) {
+                    c.median = arms.allSatisfy { arm in
+                        let dot = abs(simd_dot(arm.axis,axis))
+                        return arm.length>max(width,2*arm.half)+6 &&
+                            (dot>0.998 || (dot<0.50 && arm.half<=width/2+0.25))
+                    }
+                }
                 continue
             }
             if abs(sine)<0.001 { continue }
             // Intersection of the two inner curb lines. At a tee only
             // the curb on the incoming side of the host street opens.
             let half = elbow ? min(other.half,width*0.5):other.half
-            let run = min(25,(half+(elbow ? half:width*0.5)*cosine)/abs(sine))
+            // At an acute junction the outside of the sidewalk reaches
+            // farther into the other lane than its inside edge. Project
+            // that far corner too, so no concrete tip crosses the lane.
+            let walk = !elbow && cosine>0 ? (width>10 ? 2.3:1.65):0
+            let reach = elbow ? half:width*0.5+walk
+            let run = min(31,(half+reach*cosine)/abs(sine))
             if sine>0 { c.positive = max(c.positive,run) }
             else { c.negative = max(c.negative,run) }
             if other.half>width/2+0.6 { priority = true }

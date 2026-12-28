@@ -26,6 +26,7 @@ struct WorldSweep {
         Case(seed: 199378803, x: -34471, y: 14404), // industry setback across the block
         Case(seed: 2829207999, x: 29401, y: -9406), // infeasible first survey, accepted second pass
         Case(seed: 2787697317, x: 315, y: -196), // two settlements, four road passes
+        Case(seed: 964145020, x: 50816, y: -55279), // closed lake below proposed town and airfield
     ]
 
     struct Problem: Error, CustomStringConvertible {

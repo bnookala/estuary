@@ -509,6 +509,8 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float mouth=xy.y<0. ? smoothstep(v.size.y-.3,v.size.y+.45,abs(xy.x)) : 1.;
         float curb=mouth*(1.-smoothstep(1.5,1.8,edge));
         float seams=k==59 ? atan2(xy.y,xy.x)*13. : (xy.x+xy.y)*.4;
+        // Carry the lane resurfacing through the overlap at the mouth.
+        if(k==59) c=float3(.31,.33,.34)-.043*smoothstep(.48,.64,noise2(p.xz/18.));
         c=mix(c,float3(.62,.59,.54)-.055*smoothstep(.91,.99,fract(seams)),curb)+.042*grain;
         if(k==60 && edge>2.) {
             float2 slab=abs(fract(xy/5.)-.5);
@@ -540,7 +542,12 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float2 stop=select(float2(100.),along-max(pos,neg),code!=0u);
         float through=smoothstep(.5,3.4,min(stop.x,stop.y));
         float2 median=select(stop,float2(100.),(code&2097152u)!=0u);
-        float stripe=smoothstep(.5,3.4,min(median.x,median.y));
+        // Where two junction mouths leave less than a car length and
+        // two paint fades, treat the gap as part of the junction. Test
+        // both ends so ordinary terrain subdivisions keep their stripes.
+        float2 inset=max(pos,neg);
+        bool crowded=all(inset>0.) && v.size.z-1.3-inset.x-inset.y<10.;
+        float stripe=crowded ? 0.:smoothstep(.5,3.4,min(median.x,median.y));
         c=mix(float3(.31,.33,.34),c,through);
         float joint=smoothstep(.93,.995,fract(v.local.z/3.12));
         float center=(k==43 && abs(v.local.x)<.165) ? 1.:0.;
@@ -550,11 +557,11 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float worn=cos(v.local.x*2.15)*(1.-curb)*paintFade;
         c=mix(c,float3(.90,.795,.44),center*stripe*(1.-smoothstep(650.,1640.,dist)))+.042*grain+.025*worn-.043*repairs;
         // Four-lane streets carry the bridge lane pattern inland.
-        if(k==43 && v.size.x>=17.1 && abs(abs(v.local.x)-3.5)<.11 && fract(v.local.z/10.)<.39)
+        if(!crowded && k==43 && v.size.x>=17.1 && abs(abs(v.local.x)-3.5)<.11 && fract(v.local.z/10.)<.39)
             c=mix(c,float3(.94),paintFade);
         bool bar=((code.x&65536u)!=0u && v.local.x<-.18 && abs(stop.x-2.3)<.24) ||
                  ((code.y&65536u)!=0u && v.local.x>.18 && abs(stop.y-2.3)<.24);
-        if(bar && edge>2.1)c=mix(c,float3(.86,.85,.78),1.-smoothstep(430.,980.,dist));
+        if(!crowded && bar && edge>2.1)c=mix(c,float3(.86,.85,.78),1.-smoothstep(430.,980.,dist));
         if(curb>.5) c=hardscape(v.local.xz,c,length(fwidth(v.local.xz)));
     } else if(k>=28 && k<=33) {
         float x=abs(v.local.x),edge=v.size.x*.5;

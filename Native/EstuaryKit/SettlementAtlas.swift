@@ -226,7 +226,7 @@ struct SettlementAtlas {
         return result
     }
 
-    func towns(around position: Point, revision: Int = 0) -> [Town] {
+    func towns(around position: Point, revision: Int = 0, basins: Hydrology? = nil) -> [Town] {
         guard revision >= 0 && revision < 3 else { return [] }
         let tile = Self.origin(position, CruiseColumn.width)
         let world = WorldGeography(seed: seed)
@@ -235,16 +235,20 @@ struct SettlementAtlas {
         let second = rng.unit()
         rng.state &+= UInt64(revision) &* 0x3b9a_2ace_5638_8357
         var sites = [Site]()
-        for _ in 0..<24 {
-            let p = tile + rng.offset(10_500)
-            guard simd_distance(p, airport) > 7700,
-                urbanWeight == 0 || simd_distance(p, center) > 6800,
-                !hints.contains(where: { simd_distance(p, $0) < 3200 }),
-                let site = Site(p, world, radius: 850, ceiling: 760, chance: rng.unit())
-            else { continue }
-            sites.append(site)
+        func survey(_ count: Int,avoiding pools: Hydrology? = nil) {
+            for _ in 0..<count {
+                let p = tile + rng.offset(10_500)
+                guard simd_distance(p, airport) > 7700,
+                    urbanWeight == 0 || simd_distance(p, center) > 6800,
+                    !hints.contains(where: { simd_distance(p, $0) < 3200 }),
+                    let site = Site(p, world, radius: 850, ceiling: 760, chance: rng.unit()),
+                    pools?.canSettle(p,world:world) != false
+                else { continue }
+                sites.append(site)
+            }
+            sites.sort { $0.score > $1.score }
         }
-        sites.sort { $0.score > $1.score }
+        survey(24)
         guard let best = sites.first else { return [] }
         let market = urbanWeight * fade(78_000, 10_000, simd_distance(center, best.p))
         let chance =
@@ -252,6 +256,13 @@ struct SettlementAtlas {
             * (urbanWeight == 0 ? 0.28 : 1.0) * min(1, Double(sites.count) / 8)
         guard roll < chance else { return [] }
         let count = revision < 2 && second < 0.55 * chance ? 2 : 1
+        // Keep the original demand roll and border commitments. If the
+        // drainage survey flooded a proposed site, rank the remaining
+        // dry ground and extend the search only when the shortlist runs out.
+        if let basins {
+            sites.removeAll { !basins.canSettle($0.p,world:world) }
+            if sites.count<count { survey(64,avoiding:basins) }
+        }
         var towns = [Town]()
         for site in sites {
             if let first = towns.first,

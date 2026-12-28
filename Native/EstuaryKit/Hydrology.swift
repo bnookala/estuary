@@ -331,6 +331,20 @@ struct Hydrology {
         return (cell.head,cell.flow,receiver)
     }
 
+    /// A dry elevation above sea level can still be the floor of a
+    /// closed lake. Check the town centre and its four approach corridors
+    /// against the natural pool, before any streets can flatten its bed.
+    func canSettle(_ p: Point,world:WorldGeography) -> Bool {
+        for offset in [Point.zero, Point(900,0),Point(-900,0),Point(0,900),Point(0,-900)] {
+            let q = p+offset
+            let h = world.height(q)
+            let water = sample(q,ground:h)
+            if water.kind == .lake, let stage = water.surface,
+               stage-h > (offset == .zero ? 0:4) { return false }
+        }
+        return true
+    }
+
     func sample(_ world: Point, ground: Double) -> Sample {
         let q = (world-origin)/Self.pitch
         let n = Self.side

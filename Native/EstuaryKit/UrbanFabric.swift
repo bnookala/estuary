@@ -237,6 +237,31 @@ enum UrbanFabric {
             streets.reserve(p,r+2)
             add(0,p,height(p)+0.29-rise/2,-atan2(u.x,u.y),2*r,court.streetWidth/2,depth,
                 court.industrial ? 60:59,0x535758,rise,bank)
+
+            // Frame a waterside lane on its inland shoulder, keeping the
+            // view out along the street. A few sparse inland lanes retain
+            // smaller stands. RoadsideTrees fits crowns to the final lots.
+            guard !court.industrial else { continue }
+            let world = origin+p
+            var grove = CitySurvey.Random(state:planKey(world,map.seed ^ 0x273ac51b))
+            let rightWet = map.isWet(p+side*58) || map.isWet(p+(u+side)*39)
+            let leftWet = map.isWet(p-side*58) || map.isWet(p+(u-side)*39)
+            let bankSide = rightWet || leftWet || map.isWet(p+u*58)
+            guard bankSide || (grove.draw()<0.25 && m.sample(world,elevation:height(p)).density<0.32),
+                  WorldGeography(seed:map.seed).sample(world).arid<0.85 else { continue }
+            let right = rightWet == leftWet ? grove.draw()<0.5 : leftWet
+            let flank = right ? side : -side
+            let count = bankSide ? 3+Int(grove.draw()*3) : 2+Int(grove.draw()*2)
+            let start = -3.5*Double(count-1)+grove.draw()*9-2
+            for i in 0..<count {
+                let offset = flank*(r+6+grove.draw()*6)
+                let q = p+offset+u*(start+Double(i)*7+grove.draw()*2)
+                guard owns(q), !reserved(q), !track(q), !regional.facilities.contains(q),
+                      !avenue.contains(q), height(q)>0.65, !map.isWet(q) else { continue }
+                let h = 6+grove.draw()*6
+                add(2,q,height(q)-0.25,grove.draw()*6.28,h*0.68,h,h*0.68,9,
+                    grove.draw()<0.5 ? 0x42592e:0x597140)
+            }
         }
         // In the metropolis the local street graph is only available now.
         // Bridge the remaining gap from a concourse or loading lane to a
@@ -275,8 +300,10 @@ enum UrbanFabric {
         let arterials = d.streetNetwork?.arterialApproaches ?? []
         let broad = Set(arterials.map { graph.segments[$0].road })
         let wider = Set(approaches.map { graph.segments[$0].road })
+        var bridgeSetbacks = [Int:Double]()
         func setbackWidth(_ road:Int) -> Double {
-            max(broad.contains(road) ? 12.6:0,wider.contains(road) ? 10:0,survey.roads[road].width)
+            max(broad.contains(road) ? 12.6:0,wider.contains(road) ? 10:0,
+                bridgeSetbacks[road] ?? 0,survey.roads[road].width)
         }
         // Open the sidewalk only where a street enters. Follow its
         // bearing from the carriageway to the stop bar on the approach.
@@ -326,11 +353,21 @@ enum UrbanFabric {
             sites[index] = park
         }
         let selected = PublicSpace.winners(candidates)
+        var bridgeWidths = [Int:Double]()
+        if tile.procedural {
+            bridgeWidths = d.streetNetwork?.alignBridges(survey,graph:&graph,parks:selected,
+                frontages:&courtFrontages,clear:validAdjustment) ?? [:]
+            for (i,width) in bridgeWidths {
+                let road = graph.segments[i].road
+                bridgeSetbacks[road] = max(bridgeSetbacks[road] ?? 0,width)
+            }
+        }
         let widths = graph.segments.enumerated().map { i,e -> Double in
             if !courtEnds.isEmpty, let head = courtEnds[ApproachIndex.node(e.a)] ?? courtEnds[ApproachIndex.node(e.b)] {
                 return head.streetWidth
             }
-            return e.footpath ? 2.7:max(arterials.contains(i) ? 12.6:0,approaches.contains(i) ? 10:0,survey.roads[e.road].width)
+            return e.footpath ? 2.7:max(arterials.contains(i) ? 12.6:0,approaches.contains(i) ? 10:0,
+                                       bridgeWidths[i] ?? 0,survey.roads[e.road].width)
         }
         let mouths = StreetMouths(graph,widths:widths,network:d.streetNetwork)
         mouths.corners(graph) { arc in

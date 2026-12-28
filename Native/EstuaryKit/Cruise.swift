@@ -17,6 +17,7 @@ struct CruiseColumn {
     let seed: UInt32
     let revision: Int
     let towns: [Int]
+    let townCenters: [Point]
     var procedural: Bool { metro.atlas != nil }
     let roadWest, roadEast, railWest, railEast: Point?
     let populations: [String:Int]
@@ -24,7 +25,8 @@ struct CruiseColumn {
     let northPass,southPass: Point?
     var east: Double { Double(key)*Self.width }
 
-    init(_ key: Int, row: Int = 0, revision: Int = 0, directory d: inout Directory, procedural: Bool = false) {
+    init(_ key: Int, row: Int = 0, revision: Int = 0, directory d: inout Directory, procedural: Bool = false,
+         basins: Hydrology? = nil) {
         self.revision = revision
         self.key = key
         self.row = row
@@ -87,9 +89,10 @@ struct CruiseColumn {
             return UInt32(truncatingIfNeeded:h ^ (h >> 31))
         }
         seed = bits()
-        let candidates = plan.atlas?.towns(around:tileCenter,revision:revision)
+        let candidates = plan.atlas?.towns(around:tileCenter,revision:revision,basins:basins)
         let field = plan.airport-tileCenter
-        if max(abs(field.x),abs(field.y))<Self.width/2-3700 && candidates?.isEmpty != true {
+        if max(abs(field.x),abs(field.y))<Self.width/2-3700 && candidates?.isEmpty != true &&
+            basins?.canSettle(plan.airport,world:WorldGeography(seed:worldSeed)) != false {
             let bearing = plan.airportAngle
             let towardsTown = simd_dot(field,Point(-sin(bearing),cos(bearing)))>0
             let family: AirportPlan.Family = plan.urbanWeight<1 ? .regional:
@@ -142,6 +145,7 @@ struct CruiseColumn {
             }
             towns = indices
         }
+        townCenters = towns.map { d.stops[$0].center }
         d.development = nil
         d.side = 513
         d.step = 64
@@ -209,8 +213,19 @@ struct CruiseBake {
     private static func attempt(_ key:Int,row:Int,directory source: Directory,procedural:Bool,
                                 revision:Int,repairs:[String]) throws -> Self {
         var d = source
-        let region = CruiseColumn(key,row:row,revision:revision,directory:&d,procedural:procedural)
-        let terrain = Landscape(directory:d,cruise:region)
+        var region = CruiseColumn(key,row:row,revision:revision,directory:&d,procedural:procedural)
+        var terrain = Landscape(directory:d,cruise:region)
+        // Reuse the tile's flood survey. The atlas and neighbouring tiles
+        // need only the cheaper demand model to agree on crossing points.
+        if let basins = terrain.hydrology {
+            let world = WorldGeography(seed:UInt32(d.seed))
+            let flooded = region.towns.contains { !basins.canSettle(region.origin+d.stops[$0].center,world:world) }
+            if flooded || (region.airport != nil && !basins.canSettle(region.metro.airport,world:world)) {
+                d = source
+                region = CruiseColumn(key,row:row,revision:revision,directory:&d,procedural:procedural,basins:basins)
+                terrain = Landscape(directory:d,cruise:region)
+            }
+        }
         let profiles = Dictionary(uniqueKeysWithValues:terrain.activeSites.map { site in
             let base = SettlementProfile.defaults(site,seed:region.seed)
             let population = region.populations[site.name] ?? base.population

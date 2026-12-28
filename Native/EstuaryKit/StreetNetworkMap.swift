@@ -444,7 +444,7 @@ struct StreetNetworkMap {
             }
             return conflict
         }
-        func connect(_ offer:Offer,_ route:Route,bridge:Bool,width:Double = 10) {
+        func connect(_ offer:Offer,_ route:Route,bridge:Bool,width:Double = 10,tees:[PassTee] = []) {
             let a = offer.a, b = offer.b
             groups.join(a.district,b.district)
             connectors += 1
@@ -514,8 +514,12 @@ struct StreetNetworkMap {
                 // A profile can have many short samples near a bridge.
                 // Measure paint clearance from the actual landing, not
                 // from each sample boundary.
-                let start = max(0,initial.paint-u.distance)
-                let finish = max(0,final.paint-(route.length-v.distance))
+                var start = max(0,initial.paint-u.distance)
+                var finish = max(0,final.paint-(route.length-v.distance))
+                for tee in tees {
+                    if tee.at<=u.distance { start = max(start,8-(u.distance-tee.at)) }
+                    if tee.at>=v.distance { finish = max(finish,8-(tee.at-v.distance)) }
+                }
                 func code(_ length:Double) -> Float {
                     if !local { return Float(length) }
                     return StreetMouths.Cut(negative:length,positive:length).packed()
@@ -769,7 +773,25 @@ struct StreetNetworkMap {
             }
             if let (f,path) = chosen {
                 let elevated = path.usesStructure || path.samples.contains { $0.level-$0.ground>2.7 }
-                connect(f,path,bridge:elevated)
+                let tees = Self.passAccess(path,district:f.a.district,planner:planner,nearby:{ p in
+                    let k = cell(p)
+                    var points = [Anchor]()
+                    for dx in -1...1 { for dz in -1...1 {
+                        for i in byCell[k &+ Cell(dx,dz)] ?? [] { points.append(anchors[i]) }
+                    } }
+                    return points
+                },obstructed:{ branch in
+                    let p = branch.a.p, key = Self.key(p)
+                    let arms = (obstacles[cell(p)] ?? []).filter {
+                        Self.key(edges[$0].a)==key || Self.key(edges[$0].b)==key
+                    }
+                    return arms.count>=4 || obstructed(branch)
+                },allowed:{ allowed($0) })
+                connect(f,path,bridge:elevated,tees:tees)
+                for tee in tees {
+                    tee.foundation(&kit)
+                    connect(tee.offer,tee.route,bridge:false)
+                }
                 if elevated { bridgeConnectors += 1 }
             }
         }
@@ -1072,7 +1094,7 @@ struct StreetNetworkMap {
     /// Only served, unsplit streets can change. Unserved length is invariant.
     mutating func adopt(_ plan:TurningCourt.Plan, graph:inout CitySurvey.Graph) -> TurningCourt.Frontages {
         detached.removeAll()
-        guard !plan.heads.isEmpty else { return .init() }
+        guard !plan.heads.isEmpty || !plan.removed.isEmpty else { return .init() }
         var changed = Set<Int>(), omit = Set<Int>()
         var segments = [CitySurvey.Graph.Segment]()
         var broad = Set<Int>(), promoted = Set<Int>()
@@ -1106,5 +1128,30 @@ struct StreetNetworkMap {
         graph = .init(segments:segments,occupied:graph.occupied,components:graph.components)
         turningCourts = plan.heads
         return .init(changed,graph,heads:plan.heads)
+    }
+
+    mutating func alignBridges(_ survey:CitySurvey, graph:inout CitySurvey.Graph, parks:Set<Int>,
+                               frontages:inout TurningCourt.Frontages,clear:(Point,Point)->Bool) -> [Int:Double] {
+        let changes = bridgeAlignments(survey,graph:graph,parks:parks,clear:clear)
+        guard !changes.isEmpty else { return [:] }
+        let retired = Set(changes.map { graph.segments[$0.segment].road })
+        var widths = [Int:Double]()
+        var lines = graph.segments
+        for e in changes {
+            let old = lines[e.segment], road = lines[e.collector].road
+            // Carry the collector width and markings through the final
+            // block to the avenue. Keep the original ID for lot access.
+            widths[e.approach] = max(widths[e.approach] ?? 0,survey.roads[road].width)
+            collectorApproaches.insert(e.approach)
+            let delta = simd_distance(e.landing,e.junction)-simd_distance(old.a,old.b)
+            metroMetres += delta
+            servedMetres += delta
+            edges[e.slot] = Edge(e.landing,e.junction,.metro)
+            lines[e.segment] = .init(a:e.landing,b:e.junction,road:road,component:old.component,footpath:false)
+            lines.append(.init(a:old.a,b:old.b,road:old.road,component:old.component,footpath:true))
+        }
+        graph = .init(segments:lines,occupied:graph.occupied,components:graph.components)
+        frontages.refresh(retired,graph:graph)
+        return widths
     }
 }
