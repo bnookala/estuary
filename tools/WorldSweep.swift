@@ -104,8 +104,50 @@ struct WorldSweep {
         var junctions = 0, connectors = 0, metrosWithPass = 0
         var served = 0.0, surveyed = 0.0
         var gradeSeparated = 0, crossTown = 0
+        var residentialCourts = 0, freightCourts = 0
         var inlandTiles = 0, waterTriangles = 0, piers = 0
         var urban = 0.0, wild = 0.0
+
+        /// Verify the published road graph independently of the planner's
+        /// district labels. One flood from all regional roads covers every
+        /// court, even on tiles with hundreds of thousands of street edges.
+        private mutating func checkCourts(_ roads: StreetNetworkMap) throws {
+            guard !roads.turningCourts.isEmpty else { return }
+            // Each endpoint heads a linked list of incident edges. Store
+            // both directions together to avoid an allocation per junction.
+            var first = [Point:Int](), next = [Int](), stack = [Point]()
+            first.reserveCapacity(roads.edges.count)
+            next.reserveCapacity(2 * roads.edges.count)
+            for edge in roads.edges {
+                next.append(first.updateValue(next.count, forKey: edge.a) ?? -1)
+                next.append(first.updateValue(next.count, forKey: edge.b) ?? -1)
+                if edge.kind == .regional { stack.append(edge.a) }
+            }
+            var heads = Set<Point>(), freight = 0
+            for court in roads.turningCourts {
+                let p = ApproachIndex.node(court.center)
+                guard heads.insert(p).inserted, let i = first[p],
+                      next[i] == -1, roads.edges[i / 2].kind == .metro else {
+                    throw Problem("Expected a unique turning court at a single metro endpoint at \(p)")
+                }
+                if court.industrial { freight += 1 }
+            }
+            while !heads.isEmpty, let p = stack.popLast() {
+                guard var i = first.removeValue(forKey: p) else { continue }
+                heads.remove(p)
+                while i >= 0 {
+                    let edge = roads.edges[i / 2]
+                    let q = i.isMultiple(of: 2) ? edge.b : edge.a
+                    if first[q] != nil { stack.append(q) }
+                    i = next[i]
+                }
+            }
+            if let p = roads.turningCourts.lazy.map({ ApproachIndex.node($0.center) }).first(where: heads.contains) {
+                throw Problem("\(heads.count) turning courts without a regional road connection, first at \(p)")
+            }
+            residentialCourts += roads.turningCourts.count - freight
+            freightCourts += freight
+        }
 
         mutating func record(_ tile: CruiseBake) throws {
             let d = tile.directory, c = tile.column
@@ -116,6 +158,7 @@ struct WorldSweep {
                   coast.urbanMetres >= 0, coast.wildMetres >= 0,
                   coast.piers == 0 || coast.urbanMetres > 0
             else { throw Problem("Missing or inconsistent street or shoreline survey") }
+            try checkCourts(roads)
             junctions += roads.regionalJunctions
             connectors += roads.connectors
             gradeSeparated += roads.bridgeConnectors
@@ -144,6 +187,7 @@ struct WorldSweep {
             return "junctions=\(junctions) connectors=\(connectors) metroTilesWithPass=\(metrosWithPass)" +
                 " servedMetres=\(Int(served)) metroMetres=\(Int(surveyed)) served=\(coverage)" +
                 " elevated=\(gradeSeparated) crossTown=\(crossTown)" +
+                " residentialCourts=\(residentialCourts) freightCourts=\(freightCourts)" +
                 " inlandTiles=\(inlandTiles) waterTriangles=\(waterTriangles)" +
                 " urbanShoreMetres=\(Int(urban)) wildShoreMetres=\(Int(wild)) piers=\(piers)"
         }

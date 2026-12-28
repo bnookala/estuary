@@ -144,8 +144,10 @@ struct AvenueSurvey {
             func other(_ e:Segment) -> Point { key(e.a)==k ? e.b:e.a }
             for i in indices {
                 let e = edits[i]!, q = other(e)
+                // Reserve room for an opposite approach when an avenue
+                // also receives a transverse street at this point.
                 guard simd_distance_squared(p,q)>64*64,
-                      abs(simd_dot(simd_normalize(q-p),h.axis))>0.84 else { continue }
+                      abs(simd_dot(simd_normalize(q-p),h.axis))>0.77 else { continue }
                 let side = Point(-h.axis.y,h.axis.x)
                 for j in indices where j != i && tees[j]==nil {
                     let branch = edits[j]!, arm = other(branch)-p

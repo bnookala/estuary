@@ -37,6 +37,11 @@ struct StreetNetworkMap {
     private(set) var servedMetres = 0.0
     private(set) var isValid = true
     private(set) var junctions = [Point]()
+    private(set) var turningCourts = [TurningCourt]()
+    private var detached = Set<Int>()
+    func reservedApproach(_ i:Int) -> Bool {
+        detached.contains(i) || arterialApproaches.contains(i) || collectorApproaches.contains(i)
+    }
 
     init(regional: [RoadEdge]) {
         for e in regional { append(e.a,e.b,.regional) }
@@ -447,6 +452,21 @@ struct StreetNetworkMap {
                 regionalJunctions += 1
                 junctions.append(b.p)
             }
+            func landing(_ p:Point,_ axis:Point) -> StreetMouths.Landing {
+                var result = StreetMouths.Landing()
+                let endpoint = Self.key(p)
+                for i in obstacles[cell(p)] ?? [] {
+                    let edge = edges[i], q: Point
+                    if Self.key(edge.a)==endpoint { q = edge.b }
+                    else if Self.key(edge.b)==endpoint { q = edge.a }
+                    else { continue }
+                    let w = i<frontages.count ? streetWidth(i):(connectorWidths[i] ?? 10)
+                    result.include(axis:axis,width:width,arm:.init(q-p,max(w,width)))
+                }
+                return result
+            }
+            let initial = landing(a.p,simd_normalize(route.samples[1].point-a.p))
+            let final = landing(b.p,simd_normalize(route.samples[route.samples.count-2].point-b.p))
             // Tight rail approaches have a much denser engineering profile
             // than other roads. Space supports in metres, not sample count.
             var lastPier = -Double.infinity
@@ -461,17 +481,25 @@ struct StreetNetworkMap {
                 reserve.reserve(mid,19)
                 if bridge && max(u.level-u.ground,v.level-v.ground)>1.15 {
                     let yaw = -atan2(delta.x,delta.y)
-                    let run = simd_length(delta)+0.13
+                    let length = simd_length(delta), axis = delta/length
                     let side = Point(cos(yaw),sin(yaw))
-                    let rise = v.level-u.level
-                    kit.add("block",mid,u.level-1.1,yaw,width+3.6,1,run,0x9c9589,6,rise:rise)
-                    // Raised pedestrian walks, with continuous parapets
-                    // outside them. Keep the rail and river spans clear.
+                    let grade = (v.level-u.level)/length
+                    // Keep the centre of the deck structurally continuous.
+                    // The raised walk and parapet must not extend into a
+                    // crossing, even when the first sample is already high.
+                    kit.add("block",mid,u.level-1.1-grade*0.065,yaw,width,1,length+0.13,0x9c9589,6,
+                            rise:grade*(length+0.13))
                     for sign in [-1.0,1.0] {
-                        kit.add("block",mid+side*(sign*(width/2+0.85)),u.level-0.11,yaw,
-                                1.7,0.29,run,0xd4cabc,6,rise:rise)
-                        kit.add("block",mid+side*(sign*(width/2+1.66)),u.level+0.12,yaw,
-                                0.23,1.04,run,0x98978f,6,rise:rise)
+                        let lo = max(0,initial.setback(sign)-u.distance)
+                        let hi = min(length,route.length-final.setback(-sign)-u.distance)
+                        if hi-lo<0.01 { continue }
+                        let point = u.point+axis*((lo+hi)/2)
+                        let height = u.level+grade*(lo-0.065)
+                        let run = hi-lo+0.13
+                        kit.add("block",point+side*(sign*(width/2+0.85)),height-1.1,yaw,
+                                1.7,1.28,run,0xd4cabc,6,rise:grade*run)
+                        kit.add("block",point+side*(sign*(width/2+1.66)),height+0.12,yaw,
+                                0.23,1.04,run,0x98978f,6,rise:grade*run)
                     }
                     if u.distance-lastPier>=17 && !u.water && !v.water && !u.creek && !v.creek &&
                         railDeck?(u.point)==nil && u.level-u.ground>2.1 &&
@@ -486,8 +514,8 @@ struct StreetNetworkMap {
                 // A profile can have many short samples near a bridge.
                 // Measure paint clearance from the actual landing, not
                 // from each sample boundary.
-                let start = max(0,8-u.distance)
-                let finish = max(0,8-(route.length-v.distance))
+                let start = max(0,initial.paint-u.distance)
+                let finish = max(0,final.paint-(route.length-v.distance))
                 func code(_ length:Double) -> Float {
                     if !local { return Float(length) }
                     return StreetMouths.Cut(negative:length,positive:length).packed()
@@ -731,6 +759,13 @@ struct StreetNetworkMap {
                     if !crossing { chosen = (f,path) }
                 }
                 if tested.count>=4 { break }
+            }
+            // Reserve the multi-source search for large isolated districts
+            // where both direct profiles and the usual detours failed.
+            if chosen == nil, let demand = remaining[id], demand > 300000, options.count>=2 {
+                chosen = Self.mountainPass(from:rim,to:through,district:id,budget:min(28000,demand*0.045),
+                                           map:map,planner:planner,blocked:blocked,obstructed:obstructed,
+                                           allowed:{ allowed($0) })
             }
             if let (f,path) = chosen {
                 let elevated = path.usesStructure || path.samples.contains { $0.level-$0.ground>2.7 }
@@ -1016,6 +1051,9 @@ struct StreetNetworkMap {
                 servedMetres += length
             }
         }
+        if servedComponents<districts.count {
+            for i in components.indices where groups.root(components[i]) != -1 { detached.insert(i) }
+        }
         // A detached settlement is allowed where no safe crossing exists.
         // Verify the welds themselves instead of requiring a road over water.
         var incidence = [Key:UInt8]()
@@ -1028,5 +1066,45 @@ struct StreetNetworkMap {
             }
         }
         isValid = shared.allSatisfy { incidence[$0]==3 }
+    }
+
+    /// Apply the same edits to the parcel survey and the measured network.
+    /// Only served, unsplit streets can change. Unserved length is invariant.
+    mutating func adopt(_ plan:TurningCourt.Plan, graph:inout CitySurvey.Graph) -> TurningCourt.Frontages {
+        detached.removeAll()
+        guard !plan.heads.isEmpty else { return .init() }
+        var changed = Set<Int>(), omit = Set<Int>()
+        var segments = [CitySurvey.Graph.Segment]()
+        var broad = Set<Int>(), promoted = Set<Int>()
+        segments.reserveCapacity(graph.segments.count-plan.removed.count)
+        for (i,old) in graph.segments.enumerated() {
+            let drop = plan.removed.contains(i)
+            let next = plan.replacements[i] ?? old
+            if drop || plan.replacements[i] != nil {
+                let slot = plan.slots[i]
+                let reduction = simd_distance(old.a,old.b)-(drop ? 0:simd_distance(next.a,next.b))
+                metroMetres -= reduction
+                servedMetres -= reduction
+                changed.insert(old.road)
+                if drop { omit.insert(slot); continue }
+                edges[slot] = Edge(next.a,next.b,.metro)
+            }
+            if arterialApproaches.contains(i) { broad.insert(segments.count) }
+            if collectorApproaches.contains(i) { promoted.insert(segments.count) }
+            segments.append(next)
+        }
+        arterialApproaches = broad
+        collectorApproaches = promoted
+        var widths = [Int:Double](), count = 0
+        for i in edges.indices where !omit.contains(i) {
+            if let w = connectorWidths[i] { widths[count] = w }
+            if i != count { edges[count] = edges[i] }
+            count += 1
+        }
+        edges.removeLast(omit.count)
+        connectorWidths = widths
+        graph = .init(segments:segments,occupied:graph.occupied,components:graph.components)
+        turningCourts = plan.heads
+        return .init(changed,graph,heads:plan.heads)
     }
 }

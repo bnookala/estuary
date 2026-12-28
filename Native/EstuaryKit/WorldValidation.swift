@@ -273,7 +273,7 @@ struct WorldValidation {
                 if !building && batch.mesh != "surface" && batch.mesh != "block" { continue }
                 for k in stride(from:0,to:batch.count*16,by:16) {
                     let kind = f[k+7]
-                    if kind==5 || kind==7 || (28...33).contains(kind) || kind==42 || kind==43 {
+                    if kind==5 || kind==7 || (28...33).contains(kind) || kind==42 || kind==43 || kind==59 || kind==60 {
                         // UrbanFabric extends the surface by 65 cm at each
                         // end to hide raster cracks at intersections.
                         let run = Double(f[k+6])-(kind==42 || kind==43 ? 1.3:0)

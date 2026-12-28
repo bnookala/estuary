@@ -88,3 +88,47 @@ extension CitySurvey.Graph {
         return Self(segments:copy,occupied:occupied,components:components)
     }
 }
+
+extension ApproachIndex {
+    /// Three overlapping tees on a collector. Bring the two opposing arms
+    /// into one crossing, then feed the fifth arm into a side street.
+    struct Cluster {
+        let tee:Point
+        let stubs:[Arm]
+        let branch, receiver:Int
+        let outer:[Arm]
+    }
+
+    func cluster(_ center:Point,first:Int) -> Cluster? {
+        guard let arms = streets[center], arms.count==3 else { return nil }
+        let short = arms.filter { simd_distance($0.point,center)<12 }
+        guard short.count==2, short[0].index==first,
+              let branch = arms.first(where:{ simd_distance($0.point,center)>65 && $0.width<9.5 }) else { return nil }
+        let axis = simd_normalize(short[0].point-center)
+        let direction = simd_normalize(branch.point-center)
+        guard simd_dot(axis,simd_normalize(short[1].point-center)) < -0.995,
+              abs(simd_dot(direction,axis))>0.72 else { return nil }
+        var through = [Arm](), sides = [Arm]()
+        for stub in short {
+            guard let ends = streets[stub.point], ends.count==3 else { return nil }
+            let along = simd_normalize(stub.point-center)
+            for e in ends where e.index != stub.index {
+                let v = e.point-center
+                guard simd_length_squared(v)>55*55 else { return nil }
+                let dot = simd_dot(along,simd_normalize(v))
+                if dot>0.98 { through.append(e) }
+                else if abs(dot)<0.65 { sides.append(e) }
+                else { return nil }
+            }
+        }
+        guard through.count==2,sides.count==2,
+              simd_dot(simd_normalize(sides[0].point-center),simd_normalize(sides[1].point-center)) < -0.78 else { return nil }
+        let side = Point(-axis.y,axis.x)
+        guard let receiver = sides.first(where:{ simd_dot($0.point-center,side)*simd_dot(direction,side)>0 }) else { return nil }
+        let u = simd_normalize(receiver.point-center)
+        let tee = center+u*min(38,simd_distance(receiver.point,center)*0.4)
+        guard abs(simd_dot(simd_normalize(branch.point-tee),u))<0.58 else { return nil }
+        return Cluster(tee:tee,stubs:short,
+                       branch:branch.index,receiver:receiver.index,outer:through+sides+[branch])
+    }
+}

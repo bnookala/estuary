@@ -46,6 +46,18 @@ final class AvenueSurveyTests: XCTestCase {
         }
     }
 
+    func testObliqueLandingKeepsTheAvenueOpenForAFutureCrossing() {
+        let p = Point(10,0)
+        let graph = Graph(segments:[
+            edge(p,Point(150,0),0),edge(p,Point(48,65),1)
+        ],occupied:[],components:[])
+        var reserve = Clearing()
+        let result = avenue().adopt(graph,ground:{ _ in 5 },clear:{ _,_ in true },reserve:&reserve)
+        let ends = result.segments.flatMap { [$0.a,$0.b] }
+        XCTAssertEqual(ends.filter { simd_length($0)<0.01 }.count,1)
+        XCTAssertEqual(ends.filter { simd_distance($0,Point(34,0))<0.01 }.count,3)
+    }
+
     func testShallowBranchEntersSideStreetRatherThanFiveWayJunction() {
         let p = Point(13,0)
         let graph = Graph(segments:[

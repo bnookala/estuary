@@ -24,6 +24,12 @@
     "tags": ["Clear hierarchy", "Joined streets", "Near misses", "Unexplained dead ends", "Parallel waves"]
   },
   {
+    "id": "access",
+    "name": "Local street endings",
+    "question": "Does the street serve the homes or businesses along it, and is there enough room to turn around?",
+    "tags": ["Homes served", "Freight access", "Room to turn", "Unnecessary loop", "Empty dead end", "Too much pavement"]
+  },
+  {
     "id": "crossings",
     "name": "Bridges and grades",
     "question": "Do the approaches climb gradually and leave room for traffic beneath the deck?",

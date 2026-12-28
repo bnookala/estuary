@@ -71,14 +71,26 @@ float3 lightSpace(float3 p,constant Camera& cam) {
     float3 q=(p-cam.shadow.xyz)/cam.shadow.w;
     return float3(dot(q,r),dot(q,u),.5-.125*dot(q,sun));
 }
+// Taper both geometry and its shadow toward the narrower cross-section.
+// Keep the same crossfall on the shorter edge of the trapezoid.
+Instance streetProfile(Instance obj,float z) {
+    if(obj.size.w==42. || obj.size.w==43.) {
+        float2 taper=float2((uint2(obj.skew.xy)>>17u)&15u)*.25;
+        float width=obj.size.x-2.*mix(taper.x,taper.y,z+.5);
+        obj.skew.w*=width/obj.size.x;
+        obj.size.x=width;
+    }
+    return obj;
+}
 vertex float4 sunVS(uint id [[vertex_id]],uint inst [[instance_id]],device const Vertex* verts [[buffer(0)]],
                     device const Instance* items [[buffer(1)]],constant Camera& cam [[buffer(2)]]) {
-    return float4(lightSpace(cityPlace(verts[id].point,items[inst],cam),cam),1);
+    float3 point=verts[id].point;
+    return float4(lightSpace(cityPlace(point,streetProfile(items[inst],point.z),cam),cam),1);
 }
 vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device const Vertex* verts [[buffer(0)]],
                        device const Instance* items [[buffer(1)]],constant Camera& cam [[buffer(2)]]) {
-    Instance obj=items[inst];
     Vertex v=verts[id];
+    Instance obj=streetProfile(items[inst],v.point.z);
     Varying o;
     o.size=obj.size.xyz;
     o.local=float3(v.point)*o.size;
@@ -484,18 +496,39 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         c*=(1.+.16*coarse+.09*grain+.083*furrow*(1.-smoothstep(420.,1780.,dist)))*mix(.72,1.,smoothstep(.5,3.,edge));
     } else if(k==35) {
         if(abs(fract(v.local.x/3.1)-.5)<.018 && abs(v.local.z)>1.)c=float3(.87);
+    } else if(k==59 || k==60) {
+        // The approach runs in from -Z. Open just its throat in the
+        // continuous outer curb. Freight yards get a wider turning T.
+        float2 xy=v.local.xz;
+        float edge=v.size.x*.5-length(xy);
+        if(k==60) {
+            float2 q=abs(xy)-.5*v.size.xz+4.;
+            edge=4.-(length(max(q,0.))+min(max(q.x,q.y),0.));
+        }
+        if(edge<0.) discard_fragment();
+        float mouth=xy.y<0. ? smoothstep(v.size.y-.3,v.size.y+.45,abs(xy.x)) : 1.;
+        float curb=mouth*(1.-smoothstep(1.5,1.8,edge));
+        float seams=k==59 ? atan2(xy.y,xy.x)*13. : (xy.x+xy.y)*.4;
+        c=mix(c,float3(.62,.59,.54)-.055*smoothstep(.91,.99,fract(seams)),curb)+.042*grain;
+        if(k==60 && edge>2.) {
+            float2 slab=abs(fract(xy/5.)-.5);
+            c+=.035-.046*smoothstep(.46,.5,max(slab.x,slab.y));
+        }
     } else if(k==58) {
         float r=length(v.local.xz);
         if(r>v.size.x*.5 || v.local.z<r*v.size.y-.12) discard_fragment();
         float curb=1.-smoothstep(1.67,1.94,v.size.x*.5-r);
-        c=mix(float3(.31,.33,.34),float3(.61,.588,.54),curb)+.042*grain;
+        // Continue the same world-space resurfacing across the outer arc.
+        float repairs=smoothstep(.48,.64,noise2(p.xz/18.));
+        c=mix(float3(.31,.33,.34),float3(.61,.588,.54),curb)+.042*grain-.043*repairs;
+        if(curb>.5)c=hardscape(v.local.xz,c,length(fwidth(v.local.xz)));
     } else if(k==42 || k==43) {
-        float edge=v.size.x*.5-abs(v.local.x);
-        float curb=1.-smoothstep(1.67,1.94,edge);
         // StreetMouths packs one pair of side-specific setbacks per end.
         // Ignore the 65 cm overlap used to seal successive terrain samples.
         uint2 code=uint2(round(float2(v.local.y,v.size.y)));
         float2 along=v.size.z*.5-.65+float2(v.local.z,-v.local.z);
+        float edge=v.size.x*.5-abs(v.local.x);
+        float curb=1.-smoothstep(1.67,1.94,edge);
         float2 neg=float2(code&255u)*.125, pos=float2((code>>8u)&255u)*.125;
         float2 cut=v.local.x>0. ? pos:neg;
         float2 endGap=select(float2(100.),along-cut,cut>0.);
@@ -506,6 +539,8 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         curb*=1.-smoothstep(radius-.14,radius+.14,length(q));
         float2 stop=select(float2(100.),along-max(pos,neg),code!=0u);
         float through=smoothstep(.5,3.4,min(stop.x,stop.y));
+        float2 median=select(stop,float2(100.),(code&2097152u)!=0u);
+        float stripe=smoothstep(.5,3.4,min(median.x,median.y));
         c=mix(float3(.31,.33,.34),c,through);
         float joint=smoothstep(.93,.995,fract(v.local.z/3.12));
         float center=(k==43 && abs(v.local.x)<.165) ? 1.:0.;
@@ -513,12 +548,12 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         c=mix(c,float3(.61,.588,.54)-.054*joint,curb);
         float repairs=smoothstep(.48,.64,noise2(p.xz/18.));
         float worn=cos(v.local.x*2.15)*(1.-curb)*paintFade;
-        c=mix(c,float3(.90,.795,.44),center*paintFade)+.042*grain+.025*worn-.043*repairs;
+        c=mix(c,float3(.90,.795,.44),center*stripe*(1.-smoothstep(650.,1640.,dist)))+.042*grain+.025*worn-.043*repairs;
         // Four-lane streets carry the bridge lane pattern inland.
         if(k==43 && v.size.x>=17.1 && abs(abs(v.local.x)-3.5)<.11 && fract(v.local.z/10.)<.39)
             c=mix(c,float3(.94),paintFade);
-        bool bar=(code.x>=65536u && v.local.x<-.18 && abs(stop.x-2.3)<.24) ||
-                 (code.y>=65536u && v.local.x>.18 && abs(stop.y-2.3)<.24);
+        bool bar=((code.x&65536u)!=0u && v.local.x<-.18 && abs(stop.x-2.3)<.24) ||
+                 ((code.y&65536u)!=0u && v.local.x>.18 && abs(stop.y-2.3)<.24);
         if(bar && edge>2.1)c=mix(c,float3(.86,.85,.78),1.-smoothstep(430.,980.,dist));
         if(curb>.5) c=hardscape(v.local.xz,c,length(fwidth(v.local.xz)));
     } else if(k>=28 && k<=33) {
@@ -529,7 +564,10 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         if(k==30 || k==31) {
             float2 ends=float2(v.local.y,v.size.y);
             float2 gap=v.size.z*.5+float2(v.local.z,-v.local.z)-ends;
-            if(any((ends>0.) & (gap<0.)))fade=0.;
+            gap=select(float2(100.),gap,ends>0.);
+            float blend=smoothstep(-.4,1.,min(gap.x,gap.y));
+            fade*=blend;
+            c=mix(float3(.31,.33,.34)+.042*grain-.043*smoothstep(.48,.64,noise2(p.xz/18.)),c,blend);
         }
         if(k==28) c*=1.+.24*grain-.15*smoothstep(.5,.9,x)*(1.-smoothstep(1.,1.6,x));
         if(k>=30 && abs(x-edge+.46)<.105)c=mix(c,float3(.91,.9,.84),fade);

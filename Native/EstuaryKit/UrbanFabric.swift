@@ -183,6 +183,7 @@ enum UrbanFabric {
             }
             return true
         }
+        var courtFrontages = TurningCourt.Frontages()
         var banks = StreetNetworkMap.BankSurvey()
         graph = boulevards.adopt(graph,ground:height,clear:validAdjustment,reserve:&avenue)
         if tile.procedural {
@@ -218,7 +219,24 @@ enum UrbanFabric {
                 })
                 d.regionalRail = regional
             }
+            let edits = TurningCourt.plan(survey,graph,d.streetNetwork!,ground:height,blocked:{ p in
+                reserved(p) || map.isWet(p) || avenue.contains(p) || track(p) || regional.facilities.contains(p)
+            })
+            courtFrontages = d.streetNetwork!.adopt(edits,graph:&graph)
             streets = avenue
+        }
+        let courts = d.streetNetwork?.turningCourts ?? []
+        var courtEnds = [Point:TurningCourt](), courtGround = Clearing()
+        for court in courts {
+            let p = court.center, r = court.radius, u = court.axis
+            let side = Point(u.y,-u.x)
+            let depth = court.depth
+            let rise = simd_dot(court.grade,u)*depth, bank = simd_dot(court.grade,side)*r*2
+            courtEnds[ApproachIndex.node(p)] = court
+            courtGround.reserve(p,r)
+            streets.reserve(p,r+2)
+            add(0,p,height(p)+0.29-rise/2,-atan2(u.x,u.y),2*r,court.streetWidth/2,depth,
+                court.industrial ? 60:59,0x535758,rise,bank)
         }
         // In the metropolis the local street graph is only available now.
         // Bridge the remaining gap from a concourse or loading lane to a
@@ -300,7 +318,7 @@ enum UrbanFabric {
             }
             let access = edges.contains { $0.margin>=9 }
             guard let park = PublicSpace.fit(edges,center:p,seed:b.seed,jobs:f.jobs,density:f.density,
-                ground:height,blocked:{ reserved($0) || avenue.contains($0) || track($0) }) else { continue }
+                ground:height,blocked:{ reserved($0) || avenue.contains($0) || courtGround.contains($0) || track($0) }) else { continue }
             let space = min(1,park.width*park.depth/10000)
             let score = Double(planKey(Point(8,6),b.seed))/4294967296
                 + (access ? 0.21:0) + 0.27*space + 0.20*f.density
@@ -308,8 +326,11 @@ enum UrbanFabric {
             sites[index] = park
         }
         let selected = PublicSpace.winners(candidates)
-        let widths = graph.segments.enumerated().map { i,e in
-            e.footpath ? 2.7:max(arterials.contains(i) ? 12.6:0,approaches.contains(i) ? 10:0,survey.roads[e.road].width)
+        let widths = graph.segments.enumerated().map { i,e -> Double in
+            if !courtEnds.isEmpty, let head = courtEnds[ApproachIndex.node(e.a)] ?? courtEnds[ApproachIndex.node(e.b)] {
+                return head.streetWidth
+            }
+            return e.footpath ? 2.7:max(arterials.contains(i) ? 12.6:0,approaches.contains(i) ? 10:0,survey.roads[e.road].width)
         }
         let mouths = StreetMouths(graph,widths:widths,network:d.streetNetwork)
         mouths.corners(graph) { arc in
@@ -331,8 +352,18 @@ enum UrbanFabric {
                 a += axis*start
                 b -= axis*end
             }
-            let start = mouths.cut(a,toward:b,width:width)
-            let finish = mouths.cut(b,toward:a,width:width,atEnd:true)
+            var start = mouths.cut(a,toward:b,width:width)
+            var finish = mouths.cut(b,toward:a,width:width,atEnd:true)
+            if !courtEnds.isEmpty {
+                if let head = courtEnds[ApproachIndex.node(a)] {
+                    let r = head.depth*0.5-1.75
+                    start = .init(negative:r,positive:r)
+                }
+                if let head = courtEnds[ApproachIndex.node(b)] {
+                    let r = head.depth*0.5-1.75
+                    finish = .init(negative:r,positive:r)
+                }
+            }
             let run = simd_distance(a,b)
             if !rail.lines.isEmpty {
                 let count = max(1,Int(ceil(run/11)))
@@ -373,6 +404,20 @@ enum UrbanFabric {
         let edgeSurvey = tile.procedural ? DistrictEdge(survey,graph):nil
         let outskirts = edgeSurvey?.frontages.keys.sorted() ?? []
         var buildings = 0
+        var paving = PavementSetbacks()
+        if let network = d.streetNetwork, tile.procedural {
+            for (i,e) in graph.segments.enumerated() {
+                let walk = e.footpath ? 0:(widths[i]>10 ? 2.3:1.65)
+                paving.street(e.a,e.b,halfWidth:widths[i]/2+walk)
+            }
+            for e in roads {
+                paving.street(e.a,e.b,halfWidth:e.form.width/2+2.25)
+            }
+            for (i,e) in network.edges.enumerated() where e.kind == .connector || e.kind == .stationDrive {
+                paving.street(e.a,e.b,halfWidth:(network.connectorWidths[i] ?? 7.3)/2+2)
+            }
+            for court in courts { paving.court(court) }
+        }
         for blockIndex in graph.occupied + outskirts {
             if selected.contains(blockIndex), let park = sites[blockIndex] {
                 if owns(park.center) {
@@ -455,7 +500,9 @@ enum UrbanFabric {
                 let streetLine = edge.a+normal*inset
                 // Intersect the frontage with each of the other setbacks.
                 // A diagonal corner takes real land out of the adjacent lots.
-                var lo = remnant?.lo ?? 0, hi = remnant?.hi ?? edge.length
+                var (lo,hi) = courtFrontages.range(poly[side].incoming,from:edge.a,along:axis,
+                                                  lo:remnant?.lo ?? 0,hi:remnant?.hi ?? edge.length)
+                if hi-lo<6 { continue }
                 for wall in edges {
                     let k = simd_dot(axis,wall.inward)
                     let distance = wall.margin-simd_dot(streetLine-wall.a,wall.inward)
@@ -468,7 +515,12 @@ enum UrbanFabric {
                     rng.state = grant.id
                     let midpoint = lo+(grant.lo+grant.hi)*0.5
                     let live = min(1,0.32+grain*1.22)*(1-fringe*(0.35+0.29*vintage))
-                    guard random()<live else {
+                    // A dedicated spur is evidence of occupied lots, even
+                    // in an otherwise sparse subdivision. Let vacancies fall
+                    // towards the through road before emptying the last row.
+                    let service = courtFrontages.access(poly[side].incoming,at:edge.a+axis*midpoint)
+                    let occupancy = service == nil ? live:max(live,industry ? 0.92:0.85)
+                    guard random()<occupancy else {
                         // Some titles remain as orchards and wooded gardens.
                         // Use only the interior of this grant, away from rails,
                         // new connectors and neighbouring street corners.
@@ -492,7 +544,7 @@ enum UrbanFabric {
                     let slot = grant.span
                     let tight = terrace || shop || replacement
                     let share = tight ? 0.9+0.09*random():0.61+0.24*random()
-                    let wide = min(slot*share,tower ? 48:industry ? 69:replacement ? 52:shop ? 39:23)
+                    var wide = min(slot*share,tower ? 48:industry ? 69:replacement ? 52:shop ? 39:23)
                     let start = streetLine+axis*midpoint
                     let setback = tight ? random()*0.62:random()*2.2
                     var depth = depthLimit-inset
@@ -506,9 +558,22 @@ enum UrbanFabric {
                     depth -= setback
                     if depth<8 || wide<6 { continue }
                     let maxDepth = industry ? 55.0:shop || replacement ? 40:terrace ? 23:21
-                    let deep = min(depth*(tight ? 0.79+random()*0.19:0.64+random()*0.24),maxDepth)
-                    let foot = start+normal*(deep/2+setback)
-                    if !owns(foot) || reserved(foot) || avenue.contains(foot) { continue }
+                    var deep = min(depth*(tight ? 0.79+random()*0.19:0.64+random()*0.24),maxDepth)
+                    var foot = start+normal*(deep/2+setback)
+                    if !owns(foot) { continue }
+                    let originalDepth = deep
+                    if tile.procedural {
+                        guard let pad = paving.fit(.init(center:foot,width:wide,depth:deep),along:axis,
+                                                   lotDepth:remnant == nil ? depth:deep),
+                              owns(pad.center) else { continue }
+                        // Charge the retreat to this grant's remaining garden
+                        // before considering a rear service yard or tree.
+                        depth -= max(0,simd_dot(pad.center-foot,normal)+(deep-pad.depth)*0.5)
+                        foot = pad.center
+                        wide = pad.width
+                        deep = pad.depth
+                    }
+                    if reserved(foot) || avenue.contains(foot) { continue }
                     let dx = axis*wide/2, dz = normal*deep/2
                     if remnant != nil {
                         // Only the face along the surviving curb has access.
@@ -610,6 +675,27 @@ enum UrbanFabric {
                         add(tower || h>44 ? 4:gable ? 3:1,foot,low-0.23,angle,wide,h+high-low+0.23,deep,material,paint)
                     }
                     buildings += 1
+                    if let street = service {
+                        let freight = street.head.industrial && industry
+                        let apron = min(wide*0.68,freight ? 9.5:3.3)
+                        let sign = (grant.id & 1)==0 ? 1.0:-1.0
+                        let door = foot-dz+axis*((wide-apron)*0.32*sign)
+                        if let gap = street.driveway(from:door,inward:normal) {
+                            let curb = door-normal*gap, rise = height(door)-height(curb)
+                            let mid = (curb+door)/2, side = axis*apron/2
+                            let bank = height(mid+side)-height(mid-side)
+                            if abs(rise)<=0.07*gap && abs(bank)<=0.07*apron &&
+                               !track(mid) && !map.isWet(mid) && !avenue.contains(mid) {
+                                add(0,mid,height(curb)+0.16,angle,apron,1,gap+0.24,6,
+                                    freight ? 0x95948f:0xb2ab9c,rise,bank)
+                                let tree = foot-dz-axis*(wide*sign*0.29)-normal*min(4,gap/2)
+                                if !freight && gap>6 && wide>13 && grant.id%3 != 0 &&
+                                   !reserved(tree) && !track(tree) && !map.isWet(tree) {
+                                    add(2,tree,height(tree)-0.22,angle,5.1,6+Double(grant.id%4),5.1,9,0x546d3b)
+                                }
+                            }
+                        }
+                    }
                     if replacement && !tower && h>10 && h+1.8<ceiling {
                         // Express the former narrow titles in the
                         // separate workshop roofs of a joined lot.
@@ -635,7 +721,7 @@ enum UrbanFabric {
                             add(4,foot,high+h-0.1,angle,wide*0.38,4,deep*0.47,6,trim)
                         }
                     }
-                    if (industry || shop) && depth-deep>8 && wide>12 {
+                    if (industry || shop) && deep==originalDepth && depth-deep>8 && wide>12 {
                         let space = min(13,depth-deep-1)
                         let court = foot+normal*(deep+space)/2
                         let slope = height(court+normal*space/2)-height(court-normal*space/2)

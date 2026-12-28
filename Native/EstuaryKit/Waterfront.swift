@@ -134,7 +134,7 @@ enum Waterfront {
                         if [1,2,12,13,19,40,41].contains(kind) {
                             homes[c,default:0] += 1
                             occupied.reserve(p,hypot(width,depth)/2+2)
-                        } else if kind == 42 || kind == 43 {
+                        } else if kind == 42 || kind == 43 || kind == 59 || kind == 60 {
                             paths[c,default:[]].append(p)
                             occupied.reserve(p,max(width,depth)/2)
                         }

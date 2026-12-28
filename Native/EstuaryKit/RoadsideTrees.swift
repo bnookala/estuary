@@ -55,7 +55,7 @@ enum RoadsideTrees {
                     // Allow a crown over the sidewalk, never over a lane.
                     let inset: Float
                     if g.mesh=="surface" {
-                        if kind==42 || kind==43 { inset = 1.65 }
+                        if kind==42 || kind==43 || kind==59 || kind==60 { inset = 1.65 }
                         else if kind==5 || kind==7 || (28...33).contains(kind) { inset = 0 }
                         else { continue }
                     } else {

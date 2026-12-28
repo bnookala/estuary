@@ -139,12 +139,14 @@ extension CitySurvey.Graph {
             }
         }
         func interior(_ p:Point) -> Bool { max(abs(p.x),abs(p.y))<CruiseColumn.width/2-240 }
-        func fits(_ a:Point,_ b:Point, skipping:Int = -1,_ second:Int = -1,_ third:Int = -1) -> Bool {
+        func fits(_ a:Point,_ b:Point, skipping:Int = -1,_ second:Int = -1,_ third:Int = -1,
+                  replacing:Set<Int> = []) -> Bool {
             guard interior(a),interior(b),clear(a,b) else { return false }
             var ok = true
             cells(a,b,margin:14) { cell in
                 guard ok, let nearby = bins[cell] else { return }
                 for i in nearby where i != skipping && i != second && i != third && !removed.contains(i) {
+                    if !replacing.isEmpty && replacing.contains(i) { continue }
                     let e = lines[i]
                     if e.footpath && (simd_distance_squared(a,e.a)<0.0004 || simd_distance_squared(a,e.b)<0.0004 ||
                         simd_distance_squared(b,e.a)<0.0004 || simd_distance_squared(b,e.b)<0.0004) { continue }
@@ -208,7 +210,12 @@ extension CitySurvey.Graph {
                         for point in [lines[j].a,lines[j].b] {
                             let q = ApproachIndex.node(point), gap = simd_distance(p,q)
                             guard gap>18, gap<best, !linked.contains(q), !moved.contains(q) || local,
-                                  let arms = index.streets[q], arms.count==2,
+                                  let arms = index.streets[q],
+                                  // An avenue with one collector arm and a tee just
+                                  // behind its curb still accepts a facing collector.
+                                  arms.count==2 || (!local && arms.count==1 &&
+                                      simd_distance(arms[0].point,q)<42 &&
+                                      index.streets[arms[0].point]?.count==3 && reserve.contains(q)),
                                   simd_dot(simd_normalize(p-a),simd_normalize(q-p))>0.66,
                                   arms.contains(where:{ (!local || $0.width>=9.5) &&
                                       simd_dot(simd_normalize($0.point-q),simd_normalize(q-(local ? p:a)))>0.84 }),
@@ -232,6 +239,88 @@ extension CitySurvey.Graph {
             }
         }
         moved.formUnion(linked)
+        // Revisit the entire cluster as a unit. Check the new geometry
+        // against every unaffected street and retain the old node on failure.
+        for (i,e) in graph.segments.enumerated() where !e.footpath && simd_distance_squared(e.a,e.b)<12*12 {
+            for point in [e.a,e.b] {
+                let p = ApproachIndex.node(point)
+                guard let c = index.cluster(p,first:i) else { continue }
+                let affected = [p]+c.stubs.map(\.point)+c.outer.map(\.point)
+                guard moved.isDisjoint(with:affected),
+                      walkEnds.isDisjoint(with:c.stubs.map(\.point)) else { continue }
+                var replacements = [Segment]()
+                for a in c.outer {
+                    let line = lines[a.index]
+                    let q = (a.index==c.receiver || a.index==c.branch) ? c.tee:p
+                    let start = ApproachIndex.node(line.a)==a.point
+                    replacements.append(Segment(a:start ? line.a:q,b:start ? q:line.b,
+                                                road:line.road,component:line.component,footpath:false))
+                }
+                let side = lines[c.receiver]
+                replacements.append(Segment(a:p,b:c.tee,road:side.road,component:side.component,footpath:false))
+                let slots = c.outer.map(\.index)+[i]
+                let obsolete = c.stubs[1].index
+                let replacing = Set(slots+[obsolete])
+                guard replacements.enumerated().allSatisfy({ k,line in
+                    fits(line.a,line.b,replacing:replacing) && !replacements.prefix(k).contains {
+                        StreetNetworkMap.conflicts(line.a,line.b,with:.init($0.a,$0.b,.metro),clearance:14)
+                    }
+                }) else { continue }
+                removed.insert(obsolete)
+                for (k,new) in zip(slots,replacements) {
+                    lines[k] = new
+                    record(k)
+                }
+                moved.formUnion(affected)
+            }
+        }
+        // A subdivision meeting a diagonal street can put its first tee
+        // inside the through lanes. Take the minor street out along the
+        // cross street before letting it turn back to the original bearing.
+        // Every old destination survives, including both ends of the spine.
+        func turnOut(_ p:Point,_ q:Point,_ i:Int) -> Bool {
+            guard !walkEnds.contains(q), let trunk = index.streets[p],
+                  let sides = index.streets[q], trunk.count==3, sides.count==3 else { return false }
+            let spine = trunk.filter { $0.index != i }
+            let branch = sides.filter { $0.index != i }
+            guard spine.count==2,branch.count==2,branch.allSatisfy({ arm in
+                arm.width<9.5 && !moved.contains(arm.point) && simd_distance(arm.point,q)>63
+            }) else { return false }
+            let axis = simd_normalize(spine[0].point-p)
+            let peel = simd_normalize(q-p)
+            guard simd_dot(axis,simd_normalize(spine[1].point-p)) < -0.97,
+                  abs(simd_dot(peel,axis))>0.82 else { return false }
+            for j in 0...1 {
+                let local = branch[j], street = branch[1-j]
+                let outward = simd_normalize(street.point-p)
+                guard simd_dot(simd_normalize(local.point-q),peel)>0.95,
+                      abs(simd_dot(axis,outward))<0.57 else { continue }
+                let offset = min(32,0.34*simd_distance(street.point,p))
+                let t = p+outward*offset
+                let heading = simd_normalize(local.point-t)
+                guard abs(simd_dot(outward,heading))<0.58,
+                      simd_dot(heading,simd_normalize(local.point-q))>0.90,
+                      fits(p,t,skipping:i,street.index,local.index),
+                      fits(t,street.point,skipping:i,street.index,local.index),
+                      fits(t,local.point,skipping:i,street.index,local.index) else { continue }
+                for k in [i,street.index,local.index] {
+                    let old = lines[k]
+                    lines[k] = Segment(a:ApproachIndex.node(old.a)==q ? t:old.a,
+                                       b:ApproachIndex.node(old.b)==q ? t:old.b,
+                                       road:k==i ? lines[street.index].road:old.road,
+                                       component:old.component,footpath:false)
+                    record(k)
+                }
+                moved.formUnion([p,q,local.point,street.point])
+                return true
+            }
+            return false
+        }
+        for (i,e) in graph.segments.enumerated() where !e.footpath && simd_distance_squared(e.a,e.b)<18*18 {
+            let a = ApproachIndex.node(e.a), b = ApproachIndex.node(e.b)
+            if a==b || moved.contains(a) || moved.contains(b) { continue }
+            if !turnOut(a,b,i) { _ = turnOut(b,a,i) }
+        }
         for (i,e) in graph.segments.enumerated() where !e.footpath && simd_distance_squared(e.a,e.b)<18*18 {
             let a = ApproachIndex.node(e.a), b = ApproachIndex.node(e.b)
             guard !moved.contains(a), !moved.contains(b) else { continue }

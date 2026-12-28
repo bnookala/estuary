@@ -14,13 +14,38 @@ struct StreetMouths {
     struct Cut {
         var negative = 0.0, positive = 0.0
         var stop = false
+        var taper = 0.0
+        var median = false
         // Two unsigned lengths, in eighths of a metre, and one stop-bar bit.
+        // The upper bits carry a four-bit taper (quarter metres per side)
+        // or a continuation of the centre stripe through an ordinary tee.
         // Subtract distance already travelled on short terrain samples.
         func packed(_ distance:Double = 0) -> Float {
             func quantize(_ s:Double) -> Int { Int((8*min(31,max(0,s-distance))).rounded()) }
             let code = quantize(negative) | (quantize(positive)<<8)
-            return Float(stop && code != 0 ? code | (1<<16) : code)
+            let width = distance==0 ? Int(min(15,(taper*4).rounded())):0
+            let flags = (stop && code != 0 ? 1<<16:0) | (median && code != 0 ? 1<<21:0)
+            return Float(code | flags | (width<<17))
         }
+    }
+    /// Clip the bridge furniture in route metres, independently on each
+    /// side of a skew landing. Sidewalks return to the edge of the receiving
+    /// carriageway. Parapets start clear of the driven lane.
+    struct Landing {
+        var negative = 0.0, positive = 0.0
+        mutating func include(axis:Point, width:Double, arm:Arm) {
+            let side = simd_dot(arm.axis,Point(axis.y,-axis.x))
+            guard abs(side)>0.05 else { return }
+            let cosine = simd_dot(arm.axis,axis)
+            let across = width/2+(cosine>0 ? 1.7:0)
+            let gap = min(18,(arm.half+0.7+across*cosine)/abs(side))
+            if side>0 { positive = max(positive,gap) }
+            else { negative = max(negative,gap) }
+        }
+        func setback(_ sign:Double) -> Double {
+            max(3,sign>0 ? positive:negative)
+        }
+        var paint: Double { max(8,negative+1.2,positive+1.2) }
     }
     struct Corner {
         let point, outward:Point
@@ -67,10 +92,22 @@ struct StreetMouths {
         var c = Cut(), priority = false
         for other in arms {
             let sine = simd_dot(side,other.axis), cosine = simd_dot(axis,other.axis)
-            if abs(sine)<0.001 || cosine < -0.98 { continue }
+            if cosine>0.999999 { continue }
+            let elbow = arms.count==2
+            if elbow && width>2*other.half {
+                let outer = width/2+(width>10 ? 2.3:1.65)
+                let inner = other.half+(other.half>5 ? 2.3:1.65)
+                c.taper = outer-inner
+            }
+            if cosine < -0.98 {
+                if arms.count==3 && width>10 && other.half>5 { c.median = true }
+                continue
+            }
+            if abs(sine)<0.001 { continue }
             // Intersection of the two inner curb lines. At a tee only
             // the curb on the incoming side of the host street opens.
-            let run = min(25,(other.half+width*0.5*cosine)/abs(sine))
+            let half = elbow ? min(other.half,width*0.5):other.half
+            let run = min(25,(half+(elbow ? half:width*0.5)*cosine)/abs(sine))
             if sine>0 { c.positive = max(c.positive,run) }
             else { c.negative = max(c.negative,run) }
             if other.half>width/2+0.6 { priority = true }
