@@ -27,6 +27,9 @@ struct StreetNetworkMap {
     private(set) var connectors = 0
     private(set) var bridgeConnectors = 0
     private(set) var crossTownLinks = 0
+    /// Individual survey segments widened as part of a bridge approach.
+    private(set) var arterialApproaches = Set<Int>()
+    private(set) var collectorApproaches = Set<Int>()
     private(set) var metroComponents = 0
     private(set) var servedComponents = 0
     private(set) var metroMetres = 0.0
@@ -38,7 +41,7 @@ struct StreetNetworkMap {
         for e in regional { append(e.a,e.b,.regional) }
     }
 
-    private mutating func append(_ a: Point,_ b: Point,_ kind: Kind) {
+    mutating func append(_ a: Point,_ b: Point,_ kind: Kind) {
         let edge = Edge(a,b,kind)
         if edge.valid { edges.append(edge) }
     }
@@ -153,8 +156,10 @@ struct StreetNetworkMap {
         let u = b-a, v = d-c, det = cross(u,v)
         guard abs(det)>1e-7 else { return nil }
         let x = cross(c-a,v)/det, y = cross(c-a,u)/det
-        guard x>=0,x<=1,y>=0,y<=1 else { return nil }
-        return (x,y)
+        // Reprojected ends can miss the line by a few ulps.
+        let epsilon = 1e-9
+        guard x >= -epsilon,x<=1+epsilon,y >= -epsilon,y<=1+epsilon else { return nil }
+        return (min(1,max(0,x)),min(1,max(0,y)))
     }
 
     /// Compare the actual wet run against shorter cross-sections of
@@ -236,7 +241,7 @@ struct StreetNetworkMap {
     init(regional roads:[RoadEdge], survey: CitySurvey, graph: CitySurvey.Graph,
          map: Landscape, blocked:(Point)->Bool, reserve:inout Clearing, kit:inout CivicBatch,
          railDeck: ((Point)->Double?)? = nil, railCeiling: ((Point)->Double?)? = nil,
-         crossTown: Bool = false) {
+         preciseRail: ((Point)->Double?)? = nil, crossTown: Bool = false) {
         typealias Cell = SIMD2<Int>
         func cell(_ p:Point) -> Cell { Cell(Int(floor(p.x/180)),Int(floor(p.y/180))) }
         func cells(_ a:Point,_ b:Point,_ visit:(Cell)->Void) {
@@ -273,6 +278,9 @@ struct StreetNetworkMap {
         // splits. The index is needed only during this bridge survey.
         var frontages = [Int]()
         if crossTown { frontages.reserveCapacity(graph.segments.count) }
+        func streetWidth(_ i:Int) -> Double {
+            survey.roads[graph.segments[frontages[i]].road].width
+        }
         var visited = [Int](repeating:-1,count:roads.count)
         var shared = Set<Key>()
         edges.reserveCapacity(graph.segments.count+roads.count)
@@ -312,7 +320,7 @@ struct StreetNetworkMap {
             }
             append(previous,b,.metro)
             if crossTown {
-                while frontages.count < edges.count { frontages.append(s.road) }
+                while frontages.count < edges.count { frontages.append(index) }
             }
         }
         for (i,e) in roads.enumerated() {
@@ -391,12 +399,15 @@ struct StreetNetworkMap {
             var start = a.p
             for j in 1...n {
                 let end = j==n ? b.p:a.p+(b.p-a.p)*(Double(j)/Double(n))
-                cells(start,end) { key in
+                // Query beyond cell boundaries for adjacent pavements.
+                cells(simd_min(start,end)-16,simd_max(start,end)+16) { key in
                     if conflict { return }
                     for i in obstacles[key] ?? [] {
                         let e = edges[i]
-                        if let (t,_) = Self.intersection(a.p,b.p,e.a,e.b),
-                           min(t,1-t)*offer.length>2 { conflict = true; break }
+                        if any(simd_min(e.a,e.b) .> simd_max(start,end)+16) ||
+                           any(simd_max(e.a,e.b) .< simd_min(start,end)-16) { continue }
+                        let clearance = i<frontages.count ? streetWidth(i)*0.5+7.3 : 12.0
+                        if Self.conflicts(a.p,b.p,with:e,clearance:clearance) { conflict = true; break }
                     }
                 }
                 if conflict { break }
@@ -404,7 +415,7 @@ struct StreetNetworkMap {
             }
             return conflict
         }
-        func connect(_ offer:Offer,_ route:Route,bridge:Bool) {
+        func connect(_ offer:Offer,_ route:Route,bridge:Bool,width:Double = 10) {
             let a = offer.a, b = offer.b
             groups.join(a.district,b.district)
             connectors += 1
@@ -412,6 +423,9 @@ struct StreetNetworkMap {
                 regionalJunctions += 1
                 junctions.append(b.p)
             }
+            // Tight rail approaches have a much denser engineering profile
+            // than other roads. Space supports in metres, not sample count.
+            var lastPier = -Double.infinity
             for (u,v) in zip(route.samples,route.samples.dropFirst()) {
                 let delta = v.point-u.point, mid = (u.point+v.point)/2
                 let slot = edges.count
@@ -425,24 +439,52 @@ struct StreetNetworkMap {
                     let run = simd_length(delta)+0.13
                     let side = Point(cos(yaw),sin(yaw))
                     let rise = v.level-u.level
-                    kit.add("block",mid,u.level-1.1,yaw,13.6,1,run,0x9c9589,6,rise:rise)
+                    kit.add("block",mid,u.level-1.1,yaw,width+3.6,1,run,0x9c9589,6,rise:rise)
                     // Raised pedestrian walks, with continuous parapets
                     // outside them. Keep the rail and river spans clear.
                     for sign in [-1.0,1.0] {
-                        kit.add("block",mid+side*(sign*5.85),u.level-0.11,yaw,
+                        kit.add("block",mid+side*(sign*(width/2+0.85)),u.level-0.11,yaw,
                                 1.7,0.29,run,0xd4cabc,6,rise:rise)
-                        kit.add("block",mid+side*(sign*6.66),u.level+0.12,yaw,
+                        kit.add("block",mid+side*(sign*(width/2+1.66)),u.level+0.12,yaw,
                                 0.23,1.04,run,0x98978f,6,rise:rise)
                     }
-                    if !u.water && !v.water && !u.creek && !v.creek && railDeck?(u.point)==nil && u.level-u.ground>2.1 {
+                    if u.distance-lastPier>=17 && !u.water && !v.water && !u.creek && !v.creek &&
+                        railDeck?(u.point)==nil && u.level-u.ground>2.1 &&
+                        preciseRail?(u.point+side*4.5)==nil && preciseRail?(u.point-side*4.5)==nil {
+                        lastPier = u.distance
                         kit.add("block",u.point,u.ground-0.8,yaw,8.8,u.level-u.ground-0.2,1.25,
                                 0x857f75,6)
                     }
                 }
-                kit.add("surface",mid,u.level,-atan2(delta.x,delta.y),10,1,simd_length(delta)+0.12,
-                        0x505659,30,rise:v.level-u.level)
+                let local = width<8
+                let section = local ? width+3.3:width
+                kit.add("surface",mid,u.level,-atan2(delta.x,delta.y),section,1,simd_length(delta)+(local ? 1.3:0.12),
+                        local ? 0x535758:0x505659,local ? 42:(width>=12 ? 31:30),rise:v.level-u.level)
             }
         }
+
+        // A short continuation of two local streets often closes a seam
+        // between surveys. Look on both sides of that seam before resorting
+        // to a longer collector. Keep this search out of settled interiors.
+        func joinGaps(_ isolated:Set<Int>,limit:Double) {
+            guard !isolated.isEmpty else { return }
+            let repairs = Self.localGaps(graph,components:components,unserved:isolated,limit:limit)
+            for gap in repairs {
+                let (p,q) = (gap.a,gap.b)
+                if groups.root(p.district)==groups.root(q.district) { continue }
+                let pair = SIMD3(min(p.district,q.district),max(p.district,q.district),0)
+                if limit<100, let wider = prior[pair]?.first, wider.length<gap.length+22 { continue }
+                let a = Anchor(p:p.p,y:map.ground(p.p)+0.265,district:p.district)
+                let b = Anchor(p:q.p,y:map.ground(q.p)+0.265,district:q.district)
+                let offer = Offer(a:a,b:b,length:gap.length)
+                guard !obstructed(offer),
+                      let path = planner.profile([a.p,b.p],start:a.y,end:b.y),
+                      path.samples.allSatisfy({ allowed($0) && !$0.creek && $0.level-$0.ground<1.4 }) else { continue }
+                connect(offer,path,bridge:false,width:7.6)
+            }
+        }
+
+        joinGaps(unserved,limit:95)
 
         // Dry alternatives are considered first. Crossing an inland channel
         // only makes sense if the two components would still be isolated.
@@ -546,6 +588,9 @@ struct StreetNetworkMap {
                 bridgeConnectors += 1
             }
         }
+        // Rescue smaller fragments where collector chords failed the
+        // grade or pavement checks. Keep these links local and dry.
+        joinGaps(unserved.filter { groups.root($0) != -1 },limit:420)
         // A satellite can be kilometres from the nearest subdivision. For
         // a substantial detached town, compare a few priced interurban
         // corridors. Keep the same engineering and collision constraints
@@ -685,12 +730,48 @@ struct StreetNetworkMap {
                 }
                 return false
             }
-            // A bridge is a through street. Evaluate its two junctions in
-            // the actual clipped graph, favouring a continuation of a
-            // collector over cutting diagonally into a residential block.
-            func approach(_ p:Point,_ axis:Point, straight:Bool = false) -> Double? {
+            // Trace the likely through movement beyond the landing. A wide
+            // first block that ends in a tight turn onto a side street is a
+            // worse feeder than several blocks of continuous main street.
+            struct Approach {
+                var cost: Double
+                // Indices into the final survey. Non-nil only when a
+                // collector actually leads to a major avenue.
+                var feeder: [Int]?
+            }
+            func continuation(_ p:Point,_ q:Point, edge:Int) -> Approach {
+                guard edge<frontages.count,streetWidth(edge)>=9.5 else { return Approach(cost:0.8) }
+                var a = p,b = q,current = edge,run = 0.0,cost = 0.0
+                var segments = [Int](), feeder:[Int]?
+                for _ in 0..<16 {
+                    let w = streetWidth(current)
+                    if w>=12 && feeder==nil { feeder = segments }
+                    segments.append(frontages[current])
+                    let length = min(420-run,simd_distance(a,b))
+                    cost += length*(w>=12 ? 0:0.16)/420
+                    run += length
+                    if run>=419.99 { break }
+                    let axis = simd_normalize(b-a), key = Self.key(b)
+                    var next: (Point, Int, Double)?
+                    for index in obstacles[cell(b)] ?? [] where index<frontages.count {
+                        let e = edges[index], r:Point
+                        if Self.key(e.a)==key { r = e.b }
+                        else if Self.key(e.b)==key { r = e.a }
+                        else { continue }
+                        let cosine = simd_dot(axis,simd_normalize(r-b))
+                        guard streetWidth(index)>=9.5,cosine >= -0.1 else { continue }
+                        let turn = (1-cosine)*(cosine<0.5 ? 0.52:0.22)
+                        if turn < (next?.2 ?? .infinity) { next = (r,index,turn) }
+                    }
+                    guard let step = next else { cost += 0.46; break }
+                    cost += step.2
+                    a = b; b = step.0; current = step.1
+                }
+                return Approach(cost:min(0.75,cost+(feeder==nil ? 0.17:0)),feeder:feeder)
+            }
+            func approach(_ p:Point,_ axis:Point, straight:Bool = false) -> Approach? {
                 let endpoint = Self.key(p)
-                var count = 0, best = Double.infinity
+                var count = 0, best:Approach?
                 for i in obstacles[cell(p)] ?? [] {
                     let e = edges[i], q:Point
                     if Self.key(e.a)==endpoint { q = e.b }
@@ -701,16 +782,18 @@ struct StreetNetworkMap {
                     // No five-way intersection or shallow overlapping fork.
                     if count>3 || cosine>0.83 { return nil }
                     if straight && cosine > -0.944 { continue }
-                    let wide = i<frontages.count && survey.roads[frontages[i]].width>=9.5
                     let turn = 0.32*(1+cosine)
-                    best = min(best,turn + (wide ? 0:0.42))
+                    if turn >= (best?.cost ?? .infinity) { continue }
+                    var arm = straight ? Approach(cost:0):continuation(p,q,edge:i)
+                    arm.cost += turn
+                    if arm.cost < (best?.cost ?? .infinity) { best = arm }
                 }
-                return best.isFinite ? best:nil
+                return best
             }
             func junctionCost(_ f:Offer) -> Double? {
                 let axis = (f.b.p-f.a.p)/f.length
                 guard let a = approach(f.a.p,axis),let b = approach(f.b.p,-axis) else { return nil }
-                return 1+a+b
+                return 1+a.cost+b.cost
             }
             // The ramps to a sea-level river may each need over 300 m
             // before the road reaches its navigable deck. A landing can
@@ -836,7 +919,18 @@ struct StreetNetworkMap {
                 if built.contains(where:{simd_distance_squared($0,mid)<separation*separation}) ||
                    obstructed(f) || nearbyPath(f,spacing:spacing) { continue }
                 if water && (junctionCost(f)==nil || !Self.crossesChannel(f.a.p,f.b.p,wet:map.isWet)) { continue }
-                connect(f,path,bridge:true)
+                // Carry the wider cross section to existing main roads on
+                // both banks. A side street alone cannot justify four lanes.
+                var width = 10.0
+                if major {
+                    let axis = (f.b.p-f.a.p)/f.length
+                    if let left = approach(f.a.p,axis)?.feeder, let right = approach(f.b.p,-axis)?.feeder {
+                        arterialApproaches.formUnion(left)
+                        arterialApproaches.formUnion(right)
+                        width = 12.6
+                    }
+                }
+                connect(f,path,bridge:true,width:width)
                 built.append(mid)
                 if water { banksToServe += [f.a,f.b] }
                 if major { tidalSpans += 1 } else if water { inlandSpans += 1 }
@@ -875,8 +969,9 @@ struct StreetNetworkMap {
                     crossTownLinks += 1
                 }
             }
-            Self.localContinuity(roads:roads,anchors:anchors,map:map,planner:planner,
-                                 graph:graph,components:components,blocked:blocked,allowed:{ allowed($0) },neighbours:{ p in
+            var promoted = Set<Int>()
+            Self.localContinuity(roads:roads,anchors:anchors,map:map,planner:planner,preciseRail:preciseRail,
+                                 survey:survey,graph:graph,components:components,collectorApproaches:&promoted,blocked:blocked,allowed:{ allowed($0) },neighbours:{ p in
                 let key = Self.key(p)
                 return (obstacles[cell(p)] ?? []).compactMap { i in
                     let e = edges[i]
@@ -890,6 +985,7 @@ struct StreetNetworkMap {
                 if elevated { bridgeConnectors += 1 }
                 crossTownLinks += 1
             }
+            collectorApproaches.formUnion(promoted)
         }
         for id in districts.sorted() {
             let length = metres[id,default:0]

@@ -486,6 +486,9 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float repairs=smoothstep(.48,.64,noise2(p.xz/18.));
         float worn=cos(v.local.x*2.15)*(1.-curb)*paintFade;
         c=mix(c,float3(.90,.795,.44),center*paintFade)+.042*grain+.025*worn-.043*repairs;
+        // Four-lane streets carry the bridge lane pattern inland.
+        if(k==43 && v.size.x>=17.1 && abs(abs(v.local.x)-3.5)<.11 && fract(v.local.z/10.)<.39)
+            c=mix(c,float3(.94),paintFade);
         if(curb>.5) c=hardscape(v.local.xz,c,length(fwidth(v.local.xz)));
     } else if(k>=28 && k<=33) {
         float x=abs(v.local.x),edge=v.size.x*.5;

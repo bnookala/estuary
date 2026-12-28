@@ -79,9 +79,11 @@ final class ThroughStreetTests: XCTestCase {
                 for i in stride(from:0,to:draw.count*16,by:16) {
                     let kind: StreetNetworkMap.Kind
                     let overlap: Double
-                    if p[i+7]==30 && p[i+4]==10 {
+                    // Short local stitches, collectors and river arterials.
+                    if (p[i+7]==42 && p[i+4]==10.9) || (p[i+7]==30 && p[i+4]==10) ||
+                       (p[i+7]==31 && p[i+4]==12.6) {
                         kind = .connector
-                        overlap = 0.12
+                        overlap = p[i+7]==42 ? 1.3:0.12
                     } else if p[i+7]==5 && p[i+4]==7.3 {
                         kind = .stationDrive
                         overlap = 0.10

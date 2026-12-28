@@ -8,9 +8,18 @@ extension RegionalRail {
             let step = b.point-a.point
             let fill = max(0.65,max(a.level-a.ground,b.level-b.ground)+0.4)
             let yaw = -atan2(step.x,step.y), run = simd_length(step), mid = a.point+step/2
-            kit.add("block",mid,a.level-fill,yaw,lane.passenger ? 12:9,fill,run+0.2,
-                    0xa19d93,6,rise:b.level-a.level)
+            let lip = lane.passenger && run<6 ? 1.45:0.2
+            // Stretch the foundation at the same slope as the asphalt.
+            // Otherwise the top of a downhill kerb pokes through the bend.
+            let grade = (b.level-a.level)/run
+            kit.add("block",mid,a.level-fill-grade*lip/2,yaw,lane.passenger ? 12:9,fill,run+lip,
+                    0xa19d93,6,rise:grade*(run+lip))
             kit.add("surface",mid,a.level+0.05,yaw,7.3,1,run+0.1,0x525456,5,rise:b.level-a.level)
+        }
+        for i in 1..<(path.count-1) {
+            let a = path[i-1], b = path[i], c = path[i+1]
+            let slope = (c.level-a.level)/(c.distance-a.distance)
+            StationStreets.bend(a.point,b.point,c.point,b.level+0.05,slope,kit:&kit)
         }
     }
 
@@ -28,7 +37,7 @@ extension RegionalRail {
         }
         // Metropolitan streets are surveyed later. Do not render a long
         // preliminary drive through the blocks those streets will serve.
-        if map.cruise?.procedural != true || (map.cruise?.metro.urbanWeight ?? 0)<=0 {
+        if map.cruise?.procedural != true {
             for lane in approaches { emitApproach(lane,kit:&kit) }
         }
         for shop in shops {
@@ -291,6 +300,7 @@ extension RegionalRail.Stop {
         let angle = -atan2(axis.x,axis.y)
         let ground = map.ground(p)
         let elevated = level-ground>7
+        let loadingLoop = map.cruise?.procedural == true && !elevated
         let colors = [0xa94d32,0x416074,0x35808b,0xb79158,0xc9c3ab,0x86463b]
         func add(_ mesh:String,_ run:Double,_ x:Double,_ y:Double,_ w:Double,_ h:Double,
                  _ len:Double,_ color:Int,_ material:Int = 0,_ lod:Int = 0,across:Bool = false) {
@@ -348,8 +358,10 @@ extension RegionalRail.Stop {
             }
             if !elevated {
                 add("surface",0,-27,-0.05,9,1,177,0x605f5b,53)
-                for i in 0..<24 where i%4 != 0 {
-                    add("saloon",Double(i*3-36),-28,0,1.88,1.5,4.7,colors[i%6],0,1,across:true)
+                for i in 0..<12 where i%3 != 0 {
+                    // Parallel drop-off queue at the station kerb. Leave
+                    // the centre aisle and its ramp junction unobstructed.
+                    add("saloon",Double(i*8-48),-24.5,0.04,1.88,1.5,4.7,colors[i%6],0,1)
                 }
             }
         }
@@ -437,7 +449,7 @@ extension RegionalRail.Stop {
                 }
             }
         }
-        add("surface",0,54,-0.02,9,1,410,0x555755,53)
+        if !loadingLoop { add("surface",0,54,-0.02,9,1,410,0x555755,53) }
         // Change the shed spans, roofing and number of doors by tenant.
         for z in [-144.0,-39,76] {
             let key = planKey(at(z,77),seed)
@@ -445,10 +457,13 @@ extension RegionalRail.Stop {
             let bays = 2+Int((key>>6)%2)
             let span = Double(bays*22+19)
             let shade = [0x977e69,0x9da394,0x707d7b,0xaba89b][Int((key>>9)%4)]
-            add("block",z,78,-0.04,29,h,span,shade,19)
-            add("block",z,78,h,30,0.63,span+1,0xc7c5bd)
+            // Hold the front loading doors fixed and give the back of
+            // each shed a second truck face within the existing apron.
+            let center = loadingLoop ? 74.5:78.0, width = loadingLoop ? 22.0:29.0
+            add("block",z,center,-0.04,width,h,span,shade,19)
+            add("block",z,center,h,width+1,0.63,span+1,0xc7c5bd)
             if key%2==0 {
-                add("sawtooth",z,78,h+0.62,28,2.5,span-1,0x839895,13)
+                add("sawtooth",z,center,h+0.62,width-1,2.5,span-1,0x839895,13)
             } else {
                 for dx in [69.0,74,79] { add("block",z,dx,h+0.63,2.7,0.38,span-6,0xa7b9b8) }
             }
@@ -456,7 +471,8 @@ extension RegionalRail.Stop {
                 let run = z+Double(i*11)
                 add("block",run,63.2,0,0.85,4.9,4.5,0x484e4b)
                 if key%2 != 0 { add("chiller",run,84,h+0.65,3,1.8,4,0x9a9990,0,1) }
-                if i%2==0 { add("van",run,60,0,2.2,2.4,5.4,0xd9d5c4,0,1,across:true) }
+                if loadingLoop { add("block",run,85.6,0,0.54,4.6,4.3,0x505554) }
+                if i%2==0 { add("van",run,60.4,0,2.2,2.4,5.4,0xd9d5c4,0,1,across:true) }
             }
         }
         for sign in [-1.0,1] {
@@ -469,8 +485,9 @@ extension RegionalRail.Stop {
         }
         for i in 0..<3 {
             let z = 139+Double(i*24)
-            add("drum",z,79,0,20,11.4,20,0xcac8ba,6)
-            add("drum",z,79,10,20.2,0.96,20.2,0x914433)
+            let x = loadingLoop ? 74.5:79.0
+            add("drum",z,x,0,20,11.4,20,0xcac8ba,6)
+            add("drum",z,x,10,20.2,0.96,20.2,0x914433)
         }
     }
 }

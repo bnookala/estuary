@@ -382,6 +382,12 @@ extension CitySurvey {
         let segments: [Segment]
         let occupied: [Int]
         let components: [Int]
+        init(segments:[Segment], occupied:[Int], components:[Int]) {
+            self.segments = segments
+            self.occupied = occupied
+            self.components = components
+        }
+
         init(_ plan:CitySurvey, valid:(Point,Point,Double)->Bool, available:(Point)->Bool) {
             var events = [[Event]](repeating:[],count:plan.roads.count)
             var rows = [Int]()

@@ -434,6 +434,7 @@ struct RegionalRail {
     /// Snap the far end onto a real street, with the same grade budget as
     /// any other road. Skip a driveway rather than cross the tracks.
     struct Approach {
+        let terminal:Point
         let route:Route
         let passenger:Bool
     }
@@ -447,61 +448,74 @@ struct RegionalRail {
                                    kit:inout CivicBatch,blocked:(Point)->Bool) {
         let planner = RoutePlanner(creeks:map.creeks,waterLevel:map.waterLevel,ground:map.ground)
         var fitted = [Approach]()
-        for lane in approaches {
-            let a = lane.route.samples[0], b = lane.route.samples.last!
-            guard let stop = stops.min(by:{
-                simd_distance_squared($0.p,a.point)<simd_distance_squared($1.p,a.point)
-            }) else { continue }
-            let out = lane.passenger ? -stop.side:stop.side
-            var choices = [(Double,Int,Point)](), roads = [Int]()
-            for (i,e) in network.edges.enumerated() {
-                let ab = e.b-e.a
-                let t = min(1,max(0,simd_dot(a.point-e.a,ab)/simd_length_squared(ab)))
-                let end = e.a+ab*t
-                if simd_distance_squared(a.point,end)>pow(lane.route.length+3,2) { continue }
-                roads.append(i)
-                if e.kind == .regional {
-                    let u = min(1,max(0,simd_dot(b.point-e.a,ab)/simd_length_squared(ab)))
-                    if simd_distance_squared(b.point,e.a+ab*u)<0.01 {
-                        choices.append((lane.route.length,i,b.point))
-                    }
-                } else if e.kind == .metro {
-                    for q in [end,e.a,e.b] {
-                        let v = q-a.point, run = simd_length(v)
-                        guard run>12, run<min(lane.route.length,350), simd_dot(v,out)>run*0.4,
-                              abs(simd_dot(v,simd_normalize(ab)))<run*0.88 else { continue }
-                        choices.append((run,i,q))
-                    }
-                }
-            }
-            for (_,i,q) in choices.sorted(by:{ $0.0<$1.0 }) {
-                let route:Route
-                if q==b.point {
-                    route = lane.route
-                } else {
-                    guard let path = planner.profile([a.point,q],start:a.level,end:map.ground(q)+0.24),
-                          !path.usesStructure,path.samples.allSatisfy({
-                            !blocked($0.point) && ($0.distance<24 || !facilities.contains($0.point)) &&
-                            $0.level>$0.ground && $0.level-$0.ground<6
-                          }) else { continue }
-                    route = path
-                }
-                if roads.contains(where:{ j in
-                    let e = network.edges[j]
-                    for (p,r) in zip(route.samples,route.samples.dropFirst()) {
-                        if let (t,_) = StreetNetworkMap.intersection(p.point,r.point,e.a,e.b) {
-                            let d = blend(p.distance,r.distance,t)
-                            if d>0.1 && route.length-d>0.1 { return true }
+        let survey = RailStreetSurvey(self)
+        for stop in stops where stop.half>0 {
+            let high = stop.level-map.ground(stop.p)>7
+            for passenger in [true,false] where passenger ? stop.passenger:stop.freight {
+                // A regional curb may be absent in a purely metropolitan
+                // neighbourhood. Bid for the same entrance using the actual
+                // street edges, including the urban passenger station.
+                let preliminary = approaches.first { $0.terminal==stop.p && $0.passenger==passenger }?.route
+                // The seaward face of a quay belongs to the ship cranes.
+                // Admit trucks at the end of the shed circuit instead.
+                let quay = !passenger && stop.wharf != nil
+                let gate = quay ? stop.at(-206,72):passenger ? stop.at(0,high ? -26:-31):stop.at(18,94)
+                let origin = preliminary?.samples.first?.point ?? gate
+                let level = high ? map.ground(origin)+0.23:stop.level-0.03
+                let out = quay ? -stop.axis:passenger ? -stop.side:stop.side
+                let limit = preliminary?.length ?? 350
+                var choices = [(Double,Int,Point)](), roads = [Int]()
+                for (i,e) in network.edges.enumerated() {
+                    let ab = e.b-e.a
+                    let t = min(1,max(0,simd_dot(origin-e.a,ab)/simd_length_squared(ab)))
+                    let end = e.a+ab*t
+                    if simd_distance_squared(origin,end)>(limit+3)*(limit+3) { continue }
+                    roads.append(i)
+                    if e.kind == .regional,let p = preliminary?.samples.last?.point {
+                        let u = min(1,max(0,simd_dot(p-e.a,ab)/simd_length_squared(ab)))
+                        if simd_distance_squared(p,e.a+ab*u)<0.01 { choices.append((limit,i,p)) }
+                    } else if e.kind == .metro {
+                        for q in [end,e.a,e.b] {
+                            let v = q-origin, run = simd_length(v)
+                            guard run>12, run<min(limit,350), simd_dot(v,out)>run*0.4,
+                                  abs(simd_dot(v,simd_normalize(ab)))<run*0.88 else { continue }
+                            choices.append((run,i,q))
                         }
                     }
-                    return false
-                }) { continue }
-                let drive = Approach(route:route,passenger:lane.passenger)
-                fitted.append(drive)
-                for n in route.samples { land.reserve(n.point,13) }
-                network.attachStation(route,at:i)
-                emitApproach(drive,kit:&kit)
-                break
+                }
+                for (_,i,q) in choices.sorted(by:{ $0.0<$1.0 }) {
+                    let route:Route
+                    if let path = preliminary, q==path.samples.last!.point {
+                        route = path
+                    } else {
+                        guard let path = planner.profile([origin,q],start:level,end:map.ground(q)+0.24),
+                              !path.usesStructure,path.samples.allSatisfy({
+                                !blocked($0.point) && ($0.distance<24 || !facilities.contains($0.point)) &&
+                                $0.level>$0.ground && $0.level-$0.ground<6
+                              }) else { continue }
+                        route = path
+                    }
+                    if route.samples.contains(where:{
+                        survey.deck($0.point) != nil || $0.level>(survey.ceiling($0.point) ?? .infinity)
+                    }) { continue }
+                    if roads.contains(where:{ j in
+                        let e = network.edges[j]
+                        for (p,r) in zip(route.samples,route.samples.dropFirst()) {
+                            if let (t,_) = StreetNetworkMap.intersection(p.point,r.point,e.a,e.b) {
+                                let d = blend(p.distance,r.distance,t)
+                                if d>0.1 && route.length-d>0.1 { return true }
+                            }
+                        }
+                        return false
+                    }) { continue }
+                    let drive = Approach(terminal:stop.p,route:route,passenger:passenger)
+                    fitted.append(drive)
+                    for n in route.samples { land.reserve(n.point,13) }
+                    network.attachStation(route,at:i)
+                    emitApproach(drive,kit:&kit)
+                    if !high { stop.emitAccess(drive,network:&network,kit:&kit) }
+                    break
+                }
             }
         }
         approaches = fitted
@@ -514,8 +528,9 @@ struct RegionalRail {
                 let side = passenger ? -s.side:s.side
                 let high = s.level-map.ground(s.p)>7
                 if high && s.name=="Union" { continue }
-                let head = s.name=="North Yard"
-                let origin = head ? s.at(-207,54):s.at(passenger ? 0:18,passenger ? -31:94)
+                let quay = !passenger && s.wharf != nil && map.cruise?.procedural == true
+                let head = s.name=="North Yard" || quay
+                let origin = quay ? s.at(-206,72):head ? s.at(-207,54):s.at(passenger ? 0:18,passenger ? -31:94)
                 let y = high ? map.ground(origin)+0.23:s.level-0.03
                 var candidates = [(Double,Point)]()
                 for road in streets where road.form.tier.frontage {
@@ -537,8 +552,7 @@ struct RegionalRail {
                     if passenger && !high && map.cruise?.procedural==true && width>24 && width<75 {
                         let axis = simd_dot(end-origin,s.axis)>0 ? s.axis:-s.axis
                         let start = origin-axis*66
-                        let mid = start+side*(width*0.5)
-                        paths.append([start,mid+axis*13,end-side*(width*0.5)-axis*13,end])
+                        paths.append(StationStreets.ramp(from:start,to:end,along:axis,out:side))
                     }
                     for path in paths {
                         guard let route = planner.profile(path,start:y,end:map.ground(end)+0.24),
@@ -550,7 +564,7 @@ struct RegionalRail {
                     }
                 }
                 if let path = drive {
-                    approaches.append(Approach(route:path,passenger:passenger))
+                    approaches.append(Approach(terminal:s.p,route:path,passenger:passenger))
                     for n in path.samples { land.reserve(n.point,13) }
                 }
             }

@@ -61,7 +61,15 @@ enum UrbanFabric {
     static func emit(_ tile: CruiseColumn,_ map: Landscape,roads: [RoadEdge],addresses: [Address],
                      to bytes: inout Data,directory d: inout Directory) -> Int {
         guard tile.metro.urbanWeight > 0 else {
-            if tile.procedural { d.streetNetwork = StreetNetworkMap(regional:roads) }
+            if tile.procedural {
+                d.streetNetwork = StreetNetworkMap(regional:roads)
+                if var regional = d.regionalRail {
+                    var civic = CivicBatch()
+                    regional.attachApproaches(map:map,network:&d.streetNetwork!,kit:&civic,blocked:{ _ in false })
+                    d.regionalRail = regional
+                    civic.write(to:&bytes,directory:&d)
+                }
+            }
             return 0
         }
         let m = tile.metro, origin = tile.origin, half = CruiseColumn.width/2
@@ -143,7 +151,7 @@ enum UrbanFabric {
         d.metroRail = rail
         var streets = avenue
         let survey = CitySurvey(tile,map)
-        let graph = CitySurvey.Graph(survey,valid:{ a,b,_ in
+        func validStreet(_ a:Point,_ b:Point,_ width:Double) -> Bool {
             // Ground access follows the actual triangle surface. Keep a
             // small grade reserve for re-sampling after junction splits.
             let length = simd_distance(a,b)
@@ -158,14 +166,29 @@ enum UrbanFabric {
                 h = y
             }
             return true
-        },available:{ !reserved($0) && (!tile.procedural || !map.isWet($0)) })
+        }
+        var graph = CitySurvey.Graph(survey,valid:validStreet,available:{
+            !reserved($0) && (!tile.procedural || !map.isWet($0))
+        })
+        let boulevards = AvenueSurvey(tile.procedural ? roads:[])
+        let railSurvey = RailStreetSurvey(regional)
+        graph = boulevards.adopt(graph,ground:height,clear:{ a,b in
+            guard validStreet(a,b,0) else { return false }
+            let steps = max(1,Int(ceil(simd_distance(a,b)/10)))
+            for i in 0...steps {
+                let p = a+(b-a)*(Double(i)/Double(steps))
+                if rail.near(p) || railSurvey.protected(p) || railSurvey.deck(p) != nil ||
+                    (railSurvey.ceiling(p) ?? .infinity)<height(p)+0.7 { return false }
+            }
+            return true
+        },reserve:&avenue)
+        if tile.procedural { graph = graph.retiringWedges(survey) }
         var civic = CivicBatch()
         if tile.procedural {
             var existingLots = Clearing()
             for a in addresses {
                 existingLots.reserve(a.point,a.use == .industry || a.use == .civic ? 44:21)
             }
-            let railSurvey = RailStreetSurvey(regional)
             d.streetNetwork = StreetNetworkMap(regional:roads,survey:survey,graph:graph,map:map,blocked:{ p in
                 // The metro runs on a high viaduct. Reserve its supports
                 // against all new roads, just as for the original blocks.
@@ -178,7 +201,8 @@ enum UrbanFabric {
                     let q = (p-$0.center)/Point($0.w,$0.d)
                     return simd_length_squared(q)<0.14
                 }
-            },reserve:&avenue,kit:&civic,railDeck:railSurvey.deck,railCeiling:railSurvey.ceiling,crossTown:true)
+            },reserve:&avenue,kit:&civic,railDeck:railSurvey.deck,railCeiling:railSurvey.ceiling,
+               preciseRail:railSurvey.preciseDeck,crossTown:true)
             if d.regionalRail != nil {
                 regional.attachApproaches(map:map,network:&d.streetNetwork!,kit:&civic,blocked:{
                     rail.near($0) || existingLots.contains($0) || commons.contains($0) ||
@@ -191,11 +215,8 @@ enum UrbanFabric {
         // In the metropolis the local street graph is only available now.
         // Bridge the remaining gap from a concourse or loading lane to a
         // real curb and keep that route clear when grants are occupied.
-        for stop in regional.stops where stop.name=="Union" || stop.role == .yard {
+        for stop in regional.stops where !tile.procedural && (stop.name=="Union" || stop.role == .yard) {
             let origin = stop.passenger ? stop.at(0,-26):stop.at(18,94)
-            if tile.procedural && regional.approaches.contains(where:{
-                $0.passenger==stop.passenger && simd_distance($0.route.samples[0].point,origin)<12
-            }) { continue }
             let out = stop.passenger ? -stop.side:stop.side
             let y = stop.passenger ? height(origin)+0.24:stop.level-0.03
             var choices = [(Double,Point)]()
@@ -224,6 +245,38 @@ enum UrbanFabric {
                 break
             }
         }
+        let approaches = d.streetNetwork?.collectorApproaches ?? []
+        let arterials = d.streetNetwork?.arterialApproaches ?? []
+        let broad = Set(arterials.map { graph.segments[$0].road })
+        let wider = Set(approaches.map { graph.segments[$0].road })
+        func setbackWidth(_ road:Int) -> Double {
+            max(broad.contains(road) ? 12.6:0,wider.contains(road) ? 10:0,survey.roads[road].width)
+        }
+        // Open the sidewalk only where a street enters. Follow its
+        // bearing from the carriageway to the stop bar on the approach.
+        let crossings = AvenueSurvey.Intersections(boulevards,d.streetNetwork)
+        for arm in crossings.mouths where owns(arm.landing.point) {
+            let h = arm.landing, yaw = -atan2(h.axis.x,h.axis.y)
+            let across = Point(h.axis.y,-h.axis.x)*arm.side
+            func patch(_ offset:Double,_ shift:Double,_ width:Double,_ run:Double,_ lift:Double,_ color:Int) {
+                let along = arm.skew*offset+shift
+                let p = h.point+across*offset+h.axis*along
+                let y = h.level+lift+h.grade*(along-run/2)
+                add(0,p,y,yaw,width,1,run,6,color,h.grade*run)
+            }
+            patch(3.74,0,7.12,10.8+abs(arm.skew)*3,0.058,0x54585c)
+            patch(9.2,0,3.86,9.1+abs(arm.skew)*3,0.064,0x505458)
+            patch(9.8,-1.7*arm.side,0.39,2.95,0.086,0xd4d2c5)
+        }
+        for (i,road) in boulevards.roads.enumerated() {
+            let center = (road.a+road.b)*0.5
+            guard crossings.treeFits(center),let h = road.levels else { continue }
+            let axis = simd_normalize(road.b-road.a)
+            let side = Point(-axis.y,axis.x)*9.5
+            for p in [center-side,center+side] where owns(p) && crossings.treeFits(p) && !track(p) {
+                add(2,p,(h.x+h.y)/2-0.2,atan2(axis.y,axis.x),8,11,8,9,i%2==0 ? 0x516831:0x385735)
+            }
+        }
         // Keep regional woodlands. Compete for level, accessible recreation
         // lots independently, so woodland noise never controls public access.
         var candidates = [(Int,Point,Double,Double)]()
@@ -235,7 +288,7 @@ enum UrbanFabric {
             let v = b.outline
             let edges = v.indices.map { j in
                 PublicSpace.Edge(a:v[(j+v.count-1)%v.count].p,b:v[j].p,
-                                 margin:survey.roads[v[j].incoming].width/2+4)
+                                 margin:setbackWidth(v[j].incoming)/2+4)
             }
             let access = edges.contains { $0.margin>=9 }
             guard let park = PublicSpace.fit(edges,center:p,seed:b.seed,jobs:f.jobs,density:f.density,
@@ -247,10 +300,10 @@ enum UrbanFabric {
             sites[index] = park
         }
         let selected = PublicSpace.winners(candidates)
-        for edge in graph.segments {
+        for (i,edge) in graph.segments.enumerated() {
             let a = edge.a, b = edge.b
             let design = survey.roads[edge.road]
-            let width = edge.footpath ? 2.7:design.width
+            let width = edge.footpath ? 2.7:max(arterials.contains(i) ? 12.6:0,approaches.contains(i) ? 10:0,design.width)
             let run = simd_distance(a,b)
             if !rail.lines.isEmpty {
                 let count = max(1,Int(ceil(run/11)))
@@ -264,9 +317,10 @@ enum UrbanFabric {
             let angle = -atan2(step.x,step.y)
             let lateral = Point(cos(angle),sin(angle))*width/2
             let length = run/Double(n)
-            var h = height(a)
+            var h = crossings.height(a,terrain:height(a))
             for k in 1...n {
-                let end = a+step*Double(k), c = end-step/2, y = height(end)
+                let end = a+step*Double(k), c = end-step/2
+                let y = crossings.height(end,terrain:height(end))
                 if owns(c) {
                     let bank = height(c+lateral)-height(c-lateral)
                     let lift = max(0.265,height(c)-(h+y)*0.5+0.15)
@@ -331,7 +385,7 @@ enum UrbanFabric {
                 let axis = simd_normalize(b-a)
                 let road = survey.roads[poly[i].incoming]
                 return Wall(a:a,axis:axis,inward:Point(-axis.y,axis.x),length:simd_distance(a,b),
-                            margin:road.width/2+2,age:road.era)
+                            margin:setbackWidth(poly[i].incoming)/2+2,age:road.era)
             }
             if block.park {
                 let radius = min(140,edges.map { simd_distance($0.a,p) }.max() ?? 0)

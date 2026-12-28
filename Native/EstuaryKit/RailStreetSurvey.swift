@@ -8,6 +8,14 @@ struct RailStreetSurvey {
     private var freight = Clearing()
     private var tracks = RailCrossings()
     private var overhead = RailCrossings()
+    private struct Span {
+        let a,b:Point
+        let start,end:Double
+    }
+    private var spans = [SIMD2<Int>:[Span]]()
+    private func cell(_ p:Point) -> SIMD2<Int> {
+        SIMD2(Int(floor(p.x/64)),Int(floor(p.y/64)))
+    }
 
     init(_ rail:RegionalRail) {
         for stop in rail.stops where stop.half>0 {
@@ -31,6 +39,11 @@ struct RailStreetSurvey {
                 }
                 if u.level-u.ground <= -7 && v.level-v.ground <= -7 { continue }
                 tracks.road(u.point,v.point,u.level,v.level,12)
+                let lo = cell(simd_min(u.point,v.point)-8), hi = cell(simd_max(u.point,v.point)+8)
+                let span = Span(a:u.point,b:v.point,start:u.level,end:v.level)
+                for i in lo.x...hi.x { for j in lo.y...hi.y {
+                    spans[SIMD2(i,j),default:[]].append(span)
+                }}
             }
         }
     }
@@ -38,4 +51,19 @@ struct RailStreetSurvey {
     func protected(_ p:Point) -> Bool { freight.contains(p) }
     func ceiling(_ p:Point) -> Double? { overhead.deck(p).map { -$0-6.6 } }
     func deck(_ p:Point) -> Double? { tracks.deck(p) }
+
+    /// The broad 16 m raster is a conservative first pass. For a tight
+    /// approach evaluate the 10.55 m railway bed plus a margin on each side.
+    func preciseDeck(_ p:Point) -> Double? {
+        guard let nearby = spans[cell(p)] else { return nil }
+        var height = -Double.infinity
+        for s in nearby {
+            let v = s.b-s.a
+            let t = max(0,min(1,simd_dot(p-s.a,v)/max(0.00001,simd_length_squared(v))))
+            if simd_distance_squared(p,s.a+v*t)<=7*7 {
+                height = max(height,blend(s.start,s.end,t))
+            }
+        }
+        return height.isFinite ? height:nil
+    }
 }

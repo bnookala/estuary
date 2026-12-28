@@ -41,6 +41,7 @@ final class Settlements {
     private(set) var buildingsByLot = [BuildingPlan]()
     private var pending = [BuildingPlan]()
     private var localStops = [Point]()
+    private var unpaved = [(Int,Directory.Stop)]()
     private var railway = RegionalRail()
     private var crossings = RailCrossings()
     private var publicSpaces = [PublicSpace]()
@@ -145,6 +146,14 @@ final class Settlements {
         let w = (conifer ? 0.42:0.72)*h
         part(mesh,p,y-0.34,w,h,w,color(leaves),9,level,rand() * .pi)
     }
+    private func pavement(_ a:Point,_ b:Point,_ form:RoadForm) {
+        let w = form.width, narrow = w<6
+        let curb = form == .farm ? 0x938567:snow ? 0xd6dbd9:sand ? 0xb2a07e:0xaca99c
+        let lift = 0.18+Double(form.tier.rawValue)*0.061
+        fittedStrip(a,b,w+(narrow ? 1.1:4.5),0.128,curb,6,w)
+        fittedStrip(a,b,w,lift,form == .farm ? 0xa59474:narrow ? 0x9d9081:asphalt,form.material,w*0.94)
+    }
+
     private func road(_ a: Point,_ b: Point,_ type: RoadForm) {
         let field = district.evaluate((a+b)/2)
         let outer = field.cover < (profile.mass>0.62 ? 0.13:0.19)
@@ -153,16 +162,19 @@ final class Settlements {
         links[b,default:[]].insert(a)
         roads.append(RoadEdge(a:a,b:b,form:form))
         streets += 1
+        // The station survey needs the original street graph. Defer the
+        // cross section until its public entrances have been chosen.
+        if map.cruise?.procedural == true && form.width<6 {
+            unpaved.append((roads.count-1,s))
+            return
+        }
         let saved = state
         state = planKey(a,planKey(b,planSeed))
         defer { state = saved }
         let w = form.width
-        let rural = form == .farm, narrow = w<6
-        let curb = rural ? 0x938567:snow ? 0xd6dbd9:sand ? 0xb2a07e:0xaca99c
         let lift = 0.18+Double(form.tier.rawValue)*0.061
-        fittedStrip(a,b,w+(narrow ? 1.1:4.5),0.128,curb,6,w)
-        fittedStrip(a,b,w,lift,rural ? 0xa59474:narrow ? 0x9d9081:asphalt,form.material,w*0.94)
-        if narrow { return }
+        pavement(a,b,form)
+        if w<6 { return }
         let yaw = atan2(b.y-a.y,b.x-a.x), length = simd_distance(a,b)
         if form == .divided {
             let u = lerp(a,b,10/length), v = lerp(b,a,10/length)
@@ -681,12 +693,17 @@ final class Settlements {
                 }
             }
         }
+        // A rounded corner joining two distributors is still part of
+        // their route. Keep the full approach through the bend, even
+        // where the adjoining fields would turn a local into a farm lane.
+        let distributors = Set(planned.filter { $0.form.tier == .collector }.flatMap { [$0.a,$0.b] })
         for (a,control,b) in bends {
+            let form:RoadForm = distributors.contains(a) && distributors.contains(b) ? .distributor:.street
             var last = a
             for i in 1...9 {
                 let t = Double(i)/9
                 let v = i==9 ? b:lerp(lerp(a,control,t),lerp(control,b,t),t)
-                propose(last,v,.street)
+                propose(last,v,form)
                 last = v
             }
         }
@@ -982,10 +999,14 @@ final class Settlements {
             crossings.road(u,v,y,end,width)
             if avenue {
                 line(u,v,width+8,y-1.66,end-1.66,0xb0aa9e,6,1.64,1.8)
-                let side = Point(-sin(angle),cos(angle))*9.5
-                for sign in [-1.0,1.0] {
-                    let p = (u+v)/2+side*sign
-                    part("crown",p,(y+end)/2-0.2,8,11,8,i%2==0 ? 0x516831:0x385735,9,0,angle)
+                // In a procedural city the later street survey owns
+                // these trees, once the exact cross streets are known.
+                if map.cruise?.procedural != true {
+                    let side = Point(-sin(angle),cos(angle))*9.5
+                    for sign in [-1.0,1.0] {
+                        let p = (u+v)/2+side*sign
+                        part("crown",p,(y+end)/2-0.2,8,11,8,i%2==0 ? 0x516831:0x385735,9,0,angle)
+                    }
                 }
             } else {
                 line(u,v,width+2.2,y-1.66,end-1.66,0x8e8e80,6,1.64,1.8)
@@ -1055,6 +1076,18 @@ final class Settlements {
         railway = RegionalRail(map:map,roads:crossings,plots:pending,parks:publicSpaces,
                                occupied:addresses,port:portGround,streets:roads,localStops:localStops)
         let saved = s
+        if !unpaved.isEmpty {
+            let paved = StationStreets.paving(roads,landings:railway.approaches.map { $0.route.samples.last!.point })
+            for (i,site) in unpaved {
+                s = site
+                let edge = roads[i]
+                if paved.contains(i) {
+                    roads[i] = RoadEdge(a:edge.a,b:edge.b,form:.distributor)
+                }
+                pavement(edge.a,edge.b,roads[i].form)
+            }
+            unpaved.removeAll()
+        }
         for var plan in pending {
             s = map.sites[plan.lot.site]
             let reach = railway.access.strength(plan.lot.door)
