@@ -51,7 +51,32 @@ extension SiteModel {
             }
             site.part("coach",-10,entry-5.4,0.10,2.6,3.1,11,0xe6ab39,0,1,.pi/2)
             if lot>0 {
-                site.append(.parking(width:lot,depth:14,seed:seed),at:(w-lot)/2-2,front+7)
+                let x = (w-lot)/2-2
+                if streetFloors>=3 && w>d {
+                    // A broad urban frontage can put a two-storey reading
+                    // room beside the gate instead of a row of parked cars.
+                    // Keep the first six metres clear for the side access
+                    // serving a wider site's visitor bays or sports courts.
+                    let width = lot-3, z = front+10.25
+                    site.box(x,z,0,width,4.3,7,0x537586,2)
+                    site.box(x,z,4.3,width,3.35,7,walls,19)
+                    if seed & 64 == 0 {
+                        site.part("hip",x,z,7.65,width+0.4,2.2,7.4,trim,3)
+                    } else {
+                        site.box(x,z,7.65,width+0.4,0.38,7.4,stone)
+                        site.box(x,z,8.03,width-2,0.28,5.2,shade)
+                        site.box(x-width/4,z,8.31,4.5,0.6,3,0x597884,0,1)
+                    }
+                    // Join the first-floor classrooms above the covered
+                    // walk. The primary school's upper floor steps back
+                    // one metre further than its ground-floor wall.
+                    let run = 3.25+(primary ? 1:0)
+                    let link = front+13.75+run/2
+                    site.box(x-2,link,4.3,6,3.35,run,0x517385,2)
+                    site.box(x-2,link,7.65,6.3,0.3,run,trim)
+                } else {
+                    site.append(.parking(width:lot,depth:14,seed:seed),at:x,front+7)
+                }
             }
         }
         site.plate(0,entry-1.6,w-4,3.2,0xc9b795,52,0.12)
@@ -75,13 +100,19 @@ extension SiteModel {
             let cap = seed & 32 == 0 ? 0xb0b2ab:0x8f9596
             site.box(gym/2,z,height,width,roof-height,span-2,walls,19)
             site.box(gym/2,z,roof,width+0.5,0.38,span-2,cap)
-            // Roof lights run over the corridor in separate banks. The
-            // glazed stair continues to the entrance canopy at the crossing.
-            let banks = max(1,min(5,Int(width/13)))
+            // Break long roofs into teaching bays, with a planted band
+            // alternating with pairs of short lights over the corridor.
+            let banks = max(1,Int(width/16))
             let bay = width/Double(banks)
             for i in 0..<banks {
                 let x = gym/2+(Double(i)+0.5)*bay-width/2
-                site.box(x,z,roof+0.38,bay*0.59,0.55,2.6,0x597884,0,1)
+                if banks>=3 && i%2==Int(seed>>7 & 1) {
+                    site.box(x,z,roof+0.38,bay-1.2,0.27,span-3.4,shade)
+                } else {
+                    for side in [-1.0,1] {
+                        site.box(x+side*bay*0.16,z,roof+0.38,bay*0.23,0.55,3.2,0x597884,0,1)
+                    }
+                }
             }
             site.box(0,entry-0.3,height,7.6,roof-height+0.9,2.6,0x4f7179,2)
             site.box(0,entry-0.3,roof+0.9,8.1,0.3,3.1,trim)

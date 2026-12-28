@@ -69,7 +69,13 @@
     "id": "neighborhood",
     "name": "Neighborhood fit",
     "question": "How well do the building heights, spacing and uses fit the surrounding blocks?",
-    "tags": ["Height transitions", "Building spacing", "Distance from street", "Mix of uses", "Too isolated", "Out of scale", "Repeated rooflines", "Corner lots"]
+    "tags": ["Height transitions", "Building spacing", "Distance from street", "Mix of uses", "Too isolated", "Out of scale", "Repeated rooflines", "Corner lots", "Empty block", "Street frontage", "Access to entrance", "Private garden"]
+  },
+  {
+    "id": "groundstudy",
+    "name": "Preview · Ground between buildings",
+    "question": "Which ground treatment fits this block? Check the curb, gaps behind buildings and space around trees.",
+    "tags": ["Curb connection", "Courtyard", "Green space", "Too much paving", "Empty block", "Awkward edge", "Tree planting", "Looks natural"]
   },
   {
     "id": "facilities",

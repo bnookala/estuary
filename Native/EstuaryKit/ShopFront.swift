@@ -2,6 +2,44 @@
 /// Width, depth and roof height are those of the finished, clipped building.
 /// The parcel RNG is independent of the street survey and its neighbours.
 enum ShopFront {
+    /// Joined titles keep one volume per original roof. The two or three
+    /// bays share a construction date, but vents, ridge heights and the
+    /// rear wall of the setback floor can differ between owners.
+    struct RoofBay {
+        let width, depth, height, shift:Double
+        let color:Int
+        let pitched:Bool
+    }
+
+    static func roofBay(width w:Double,depth d:Double,height h:Double,ceiling:Double,
+                        seed:UInt32,index:Int,industrial:Bool) -> RoofBay {
+        if industrial {
+            return RoofBay(width:w*0.83,depth:d*0.62,height:1.45,shift:0,color:0x898985,pitched:false)
+        }
+        var rng = CitySurvey.Random(state:seed ^ 0xb0d67b31)
+        let vintage = rng.draw()
+        let side = rng.draw()<0.5 ? -1.0:1.0
+        rng.state &+= UInt32(index) &* 0x569ca0e5
+        let rise = min(ceiling-h,2.7+0.86*rng.draw())
+        // A long shared ridge reads as a factory shed. Limit pitched
+        // roofs to shorter houses and let some joined bays be rebuilt.
+        if h<21 && min(w,d)<24 && max(w,d)<28 && vintage<0.42 && rng.draw()<0.74 {
+            let clay = [0x8a5848,0x985f4a,0x825449]
+            let color = vintage<0.15 ? clay[Int(rng.draw()*3)]:0x545c62
+            return RoofBay(width:w-0.32,depth:d-0.45,height:rise,shift:0,color:color,pitched:true)
+        }
+        if vintage>0.66 && min(w,d)>12 && rise>2.65 {
+            // A recessed top storey leaves an open terrace above the street.
+            let deep = d*(0.4+0.22*rng.draw())
+            return RoofBay(width:w*0.84,depth:deep,height:rise,shift:(d-deep)*0.31,
+                           color:vintage>0.84 ? 0x87796d:0x727b7c,pitched:false)
+        }
+        // Small screened rooftop plant leaves the older parapet visible.
+        let wide = min(w*0.71,6+6*rng.draw()), deep = min(d*0.58,5+7*rng.draw())
+        return RoofBay(width:wide,depth:deep,height:0.84+0.83*rng.draw(),
+                       shift:side*d*0.16,color:vintage<0.38 ? 0xa9a294:0x777978,pitched:false)
+    }
+
     static func model(width w:Double,depth d:Double,height h:Double,ceiling:Double,
                       activity:Double,shop:Bool,joined:Bool,seed:UInt32) -> SiteModel? {
         guard activity>0.08, w>=8, d>=7.5, h>=5, h<=ceiling else { return nil }
@@ -14,32 +52,52 @@ enum ShopFront {
             // foundation has been pushed back by a diagonal road, the
             // canopies fit within the extra metre left by PavementSetbacks.
             let colors = [0x346861,0xa34e38,0xe0b85f,0x405873,0x695750]
-            let n = min(3,max(1,Int(w/7)))
+            // A large shop with a common canopy can occupy two old titles.
+            // Narrower businesses retain individual projecting shades.
+            let arcade = w>=16 && rng.draw()<0.44
+            let n = min(3,max(1,Int(w/(arcade ? 9:7))))
             let span = (w-2)/Double(n)
             let awning = 0.62+0.32*rng.draw()
             for i in 0..<n {
                 let x = (Double(i)+0.5-Double(n)/2)*span
                 let tint = colors[Int(rng.draw()*Double(colors.count))]
                 site.box(x,front-0.055,0.12,span-0.53,2.91,0.14,0x355261,2,1)
-                site.box(x,front-awning/2,3.03,span-0.21,0.35,awning,tint,0,1)
+                if !arcade {
+                    site.box(x,front-awning/2,3.03,span-0.21,0.35,awning,tint,0,1)
+                }
+            }
+            if arcade {
+                site.box(0,front-awning/2,3.03,w-1,0.4,awning,0xe2d2b7,0,1)
+                if h>10 {
+                    // Two projecting glazed bays give the flats over the
+                    // shared shop a different rhythm to the ground floor.
+                    for x in [-w/4,w/4] {
+                        site.box(x,front-0.25,3.43,min(5,w*0.24),h-4.2,0.58,0x75868b,40,1)
+                    }
+                }
             }
         }
 
         // Joined lots already have roof bays tracing the former titles.
         guard !joined, h+2.5<=ceiling else { return shop ? site:nil }
         let type = rng.draw()
-        if type<0.34 && h<17 && min(w,d)<24 {
+        if type<0.38 && h<17 && min(w,d)<24 {
             let tile = rng.draw()<0.48 ? 0x995540:0x596061
             let along = w>=d
             site.part("hip",0,0,h-0.04,max(w,d)-0.15,2.45,min(w,d)-0.15,tile,3,0,along ? 0:.pi/2)
-        } else if type<0.72 && w>=14 && d>=12 {
+        } else if type<0.42 && h>=17 && w>=12 && d>=12 && h+3.6<=ceiling {
+            let run = min(d*0.58,13)
+            let z = d*0.36-run/2
+            site.box(0,z,h-0.03,w-5,3.1,run,0x636f73,40,1)
+            site.box(0,z,h+3.07,w-4,0.35,run+1,0x8d857a,0,1)
+            site.box(0,-d*0.35,h-0.03,w-3,0.65,1.1,0x667854,0,1)
+        } else if type<0.74 && w>=14 && d>=12 {
             // Roof garden with a small stair house and two planted strips.
             let side = rng.draw()<0.5 ? -1.0:1.0
             site.box(0,0,h-0.03,w-2,0.2,d-2,0xafa493,0,1)
             site.box(side*w*0.28,d*0.2,h+0.17,3.4,2.22,3.7,0x89786a,0,1)
-            for z in [-0.31,-0.12] {
-                site.box(0,z*d,h+0.17,w-4,0.58,1.45,0x718055,0,1)
-            }
+            site.box(0,-d*0.26,h+0.17,w-4,0.41,d*0.21,0x7b874f,0,1)
+            site.box(-side*w*0.24,d*0.1,h+0.17,w*0.3,0.51,d*0.34,0x63774a,0,1)
         } else {
             // A pair of roof lights stays well inside the parapet.
             for x in [-0.2,0.2] {

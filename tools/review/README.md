@@ -38,6 +38,12 @@ The local database, content-addressed images and `next-sites.json` replay queue 
 
 To bring over an offline export, add `--feedback path/to/Estuary-feedback.json` to `live.py add` for its original manifest. Set identity, seed, feature and A/B assignment must match. Reimporting preserves newer edits and resets. Custom manifests need a complete `camera` to enter the replay queue. Use a unique scene and camera ID per site. Run the isolated API tests with `python3 -m unittest discover -s tools/review`.
 
+### Keeping a ground study separate
+
+For a surface study, use the same generator revision, seed, buildings, camera and clock on both sides. Render the trial surfaces in a separate build. Use the `groundstudy` feature and a new scene ID for each pair. Record the full capture poses in a local companion file. Omit `camera` from the manifest sent to `live.py add` and use IDs absent from `sites.json`. The service then saves preferences and boxes under their own set without adding the study to the replay queue. Check that the registered set has no sites before starting the review. Register the regular comparison last to keep it as the default page.
+
+Inspect the narrow gap from a wall to its sidewalk, the space shared by two rear elevations and a vacant parcel enclosed by roads as separate cases. Include a mixed residential edge to see where a garden should survive. Check whether each path reaches a sidewalk and whether the planting beds actually surround the trees.
+
 ## How to sample
 
 - Match the seed, world coordinates, camera pose, lighting, viewport and elapsed animation time across builds. Record build IDs and vary which side shows each build. A change that moves a feature out of frame merits a wider matched pair.

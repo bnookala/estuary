@@ -45,10 +45,11 @@ struct HomeFrontage {
 
     /// Ray-cast outward from the entrance to the finished walk. Allow a
     /// small overlap under the curb, including the far edge on a skew lot.
-    func gap(_ road:Int, from door:Point, inward:Point, width:Double) -> Double? {
+    func gap(_ road:Int, from door:Point, inward:Point, width:Double, infill:Bool = false) -> Double? {
         var best = 38.0
         for i in arms[road] {
             let s = graph.segments[i], delta = s.b-s.a
+            if infill && (s.footpath || widths[i]>=12) { continue }
             let run = simd_length(delta)
             guard run>width else { continue }
             let axis = delta/run, cross = Point(-axis.y,axis.x)

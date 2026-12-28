@@ -8,11 +8,7 @@ enum UrbanFabric {
     private struct Key: Hashable {
         let x, z, mesh: Int
     }
-    private struct Wall {
-        let a,axis,inward: Point
-        let length,margin: Double
-        let age: Int
-    }
+    private typealias Wall = BlockFrontage.Wall
     private struct Part {
         let origin, size, tint, skew: SIMD4<Float>
     }
@@ -536,13 +532,23 @@ enum UrbanFabric {
                 }
                 continue
             }
-            // The two longest parallel frontages face away from each other.
-            // Wedges have a single street and taper into a garden.
+            // Preserve existing paired titles. In a built-up district a
+            // later street can also face the old row at a skew.
             let candidates = edges.indices.filter { abs(simd_dot(edges[$0].axis,block.direction))>0.999999 }
             let primary = remnant?.side ?? (candidates.isEmpty ? Array(edges.indices):candidates).max { edges[$0].length<edges[$1].length }!
             let reverse = remnant != nil ? nil:candidates.first { simd_dot(edges[$0].axis,edges[primary].axis) < -0.99999 }
-            for side in [primary,reverse].compactMap({ $0 }) {
+            let infill = tile.procedural && remnant==nil && !industry &&
+                BlockFrontage.urban(density:f.density,jobs:f.jobs,walk:walk,fringe:fringe)
+            let extra = infill && reverse==nil ? BlockFrontage.secondStreet(edges,primary:primary):nil
+            let alternative = infill && reverse==nil && extra==nil ?
+                BlockFrontage.vacantSide(edges,primary:primary):nil
+            let before = buildings
+            for side in [primary,reverse ?? extra?.side ?? alternative].compactMap({ $0 }) {
+                if side==alternative && buildings != before { continue }
                 let edge = edges[side], axis = edge.axis, normal = edge.inward
+                let secondary = extra?.side==side
+                var parcel = edges
+                if let extra, secondary { parcel.append(extra.limit) }
                 let angle = atan2(axis.y,axis.x)
                 if edge.length<19 { continue }
                 let row = Double(side)
@@ -562,14 +568,14 @@ enum UrbanFabric {
                 let depthLimit = reverse.map { rear in
                     let opposite = edges[side==primary ? rear:primary]
                     return simd_dot(opposite.a-edge.a,normal)*0.5-1.0
-                } ?? 55.0
+                } ?? BlockFrontage.singleDepth
                 let streetLine = edge.a+normal*inset
                 // Intersect the frontage with each of the other setbacks.
                 // A diagonal corner takes real land out of the adjacent lots.
                 var (lo,hi) = courtFrontages.range(poly[side].incoming,from:edge.a,along:axis,
                                                   lo:remnant?.lo ?? 0,hi:remnant?.hi ?? edge.length)
                 if hi-lo<6 { continue }
-                for wall in edges {
+                for wall in parcel {
                     let k = simd_dot(axis,wall.inward)
                     let distance = wall.margin-simd_dot(streetLine-wall.a,wall.inward)
                     if k>0.001 { lo = max(lo,distance/k) }
@@ -599,7 +605,7 @@ enum UrbanFabric {
                                 let q = edge.a+axis*t+normal*distance
                                 if distance>depthLimit-4 || !owns(q) || track(q) || reserved(q)
                                     || avenue.contains(q) || map.isWet(q) || height(q)<1 { continue }
-                                if edges.contains(where:{ simd_dot(q-$0.a,$0.inward)<$0.margin+4 }) { continue }
+                                if parcel.contains(where:{ simd_dot(q-$0.a,$0.inward)<$0.margin+4 }) { continue }
                                 let h = 7+random()*7
                                 add(2,q,height(q)-0.4,angle,h*0.68,h,h*0.68,9,random()<0.5 ? 0x455d34:0x667847)
                             }
@@ -613,10 +619,10 @@ enum UrbanFabric {
                     let tight = terrace || shop || replacement
                     let share = tight ? 0.9+0.09*random():0.61+0.24*random()
                     var wide = min(slot*share,tower ? 48:industry ? 69:replacement ? 52:shop ? 39:23)
-                    let start = streetLine+axis*midpoint
+                    var start = streetLine+axis*midpoint
                     let setback = tight ? random()*0.62:random()*2.2
                     var depth = depthLimit-inset
-                    for wall in edges {
+                    for wall in parcel {
                         let k = simd_dot(normal,wall.inward)
                         if k>=0 { continue }
                         let clearance = simd_dot(start-wall.a,wall.inward)-wall.margin
@@ -624,6 +630,13 @@ enum UrbanFabric {
                         depth = min(depth,clearance/(-k))
                     }
                     depth -= setback
+                    var corner = false
+                    if depth<8, infill, !tower, service==nil,
+                       let fitted = BlockFrontage.corner(parcel,start:start,axis:axis,normal:normal,
+                                                         width:wide,setback:setback,limit:depthLimit-inset) {
+                        (start,wide,depth) = fitted
+                        corner = true
+                    }
                     if depth<8 || wide<6 { continue }
                     let maxDepth = industry ? 55.0:shop || replacement ? 40:terrace ? 23:21
                     var deep = min(depth*(tight ? 0.79+random()*0.19:0.64+random()*0.24),maxDepth)
@@ -643,6 +656,19 @@ enum UrbanFabric {
                     }
                     if reserved(foot) || avenue.contains(foot) { continue }
                     let dx = axis*wide/2, dz = normal*deep/2
+                    if secondary || corner || side==alternative {
+                        // A historic boundary may now face a path or a
+                        // retired section. Require a curb at the actual door.
+                        let door = foot-dz
+                        guard let gap = frontage.gap(poly[side].incoming,from:door,inward:normal,width:3,infill:true),
+                              gap<14 else { continue }
+                        let curb = door-normal*gap
+                        let approach = (door+curb)/2
+                        if !owns(curb) || track(approach) || map.isWet(approach) ||
+                           reserved(approach) || avenue.contains(approach) ||
+                           regional.facilities.contains(approach) ||
+                           abs(height(door)-height(curb))>0.07*gap { continue }
+                    }
                     if remnant != nil {
                         // Only the face along the surviving curb has access.
                         // Verify foundations and the short driveway separately
@@ -659,7 +685,7 @@ enum UrbanFabric {
                             || map.isWet(foot+dx+dz) || map.isWet(foot-dx+dz) { continue }
                         // Adjacent grants own disjoint spans on a convex block.
                         // Check the complete rotated footprint at acute corners.
-                        if edges.contains(where:{ wall in
+                        if parcel.contains(where:{ wall in
                             let reach = abs(simd_dot(dx,wall.inward))+abs(simd_dot(dz,wall.inward))
                             return simd_dot(foot-wall.a,wall.inward)-reach < wall.margin-0.001
                         }) { continue }
@@ -712,6 +738,9 @@ enum UrbanFabric {
                         h = min(h,3.7+3.2*floor(1.15+vintage*1.95-1.1*fringe))
                     }
                     if tower { h = 46+pow(random(),2.28)*(landmark-46)*(0.28+0.72*peak) }
+                    if !tower && (secondary || corner || side==alternative) {
+                        h = min(h,BlockFrontage.roofLimit(width:wide,depth:deep,storeys:baseStoreys,jobs:f.jobs))
+                    }
                     var ceiling = Double.infinity
                     if let airport = tile.airport {
                         let q = simd_abs(airport.local(foot))
@@ -818,12 +847,16 @@ enum UrbanFabric {
                         }
                     }
                     if replacement && !tower && h>10 && h+1.8<ceiling {
-                        // Express the former narrow titles in the
-                        // separate workshop roofs of a joined lot.
+                        // Each former title retains its own roof volume.
                         let bay = wide/Double(grant.parents)
                         for k in 0..<grant.parents {
-                            let center = foot+axis*((Double(k)+0.5)*bay-wide/2)
-                            add(1,center,high+h-0.05,angle,bay*0.83,1.45,deep*0.62,6,0x898985)
+                            let roof = ShopFront.roofBay(width:bay,depth:deep,height:h,ceiling:ceiling,
+                                                         seed:grant.id,index:k,industrial:industry)
+                            let center = foot+axis*((Double(k)+0.5)*bay-wide/2)+normal*roof.shift
+                            let turn = roof.pitched && roof.width<roof.depth
+                            add(roof.pitched ? 5:1,center,high+h-0.05,turn ? angle + .pi/2:angle,
+                                turn ? roof.depth:roof.width,roof.height,turn ? roof.width:roof.depth,
+                                roof.pitched ? 3:6,roof.color)
                         }
                     }
                     if tower {
@@ -864,7 +897,7 @@ enum UrbanFabric {
                             let clear = [c,c-x-z,c+x-z,c+x+z,c-x+z].allSatisfy { q in
                                 owns(q) && !track(q) && !map.isWet(q) && !reserved(q) &&
                                 !avenue.contains(q) && !regional.facilities.contains(q) &&
-                                edges.allSatisfy { simd_dot(q-$0.a,$0.inward)>=$0.margin }
+                                parcel.allSatisfy { simd_dot(q-$0.a,$0.inward)>=$0.margin }
                             }
                             if clear && SiteModel.plantYard(pad,axis:axis,seed:grant.id,
                                                            ground:height,to:&civic) { continue }

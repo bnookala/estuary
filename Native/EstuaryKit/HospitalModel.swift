@@ -39,24 +39,18 @@ extension SiteModel {
         let clinic = right-left-ward-9, center = right-clinic/2
         let labs = min(run-3,24+run*0.3)
         let labRoof = lowRise ? 8.3:11.2
-        site.box(center,arrival+labs/2,0,clinic,labRoof,labs,stone,19)
-        if streetFloors>0 && clinic>=8 {
-            // Narrow roof lights admit daylight deep into outpatient
-            // suites. Keep the roof plant below the landing deck.
-            let z = arrival+labs/2
-            site.box(center,z,labRoof,clinic-1,0.24,labs-1,0xacaca6)
-            let bays = max(1,Int(clinic/8))
-            let spacing = clinic/Double(bays)
-            for i in 0..<bays {
-                let x = center+spacing*(Double(i)+0.5-Double(bays)/2)
-                site.box(x,z,labRoof+0.24,3.4,0.52,labs-6,white)
-                site.box(x,z,labRoof+0.76,2.6,0.21,labs-7,steel,2)
-            }
+        let residential = streetFloors>0 && (lowRise || streetFloors<=3)
+        if streetFloors>0 {
+            site.outpatients(at:center,front:arrival,width:clinic,depth:labs,roof:labRoof,
+                             stone:stone,residential:residential)
+        } else {
+            site.box(center,arrival+labs/2,0,clinic,labRoof,labs,stone,19)
         }
         site.box(left+ward+4.5,arrival+labs/2,0,9,lowRise ? 7.5:8.3,labs-3,steel,2)
         if run-labs>=17 {
             let extensionDepth = run-labs-5
-            site.box(center,back-extensionDepth/2,0,clinic,lowRise ? 11.2:14.8,extensionDepth,stone,40)
+            let annex = residential ? labRoof:lowRise ? 11.2:14.8
+            site.box(center,back-extensionDepth/2,0,clinic,annex,extensionDepth,stone,40)
             site.box(center,labs+arrival+2.5,4,5,3.4,5,steel,2)
         }
         // Ambulance bays have a high protective canopy and a direct lift
@@ -129,5 +123,48 @@ extension SiteModel {
             site.part("bench",lobby+9,walk+1,0.1,2.7,1,0.78,0x825d41,0,1)
         }
         return site
+    }
+
+    /// The spine on the left connects the entrance to the wards. Allow
+    /// the outer rooms to face a quiet garden on deep, wide sites.
+    private mutating func outpatients(at x:Double,front:Double,width w:Double,depth d:Double,
+                                      roof:Double,stone:Int,residential:Bool) {
+        let z = front+d/2, trim = 0xd5cebb, glass = 0x577b85
+        let masonry = [0xb17c63,0xb19d81,0xc59978,0xa68b70][Int((seed>>4)&3)]
+        if w>=31 && d>=29 {
+            let wing = min(18,w*0.33), hall = min(12,d*0.32)
+            let across = w-2*wing, length = d-2*hall
+            let offset = (w-wing)/2
+            box(x-offset,z,0,wing,roof,d,stone,19)
+            let lower = residential ? roof-3.7:roof
+            box(x+offset,z,0,wing,lower,d,masonry,19)
+            box(x+offset,z,lower,wing-1,0.22,d-1,trim)
+            box(x+offset,z,lower+0.22,wing-3,0.27,d-3,0x718852)
+            // The glazed waiting room looks onto the court. The rear
+            // passage stays on the centreline of the annex skybridge.
+            box(x,front+hall/2,0,across,roof-0.6,hall,glass,2)
+            box(x,front+d-hall/2,0,across,roof,hall,stone,19)
+            plate(x,z,across-2.8,length-2.8,0x80975a,4,0.10)
+            plate(x,z,across,1.8,0xd2c7af,52,0.14)
+            let crown = min(6.6,across-3,length/2-2.5)
+            for sign in [-1.0,1] {
+                part("crown",x+sign*0.14*across,z+sign*length/4,0.12,crown,crown*1.24,crown,0x537341,9)
+            }
+        } else {
+            // A narrow clinic borrows light from the parking side.
+            // Keep the top storey inland of the public garden.
+            let setback = w>=15 ? min(residential ? 7:4,w*0.33):0
+            let base = roof-3.7
+            box(x,z,0,w,base,d,stone,19)
+            box(x-setback/2,z,base,w-setback,3.7,d,residential ? masonry:stone,19)
+            if setback>0 {
+                let ledge = x+(w-setback)/2
+                box(ledge,z,base,setback,0.2,d,trim)
+                box(ledge,z,base+0.2,setback-1.6,0.34,d-3,0x748c56)
+            }
+            let span = min(8,w-setback-3), run = min(11,d*0.38)
+            box(x-setback/2,z,roof,span,0.43,run,trim)
+            box(x-setback/2,z,roof+0.43,span-1,0.34,run-1,glass)
+        }
     }
 }

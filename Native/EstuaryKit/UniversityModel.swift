@@ -9,25 +9,31 @@ extension SiteModel {
         return (seed & 8 == 0 ? -1.0:1.0)*(w/2-2-spare/2)
     }
 
-    /// A walk from the clock gate crosses the lawn to the library. The
-    /// teaching and residential ranges face each other across this axis.
+    /// A public walk from the street leads to the library. Short blocks
+    /// can fit teaching space above the shops. On broader sites a gallery
+    /// connects the upper floors of the two buildings across this walk.
     static func university(width w:Double,depth d:Double,seed:UInt32,
                            parkingAccess:Bool = true,streetFloors:Int = 0) -> Self {
         var site = Self(width:w,depth:d,seed:seed)
         let brick = [0xa5654d,0xb39877,0x9d5540,0xab8367][Int(seed%4)]
-        let stone = 0xe5d7bb, slate = seed & 1 == 0 ? 0x487568:0x485964
+        let stone = 0xe5d7bb
         let paving = 0xcab694, front = -d/2
         let inner = min(w*0.25,33), wing = min(16,w*0.14)
         let libraryDepth = min(34,d*0.36)
         let rear = d/2-2-libraryDepth
         let library = Self.library(width:2*inner-6,depth:libraryDepth,seed:seed)
         site.append(library,at:0,rear+libraryDepth/2)
-        // Keep the old clock gate as the local landmark. The outer ranges
-        // follow the neighbouring cornice and step down towards the library.
+        // The outer ranges follow the neighbouring cornice and step down
+        // towards the library. Keep the clock gate on traditional sites.
         let contextual = streetFloors>0
         let storeys = min(7,max(2,streetFloors))
+        let spare = w/2-inner-wing-5
+        let short = d-libraryDepth<53
+        let street = (short && storeys>=3) || (spare>=18 && storeys>=4)
+        let metal = [0x486477,0x76534a,0x565d61,0x627366][Int((seed>>8)%4)]
+        let slate = street ? metal:(seed & 1 == 0 ? 0x487568:0x485964)
         let gate = front+6
-        let first = contextual ? gate+5.25:gate
+        let first = street ? front+15.5:contextual ? gate+5.25:gate
         let cross = (first+rear)/2
         site.plate(0,(front+rear)/2,5,rear-front,paving,52)
         for z in [first,cross,rear-1.4] {
@@ -58,17 +64,17 @@ extension SiteModel {
                 }
                 site.box(side*(inner-0.85),z,3.3,2,0.48,5.4,slate)
             }
-            for z in [(first+cross)/2,(cross+rear-1.4)/2] {
+            let courts = street && !housing ? [(cross+rear-1.4)/2]:[(first+cross)/2,(cross+rear-1.4)/2]
+            for z in courts {
                 for offset in [0.33,0.69] {
                     site.part("crown",side*inner*offset,z,0,6.8,9.4,6.8,0x527137,9)
                 }
             }
             // Extend the entrance walk around the ends of the ranges to
             // reach courts and visitor parking when the site is wide enough.
-            let spare = w/2-inner-wing-5
             if contextual && spare<18 {
                 // Small sites have room for a street-facing garden beside
-                // the range. Enter from the clock gate's public forecourt.
+                // the range. Enter from the public forecourt.
                 let walk = inner+wing+2
                 let end = d/2-7, start = front+1.4
                 site.plate(side*walk/2,start,walk,2.2,paving,52,0.10)
@@ -138,6 +144,56 @@ extension SiteModel {
                     }
                 }
             }
+        }
+        if street {
+            // Keep the perimeter walk beside the ranges and the original
+            // library axis. Entrances open directly onto the public walk.
+            let span = inner-9
+            let glass = 0x466171
+            for side in [-1.0,1] {
+                let x = side*(5+span/2)
+                let housing = side==dorm
+                if housing && storeys==3 {
+                    for offset in [-0.26,0.26] {
+                        site.part("crown",x+span*offset,front+8,0,6.5,8.8,6.5,0x567442,9)
+                    }
+                    site.part("bench",x,first-1.1,0.09,3,1,0.8,0x805a40,0,1)
+                    continue
+                }
+                let z = front+8.5, run = housing ? 9.0:10.5
+                let edge = z-run/2
+                let upper = 3.3*Double(min(4,storeys-(housing ? 2:1)))
+                site.box(x,z,0,span,3.9,run,glass,2)
+                site.box(x,z,3.9,span+0.25,0.34,run+0.25,stone)
+                site.box(x,z,4.24,span,upper,run,housing ? brick:stone,19)
+                site.box(x,z,4.24+upper,span+0.4,0.38,run+0.4,slate)
+                site.box(x+side*span*0.24,z,4.62+upper,span*0.32,1.4,run*0.57,glass,40)
+                let bays = Int(span/6)
+                let width = span/Double(bays)
+                for i in 0..<bays {
+                    let door = x+width*(Double(i)+0.5-Double(bays)/2)
+                    site.plate(door,(front+2.3+edge)/2,2.4,edge-front-2.3,paving,52,0.11)
+                    site.box(door,edge-0.08,0,1.9,2.8,0.17,0x314354,0,1)
+                    site.box(door,edge-0.64,3.02,width-0.45,0.36,1.4,housing ? 0xa24832:0xd4a15a,0,1)
+                }
+                if !housing {
+                    // A shaded reading terrace off the public hall, with
+                    // open sight lines along the central path.
+                    let center = (first+cross)/2
+                    site.plate(x,center,span,cross-first-2.6,paving,52,0.09)
+                    for sign in [-1.0,1] {
+                        let seat = x+sign*span*0.31
+                        site.part("crown",seat,center,0.1,5.2,7.7,5.2,0x627b40,9)
+                        site.part("bench",seat,center+2,0.1,2.6,1,0.74,0x805a40,0,1,.pi)
+                    }
+                }
+            }
+            if !short {
+                site.box(0,front+8.5,5.2,10,0.45,5.2,stone)
+                site.box(0,front+8.5,5.65,10,3.2,4.8,glass,2)
+                site.box(0,front+8.5,8.85,10,0.45,5.4,slate)
+            }
+            return site
         }
         // A pair of piers leaves the full five-metre entrance open.
         for sign in [-1.0,1] {
