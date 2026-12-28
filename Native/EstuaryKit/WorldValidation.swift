@@ -44,7 +44,7 @@ struct WorldValidation {
                 }
             }
         }
-        result.inspectLandUse(roads, addresses, d.publicSpaces, tile.airport)
+        result.inspectLandUse(roads, addresses, d.publicSpaces + d.facilities.map(\.pad), tile.airport)
         result.inspectRail(tile, map, d)
         result.inspectGeometry(d, bytes, map)
         return result

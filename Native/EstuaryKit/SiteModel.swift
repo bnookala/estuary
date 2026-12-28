@@ -1,0 +1,102 @@
+import Foundation
+import simd
+
+/// A reusable assembly in metres. Frontage is at -Z, with +X along the
+/// street. A child keeps its own orientation and elevation in its parent.
+/// The same plan can be inspected or instanced on a surveyed parcel.
+struct SiteModel {
+    struct Part: Equatable {
+        let mesh: String
+        var position: Point
+        var y: Double
+        let width, height, depth: Double
+        let color, kind, level: Int
+        var yaw: Double
+        let rise: Double
+        var platform: Int?
+
+        var axis: Point { Point(cos(yaw),sin(yaw)) }
+        var extent: Point {
+            let u = simd_abs(axis)
+            return (u*width + Point(u.y,u.x)*depth)*0.5
+        }
+
+        mutating func transform(_ p:Point,_ u:Point,_ v:Point,_ lift:Double,_ angle:Double) {
+            position = p+u*position.x+v*position.y
+            y += lift
+            yaw += angle
+        }
+    }
+
+    let width, depth: Double
+    let seed: UInt32
+    private(set) var parts = [Part]()
+    var garageX: Double?
+    var entryX = 0.0
+
+    init(width:Double,depth:Double,seed:UInt32) {
+        self.width = width
+        self.depth = depth
+        self.seed = seed
+    }
+
+    mutating func part(_ mesh:String,_ x:Double,_ z:Double,_ y:Double,_ w:Double,_ h:Double,_ d:Double,
+                       _ color:Int,_ kind:Int = 0,_ level:Int = 0,_ yaw:Double = 0, rise:Double = 0) {
+        parts.append(Part(mesh:mesh,position:Point(x,z),y:y,width:w,height:h,depth:d,
+                          color:color,kind:kind,level:level,yaw:yaw,rise:rise))
+    }
+
+    mutating func box(_ x:Double,_ z:Double,_ y:Double,_ w:Double,_ h:Double,_ d:Double,
+                      _ color:Int,_ kind:Int = 0,_ level:Int = 0,_ yaw:Double = 0, rise:Double = 0) {
+        part("block",x,z,y,w,h,d,color,kind,level,yaw,rise:rise)
+    }
+
+    mutating func plate(_ x:Double,_ z:Double,_ w:Double,_ d:Double,_ color:Int,
+                        _ kind:Int = 6,_ y:Double = 0.06,_ yaw:Double = 0) {
+        part("surface",x,z,y,w,1,d,color,kind,0,yaw)
+    }
+
+    /// The first part is the solid deck. Its coping, water and equipment
+    /// must all travel with its level top when the parent lot is graded.
+    mutating func levelOnFirstPart() {
+        for i in parts.indices { parts[i].platform = 0 }
+    }
+
+    mutating func append(_ child:SiteModel, at x:Double,_ z:Double, y:Double = 0, yaw:Double = 0) {
+        let u = Point(cos(yaw),sin(yaw)), v = Point(-u.y,u.x)
+        let start = parts.count
+        for var part in child.parts {
+            if let deck = part.platform { part.platform = start+deck }
+            part.transform(Point(x,z),u,v,y,yaw)
+            parts.append(part)
+        }
+    }
+
+    /// Rotate the site's two slopes into each part's frame. The shader
+    /// measures rise at the near end and bank about the centre line.
+    func emit(to out:inout CivicBatch, center:Point, yaw:Double, datum:Double,
+              gradeX:Double = 0, gradeZ:Double = 0, minimumLevel:Int = 0) {
+        let u = Point(cos(yaw),sin(yaw)), v = Point(-u.y,u.x)
+        let grade = Point(gradeX,gradeZ)
+        for (i,p) in parts.enumerated() {
+            let q = center+u*p.position.x+v*p.position.y
+            if let index = p.platform {
+                let deck = parts[index], axis = deck.axis
+                let across = abs(simd_dot(grade,axis))*deck.width
+                let along = abs(simd_dot(grade,Point(-axis.y,axis.x)))*deck.depth
+                let lift = (across+along)/2
+                let y = datum+simd_dot(grade,deck.position)+lift+p.y
+                let footing = index==i ? lift*2:0
+                out.add(p.mesh,q,y-footing,yaw+p.yaw,p.width,p.height+footing,p.depth,
+                        p.color,p.kind,max(minimumLevel,p.level))
+                continue
+            }
+            let a = p.axis, b = Point(-a.y,a.x)
+            let rise = p.rise+simd_dot(grade,b)*p.depth
+            let bank = simd_dot(grade,a)*p.width
+            let y = datum+p.y+simd_dot(grade,p.position)-rise*0.5
+            out.add(p.mesh,q,y,yaw+p.yaw,p.width,p.height,p.depth,p.color,p.kind,max(minimumLevel,p.level),
+                    rise:rise,bank:bank)
+        }
+    }
+}

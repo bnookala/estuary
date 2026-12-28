@@ -1,0 +1,326 @@
+import Foundation
+import simd
+
+/// A public or commercial programme consumes a whole surveyed block.
+/// Minimum dimensions are in metres. Never shrink a court or a fire bay
+/// to squeeze it onto a remaining residential grant.
+enum Facility: String, CaseIterable {
+    case playground, pool, baseball, stadium
+    case elementary, middle, high, university, library
+    case fire, police, hospital, cemetery, powerPlant, garage, parking
+    case busDepot, taxiDepot, dataCenter, hotel
+
+    var minimum: Point {
+        switch self {
+        case .playground: return Point(31,22)
+        case .pool: return Point(34,23)
+        case .baseball: return Point(66,66)
+        case .stadium: return Point(118,76)
+        case .elementary: return Point(48,34)
+        case .middle: return Point(68,46)
+        case .high: return Point(91,58)
+        case .university: return Point(98,65)
+        case .library: return Point(32,23)
+        case .fire: return Point(36,26)
+        case .police: return Point(40,28)
+        case .hospital: return Point(66,48)
+        case .cemetery: return Point(46,35)
+        case .powerPlant: return Point(74,48)
+        case .garage: return Point(38,28)
+        case .parking: return Point(31,22)
+        case .busDepot: return Point(62,45)
+        case .taxiDepot: return Point(38,28)
+        case .dataCenter: return Point(68,46)
+        case .hotel: return Point(44,32)
+        }
+    }
+
+    private func coreWidth(_ w:Double,_ d:Double) -> Double {
+        switch self {
+        case .baseball: return d
+        case .pool,.library: return 86
+        case .playground: return 49
+        case .fire,.police: return 72
+        case .elementary,.middle,.high: return 120
+        case .garage: return 106
+        case .taxiDepot: return 72
+        case .busDepot: return 108
+        case .hotel: return 126
+        default: return w
+        }
+    }
+
+    private func hasVisitorLot(_ w:Double,_ d:Double) -> Bool {
+        self != .playground && w-coreWidth(w,d)>=36
+    }
+
+    func driveWidth(_ pad:PublicSpace) -> Double {
+        let busLoop = (self == .elementary || self == .middle || self == .high) &&
+            pad.width>=58 && pad.depth>=52
+        return paved || busLoop || hasVisitorLot(pad.width,pad.depth) ? 6.1:3.1
+    }
+
+    var paved: Bool {
+        switch self {
+        case .fire,.police,.hospital,.powerPlant,.garage,.parking,
+             .busDepot,.taxiDepot,.dataCenter,.hotel: return true
+        default: return false
+        }
+    }
+
+    /// A wide site can share its entrance among several uses. Reserve
+    /// the strips before building the centre, so a canopy or outfield
+    /// can never cover a neighbouring court or visitor parking aisle.
+    func model(width w:Double,depth d:Double,seed:UInt32) -> SiteModel {
+        let span = coreWidth(w,d)
+        let strip = (w-span)/2
+        guard strip>=9 else { return core(width:w,depth:d,seed:seed) }
+        var site = SiteModel(width:w,depth:d,seed:seed)
+        let key = seed ^ 0x87135a4b
+        let sports = self == .pool || self == .baseball || self == .middle || self == .high
+        let front = -d/2
+        let wing = strip-4
+        let x = (w+span)/4
+        site.append(core(width:span,depth:d,seed:seed),at:0,0)
+        for sign in [-1.0,1] {
+            let side = x*sign
+            let road = paved || (sign>0 && hasVisitorLot(w,d))
+            let path = road ? 6.0:2.5
+            let reach = min(42,d-path-3)
+            let start = front+path+1
+            let length: Double
+            if sign<0 && sports && wing>=18 && reach>=36 {
+                let count = min(2,floor(wing/18))
+                let court = self == .baseball
+                    ? SiteModel.basketball(width:32,depth:18*count,seed:key)
+                    : SiteModel.tennis(width:36,depth:18*count,seed:key)
+                length = court.width
+                site.append(court,at:side,start+length/2,yaw:.pi/2)
+            } else if sign<0 && (self == .library || self == .elementary) && wing>=13 && reach>=16 {
+                length = min(24,reach)
+                site.append(.playground(width:wing,depth:length,seed:key),at:side,start+length/2)
+            } else if wing>=14 && reach>=11 && road {
+                length = min(reach,32)
+                site.append(.parking(width:wing,depth:length,seed:key),at:side,start+length/2)
+            } else { length = 0 }
+            if length>0 {
+                let color = road ? 0x626361:0xc6b69b
+                site.plate((side+sign*path/2)/2,front+path/2,abs(side)+path/2,path,color,6,0.18)
+                site.plate(side,front+path+0.5,path,1,color,6,0.17)
+            }
+            let remaining = d-path-1-length
+            if remaining>=10 {
+                let z = (d-remaining)/2
+                site.plate(side,z,strip-1,remaining-1,0x739051,4)
+                let n = min(8,Int(remaining/10))
+                for i in 0..<n {
+                    let row = start+length+(Double(i)+0.5)*remaining/Double(n)
+                    let shift = (i%2==0 ? -1.0:1.0)*(strip-8)*0.24
+                    site.part("crown",side+shift,row,0.05,7.4,9+Double(i%3),7.4,0x557440,9)
+                }
+            }
+        }
+        return site
+    }
+
+    private func core(width w:Double,depth d:Double,seed:UInt32) -> SiteModel {
+        switch self {
+        case .playground: return .playground(width:w,depth:d,seed:seed)
+        case .pool: return .pool(width:w,depth:d,seed:seed)
+        case .baseball: return .baseball(width:w,depth:d,seed:seed)
+        case .stadium: return .stadium(width:w,depth:d,seed:seed)
+        case .elementary,.middle,.high:
+            return .school(width:w,depth:d,seed:seed,stage:self == .high ? .high:self == .middle ? .middle:.elementary)
+        case .university: return .university(width:w,depth:d,seed:seed)
+        case .library: return .library(width:w,depth:d,seed:seed)
+        case .fire: return .fire(width:w,depth:d,seed:seed)
+        case .police: return .police(width:w,depth:d,seed:seed)
+        case .hospital: return .hospital(width:w,depth:d,seed:seed)
+        case .cemetery: return .cemetery(width:w,depth:d,seed:seed)
+        case .powerPlant: return .powerPlant(width:w,depth:d,seed:seed)
+        case .garage: return .garage(width:w,depth:d,seed:seed)
+        case .parking: return .parking(width:w,depth:d,seed:seed)
+        case .busDepot: return .busDepot(width:w,depth:d,seed:seed)
+        case .taxiDepot: return .taxiDepot(width:w,depth:d,seed:seed)
+        case .dataCenter: return .dataCenter(width:w,depth:d,seed:seed)
+        case .hotel: return .hotel(width:w,depth:d,seed:seed)
+        }
+    }
+
+    struct Demand {
+        let density, jobs, transit: Double
+        let collector, industrial: Bool
+    }
+
+    /// Weights are competing uses of the same land, not probabilities of
+    /// spawning overlapping buildings. Give scarce wide plots to big uses.
+    static func choose(_ pad:PublicSpace,_ area:Demand) -> Facility? {
+        let slope = hypot(pad.gradeX,pad.gradeZ)
+        let busy = max(area.jobs,area.transit)
+        let main = area.collector || area.transit>0.25
+        let families = max(0.05,area.density-0.78*area.jobs)
+        var choices = [(Facility,Double)](), total = 0.0
+        func offer(_ use:Facility,_ weight:Double) {
+            guard weight>0, pad.width>=use.minimum.x, pad.depth>=use.minimum.y else { return }
+            total += weight
+            choices.append((use,total))
+        }
+        if area.industrial {
+            if slope<0.022 {
+                offer(.powerPlant,2.6)
+                offer(.dataCenter,1.8)
+                offer(.busDepot,area.collector ? 2.2:0.8)
+            }
+            if main { offer(.fire,0.28) }
+            offer(.parking,0.6)
+        } else {
+            if slope<0.017 {
+                offer(.baseball,2.5*families)
+                offer(.pool,0.46*families)
+                if main || area.density>0.5 { offer(.stadium,4+busy*4) }
+            }
+            if area.density<0.68 && busy<0.32 { offer(.cemetery,0.54) }
+            if pad.width<78 { offer(.playground,0.74*families) }
+            offer(.elementary,families)
+            offer(.middle,1.35*families)
+            offer(.high,2.4*families)
+            if main || busy>0.24 {
+                offer(.library,0.15+busy*0.48)
+                offer(.police,0.09+0.39*busy)
+                offer(.fire,0.22)
+                offer(.hospital,0.19+busy)
+                offer(.university,0.5+busy*3)
+            }
+            // A feeder bus yard outside the industrial district needs
+            // both a wide approach and an active transit interchange.
+            if area.collector && area.transit>0.25 && slope<0.022 {
+                offer(.busDepot,area.transit)
+            }
+            if busy>0.28 {
+                offer(.hotel,1.2*busy)
+                offer(.taxiDepot,0.45*busy+0.45*area.transit)
+            }
+            if busy>0.12 {
+                offer(.garage,busy*area.density)
+                offer(.parking,busy*(1.2-area.density))
+            }
+        }
+        var rng = CitySurvey.Random(state:pad.seed ^ 0x35dc7163)
+        let draw = rng.draw()*total
+        return choices.first { draw<$0.1 }?.0
+    }
+}
+
+struct FacilitySite {
+    let pad: PublicSpace
+    let use: Facility
+    let facing: Double
+    let entrance: Point
+    var yaw: Double { pad.yaw + (facing<0 ? 0:.pi) }
+
+    /// Intersect the front path with a *surviving* segment. Local road
+    /// simplification can retire the original frontage of the cadastral block.
+    static func fit(_ pad:PublicSpace, streets:[PublicSpace.Edge], jobs:Double, density:Double,
+                    transit:Double, industry:Bool, ground:(Point)->Double,
+                    blocked:(Point)->Bool) -> FacilitySite? {
+        var best: FacilitySite?, score = Double.infinity
+        for side in [-1.0,1] {
+            let out = pad.normal*side
+            let gate = pad.center+out*(pad.depth/2)
+            let y = pad.height(0,side*pad.depth/2)
+            for e in streets {
+                let delta = e.b-e.a, len = simd_length(delta)
+                if len<7 { continue }
+                let axis = delta/len, normal = Point(-axis.y,axis.x)
+                let cross = simd_dot(normal,out)
+                guard abs(cross)>0.78 else { continue }
+                let distance = simd_dot(e.a-gate,normal)/cross
+                let run = distance-e.margin/abs(cross)
+                guard run>0.8, run<62 else { continue }
+                let end = gate+out*run
+                let collector = e.margin>=5
+                let cost = run-(collector ? 9:0)
+                guard cost<score, abs(ground(end)+0.24-y)<0.105*run+0.24 else { continue }
+                let area = Facility.Demand(density:density,jobs:jobs,transit:transit,
+                                           collector:collector,industrial:industry)
+                guard let use = Facility.choose(pad,area) else { continue }
+                let along = simd_dot(end-e.a,axis)
+                let half = use.driveWidth(pad)/2
+                guard along>=half, along<=len-half else { continue }
+                let steps = max(1,Int(ceil(run/4)))
+                guard (1...steps).allSatisfy({ i in
+                    let t = Double(i)/Double(steps), q = gate+out*(run*t)
+                    let deck = blend(y+0.07,ground(end)+0.28,t)
+                    for offset in [-half,0,half] {
+                        let p = q+pad.axis*offset
+                        if blocked(p) || ground(p)>deck-0.02 || deck-ground(p)>0.85 { return false }
+                    }
+                    return true
+                }) else { continue }
+                score = cost
+                best = Self(pad:pad,use:use,facing:side,entrance:end)
+            }
+        }
+        return best
+    }
+
+    func emit(to kit:inout CivicBatch,ground:(Point)->Double) {
+        let w = pad.width, d = pad.depth
+        let lawn = pad.snowy ? 0xe2e8e9:pad.arid ? 0xa09a64:0x779556
+        kit.add("block",pad.center,pad.datum-pad.gradeZ*d/2-1.65,pad.yaw,w,1.65,d,
+                use.paved ? 0xafa899:lawn,use.paved ? 52:4,rise:pad.gradeZ*d,bank:pad.gradeX*w)
+        // Low seed bits already selected the parcel. Re-mix before
+        // choosing a roof, class layout or parking deck count.
+        let seed = planKey(pad.center,pad.seed ^ 0x73c94f1a)
+        let model = use.model(width:w,depth:d,seed:seed)
+        model.emit(to:&kit,center:pad.center,yaw:yaw,datum:pad.datum,
+                   gradeX:-facing*pad.gradeX,gradeZ:-facing*pad.gradeZ)
+        let gate = pad.point(0,facing*d/2), run = simd_distance(gate,entrance)
+        let y = pad.height(0,facing*d/2)+0.07
+        kit.add("surface",(gate+entrance)/2,ground(entrance)+0.28,yaw,use.driveWidth(pad),1,run+0.2,
+                use.driveWidth(pad)>4 ? 0x777774:0xc6b69b,6,rise:y-ground(entrance)-0.28)
+    }
+}
+
+extension FacilitySite {
+    /// Choose from a separate set of blocks so adding a service never
+    /// displaces a winning park. Compare by area and accessibility, with
+    /// seeded tie-breaking independent of block enumeration order.
+    static func metro(_ survey:CitySurvey,_ graph:CitySurvey.Graph,widths:[Double],
+                      airport:AirportPlan?,regional:RegionalRail,access:(Point)->Double,
+                      setback:(Int)->Double,ground:(Point)->Double,blocked:(Point)->Bool) -> [Int:Self] {
+        var roads = [[PublicSpace.Edge]](repeating:[],count:survey.roads.count)
+        for (i,e) in graph.segments.enumerated() where !e.footpath {
+            roads[e.road].append(.init(a:e.a,b:e.b,margin:widths[i]/2))
+        }
+        var options = [Int:Self](), scores = [(Int,Point,Double,Double)]()
+        for id in graph.occupied {
+            let b = survey.blocks[id], p = b.center, f = b.field
+            guard !b.park, b.seed%4==1, f.density>=0.23 || b.industry,
+                  max(abs(p.x),abs(p.y))<CruiseColumn.width/2-150 else { continue }
+            if let airport {
+                let q = simd_abs(airport.local(p))
+                if q.y<1360 && q.x<7240 { continue }
+            }
+            let poly = b.outline
+            let edges = poly.indices.map { j in
+                PublicSpace.Edge(a:poly[(j+poly.count-1)%poly.count].p,b:poly[j].p,
+                                 margin:setback(poly[j].incoming)/2+4)
+            }
+            guard let pad = PublicSpace.fit(edges,center:p,seed:b.seed,jobs:f.jobs,density:f.density,
+                                            ground:ground,blocked:blocked) else { continue }
+            let transit = access(p)
+            let streets = poly.flatMap { roads[$0.incoming] }
+            guard let option = fit(pad,streets:streets,jobs:f.jobs,density:f.density,transit:transit,
+                                   industry:b.industry || regional.goods(p),ground:ground,
+                                   blocked:blocked) else { continue }
+            let space = min(1,pad.width*pad.depth/11500)
+            var rng = CitySurvey.Random(state:b.seed ^ 0xba731562)
+            let score = rng.draw()+space*0.58+f.density*0.18+transit*0.19
+            scores.append((id,p,score,494-121*f.density))
+            options[id] = option
+        }
+        let winners = PublicSpace.winners(scores)
+        return options.filter { winners.contains($0.key) }
+    }
+}

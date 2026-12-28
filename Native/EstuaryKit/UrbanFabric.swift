@@ -108,7 +108,7 @@ enum UrbanFabric {
         // Allow later infill into the empty corners of a town survey.
         var commons = Clearing()
         if tile.procedural {
-            for park in d.publicSpaces where park.town != nil {
+            for park in d.publicSpaces + d.facilities.map(\.pad) where park.town != nil {
                 commons.reserve(park.point(0,0),hypot(park.width,park.depth)*0.5+18)
             }
         }
@@ -455,7 +455,20 @@ enum UrbanFabric {
             }
             for court in courts { paving.court(court) }
         }
+        let facilities = FacilitySite.metro(survey,graph,widths:widths,airport:tile.airport,
+            regional:regional,access:access.strength,setback:setbackWidth,ground:height,blocked:{ p in
+                reserved(p) || avenue.contains(p) || courtGround.contains(p) || track(p) ||
+                regional.facilities.contains(p) || map.isWet(p)
+            })
         for blockIndex in graph.occupied + outskirts {
+            if let site = facilities[blockIndex],
+               let pad = paving.fit(.init(center:site.pad.center,width:site.pad.width,depth:site.pad.depth),
+                                    along:site.pad.axis),
+               pad.width==site.pad.width, pad.depth==site.pad.depth {
+                d.facilities.append(site)
+                site.emit(to:&civic,ground:height)
+                continue
+            }
             if selected.contains(blockIndex), let park = sites[blockIndex] {
                 if owns(park.center) {
                     d.publicSpaces.append(park)
@@ -697,7 +710,41 @@ enum UrbanFabric {
                     // A full street wall can survive when the upper
                     // building steps back. Keep every stage inside its lot.
                     let stepped = tower && h>92 && min(wide,deep)>15 && random()<0.64
-                    if stepped {
+                    // On shallow or very steep grants the single-mesh home
+                    // still fits. Keep the major volumes of a composed house
+                    // in the same distant-city bake as its neighbours.
+                    let detached = !tight && !industry && !apartment
+                    var garageX: Double?
+                    if detached && deep>=7 && h<=10.5 && high-low<1.1 {
+                        let home = SiteModel.house(width:wide,depth:deep,seed:grant.id ^ 0x55ac719b,
+                                                   height:h,roof:paint,wall:palette)
+                        garageX = home.garageX
+                        if service==nil && remnant==nil {
+                            let gap = simd_dot(foot-dz-edge.a,normal)-edge.margin+0.45
+                            let end = foot-dz+axis*(garageX ?? home.entryX)
+                            let start = end-normal*gap
+                            let mid = (start+end)/2, width = garageX==nil ? 1.65:3.3
+                            let bank = height(mid+axis*width/2)-height(mid-axis*width/2)
+                            let rise = height(end)-height(start)
+                            if gap>0.4 && gap<20 && abs(rise)<gap*0.075 && abs(bank)<width*0.07 &&
+                                !reserved(mid) && !track(mid) && !map.isWet(mid) && !avenue.contains(mid) {
+                                civic.add("surface",mid,height(start)+0.16,angle,width,1,gap+0.12,
+                                          0xbdb6a0,6,1,rise:rise,bank:bank)
+                            }
+                        }
+                        for part in home.parts {
+                            let q = foot+axis*part.position.x+normal*part.position.y
+                            let base = part.y==0 ? low-0.23:high+part.y
+                            let size = part.height+high+part.y-base
+                            if part.level==0 {
+                                let mesh = part.mesh=="residence" ? 3:part.mesh=="gable" ? 5:1
+                                add(mesh,q,base,angle+part.yaw,part.width,size,part.depth,part.kind,part.color)
+                            } else {
+                                civic.add(part.mesh,q,base,angle+part.yaw,part.width,size,
+                                          part.depth,part.color,part.kind,part.level)
+                            }
+                        }
+                    } else if stepped {
                         let ledge = min(38,h*(0.14+0.18*random()))
                         let shoulder = h*(0.64+0.22*random())
                         let scale = 0.79+0.16*random()
@@ -715,8 +762,9 @@ enum UrbanFabric {
                     if let street = service {
                         let freight = street.head.industrial && industry
                         let apron = min(wide*0.68,freight ? 9.5:3.3)
-                        let sign = (grant.id & 1)==0 ? 1.0:-1.0
-                        let door = foot-dz+axis*((wide-apron)*0.32*sign)
+                        let offset = garageX ?? ((wide-apron)*0.32*(grant.id & 1 == 0 ? 1.0:-1))
+                        let sign = offset<0 ? -1.0:1
+                        let door = foot-dz+axis*offset
                         if let gap = street.driveway(from:door,inward:normal) {
                             let curb = door-normal*gap, rise = height(door)-height(curb)
                             let mid = (curb+door)/2, side = axis*apron/2
@@ -768,7 +816,25 @@ enum UrbanFabric {
                                       industry ? 0x777672:0x989388,53,1,rise:slope,bank:bank)
                         }
                     }
-                    if !industry && !shop && depth-deep>7 && random()<(shop ? 0.39:0.75) {
+                    // Recheck the rear strip after the pavement pass. A
+                    // rotated or clipped foundation has less garden left.
+                    let spare = min(22,depth-deep-0.65)
+                    if detached && spare>=5.5 && wide>=7 && remnant==nil &&
+                        grant.id%3 != 0 && ceiling>=10 {
+                        let yard = foot+normal*(deep/2+0.35+spare/2)
+                        if let pad = paving.fit(.init(center:yard,width:wide,depth:spare),along:axis),
+                           pad.width>=7, pad.depth>=5.5 {
+                            let x = axis*pad.width/2, z = normal*pad.depth/2, c = pad.center
+                            let clear = [c,c-x-z,c+x-z,c+x+z,c-x+z].allSatisfy { q in
+                                owns(q) && !track(q) && !map.isWet(q) && !reserved(q) &&
+                                !avenue.contains(q) && !regional.facilities.contains(q) &&
+                                edges.allSatisfy { simd_dot(q-$0.a,$0.inward)>=$0.margin }
+                            }
+                            if clear && SiteModel.plantYard(pad,axis:axis,seed:grant.id,
+                                                           ground:height,to:&civic) { continue }
+                        }
+                    }
+                    if !industry && !shop && depth-deep>7 && random()<0.75 {
                         let tree = foot+normal*(deep*0.5+4.3)
                         // The lot owns its garden even if its tree
                         // extends just past the square boundary.
@@ -778,7 +844,7 @@ enum UrbanFabric {
             }
         }
         // Keep towers, podiums and caps together until full haze.
-        let meshes = ["surface","block","crown","residence","block"]
+        let meshes = ["surface","block","crown","residence","block","gable"]
         for k in order {
             let parts = batches[k]!
             d.draws.append(.init(x:Float(k.x*1024+512),z:Float(k.z*1024+512),mesh:meshes[k.mesh],

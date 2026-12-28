@@ -51,7 +51,7 @@ public final class EstuaryRenderer {
 
     public func encode(command: MTLCommandBuffer, target: MTLRenderPassDescriptor,
                 camera: WorldCamera, seconds: Float) throws {
-        guard !scene.cruiseOnly else { throw WorldError.invalidScene }
+        guard !scene.cruiseOnly || !scene.directory.draws.isEmpty else { throw WorldError.invalidScene }
         try render(command,target,camera,seconds,[],.zero)
     }
 

@@ -1,0 +1,59 @@
+import Foundation
+
+extension SiteModel {
+    /// Daylight enters the tall central reading room from above. Keep
+    /// the lower stack wings out of its light and the rear garden quiet.
+    static func library(width w:Double,depth d:Double,seed:UInt32) -> Self {
+        var site = Self(width:w,depth:d,seed:seed)
+        let classic = seed & 1 == 0
+        let masonry = [0xb56c52,0xc3b296,0xbda584,0x907969][Int((seed>>1)%4)]
+        let stone = 0xe5d7bb, glass = 0x547f89, roof = classic ? 0x487568:0x485964
+        let span = min(w-6,0.78*w,65), run = min(0.54*d,34)
+        let hall = min(20,span*0.42), wing = (span-hall)/2
+        let front = -run/2, stacks = span>44 ? 10.3:6.9
+        let top = stacks+3.4
+        let entry = min(5,hall*0.36)
+        site.plate(0,(front-d/2)/2,entry,front+d/2,0xc2b298,52)
+        site.plate(0,front-1.95,hall+3,4.1,0xd3c6ab,52,0.09)
+        site.box(0,0,0,hall,top,run,classic ? masonry:glass,classic ? 1:2)
+        site.box(0,0,top,hall+0.6,0.48,run+0.6,stone)
+        site.box(0,front-0.12,0,entry,3.4,0.34,0x324857)
+        site.box(0,front-1.5,3.85,hall,0.47,3.1,stone)
+        if classic {
+            for i in [-3.0,-1,1,3] {
+                site.part("drum",i*hall*0.14,front-2.6,0,0.5,3.85,0.5,stone,0,1)
+            }
+            site.part("gable",0,front-1.5,4.32,3.1,1.76,hall,roof,3,0,.pi/2)
+            let light = min(run,hall)*0.76
+            site.part("drum",0,0,top+0.48,light,2.1,light,glass,40)
+            site.part("drum",0,0,top+2.58,light+0.5,0.46,light+0.5,stone)
+            site.part("spire",0,0,top+3.04,light+0.5,light*0.28,light+0.5,roof)
+        } else {
+            let bays = Int(run/4)
+            for i in 0..<bays {
+                let z = run*((Double(i)+0.5)/Double(bays)-0.5)
+                site.box(0,z,top+0.48,hall-1.8,0.94,2.36,roof)
+                site.box(0,z,top+1.46,hall-2,0.16,2.4,glass,rise:0.64)
+            }
+        }
+        let garden = (d-run)/2, path = run/2+garden*0.38
+        site.plate(0,run/2+garden*0.19,2.7,garden*0.38,0xbfa788,52)
+        site.plate(0,path,span,2.3,0xbfa788,52,0.08)
+        for sign in [-1.0,1] {
+            let x = sign*(hall+wing)/2
+            site.box(x,0,0,wing,stacks,run-2,masonry,19)
+            site.box(x,0,stacks,wing,0.37,run-1.5,stone)
+            if classic { site.part("hip",x,0,stacks+0.37,wing,2.3,run-1.5,roof,3) }
+            else { site.box(x,0,stacks+0.37,wing*0.55,0.52,run-4,glass) }
+            site.part("bench",x,path+0.52,0.09,2.7,1,0.84,0x805a40,0,1,.pi)
+            let crown = min(6.4,garden-1)
+            site.part("crown",sign*(span/2-1),front-garden/2,0,crown,8,crown,0x628047,9)
+            if garden>=9 {
+                for i in 1...3 {
+                    site.part("crown",sign*span*Double(i)/6,d/2-crown/2,0,crown,9,crown,0x4e713d,9)
+                }
+            }
+        }
+        return site
+    }
+}

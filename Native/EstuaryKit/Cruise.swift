@@ -151,6 +151,9 @@ struct CruiseColumn {
         d.step = 64
         d.tracks = []
         d.publicSpaces = []
+        d.facilities = []
+        d.turbines = []
+        d.barrages = []
         d.metroRail = nil
         d.streetNetwork = nil
         d.waterfront = nil
@@ -241,7 +244,7 @@ struct CruiseBake {
                                           to:&bytes,directory:&d)
         // Plant after accepting the city. Fixed-town reservations are
         // already in clear. Include metropolitan sports fields and stations.
-        for park in d.publicSpaces where park.town==nil {
+        for park in d.publicSpaces + d.facilities.map(\.pad) where park.town==nil {
             for x in stride(from:-park.width/2,through:park.width/2,by:14) {
                 for z in stride(from:-park.depth/2,through:park.depth/2,by:14) {
                     clear.reserve(park.point(x,z),18)
@@ -249,9 +252,14 @@ struct CruiseBake {
             }
         }
         if procedural {
+            var mask = PlantingMask()
+            mask.protect(d.draws,bytes)
+            let before = d.draws.count
+            EnergySites.emit(region,terrain,mask:mask,clear:&clear,to:&bytes,directory:&d)
             let coast = Waterfront.emit(region,terrain,clear:&clear,to:&bytes,directory:&d)
             d.waterfront = coast
-            UrbanGroves.plant(region,terrain,clear,to:&bytes,directory:&d)
+            mask.protect(Array(d.draws.dropFirst(before)),bytes)
+            UrbanGroves.plant(region,terrain,clear,mask:mask,to:&bytes,directory:&d)
         }
         _ = Woodlands.plant(map:terrain,clear:clear,to:&bytes,directory:&d)
         let first = procedural ? RoadsideTrees.fit(&d.draws,cityStart:cityStart,bytes:&bytes) : cityStart

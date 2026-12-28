@@ -60,11 +60,10 @@ struct PlantingMask {
 /// Secondary growth in unbuilt portions of a metropolitan catchment. The
 /// old forest pass stays responsible for wilderness and high mountains.
 enum UrbanGroves {
-    static func plant(_ tile:CruiseColumn,_ map:Landscape,_ clear:Clearing,
+    static func plant(_ tile:CruiseColumn,_ map:Landscape,_ clear:Clearing,mask initial:PlantingMask,
                       to bytes:inout Data,directory d:inout Directory) {
         guard tile.procedural, tile.metro.urbanWeight>0, (d.streetNetwork?.metroMetres ?? 0)>0 else { return }
-        var mask = PlantingMask()
-        mask.protect(d.draws,bytes)
+        var mask = initial
         let biome = WorldGeography(seed:map.seed)
         for j in -16..<16 {
             for i in -16..<16 {

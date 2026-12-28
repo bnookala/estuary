@@ -130,9 +130,9 @@ private final class FlightView: MTKView {
         keys.removeAll()
         running = true
     }
-    @objc private func choosePark(_ item:NSMenuItem) {
-        let park = CivicPass.parks(world.directory,metro:false)[item.tag]
-        camera = park.camera().0
+    @objc private func chooseCivicSite(_ item:NSMenuItem) {
+        guard let site = item.representedObject as? CivicPass.Site else { return }
+        camera = site.camera().0
         mode = .free
         keys.removeAll()
         running = true
@@ -178,15 +178,18 @@ private final class FlightView: MTKView {
             item.target = self
         }
         menu.addItem(.separator())
-        let parkList = NSMenu(title:"Parks and recreation")
-        for (i,site) in CivicPass.parks(world.directory,metro:false).enumerated() {
-            let item = parkList.addItem(withTitle:site.name,action:#selector(choosePark(_:)),keyEquivalent:"")
-            item.tag = i
-            item.target = self
+        func addSites(_ title:String,_ sites:[CivicPass.Site]) {
+            guard !sites.isEmpty else { return }
+            let list = NSMenu(title:title)
+            for site in sites {
+                let item = list.addItem(withTitle:site.name,action:#selector(chooseCivicSite(_:)),keyEquivalent:"")
+                item.representedObject = site
+                item.target = self
+            }
+            menu.addItem(withTitle:title,action:nil,keyEquivalent:"").submenu = list
         }
-        if parkList.numberOfItems>0 {
-            menu.addItem(withTitle:parkList.title,action:nil,keyEquivalent:"").submenu = parkList
-        }
+        addSites("Parks and recreation",CivicPass.parks(world.directory,metro:false))
+        addSites("Civic buildings and sports",CivicPass.facilities(world.directory,metro:false))
         let freight = NSMenu(title:"Intercity and freight")
         for (i,site) in RailPass.sites(world.directory,streaming:false).enumerated() {
             let item = freight.addItem(withTitle:site.name,action:#selector(chooseRail(_:)),keyEquivalent:"")
@@ -428,6 +431,14 @@ enum Main {
             (wild ? String(UInt32.random(in:1...UInt32.max)):setting.trimmingCharacters(in:.whitespacesAndNewlines))
         guard let seed = UInt32(raw) else { throw WorldError.invalidScene }
         let asset = folder.appendingPathComponent("Port.esk")
+        if arguments.count==3 && arguments[1]=="--models" {
+            let pass = ModelPass(seed:seed)
+            let scene = try EstuaryScene(device:device,cruiseAssets:asset,seed:seed,models:pass.kit)
+            let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
+            try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),
+                      mode:"--models",models:pass.shots)
+            return
+        }
         let scene = try wild ? EstuaryScene(device:device,cruiseAssets:asset,seed:seed) :
             EstuaryScene(device:device,url:asset,seed:seed)
         let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
@@ -450,11 +461,12 @@ enum Main {
         withExtendedLifetime(delegate) { app.run() }
     }
 
-    private static func check(_ renderer:EstuaryRenderer,_ queue:MTLCommandQueue,_ output:URL,mode:String) throws {
+    private static func check(_ renderer:EstuaryRenderer,_ queue:MTLCommandQueue,_ output:URL,mode:String,
+                              models:[(String,WorldCamera,Float)] = []) throws {
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
         let d = renderer.scene.directory
         let hd = ["--journey","--inspect","--explore","--survey","--districts","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
-        let w = hd ? 1920:1280, h = hd ? 1080:720
+        let w = hd ? 1920:1280, h = !models.isEmpty ? 960:hd ? 1080:720
         func texture(_ format:MTLPixelFormat,_ mode:MTLStorageMode) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:w,height:h,mipmapped:false)
             desc.storageMode = mode
@@ -471,8 +483,8 @@ enum Main {
         target.depthAttachment.loadAction = .clear
         target.depthAttachment.clearDepth = 1
         let wild = mode=="--journey" || mode=="--inspect" || mode=="--explore" || mode=="--survey"
-        var shots = [(String,WorldCamera,Float)]()
-        if !wild {
+        var shots = models
+        if !wild && models.isEmpty {
             shots = d.stops.enumerated().map { ("Town-\($0.offset)",WorldCamera($0.element.camera),Float(0)) }
             shots.append(("Channel",WorldCamera(d.channel),d.crossingTime))
             shots.append(("Passage",renderer.scene.camera(seconds:135),135))
@@ -649,7 +661,7 @@ enum Main {
                 shots.append((name,camera,time+Float(k)/24))
             }
         }
-        if !wild {
+        if !wild && models.isEmpty {
             print(renderer.scene.forestTreeCount,"conifers,",renderer.scene.creeks.count,"creeks")
             for site in d.stops.dropFirst() {
                 let a = renderer.scene.addresses.filter { $0.site==site.i }

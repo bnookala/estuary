@@ -115,6 +115,56 @@ enum CivicPass {
         }
         return sites
     }
+    static func facilities(_ d:Directory, metro:Bool) -> [Site] {
+        func label(_ use:Facility) -> String {
+            switch use {
+            case .pool: return "Swimming pool"
+            case .baseball: return "Baseball field"
+            case .elementary: return "Elementary school"
+            case .middle: return "Middle school"
+            case .high: return "High school"
+            case .fire: return "Fire station"
+            case .police: return "Police station"
+            case .powerPlant: return "Power plant"
+            case .garage: return "Parking garage"
+            case .parking: return "Parking lot"
+            case .busDepot: return "Bus depot"
+            case .taxiDepot: return "Taxi depot"
+            case .dataCenter: return "Data center"
+            default: return use.rawValue.capitalized
+            }
+        }
+        var sites: [Site] = Facility.allCases.compactMap { use in
+            let choices = d.facilities.filter { $0.use==use && ($0.pad.town==nil)==metro }
+            guard let best = choices.max(by:{
+                $0.pad.width*$0.pad.depth<$1.pad.width*$1.pad.depth
+            }) else { return nil }
+            let pad = best.pad, town = pad.town.map { d.stops[$0].name } ?? "Metro"
+            // Look from the public entrance at local -Z toward the rear.
+            let minimum = use == .powerPlant ? 130.0:use == .hotel ? 105:68
+            let radius = max(minimum,pad.width*0.83,pad.depth*1.16)
+            return Site(name:label(use)+"    ·    "+town,p:pad.center,ground:pad.datum,
+                        angle:best.yaw + .pi,radius:radius,streaming:metro)
+        }
+        if let stop = d.regionalRail?.stops.first(where:{ $0.freight }) {
+            sites.append(Site(name:"Train depot    ·    "+stop.name,p:stop.at(0,11),ground:stop.level,
+                              angle:atan2(stop.axis.y,stop.axis.x)+0.16,radius:115,streaming:metro))
+        }
+        if let rail = d.metroRail, let depot = rail.depots.first {
+            let n = rail.lines[depot.line].nodes[depot.stop]
+            sites.append(Site(name:"Subway depot",p:depot.center,ground:n.y,
+                              angle:atan2(depot.axis.y,depot.axis.x)-0.44,radius:71,streaming:metro))
+        }
+        if let dam = d.barrages.first {
+            sites.append(Site(name:"River barrage",p:dam.center,ground:dam.level,
+                              angle:dam.yaw,radius:dam.width,streaming:metro))
+        }
+        if let unit = d.turbines.first {
+            sites.append(Site(name:"Wind turbine",p:unit.center,ground:unit.level+60,
+                              angle:unit.yaw,radius:unit.diameter*1.65,streaming:metro))
+        }
+        return sites
+    }
     static func stations(_ rail:MetroRail) -> [Site] {
         guard let line = rail.lines.first else { return [] }
         return line.stops.map { i in
@@ -142,6 +192,8 @@ enum CivicPass {
                      a.first(where:{ $0.name.hasSuffix("garden") }),
                      stops.dropFirst().first,
                      stops.first(where:{ $0.name=="Central" })].compactMap { $0 }
+        } else {
+            sites += facilities(fixed,metro:false)+facilities(metro,metro:true)
         }
         for d in [fixed,metro] {
             print("Recreation", d.publicSpaces.count,PublicSpace.Use.allCases.map { use in

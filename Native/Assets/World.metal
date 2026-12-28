@@ -52,7 +52,16 @@ float3 place(float3 p,Instance obj) {
 float proxyMix(float2 delta,constant Camera& cam) {
     return smoothstep(cam.forward.w-1850.,cam.forward.w,length(delta));
 }
+// Both passes spin the swept disc about its hub. Larger rotors turn
+// more slowly at the same tip speed. Phase stays fixed to the site.
+float rotorAngle(Instance obj,constant Camera& cam) {
+    return 120.*cam.eye.w/obj.size.x+dot(obj.origin.xz,float2(.043,.035));
+}
 float3 cityPlace(float3 pt,Instance obj,constant Camera& cam) {
+    if(obj.size.w==63.) {
+        float2 hub=float2(0.,.5);
+        pt.xy=turn(pt.xy-hub,rotorAngle(obj,cam))+hub;
+    }
     if(cam.forward.w>0. && obj.tint.w==8.) {
         float keep=1.-proxyMix(obj.origin.xz-cam.eye.xz,cam);
         if(obj.size.w==42. || obj.size.w==43.) {
@@ -96,6 +105,7 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     o.local=float3(v.point)*o.size;
     o.p=cityPlace(v.point,obj,cam);
     float3 n=float3(v.normal)/max(o.size,float3(.0001));
+    if(obj.size.w==63.) n.xy=turn(n.xy,rotorAngle(obj,cam));
     n.x-=n.y*obj.skew.w/max(.001,o.size.x);
     n.z-=n.y*obj.skew.z/max(.001,o.size.z);
     n.xz=turn(n.xz,obj.origin.w);
@@ -257,6 +267,24 @@ float3 publicGround(uint k,float3 tint,float2 p,float2 size,float grain,float co
             mark=min(mark,abs(length(metres-float2(41.5,0.))-.19));
         }
         mark=min(mark,boxLine(p,pitch-.16));
+    } else if(k==61) {
+        // Distance from the plate, with foul lines at +/- 45 degrees.
+        // Match the fence, warning track and dugouts on the CPU model.
+        float s=size.x;
+        float2 q=float2(a.x,p.y+.38*s);
+        float r=length(q), foul=(q.y-q.x)*.707107;
+        float2 bag=float2(.183,.183)*s;
+        float diamond=abs(q.y-bag.y)+q.x;
+        float mound=length(q-float2(0.,.176*s));
+        float dirt=min(r-.048*s,max(r-.426*s,-foul-.026*s));
+        dirt=max(dirt,.143*s-diamond);
+        dirt=min(dirt,min(mound-.034*s,abs(r-.634*s)-.016*s));
+        if(foul<0. && r>.53*s) dirt=1.;
+        ground+=.037*cos(diamond*.79);
+        ground=mix(ground,float3(.715,.438,.268),1.-smoothstep(-aa,aa,dirt));
+        if(r<.65*s) mark=abs(foul);
+        float bases=min(length(q-bag),min(r,length(q-float2(0.,.366*s))));
+        if(bases<.007*s || mound<.004*s) ground=float3(.975,.933,.795);
     } else if(k==48) {
         if(a.x>11.89 || a.y>5.49) ground=float3(.18,.395,.306);
         mark=min(boxLine(p,float2(11.89,5.49)),boxLine(p,float2(11.89,4.115)));
@@ -435,7 +463,11 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float walk=1.-smoothstep(1.31,1.50,abs(x-4.47));
         float3 stone=hardscape(p.xz,float3(.706,.68,.603),length(fwidth(p.xz)));
         c=mix(c+.094*grain,stone,walk);
-    } else if(k>=44 && k<=50) {
+    } else if(k==62) {
+        float2 q=v.local.xz;
+        float ripple=noise2(q*1.8+cam.eye.w*.31)+noise2(q.yx*.9-cam.eye.w*.24);
+        c+=float3(.064,.092,.105)*(ripple-.83)+.015*cos(5.*q.x+3.*q.y);
+    } else if((k>=44 && k<=50) || k==61) {
         if(n.y>.7) c=publicGround(k,c,v.local.xz,v.size.xz,grain,coarse);
         else c=float3(.43,.423,.366)+.13*grain;
     } else if(k==36) {

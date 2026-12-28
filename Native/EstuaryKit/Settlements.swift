@@ -45,6 +45,8 @@ final class Settlements {
     private var railway = RegionalRail()
     private var crossings = RailCrossings()
     private var publicSpaces = [PublicSpace]()
+    private var facilities = [FacilitySite]()
+    private var amenities = CivicBatch()
     private var portSeed: UInt32 = 0
     private var outskirtsEdges = [(Directory.Stop,[RoadEdge])]()
     private var planSeed: UInt32 { s.i==0 ? portSeed:(map.cruise?.seed ?? map.seed) ^ UInt32(s.i*21859) }
@@ -261,7 +263,8 @@ final class Settlements {
 
     @discardableResult
     private func house(_ p: Point,_ angle: Double,_ w: Double,_ d: Double,_ proposedFloors: Int,
-                       _ style: String,_ step: Double = 0,_ tint: Int? = nil,party: Int = 0,history: FrontageHistory? = nil) -> Double {
+                       _ style: String,_ step: Double = 0,_ tint: Int? = nil,party: Int = 0,history: FrontageHistory? = nil,
+                       kerb:Point? = nil) -> Double {
         let saved = state
         state = planKey(p,planSeed)
         defer { state = saved }
@@ -297,6 +300,21 @@ final class Settlements {
         let y = pad.high+step
         let kind = style=="industry" ? 13:tower ? 2:home ? 12:id=="lane_grid" || traditional ? 1:19
         if step==0 { part("block",p,pad.low,w+0.26,y-pad.low,d+0.26,0x968e82,6,0,angle) }
+        if home && history != nil && w>=6 && d>=7 && state%3 != 0 {
+            let roof = snow ? 0xcdd8dc:color([0x744d42,0x5b6066,0x827467,0x955646])
+            let model = SiteModel.house(width:w,depth:d,seed:state,height:h+2.1,roof:roof,wall:facade)
+            model.emit(to:&amenities,center:p,yaw:angle-Double.pi,datum:y)
+            if let kerb {
+                let front = offset(p,angle,0,d/2)
+                let axis = Point(-cos(angle),-sin(angle))
+                fittedStrip(kerb,front+axis*model.entryX,1.65,0.16,light,6)
+                if let x = model.garageX {
+                    fittedStrip(kerb+axis*x,front+axis*x,3.2,0.17,light,6)
+                }
+            }
+            return h
+        }
+        if let kerb { fittedStrip(kerb,offset(p,angle,0,d/2),1.65,0.16,light,6) }
         let pitched = home || (!mill && !sand && (style=="row" || style=="shop") && floors<=4 &&
                                rand()<(snow ? 0.93:traditional ? 0.73:0.42))
         var cap = p, width = w, depth = d, terrace = h
@@ -1139,7 +1157,7 @@ final class Settlements {
             crossings.road(edge.a,edge.b,map.ground(edge.a),map.ground(edge.b),edge.form.width)
         }
         for (a,b) in portGround.lanes { crossings.road(a,b,0.2,0.2,7) }
-        railway = RegionalRail(map:map,roads:crossings,plots:pending,parks:publicSpaces,
+        railway = RegionalRail(map:map,roads:crossings,plots:pending,parks:publicSpaces + facilities.map(\.pad),
                                occupied:addresses,port:portGround,streets:roads,localStops:localStops)
         let saved = s
         if !pendingPavement.isEmpty {
@@ -1213,7 +1231,7 @@ final class Settlements {
             }
         }
         for address in addresses { rightOfWay.reserve(address.point,14) }
-        for site in publicSpaces {
+        for site in publicSpaces + facilities.map(\.pad) {
             for x in stride(from:-site.width/2,through:site.width/2,by:12) {
                 for z in stride(from:-site.depth/2,through:site.depth/2,by:12) {
                     rightOfWay.reserve(site.point(x,z),13)
@@ -1255,13 +1273,18 @@ final class Settlements {
 
     private func flush(to bytes: inout Data,directory d: inout Directory) throws {
         guard validGrades else { throw WorldError.invalidScene }
-        var civic = CivicBatch()
+        for site in facilities {
+            let stop = map.sites[site.pad.town!]
+            site.emit(to:&amenities,ground:stop.elevation)
+        }
+        d.facilities += facilities
         for site in publicSpaces {
             let stop = map.sites[site.town!]
-            site.emit(to:&civic,ground:{ stop.elevation($0) },blocked:{ _ in false })
+            site.emit(to:&amenities,ground:{ stop.elevation($0) },blocked:{ _ in false })
         }
         d.publicSpaces += publicSpaces
-        civic.write(to:&bytes,directory:&d)
+        amenities.write(to:&bytes,directory:&d)
+        amenities = CivicBatch()
         for tile in order {
             guard var values = batches[tile], d.meshes[tile.mesh] != nil else { throw WorldError.invalidScene }
             // Some shelter belts and woodlots predate the survey.
@@ -1780,11 +1803,35 @@ private extension Settlements {
             scores.append((index,c,score,s.i==0 ? 365:280+86*profile.mass))
         }
         let selected = PublicSpace.winners(scores)
+        // A second, sparser competition uses the other eligible blocks.
+        // Retain historic port blocks with a specialist use.
+        var options = [Int:FacilitySite](), bids = [(Int,Point,Double,Double)]()
+        for (index,c,_,_) in scores where !selected.contains(index) {
+            guard let pad = proposed[index], pad.seed%3==0 else { continue }
+            let field = district.evaluate(c)
+            let curbs = faces[index].sides.filter { $0.form.tier.frontage }.map {
+                PublicSpace.Edge(a:$0.a,b:$0.b,margin:$0.form.width/2)
+            }
+            if let airport = map.airport {
+                let q = simd_abs(airport.local(c))
+                if q.y<1360 && q.x<7240 { continue }
+            }
+            guard let option = FacilitySite.fit(pad,streets:curbs,jobs:field.activity,density:field.cover,
+                transit:0,industry:false,ground:s.elevation,blocked:{ self.map.isWet($0) }) else { continue }
+            let score = Double(pad.seed)/4294967296+min(0.72,pad.width*pad.depth/14000)
+            bids.append((index,c,score,460-92*profile.mass))
+            options[index] = option
+        }
+        let services = PublicSpace.winners(bids)
         var count = 0
         for (index,face) in faces.enumerated() {
             let record = port?[face.indices.sorted()]?.first
             if port != nil && record==nil { continue }
             count += 1
+            if services.contains(index), let site = options[index] {
+                facilities.append(site)
+                continue
+            }
             if selected.contains(index), let site = proposed[index] {
                 publicSpaces.append(site)
                 continue
@@ -2041,8 +2088,8 @@ private extension Settlements {
             works ? 0x827e71:color([0x9e9888,0xb2a896,0x9e9a91,0xb7aa95])
         groundPlate(yard,lot.width,lot.depth,angle,tint,lawn ? 4:38,0.091)
         let kerb = gate+normal*(lot.edge.form.width/2)
-        fittedStrip(kerb,front,works ? 6:lawn ? 1.65:3.3,0.16,light,6)
-        house(p,angle,w,depth,floors,style,party:plan.party,history:plan.history)
+        if !detached { fittedStrip(kerb,front,works ? 6:lawn ? 1.65:3.3,0.16,light,6) }
+        house(p,angle,w,depth,floors,style,party:plan.party,history:plan.history,kerb:detached ? kerb:nil)
         if civic {
             let level = foundation(p,angle,w,depth).high+Double(floors)*3.19+0.53
             part("block",p,level,4,4.2,4,0xcba975,1,0,angle)
@@ -2055,7 +2102,20 @@ private extension Settlements {
                      8.9,2.6,depth,0x969ca0,3,0,angle)
             }
         }
-        if lot.depth-setback-depth>5 {
+        let rear = min(22,lot.depth-setback-depth-0.5)
+        let garden = p+normal*((depth+rear)/2+0.25)
+        func gardenClear() -> Bool {
+            let x = lot.axis*lot.width/2, z = normal*rear/2
+            return [garden,garden-x-z,garden+x-z,garden+x+z,garden-x+z].allSatisfy {
+                !railway.near($0) && !map.isWet($0)
+            }
+        }
+        if detached && rear>=5.5 && lot.width>=8 && !snow && lot.key%4 != 0 && gardenClear() {
+            let slope = s.streetSlope(garden)
+            let yard = SiteModel.yard(width:min(28,lot.width-0.6),depth:rear,seed:lot.key)
+            yard.emit(to:&amenities,center:garden,yaw:angle-Double.pi,datum:s.elevation(garden)+0.1,
+                      gradeX:simd_dot(slope,lot.axis),gradeZ:simd_dot(slope,normal),minimumLevel:1)
+        } else if lot.depth-setback-depth>5 {
             let back = gate+normal*(lot.rear-2.7)
             if !works && rand()<0.84 {
                 for k in 0..<max(1,Int(w/6)) {
