@@ -200,7 +200,9 @@ public final class EstuaryRenderer {
                     encoder.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:water.count)
                 }
                 for (i,g) in d.draws.enumerated() {
-                    var limit = ranges[g.level]
+                    // In the studio a kilometre-scale plot can fit in one
+                    // view. Keep the detail visible through optical zoom.
+                    var limit = exhibit == nil ? ranges[g.level] : Float.infinity
                     if !tiles.isEmpty && g.skyline != nil {
                         // Keep tower silhouettes until fully hidden by haze,
                         // including ordinary meshes on sparse, unbaked tiles.

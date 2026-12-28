@@ -448,6 +448,14 @@ enum Main {
             launch(view:nil)
             return
         }
+        if arguments.count==3 && arguments[1]=="--terminals" {
+            let scene = try EstuaryScene(device:device,cruiseAssets:asset,seed:seed)
+            let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
+            let pass = try TerminalPass(renderer:renderer,seed:seed)
+            try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),
+                      mode:"--terminals",models:pass.shots,exhibits:pass.exhibits)
+            return
+        }
         if arguments.count==3 && arguments[1]=="--models" {
             let pass = ModelPass(seed:seed)
             let scene = try EstuaryScene(device:device,cruiseAssets:asset,seed:seed,models:pass.kit)
@@ -497,11 +505,13 @@ enum Main {
     }
 
     private static func check(_ renderer:EstuaryRenderer,_ queue:MTLCommandQueue,_ output:URL,mode:String,
-                              models:[(String,WorldCamera,Float)] = []) throws {
+                              models:[(String,WorldCamera,Float)] = [],
+                              exhibits:[String:EstuaryRenderer.Exhibit] = [:]) throws {
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
         let d = renderer.scene.directory
         let hd = ["--journey","--inspect","--explore","--survey","--districts","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
-        let w = hd ? 1920:1280, h = !models.isEmpty ? 960:hd ? 1080:720
+        let w = !exhibits.isEmpty ? 1920:hd ? 1920:1280
+        let h = !exhibits.isEmpty ? 1080:!models.isEmpty ? 960:hd ? 1080:720
         func texture(_ format:MTLPixelFormat,_ mode:MTLStorageMode) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:w,height:h,mipmapped:false)
             desc.storageMode = mode
@@ -708,7 +718,9 @@ enum Main {
         for (name,cam,t) in shots {
             try autoreleasepool {
                 guard let command = queue.makeCommandBuffer() else { throw WorldError.renderFailed }
-                if let p = coordinates[name] {
+                if let exhibit = exhibits[name] {
+                    try renderer.encode(exhibit,command:command,target:target,camera:cam)
+                } else if let p = coordinates[name] {
                     try stream.prepare(east:p.x,south:p.y)
                     if wild {
                         for tile in stream.snapshot() where reported.insert(tile.column.index).inserted {
@@ -749,7 +761,7 @@ enum Main {
                                       space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:[.byteOrder32Little,
                                       CGBitmapInfo(rawValue:CGImageAlphaInfo.premultipliedFirst.rawValue)],
                                       provider:provider,decode:nil,shouldInterpolate:false,intent:.defaultIntent),
-                      let jpeg = NSBitmapImageRep(cgImage:cg).representation(using:.jpeg,properties:[.compressionFactor:0.94])
+                      let jpeg = NSBitmapImageRep(cgImage:cg).representation(using:.jpeg,properties:[.compressionFactor:exhibits.isEmpty ? 0.94:0.83])
                     else { throw WorldError.renderFailed }
                 try jpeg.write(to:output.appendingPathComponent(name+".jpg"))
             }

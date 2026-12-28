@@ -25,8 +25,7 @@ final class AirportTests: XCTestCase {
             XCTAssertEqual(entry.x, 0, accuracy: 1e-8)
             XCTAssertEqual(entry.y, plan.halfSize.y, accuracy: 1e-8)
             XCTAssertFalse(plan.contains(plan.world(Point(0, plan.halfSize.y + 1))))
-            let parallel = family == .piers || family == .satellites
-            XCTAssertEqual(plan.runways.count, parallel ? 2 : 1)
+            XCTAssertEqual(plan.runways.count, family == .satellites ? 3 : family == .piers ? 2 : 1)
             for strip in plan.runways {
                 XCTAssertGreaterThan(strip.length, 2300)
                 XCTAssertLessThan(abs(strip.x) + strip.length / 2, plan.halfSize.x)
@@ -35,6 +34,7 @@ final class AirportTests: XCTestCase {
                 var d = original
                 var bytes = Data()
                 AirportPlan.installMeshes(to: &bytes, directory: &d)
+                SiteModel.installRoofMeshes(to:&bytes,directory:&d)
                 plan.emit(to: &bytes, directory: &d)
                 return (bytes, d)
             }
@@ -69,6 +69,63 @@ final class AirportTests: XCTestCase {
                     }
                 }
             }
+        }
+    }
+
+    func testComponentSchedulesMatchTheAssembledAirports() {
+        // The counts refer to contact stands, not occupancy or remote stands.
+        let schedules: [(AirportPlan.Family, Int, [String], Int, Int, Int)] = [
+            (.regional, 1, [""], 4, 14, 4),
+            (.crescent, 1, [""], 8, 33, 6),
+            (.piers, 2, ["L", "R"], 16, 36, 7),
+            (.satellites, 3, ["L", "C", "R"], 26, 41, 8)
+        ]
+        for (family, halls, suffixes, exits, stands, sheds) in schedules {
+            let plan = AirportPlan(center:.zero, elevation:0, yaw:0, seed:1847, family:family)
+            let schedule = plan.layout
+            let parts = plan.model().parts
+            XCTAssertEqual(schedule.terminals.count,halls)
+            XCTAssertEqual(schedule.contactStands,stands)
+            XCTAssertEqual(parts.filter { $0.mesh=="drum" && $0.width==4.6 }.count,stands)
+            XCTAssertEqual(parts.filter { $0.kind==13 && $0.depth==109 }.count,sheds)
+            XCTAssertEqual(parts.filter { $0.kind==13 && $0.depth==105 }.count,schedule.warehouses)
+            XCTAssertEqual(plan.runways.map(\.suffix),suffixes)
+            XCTAssertEqual(plan.runways.map(\.reverseSuffix),Array(suffixes.reversed()))
+            XCTAssertEqual(plan.runways.reduce(0) { $0+$1.exits+$1.rapidExits },exits)
+            for strip in plan.runways {
+                XCTAssertTrue(parts.contains { $0.mesh=="surface" && $0.position==Point(strip.x,strip.z)
+                    && $0.width==strip.length && $0.depth==strip.width })
+                XCTAssertTrue(parts.contains { $0.mesh=="surface" && $0.position==Point(strip.x,strip.taxi)
+                    && $0.width>strip.length-160 && $0.depth==25 })
+            }
+            for hall in schedule.terminals {
+                XCTAssertTrue(parts.contains { $0.kind==40 && $0.position==Point(hall.x,418)
+                    && $0.width==hall.width && $0.height==hall.height })
+            }
+            for (a,b) in zip(schedule.terminals,schedule.terminals.dropFirst()) {
+                XCTAssertGreaterThan(b.left-a.right,50)
+            }
+            for pier in schedule.piers {
+                XCTAssertTrue(schedule.terminals.contains { pier.x-24 >= $0.left && pier.x+24 <= $0.right })
+            }
+            // All bridges reach an actual hall and pass over the bus lanes.
+            for bridge in parts where bridge.kind==2 && bridge.depth==148 {
+                XCTAssertTrue(schedule.terminals.contains {
+                    bridge.position.x-bridge.extent.x >= $0.left && bridge.position.x+bridge.extent.x <= $0.right
+                })
+                XCTAssertLessThan(bridge.position.y-bridge.extent.y,466.5)
+                XCTAssertGreaterThan(bridge.y,7)
+            }
+        }
+    }
+
+    func testSeedChangesStandCountWithoutMovingThePublicEntrance() {
+        for family in [AirportPlan.Family.regional,.piers,.satellites] {
+            let plans = (0..<20).map {
+                AirportPlan(center:.zero,elevation:5,yaw:0.9,seed:UInt32($0),family:family)
+            }
+            XCTAssertGreaterThan(Set(plans.map { $0.layout.contactStands }).count,1)
+            XCTAssertEqual(Set(plans.map(\.access)).count,1)
         }
     }
 

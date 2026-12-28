@@ -111,7 +111,7 @@ Choose **Window → Model Reference** (⌘B) in Estuary, or double-click [view-b
 
 Press **New variation** (⌘R) to roll a new seed. Click a pin to keep the current choice, or choose a finish directly from a menu or colour swatch. **Auto** releases that choice. To reproduce a design, use the same building, neighbourhood, seed and pinned values. Try **Apartments** in **Old town** at seed **1849**, pin the stone walls and change the neighbourhood to **Waterfront**.
 
-**Sites** has a searchable collection of 33 full assemblies, including houses with gardens, schools, stadiums, stations, depots and power facilities. Compare the reference site at seed 1847 with another seed on the same plot. Site layouts follow the rules of each facility. For example, hotel wings can form a courtyard, while a court keeps its regulation markings. Site mode has a separate seed and omits individual façade overrides.
+**Sites** has a searchable collection of 45 full assemblies, including houses with gardens, schools, stadiums, stations, depots and power facilities. Compare the reference site at seed 1847 with another seed on the same plot. Site layouts follow the rules of each facility. For example, hotel wings can form a courtyard, while a court keeps its regulation markings. Site mode has a separate seed and omits individual façade overrides.
 
 ### Façades and neighbourhoods
 
@@ -350,9 +350,29 @@ Only passenger entrances increase development pressure. The effect is strongest 
 
 ### Airports
 
-![Terminal approach on the fixed route](previews/Airport.jpg)
+[Open the transport terminal gallery and component inventory](research/Terminals.html) for 36 views of twelve designs. The [airport study](research/Airports.md) connects the models to nine satellite views, airport diagrams and published real-world dimensions.
 
-Press **6** for the airport near Wheatland. Read the [airport map study](research/Airports.md) for the runway, terminal, freight and maintenance patterns. Four layouts use straight piers, satellites, a curved concourse or a small regional hall. A shared transformation places approach markings, runway and taxiway lights, jet bridges, aircraft stands, service equipment, parking, a tower and landside roads. Aircraft move on the ground, with separate service and passenger traffic. Airport traffic uses scripted paths without air traffic control or airborne approaches.
+| [Regional](previews/Terminals/airportLocal-gates.jpg) | [Crescent](previews/Terminals/airportArc-gates.jpg) |
+| --- | --- |
+| ![Two compact fingers](previews/Terminals/airportLocal-gates.jpg) | ![Curved apron with eleven bays](previews/Terminals/airportArc-gates.jpg) |
+| [Piers](previews/Terminals/airportPiers-gates.jpg) | [Satellites](previews/Terminals/airportHub-gates.jpg) |
+| ![Two halls with two fingers each](previews/Terminals/airportPiers-gates.jpg) | ![Three halls and two double-sided concourses](previews/Terminals/airportHub-gates.jpg) |
+
+Press **6** for the airport near Wheatland. The four layouts have one to three runways and one to three passenger halls. All have rail or metro platforms, a hotel, parking, covered transfers, taxis, coach bays and a rental centre. Aircraft, freight vans and public vehicles follow scripted ground paths. Airport trains are static and their portals do not join the regional rail network.
+
+### Railway and marine terminals
+
+| [Railway terminus](previews/Terminals/railGrand-detail.jpg) | [Container terminal](previews/Terminals/deepwater-detail.jpg) | [Cruise terminal](previews/Terminals/cruisePair-overview.jpg) |
+| --- | --- | --- |
+| ![Grand station](previews/Terminals/railGrand-detail.jpg) | ![Two container berths](previews/Terminals/deepwater-detail.jpg) | ![Cruise ships and passenger courts](previews/Terminals/cruisePair-overview.jpg) |
+
+In **⌘B → Sites**, search for **Airport**, **Rail**, **Container** or **Cruise**. Airport views offer **Field**, **Gates** and **Station** camera targets. Choose **Compare** to compare seeds on equal plots. [RailTerminus](Native/EstuaryKit/RailTerminus.swift) builds two, four or eight tracks. [MarineTerminal](Native/EstuaryKit/MarineTerminals.swift) builds three freight quays and two passenger quays. These eight complete sites are reference assemblies. In the world, the existing railway termini use the clock detail and working wharves use the new quay cranes.
+
+Regenerate the gallery images from the built app at the documented seed.
+
+```sh
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --terminals previews/Terminals
+```
 
 [Research and measurements](research/Next/README.md) includes roof coverage and height measurements from the survey build before public spaces and commuter rail, across three seeds, followed by proposed tests of street connectivity, plot history and skyline continuity.
 

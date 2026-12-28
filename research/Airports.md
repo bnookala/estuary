@@ -2,6 +2,10 @@
 
 From a few kilometres up, the most legible details are relationships. A long strip has a narrower companion taxiway. The large pale aprons between taxiways and buildings have to accommodate aircraft turning around. The passenger side has a very different roofline and road pattern from the freight side. This is the organising principle behind Estuary’s fictional airports.
 
+[Compare the 12 models and open the component inventory](Terminals.html) · [Jump to the Google Maps satellite study](Terminals.html#maps)
+
+[![Three passenger terminals, two satellites, three runways and four rail tracks](../previews/Terminals/airportHub-plan.jpg)](../previews/Terminals/airportHub-plan.jpg)
+
 ## Reading the maps
 
 These maps are visual references from different publication dates. Use current official charts for navigation. Each city contributes a reusable feature, independent of where it appears in the procedural world.
@@ -18,19 +22,46 @@ These maps are visual references from different publication dates. Use current o
 | [Melbourne · Airservices Australia diagram](https://www.airservicesaustralia.com/aip/current/ersa/FAC_YMML_26NOV2026.pdf#page=1) | Crossing runway axes and many opportunities to hold short of a runway | Place hold markings and signs at runway approaches. Preserve broad grass infields between strips. |
 | [New York JFK · FAA diagram](https://aeronav.faa.gov/d-tpp/2601/00610AD.PDF#page=1) | Multiple terminal groups and ramps around a central landside system | Vary pier lengths, size gates for different aircraft, and separate public traffic from the apron. |
 
+## From the satellite views to the kit
+
+At [Kansai](https://www.google.com/maps/@34.435,135.24,15z/data=!3m1!1e3), a thin concourse widens at the arrivals hall. The station fits alongside the entrance. At [O’Hare](https://www.google.com/maps/@41.978,-87.905,15z/data=!3m1!1e3), several different piers share a road loop. The [airport hotel](https://www.flychicago.com/ohare/servicesamenities/amenities/pages/hotel.aspx) connects to the terminals and the Blue Line. In the model, follow a passenger from the platform, over the car lanes by covered bridge and into a numbered hall. The hotel and the long-stay garage have their own road access.
+
+[Seattle](https://www.google.com/maps/@47.4488,-122.3094,15z/data=!3m1!1e3) shows three parallel strips of different lengths, with curved connecting pavement around large grass islands. Its [runways](https://portseattle.org/page/sea-airport-basics) provide scale for the staggered trio. [Los Angeles](https://www.google.com/maps/@33.942,-118.415,15z/data=!3m1!1e3) shows how much clear space a maintenance hangar needs outside the doors. [Haneda](https://www.google.com/maps/@35.5497,139.7842,15z/data=!3m1!1e3) places its passenger access corridor between busy aprons. These examples led to the separate passenger, freight and maintenance precincts.
+
+[San Francisco](https://www.google.com/maps/@37.6165,-122.3881,15z/data=!3m1!1e3) informed the angled gate faces. [JFK](https://www.google.com/maps/@40.645,-73.783,14z/data=!3m1!1e3) and [Sydney](https://www.google.com/maps/@-33.938,151.17,14z/data=!3m1!1e3) show the extent of taxi routes between independently shaped buildings. [Melbourne](https://www.google.com/maps/@-37.669,144.838,15z/data=!3m1!1e3) shows several ages of pavement, broad infields and a crossing runway. Estuary varies the pavement and keeps single or parallel strips. The model uses original geometry throughout. No map images or map services are bundled.
+
+| [Crescent apron](../previews/Terminals/airportArc-apron.jpg) | [Rail transfer and hotel](../previews/Terminals/airportHub-transfer.jpg) |
+| --- | --- |
+| ![Bridges and stand lines follow the curved concourse](../previews/Terminals/airportArc-apron.jpg) | ![Two parked trains beside the café, taxis, glazed bridge and hotel](../previews/Terminals/airportHub-transfer.jpg) |
+
 ## Generator
 
-The host selects a graded plot, its orientation and an entrance toward the city. The local coordinate system covers 4,700 by 2,380 metres. The runway designation uses the strip's world heading rounded to tens of degrees. Left and right swap at the opposite threshold.
+The host grades and rotates a **4,700 × 2,380 m** rectangle. The local X axis follows the runways. The entrance lies at the midpoint of the +Z edge. The city road, terminal loop and bridges share that axis. [AirportLayout.swift](../Native/EstuaryKit/AirportLayout.swift) schedules the halls, fingers, gate positions, runway lengths, exits, hangars and freight buildings. [Airports.swift](../Native/EstuaryKit/Airports.swift) assembles the plan once for the viewer or instantiates it in a flight, where it adds moving vehicles. [AirportInterchange.swift](../Native/EstuaryKit/AirportInterchange.swift) builds the street and station side from the same seed.
 
-| Family | Runways | Passenger side |
-| --- | --- | --- |
-| Piers | 3,600–3,900 m plus 3,020 m | Four fingers with gates on both sides, a larger end stand and eight remote parking positions |
-| Satellites | 3,600–3,900 m plus 3,350 m | Two separate double-sided concourses with 36 stands in total |
-| Crescent | 3,600–3,900 m | Eleven adjoining angled bays connected to the main hall by three corridors |
-| Regional | 2,450 m | Two short piers, smaller frontage, fewer hangars and surface parking |
+The following counts apply to seed **1847**. A terminal has its own check-in hall. A finger, satellite or gallery is part of a terminal. A runway exit includes a threshold link or angled turnoff. A connecting taxi route between the parallels is a separate feature.
 
-A gate starts at a wall and builds outward, so the bridge, nose stop, safety stripes, carts and parked aircraft agree even on the curved concourse. Some stands remain empty. The reusable 38 m aircraft mesh has its own windows, swept wings, tail, undercarriage and engines. Scale and colour vary per instance. Larger aircraft are scaled interpretations of this same airframe.
+| Family | Passenger terminals | Runway dimensions in metres | Parallel taxiways / exits | Contact / remote stands | Concourse design |
+| --- | ---: | --- | --- | --- | --- |
+| [Regional](../previews/Terminals/airportLocal-gates.jpg) | 1 | 2,450 × 45 | 1 / 4 | 14 / 8 | Two short fingers, a 518 m frontage |
+| [Crescent](../previews/Terminals/airportArc-gates.jpg) | 1 | 3,900 × 60 | 1 / 8 | 33 / 4 | Eleven adjoining angled bays reached by three corridors |
+| [Piers](../previews/Terminals/airportPiers-gates.jpg) | 2 | 3,900 × 60 and 3,020 × 45 | 2 / 16 | 36 / 12 | Two piers per hall, each with an end stand |
+| [Satellites](../previews/Terminals/airportHub-gates.jpg) | 3 | 3,900 × 60, 3,020 × 45 and 3,350 × 45 | 3 / 26 | 41 / 4 | Two separate concourses and five gates on the centre hall |
 
-The airport shares the scene's native instancing, visibility and motion buffers. Aircraft accelerate from taxi speed, roll down each runway, slow for the turn and return along a parallel taxiway. Public coaches and cars circulate around a covered transfer island. A van uses the truck court behind the cargo buildings. Separate service vehicles circulate inside the maintenance and cargo aprons. These are repeated visual motions. No takeoff, approach, separation control, passenger simulation, magnetic variation, crosswind runway or reclaimed-island construction is assumed. The generator borrows features across all nine areas without replicating any exact airport.
+The longer primary strips vary from 3,600 to 3,900 m. The taxiway pavement is 25 m wide with a 3 m shoulder on each side, comparable to the widths illustrated in the [FAA’s historical design table](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_150_5300_13_CHG17_consolidated.pdf#page=57). The runway number uses world heading rounded to tens of degrees. Left and right swap at the opposite threshold, and centre stays centre. The three-runway example fits a compact 333 m centre spacing. The kit makes no claim of independent simultaneous runway operations or compliance with flight standards.
 
-The airport tests check deterministic geometry, alignment of data for Metal, mesh availability, plot containment and speed bounds at every animation sample, including the loop boundary. A second check exercises all four families with five seeds each. It fits conservative circles around the airframes, tests spacing between stands, checks moving aircraft against those envelopes and verifies that public and service traffic stay in separate zones. These margins are visual design checks, independent of operational aviation standards.
+Pier tips vary with the seed. Each satellite has seven or nine gates per face. A gate starts at an exposed wall and grows outward. Its bridge, nose stop, wing stripes, carts and aircraft use the same direction, even on the arc. Some stands remain empty. A 38 m airliner mesh has windows, wings, tail, undercarriage and engines. The larger aircraft are scaled interpretations of this airframe.
+
+### Passenger and support facilities
+
+| Family | Train platforms | Covered transfers | Hotels | Short-stay lots / garage complexes | Hangars / cargo sheds / warehouses |
+| --- | --- | ---: | ---: | --- | --- |
+| Regional | 96 m shuttle | 1 | 1 | 2 / 0 | 2 / 2 / 2 |
+| Crescent | 120 m metro | 2 | 1 | 2 / 1 | 3 / 3 / 3 |
+| Piers | 168 m express | 2 | 2 | 4 / 2 | 4 / 3 / 4 |
+| Satellites | 168 m express and 120 m metro | 2 | 2 | 6 / 3 | 4 / 4 / 5 |
+
+Each island has two tracks. The deck stays level above the distribution road before descending to a portal inside the plot. The trains are parked scenery. Regional rail routing and station calls remain separate. The satellite headhouses suggest an underground transfer. The model does not build the tunnel or interior rooms.
+
+Each airport also gets a planted station café court, taxi rank, covered coach bays, crossings, a rental centre with fleet parking, a coach depot, a control tower, radar, rescue garage, fuel storage, marked freight courts, perimeter fencing and patrol roads. Car and coach loops, aircraft movements and freight vans use scripted paths. There is no airborne approach, separation control, passenger simulation or fuel dispatch.
+
+[AirportTests](../Native/Tests/AirportTests.swift) check component counts, seed variation, runway designations, gate separation, deterministic emission, plot containment, motion and speed. [AirportInterchangeTests](../Native/Tests/AirportInterchangeTests.swift) check station and parking counts, train placement, bridge clearance and continuity from platform to portal.

@@ -258,6 +258,7 @@ private struct SeedControl: View {
 private struct ReferenceStage: View {
     let design: ReferenceDesign
     @Binding var mode: ReferenceMode
+    @ViewState private var airfieldView = AirfieldView.whole
     @ViewState private var yaw = 0.43
     @ViewState private var pitch: Double
     @ViewState private var zoom = 1.0
@@ -270,11 +271,22 @@ private struct ReferenceStage: View {
 
     private var title: String { design.site?.rawValue ?? design.building.rawValue }
 
+    private var airport: AirportPlan? {
+        design.site?.airport(seed:mode == .base ? 1847:design.seed)
+    }
+
     private var heading: some View {
         VStack(alignment:.leading,spacing:3) {
             Text(title).font(.system(size:21,weight:.semibold))
-            Text(design.site == nil ? design.neighborhood.rawValue:"Assembled site")
-                .foregroundStyle(.secondary)
+            if let airport {
+                let layout = airport.layout
+                let strips = airport.runways.count, halls = layout.terminals.count
+                Text("\(strips) runway\(strips == 1 ? "" : "s") · \(halls) terminal\(halls == 1 ? "" : "s") · \(layout.contactStands) gates")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(design.site == nil ? design.neighborhood.rawValue:"Assembled site")
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -315,7 +327,7 @@ private struct ReferenceStage: View {
         } else {
             badge = base ? "Base · 1847":"Composed · \(design.seed)"
         }
-        return ReferenceViewport(design:design,base:base,yaw:$yaw,pitch:$pitch,zoom:$zoom)
+        return ReferenceViewport(design:design,base:base,airfieldView:airport == nil ? .whole:airfieldView,yaw:$yaw,pitch:$pitch,zoom:$zoom)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .clipped()
             .accessibilityLabel("\(title), \(badge)")
@@ -339,6 +351,17 @@ private struct ReferenceStage: View {
             }
             .font(.callout).foregroundStyle(.secondary)
             Spacer(minLength:0)
+            if airport != nil {
+                Picker("Focus",selection:Binding(get:{ airfieldView },set:{ view in
+                    airfieldView = view
+                    zoom = 1
+                    yaw = view == .station ? .pi-0.56:0.24
+                    pitch = view == .station ? 0.56:0.69
+                })) {
+                    ForEach(AirfieldView.allCases,id:\.self) { view in Text(view.rawValue).tag(view) }
+                }
+                .labelsHidden().pickerStyle(.segmented).frame(width:206)
+            }
             Button("Front") { yaw = 0; pitch = 0.05 }
             Button("Top") { yaw = 0; pitch = 1.35 }
             Divider().frame(height:18)
@@ -347,7 +370,12 @@ private struct ReferenceStage: View {
             Text("\(Int((100 * zoom).rounded()))%").monospacedDigit().frame(width:39)
             Button { zoom = min(3,zoom * 1.2) } label: { Image(systemName:"plus") }
                 .accessibilityLabel("Zoom in").disabled(zoom >= 3)
-            Button { yaw = 0.43; pitch = design.site == nil ? 0.24:0.55; zoom = 1 } label: {
+            Button {
+                airfieldView = .whole
+                yaw = 0.43
+                pitch = design.site == nil ? 0.24:0.55
+                zoom = 1
+            } label: {
                 Image(systemName:"arrow.counterclockwise")
             }
             .keyboardShortcut("0").help("Reset camera (⌘0)").accessibilityLabel("Reset camera")

@@ -19,6 +19,10 @@ struct ReferenceDesign: Equatable {
     }
 }
 
+enum AirfieldView: String, CaseIterable {
+    case whole = "Field", gates = "Gates", station = "Station"
+}
+
 struct ReferencePlot {
     let exhibit: EstuaryRenderer.Exhibit
     let width, height, depth: Double
@@ -43,14 +47,15 @@ struct ReferencePlot {
         let color = design.site?.ground ?? 0xbdbbb0
         let kind = design.site == nil ? 0:color == 0x346c79 ? 62:4
         var kit = CivicBatch()
-        kit.add("surface",.zero,-pad,0,3600,1,3600,0xe0e5e2,65)
+        let backdrop = max(3600,4*max(width,depth))
+        kit.add("surface",.zero,-pad,0,backdrop,1,backdrop,0xe0e5e2,65)
         kit.add("block",.zero,-pad,0,width,pad,depth,color,kind)
         model.emit(to:&kit,center:.zero,yaw:0,datum:0)
         exhibit = try renderer.exhibit(kit,radius:Float(max(width,depth,height)*1.32))
     }
 
-    func camera(aspect:Double,yaw:Double,pitch:Double,zoom:Double) -> WorldCamera {
-        let focus = height*0.46
+    func camera(aspect:Double,yaw:Double,pitch:Double,zoom:Double,view:AirfieldView = .whole) -> WorldCamera {
+        let focus = view == .whole ? height*0.46:12
         let vector = SIMD3(sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))
         let right = SIMD3(-cos(yaw),0,-sin(yaw))
         let up = simd_cross(right,-vector)
@@ -67,7 +72,17 @@ struct ReferencePlot {
                 }
             }
         }
-        let eye = SIMD3(0,focus,0)+distance*vector
+        let target: SIMD3<Double>
+        switch view {
+        case .whole: target = SIMD3(0,focus,0)
+        case .gates:
+            target = SIMD3(0,focus,188)
+            distance = max(1390,3000/aspect)
+        case .station:
+            target = SIMD3(320,focus,662)
+            distance = max(465,860/aspect)
+        }
+        let eye = target+distance*vector
         return WorldCamera(eye:SIMD3<Float>(eye),azimuth:Float(.pi+yaw),tilt:Float(pitch),
                            fov:Float(360/Double.pi*atan(tangent/zoom)))
     }
@@ -91,6 +106,7 @@ final class ReferenceStudio {
 struct ReferenceViewport: NSViewRepresentable {
     let design: ReferenceDesign
     let base: Bool
+    let airfieldView: AirfieldView
     @Binding var yaw: Double
     @Binding var pitch: Double
     @Binding var zoom: Double
@@ -172,7 +188,7 @@ struct ReferenceViewport: NSViewRepresentable {
             guard let studio, let plot, let color = pass.colorAttachments[0].texture,
                   let command = studio.queue.makeCommandBuffer() else { throw WorldError.renderFailed }
             let aspect = Double(color.width)/Double(color.height)
-            let camera = plot.camera(aspect:aspect,yaw:angles.x,pitch:angles.y,zoom:angles.z)
+            let camera = plot.camera(aspect:aspect,yaw:angles.x,pitch:angles.y,zoom:angles.z,view:state?.airfieldView ?? .whole)
             try studio.renderer.encode(plot.exhibit,command:command,target:pass,camera:camera)
             return command
         }
