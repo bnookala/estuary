@@ -38,6 +38,27 @@ final class ParkVergeTests:XCTestCase {
         XCTAssertEqual(area,109.4*70.05-80*46,accuracy:0.01)
     }
 
+    func testMergeCoplanarLawnWithoutBridgingAReservedStrip() {
+        let strip = [Point(-72,-12),Point(72,-12),Point(72,12),Point(-72,12)].map {
+            CitySurvey.Vertex(p:$0,incoming:0)
+        }
+        func level(_ p:Point) -> Double { 15+0.012*p.x-0.023*p.y }
+        var panels = 0
+        ParkVerge.drape(strip,ground:level,blocked:{ _ in false }) { _,_,_,_,_,_ in panels += 1 }
+        XCTAssertEqual(panels,1)
+        var remaining = 0.0
+        ParkVerge.drape(strip,ground:level,blocked:{ abs($0.x)<8 }) { a,b,c,d,h,slope in
+            let side = a.x<0 ? -1.0:1.0
+            for q in [Point.zero,b,c,d] {
+                XCTAssertGreaterThanOrEqual((a+q).x*side,8)
+                XCTAssertEqual(h+simd_dot(q,slope),level(a+q)+0.08,accuracy:0.0001)
+            }
+            remaining += (b.x*c.y-c.x*b.y+c.x*d.y-d.x*c.y)/2
+        }
+        XCTAssertGreaterThan(remaining,24*120)
+        XCTAssertLessThanOrEqual(remaining,24*128)
+    }
+
     func testSkewLotRespectsReservationsAndSlope() {
         let lot = [Point(-51,-35),Point(56,-40),Point(53,38),Point(-54,40)].map {
             CitySurvey.Vertex(p:$0,incoming:0)

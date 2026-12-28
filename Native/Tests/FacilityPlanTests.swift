@@ -46,6 +46,32 @@ final class FacilityPlanTests: XCTestCase {
         XCTAssertEqual(uses(works,size,grade:0.03),[.parking])
     }
 
+    func testNoDriveThroughANewerStreetToReachACollector() throws {
+        let p = PublicSpace(center:.zero,axis:Point(0.8,0.6),width:112,depth:50,
+                            datum:8.72,gradeX:0,gradeZ:0,use:.garden,seed:21,town:nil,
+                            snowy:false,arid:false,exits:[])
+        let local = PublicSpace.Edge(a:p.point(-60,34.4),b:p.point(60,34.4),margin:3.75)
+        let far = PublicSpace.Edge(a:p.point(-60,77),b:p.point(60,77),margin:5.65)
+        var streets = PavementSetbacks()
+        streets.street(local.a,local.b,halfWidth:5.4)
+        streets.street(far.a,far.b,halfWidth:7.95)
+        func hotel(_ edges:[PublicSpace.Edge], _ layout:PavementSetbacks?) -> FacilitySite? {
+            FacilitySite.fit(p,streets:edges,jobs:0.72,density:0.8,transit:0.5,industry:false,
+                             ground:{ _ in 8 },blocked:{ _ in false },paving:layout,
+                             preference:{ use,_ in use == .hotel ? 1:0 })
+        }
+        XCTAssertTrue(try XCTUnwrap(hotel([local,far],nil)).collector)
+        XCTAssertNil(hotel([far],streets))
+        let site = try XCTUnwrap(hotel([far,local],streets))
+        XCTAssertFalse(site.collector)
+        XCTAssertLessThan(site.pad.depth,p.depth)
+        XCTAssertEqual(site.pad.center,p.center)
+        XCTAssertEqual(site.pad.seed,p.seed)
+        XCTAssertLessThan(simd_distance(site.entrance,p.point(0,30.65)),0.001)
+        let run = simd_distance(site.entrance,site.pad.point(0,site.pad.depth/2))
+        XCTAssertLessThanOrEqual((site.pad.datum+0.07-8.28)/run,0.0699)
+    }
+
     func testGateMeetsSurvivingCurbOnEitherSideOfRotatedPad() throws {
         let p = pad(Point(72,46),1847)
         func road(_ z:Double,_ margin:Double,_ start:Double = -40) -> PublicSpace.Edge {

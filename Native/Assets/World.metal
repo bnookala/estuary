@@ -729,6 +729,14 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         c*=1.+.36*grain;
     } else if(k==4||k==20||k==39) {
         c*=1.+.24*coarse+.18*grain;
+        if(k!=20 && n.y>.8 && c.g>c.r+.035 && cam.right.w>.5) {
+            // A single turf texture crosses the survey cuts. Fine grass
+            // fades first to keep the verge stable from a moving window.
+            float detail=1.-smoothstep(.18,1.05,length(fwidth(p.xz)));
+            float sward=noise2(p.xz*.51)-.5;
+            float blade=noise2(p.xz*3.4)-.5;
+            c*=float3(.955,.93,.976)+.088*sward+.11*detail*blade;
+        }
     } else if(k==8) {
         float edge=min(v.size.x*.5-abs(v.local.x),v.size.z*.5-abs(v.local.z));
         float furrows=.079*sin(v.local.x*1.72)*(1.-smoothstep(420.,1730.,dist));

@@ -30,6 +30,7 @@ enum CornerGarden {
 
     static func emit(_ court:StreetCourt, block:CitySurvey.Block, frontage:HomeFrontage,
                      paving:PavementSetbacks,ground:(Point)->Double,blocked:(Point)->Bool,
+                     lawnBlocked:(Point)->Bool,
                      to batch:inout CivicBatch) {
         guard court.lots.count>=2, let row = court.lots.first,
               court.lots.allSatisfy({abs(simd_dot($0.axis,row.axis))>0.999999}),
@@ -46,7 +47,7 @@ enum CornerGarden {
                 guard block.outline.contains(where:{
                     $0.incoming != a.road && frontage.gap($0.incoming,from:mid,inward:-out,width:1.5) != nil
                 }) else { continue }
-                ParkVerge.drape(rear,ground:ground,blocked:blocked) { a,b,c,d,h,slope in
+                ParkVerge.drape(rear,ground:ground,blocked:lawnBlocked) { a,b,c,d,h,slope in
                     batch.add("surface",a,h,slope.x,b.x,slope.y,b.y,0x7a9356,39,1,
                               rise:c.y,bank:d.y,trim:SIMD2(Float(d.x),Float(c.x)))
                 }
@@ -77,7 +78,7 @@ enum CornerGarden {
             let strip = band(lot,row:court.lots,outward:out)
             guard strip.count>=3 else { continue }
             let lawn = last.seed & 1 == 0 ? 0x799657:0x749052
-            ParkVerge.drape(strip,ground:ground,blocked:blocked) { a,b,c,d,h,slope in
+            ParkVerge.drape(strip,ground:ground,blocked:lawnBlocked) { a,b,c,d,h,slope in
                 batch.add("surface",a,h,slope.x,b.x,slope.y,b.y,lawn,39,1,
                           rise:c.y,bank:d.y,trim:SIMD2(Float(d.x),Float(c.x)))
             }

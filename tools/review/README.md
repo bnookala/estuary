@@ -50,6 +50,12 @@ Use the `ground` feature for regular comparisons. Include the camera in the mani
 
 The live report counts saved votes. An evaluator's initial assessment is independent of that count. A round with zero saved decisions contributes no preferences. The replay queue only includes cameras with saved feedback.
 
+### Judging buildings at neighborhood scale
+
+Use `architecture` for a low oblique view that shows both the entrance and at least one neighboring property. Render the actual street with `--inspect`. A stand-alone model preview cannot show whether the canopy clears the walk or the roof fits the street. Frame the same site from farther back when the question concerns building height or block coverage.
+
+When a model update and new landscaping arrive together, use the same model build on both sides of some `ground` comparisons. This isolates the path, planting or curb changes. Keep a record of the baseline and candidate builds for each pair. Use the prior release for comparisons that ask about the full change.
+
 ## How to sample
 
 - Match the seed, world coordinates, camera pose, lighting, viewport and elapsed animation time across builds. Record build IDs and vary which side shows each build. A change that moves a feature out of frame merits a wider matched pair.

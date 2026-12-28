@@ -39,6 +39,17 @@ enum UrbanFabric {
         d.meshes["residence"] = .init(offset:bytes.store(data),count:data.count/7)
     }
 
+    /// A wing or an individual roof bay can be closer to the runway
+    /// than its parent building. Project both half edges into runway space
+    /// and use the lowest clearance anywhere under this footprint.
+    static func approachLimit(_ airport:AirportPlan, center:Point, dx:Point, dz:Point) -> Double {
+        let p = airport.local(center)
+        let extent = simd_abs(airport.local(center+dx)-p) + simd_abs(airport.local(center+dz)-p)
+        let near = simd_abs(p)-extent
+        guard near.y<1220, near.x<7100 else { return .infinity }
+        return airport.elevation+11+max(0,near.x-2310)*0.028
+    }
+
     /// Jobs also attract mid-rise strips. Restrict the tallest buildings
     /// to a much narrower ellipse at each employment node. The long axis
     /// models the lakeshore, valley, railway or peninsula that shaped it.
@@ -478,6 +489,12 @@ enum UrbanFabric {
             courtGround.contains(p) || map.isWet(p)
         }
         func blockedGround(_ p:Point) -> Bool { avenue.contains(p) || reservedGround(p) }
+        // The 14 m clearing grid reserves space for buildings and trees.
+        // Its stair steps can cut through a garden even on perfectly flat
+        // land. Keep the other exclusions and use the actual road edge for turf.
+        func lawnBlocked(_ p:Point) -> Bool {
+            (avenue.contains(p) && paving.paved(p)) || reservedGround(p)
+        }
         func recreation(_ park:PublicSpace, _ block:CitySurvey.Block) {
             d.publicSpaces.append(park)
             if tile.procedural {
@@ -763,12 +780,9 @@ enum UrbanFabric {
                     }
                     var ceiling = Double.infinity
                     if let airport = tile.airport {
-                        let q = simd_abs(airport.local(foot))
-                        if q.y<1220 && q.x<7100 {
-                            ceiling = airport.elevation+11+max(0,q.x-2310)*0.028-high
-                            if ceiling<5 { continue }
-                            h = min(h,ceiling)
-                        }
+                        ceiling = approachLimit(airport,center:foot,dx:dx,dz:dz)-high
+                        if ceiling<5 { continue }
+                        h = min(h,ceiling)
                     }
                     let material = tower ? (random()<0.71 ? 2:40):apartment ? 19:41
                     let paint = tower ? pick(glass):apartment ?
@@ -825,6 +839,11 @@ enum UrbanFabric {
                                 }) {
                                 civic.add("surface",mid,height(start)+0.16,angle,apron,1,gap+0.12,
                                           0xbdb6a0,6,1,rise:rise,bank:bank)
+                                if infill {
+                                    HomeGarden.emit(front:foot-dz,axis:axis,width:wide,home:home,foundation:high,
+                                        road:poly[side].incoming,frontage:frontage,paving:paving,
+                                        parcel:parcel,ground:height,blocked:blockedGround,to:&civic)
+                                }
                             }
                         }
                         for part in home.parts {
@@ -1003,7 +1022,7 @@ enum UrbanFabric {
                 sharedCourt.emit(edges:edges,frontage:frontage,paving:paving,ground:height,
                            blocked:blockedGround,to:&civic)
                 CornerGarden.emit(sharedCourt,block:block,frontage:frontage,paving:paving,ground:height,
-                                  blocked:blockedGround,to:&civic)
+                                  blocked:blockedGround,lawnBlocked:lawnBlocked,to:&civic)
             }
         }
         // A walk may enter the building setback of a connector. The pad
@@ -1020,10 +1039,10 @@ enum UrbanFabric {
             guard var site = civicPlan.blocks[id] else { continue }
             site.adapt(to:neighbours)
             d.facilities.append(site)
-            site.emit(to:&civic,ground:height)
+            let model = site.emit(to:&civic,ground:height)
             if tile.procedural {
-                CivicVerge.emit(site,block:survey.blocks[id],frontage:frontage,ground:height,
-                                blocked:blockedGround,to:&civic,paving:paving)
+                CivicVerge.emit(site,model:model,block:survey.blocks[id],frontage:frontage,ground:height,
+                                blocked:blockedGround,lawnBlocked:lawnBlocked,to:&civic,paving:paving)
             }
         }
         // Keep towers, podiums and caps together until full haze.

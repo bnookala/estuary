@@ -72,6 +72,12 @@
     "tags": ["Height transitions", "Building spacing", "Distance from street", "Mix of uses", "Too isolated", "Out of scale", "Repeated rooflines", "Corner lots", "Empty block", "Street frontage", "Access to entrance", "Private garden"]
   },
   {
+    "id": "architecture",
+    "name": "Buildings on the street",
+    "question": "Do the roofs, facades and entrances belong together on this street? Check the transition to the next building.",
+    "tags": ["Roof shapes", "Roof colors", "Facade materials", "Window patterns", "Entry and sidewalk", "Street character", "Too repetitive", "Too much variety", "Scale mismatch", "Height transitions", "Yards and planting", "Blank wall"]
+  },
+  {
     "id": "ground",
     "name": "Streets, courtyards and gardens",
     "question": "Follow the ground from the building to the sidewalk and around the back. Does the space suit the neighborhood?",

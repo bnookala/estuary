@@ -56,16 +56,24 @@ struct PavementSetbacks {
 
     /// Point query against the same finished pavement used for foundations.
     /// Includes the one-metre margin behind the sidewalk.
-    func contains(_ p:Point) -> Bool {
+    func contains(_ p:Point) -> Bool { covers(p, inset:0) }
+
+    /// Planted ground can reach the edge of a finished sidewalk. Remove
+    /// the foundation setback with a 5 cm tolerance under the raised curb.
+    /// Retain the extra length of the rendered strips past the junction.
+    func paved(_ p:Point) -> Bool { covers(p, inset:1.05) }
+
+    private func covers(_ p:Point, inset:Double) -> Bool {
         guard !heads.isEmpty else { return false }
         var node = heads[Self.cell(p.y)*Self.side+Self.cell(p.x)]
         while node>=0 {
             let link = links[Int(node)], strip = strips[Int(link.strip)]
             node = link.next
             let v = p-strip.center, u = strip.axis
+            let width = max(0,strip.halfWidth-inset)
             if strip.halfRun==0 {
-                if simd_length_squared(v)<strip.halfWidth*strip.halfWidth { return true }
-            } else if abs(simd_dot(v,u))<strip.halfRun && abs(simd_dot(v,Point(-u.y,u.x)))<strip.halfWidth {
+                if simd_length_squared(v)<width*width { return true }
+            } else if abs(simd_dot(v,u))<strip.halfRun-inset && abs(simd_dot(v,Point(-u.y,u.x)))<width {
                 return true
             }
         }

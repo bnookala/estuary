@@ -65,43 +65,59 @@ enum ParkVerge {
         return result
     }
 
-    /// Hold the verge above terrain and below the 15 cm gate walks. Bisect
-    /// long edges, terrain creases and exclusions instead of raising a slab.
+    /// Validate as small parcels first. Carry a plane back up only when
+    /// every split was accepted and both halves are strictly coplanar.
     static func drape(_ poly: CitySurvey.Polygon, ground: (Point)->Double, blocked: (Point)->Bool,
                       draw: (Point,Point,Point,Point,Double,Point)->Void) {
-        guard poly.count>=3 else { return }
-        let base = poly[0].p
-        var far = base, center = Point.zero
-        for v in poly {
-            center += v.p
-            if simd_distance_squared(base,v.p)>simd_distance_squared(base,far) { far = v.p }
-        }
-        center /= Double(poly.count)
-        let run = simd_distance(base,far)
-        guard run>0.04 else { return }
-        func split() {
-            guard run>3 else { return }
-            let n = (far-base)/run, mid = simd_dot((base+far)/2,n)
-            for sign in [-1.0,1] {
-                let half = CitySurvey.cut(poly,normal:n*sign,offset:mid*sign,street:-1)
-                drape(half,ground:ground,blocked:blocked,draw:draw)
+        typealias Plane = SIMD3<Double> // tile-local gradient and y-intercept
+        func paint(_ poly: CitySurvey.Polygon, _ plane: Plane) {
+            let base = poly[0].p, slope = Point(plane.x,plane.y)
+            let h = plane.z+simd_dot(base,slope)+0.08
+            for i in stride(from:1,to:poly.count-1,by:2) {
+                draw(base,poly[i].p-base,poly[i+1].p-base,poly[min(i+2,poly.count-1)].p-base,h,slope)
             }
         }
-        if run>21 { split(); return }
-        let level = ground(center)
-        let slope = Point(ground(center+Point(0.5,0))-ground(center-Point(0.5,0)),
-                          ground(center+Point(0,0.5))-ground(center-Point(0,0.5)))
-        func valid(_ p:Point) -> Bool {
-            let height = ground(p)
-            return height>0.5 && abs(height-level-simd_dot(p-center,slope))<0.05 && !blocked(p)
+        func visit(_ poly: CitySurvey.Polygon) -> Plane? {
+            guard poly.count>=3 else { return nil }
+            let base = poly[0].p
+            var far = base, center = Point.zero
+            for v in poly {
+                center += v.p
+                if simd_distance_squared(base,v.p)>simd_distance_squared(base,far) { far = v.p }
+            }
+            center /= Double(poly.count)
+            let run = simd_distance(base,far)
+            guard run>0.04 else { return nil }
+            func split(_ mayMerge:Bool) -> Plane? {
+                guard run>3 else { return nil }
+                let n = (far-base)/run, mid = simd_dot((base+far)/2,n)
+                let left = CitySurvey.cut(poly,normal:-n,offset:-mid,street:-1)
+                let right = CitySurvey.cut(poly,normal:n,offset:mid,street:-1)
+                let a = visit(left), b = visit(right)
+                if mayMerge, let a, let b, simd_distance(a,b)<1e-7 { return a }
+                if let a { paint(left,a) }
+                if let b { paint(right,b) }
+                return nil
+            }
+            if run>21 { return split(true) }
+            let level = ground(center)
+            let slope = Point(ground(center+Point(0.5,0))-ground(center-Point(0.5,0)),
+                              ground(center+Point(0,0.5))-ground(center-Point(0,0.5)))
+            var deviation = 0.0
+            func valid(_ p:Point) -> Bool {
+                let height = ground(p)
+                let d = abs(height-level-simd_dot(p-center,slope))
+                deviation = max(deviation,d)
+                return height>0.5 && d<0.05 && !blocked(p)
+            }
+            if simd_length(slope)>0.07 || !valid(center) || !poly.allSatisfy({valid($0.p)}) {
+                return split(false)
+            }
+            let plane = Plane(slope.x,slope.y,level-simd_dot(center,slope))
+            if deviation<0.00001 { return plane }
+            paint(poly,plane)
+            return nil
         }
-        if simd_length(slope)>0.07 || !valid(center) || !poly.allSatisfy({valid($0.p)}) {
-            split()
-            return
-        }
-        let h = level+simd_dot(base-center,slope)+0.08
-        for i in stride(from:1,to:poly.count-1,by:2) {
-            draw(base,poly[i].p-base,poly[i+1].p-base,poly[min(i+2,poly.count-1)].p-base,h,slope)
-        }
+        if let plane = visit(poly) { paint(poly,plane) }
     }
 }

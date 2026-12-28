@@ -267,9 +267,10 @@ struct FacilitySite {
     static func fit(_ pad:PublicSpace, streets:[PublicSpace.Edge], perimeter:[PublicSpace.Edge] = [],
                     jobs:Double, density:Double,
                     transit:Double, industry:Bool, ground:(Point)->Double,
-                    blocked:(Point)->Bool,
+                    blocked:(Point)->Bool, paving:PavementSetbacks? = nil, canInset:Bool = true,
                     preference:(Facility,Facility.Demand)->Double = { _,_ in 1 }) -> FacilitySite? {
         var best: FacilitySite?, score = Double.infinity
+        var crossedStreet = false
         for side in [-1.0,1] {
             let out = pad.normal*side
             let gate = pad.center+out*(pad.depth/2)
@@ -298,6 +299,21 @@ struct FacilitySite {
                     let along = simd_dot(finish-e.a,axis), half = width/2
                     let y0 = pad.height(offset,side*pad.depth/2)+elevation, y1 = ground(finish)+0.28
                     guard along>=half, along<=len-half, half<=2 || abs(y0-y1)<=0.0699*span else { return nil }
+                    // The old boundary can sit beyond a newer street. Only
+                    // the walk on the destination curb may overlap a drive.
+                    if let paving {
+                        let walk = e.margin>5 ? 2.3:1.65
+                        let inner = span-(walk+0.1)/abs(cross)
+                        if inner>0 {
+                            let probes = max(1,Int(ceil(inner/2)))
+                            for k in 1...probes {
+                                if paving.paved(start+out*(inner*Double(k)/Double(probes))) {
+                                    if offset==0 { crossedStreet = true }
+                                    return nil
+                                }
+                            }
+                        }
+                    }
                     let steps = max(1,Int(ceil(span/4)))
                     for i in 1...steps {
                         let t = Double(i)/Double(steps), q = start+out*(span*t)
@@ -340,16 +356,25 @@ struct FacilitySite {
                             parkingEntrance:parking,sideAccess:extra,neighborhood:district)
             }
         }
+        if best==nil && crossedStreet && canInset {
+            // Lengthen a short, steep entrance by pulling the building
+            // back inside its title. Hold the centre, plane and seed fixed,
+            // then recheck programme, grade and both street frontages.
+            for inset in [2.0,4.0] where pad.depth-2*inset>=20 {
+                let smaller = PublicSpace(center:pad.center,axis:pad.axis,width:pad.width,
+                    depth:pad.depth-2*inset,datum:pad.datum,gradeX:pad.gradeX,gradeZ:pad.gradeZ,
+                    use:pad.use,seed:pad.seed,town:pad.town,snowy:pad.snowy,arid:pad.arid,exits:pad.exits)
+                if let alternative = fit(smaller,streets:streets,perimeter:perimeter,jobs:jobs,
+                    density:density,transit:transit,industry:industry,ground:ground,blocked:blocked,
+                    paving:paving,canInset:false,preference:preference) { return alternative }
+            }
+        }
         best?.surveyApproach(streets:streets,perimeter:perimeter,ground:ground,blocked:blocked)
         return best
     }
 
-    func emit(to kit:inout CivicBatch,ground:(Point)->Double) {
+    func buildingPlan() -> SiteModel {
         let w = pad.width, d = pad.depth
-        let lawn = pad.snowy ? 0xe2e8e9:pad.arid ? 0xa09a64:0x779556
-        let paved = use.paved && !(lowRise && use == .hotel)
-        kit.add("block",pad.center,pad.datum-pad.gradeZ*d/2-1.65,pad.yaw,w,1.65,d,
-                paved ? 0xafa899:lawn,paved ? 52:4,rise:pad.gradeZ*d,bank:pad.gradeX*w)
         // Low seed bits already selected the parcel. Re-mix before
         // choosing a roof, class layout or parking deck count.
         let seed = planKey(pad.center,pad.seed ^ 0x73c94f1a)
@@ -372,6 +397,18 @@ struct FacilitySite {
             model = use.compound(width:w,depth:d,seed:seed,streetFloors:streetFloors)
         }
         use.finish(&model,neighborhood:neighborhood)
+        return model
+    }
+
+    @discardableResult
+    func emit(to kit:inout CivicBatch,ground:(Point)->Double) -> SiteModel {
+        let w = pad.width, d = pad.depth
+        let lawn = pad.snowy ? 0xe2e8e9:pad.arid ? 0xa09a64:0x779556
+        let paved = use.paved && !(lowRise && use == .hotel)
+        kit.add("block",pad.center,pad.datum-pad.gradeZ*d/2-1.65,pad.yaw,w,1.65,d,
+                paved ? 0xafa899:lawn,paved ? 52:4,rise:pad.gradeZ*d,bank:pad.gradeX*w)
+        let model = buildingPlan()
+        let seed = model.seed
         model.emit(to:&kit,center:pad.center,yaw:yaw,datum:pad.datum,
                    gradeX:-facing*pad.gradeX,gradeZ:-facing*pad.gradeZ)
         if let parkingEntrance, let x = SiteModel.campusDrive(width:w,seed:seed) {
@@ -394,6 +431,7 @@ struct FacilitySite {
                     rise:pad.height(extra.offset,facing*d/2)+(pedestrian ? 0.10:0.07)-base)
         }
         landscape(to:&kit,ground:ground)
+        return model
     }
 }
 
@@ -442,7 +480,7 @@ extension FacilitySite {
                 green[side.incoming]?.contains { simd_distance_squared(p,$0)<260*260 } == true
             }
             guard var site = Self.fit(pad,streets:streets,perimeter:edges,jobs:f.jobs,density:f.density,transit:transit,
-                industry:b.industry || regional.goods(p),ground:ground,blocked:blocked,preference:{ use,area in
+                industry:b.industry || regional.goods(p),ground:ground,blocked:blocked,paving:paving,preference:{ use,area in
                     CivicDistricts.weight(use,area,corridor:f.corridor,nearPark:nearPark)
                 }) else { continue }
             // If a large destination does not belong here, release its

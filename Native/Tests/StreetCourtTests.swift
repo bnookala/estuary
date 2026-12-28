@@ -39,16 +39,18 @@ final class StreetCourtTests: XCTestCase {
     // Inspect the instance payload used for rendering, including slope and
     // material. Both roads are 8 m wide with a 1.65 m sidewalk on each side.
     private func panels(_ lots:[StreetCourt.Lot],grade:Point = .zero,trees:[Point] = [],
+                        rearRoad:Double = 46,crossing:Double? = nil,
                         blocked:(Point)->Bool = { _ in false }) throws -> [[Float]] {
         let graph = CitySurvey.Graph(segments:[
             .init(a:Point(0,0),b:Point(60,0),road:0,component:0,footpath:false),
-            .init(a:Point(60,46),b:Point(0,46),road:1,component:0,footpath:false)
+            .init(a:Point(60,rearRoad),b:Point(0,rearRoad),road:1,component:0,footpath:false)
         ],occupied:[],components:[])
         let widths = [8.0,8.0]
         let front = HomeFrontage(graph,roads:2,widths:widths,
                                  mouths:StreetMouths(graph,widths:widths,network:nil))
         var batch = CivicBatch(), paving = PavementSetbacks()
         for e in graph.segments { paving.street(e.a,e.b,halfWidth:5.65) }
+        if let y = crossing { paving.street(Point(0,y),Point(60,y),halfWidth:3) }
         StreetCourt(lots:lots,trees:trees).emit(edges:[],frontage:front,paving:paving,
             ground:{ 8+simd_dot($0,grade) },blocked:blocked,to:&batch)
         let url = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
@@ -100,5 +102,39 @@ final class StreetCourtTests: XCTestCase {
         let broad = try panels([lot(20,11),lot(20,35,back:true)])
         XCTAssertTrue(broad.contains { $0[7]==4 })
         XCTAssertFalse(broad.contains { $0[7]==52 && abs($0[2]-23)<5 })
+    }
+
+    func testDeepGardenFitsBetweenServiceApronsAndKeepsMatureTrees() throws {
+        var a = lot(20,13), b = lot(20,77,back:true)
+        a.loading = 6
+        b.loading = 8
+        let all = try panels([a,b],grade:Point(0.01,0.02),rearRoad:90)
+        let rear = all.filter { $0[2]>18 && $0[2]<72 }
+        let garden = try XCTUnwrap(rear.first { $0[7]==4 })
+        XCTAssertEqual(garden[2],44,accuracy:0.001)
+        XCTAssertEqual(garden[6],36.4,accuracy:0.001)
+        XCTAssertEqual(rear.filter { $0[7]==52 }.count,2)
+        let trees = rear.filter { $0[7]==9 }
+        XCTAssertEqual(trees.count,2)
+        for t in trees {
+            XCTAssertGreaterThan(t[2]-t[6]/2,25.8)
+            XCTAssertLessThan(t[2]+t[6]/2,62.2)
+        }
+        let existing = trees.map { Point(Double($0[0]),Double($0[2])) }
+        let retained = try panels([a,b],trees:existing,rearRoad:90)
+        XCTAssertFalse(retained.contains { $0[7]==9 })
+        XCTAssertTrue(retained.contains { $0[7]==4 })
+    }
+
+    func testDeepGardenCannotBridgeStreetReserveOrDetachedTitle() throws {
+        let a = lot(20,13), b = lot(20,77,back:true)
+        let street = try panels([a,b],rearRoad:90,crossing:33)
+        let rail = try panels([a,b],rearRoad:90,blocked:{ abs($0.y-54)<3 })
+        let house = try panels([a,lot(38,13),lot(20,77,back:true,urban:false)],rearRoad:90)
+        let steep = try panels([a,b],grade:Point(0,0.10),rearRoad:90)
+        let field = try panels([a,lot(20,105,back:true)],rearRoad:118)
+        for result in [street,rail,house,steep,field] {
+            XCTAssertFalse(result.contains { $0[2]>18 && $0[2]<72 })
+        }
     }
 }
