@@ -801,10 +801,14 @@ enum UrbanFabric {
                     if !industry {
                         neighbours.record(foot,floors:Int((h/3.25).rounded()),home:detached)
                     }
+                    // A setback or clipped corner may shift a foundation within
+                    // its grant. Both kinds of garden must use the same boundary.
+                    let titleOffset = simd_dot(foot-edge.a,axis)-midpoint
                     if infill {
                         sharedCourt.lots.append(.init(center:foot,axis:axis,width:wide,depth:deep,
                             road:poly[side].incoming,seed:grant.id,
-                            urban:service==nil && !detached && h>=8))
+                            urban:service==nil && !detached && h>=8,
+                            title:reverse == nil ? nil : .init(lo: -slot/2-titleOffset,hi:slot/2-titleOffset)))
                     }
                     let use: BuildingUse
                     if industry { use = .workshop }
@@ -871,9 +875,17 @@ enum UrbanFabric {
                         add(.tower,foot+rear,high+shoulder-0.1,angle,wide*scale*0.84,h-shoulder+0.1,deep*scale*0.84,skin,shell,trim:style.encoded(door:false))
                     } else {
                         let shopTrim: SiteModel?
-                        if activity.shops>0, apartment, !tower, service==nil {
+                        if apartment && !tower && service==nil {
+                            var draw = activity.shops
+                            if draw==0 && infill && shop && h<=38 && activity.homes==0 {
+                                draw = ShopFront.streetActivity(jobs:f.jobs,walk:walk,corridor:f.corridor,
+                                    main:main,width:wide,relief:high-low) { x in
+                                    frontage.gap(poly[side].incoming,from:foot-dz+axis*x,
+                                                 inward:normal,width:1,infill:true)
+                                }
+                            }
                             shopTrim = ShopFront.model(width:wide,depth:deep,height:h,ceiling:ceiling,
-                                activity:activity.shops,shop:shop,joined:replacement,seed:grant.id)
+                                activity:draw,shop:shop,joined:replacement,seed:grant.id)
                         } else { shopTrim = nil }
                         shopTrim?.emit(to:&civic,center:foot,yaw:angle,datum:high)
                         let fittedShop = shop && shopTrim != nil
@@ -1003,6 +1015,13 @@ enum UrbanFabric {
                        f.density>=0.28 && fringe<0.65 && depth-deep>=10.65 {
                         GardenEdge.emit(center:foot,axis:axis,width:wide,depth:deep,spare:depth-deep-0.65,
                                         seed:grant.id,planted:planted,paving:paving,ground:height,blocked:{ q in
+                            blockedGround(q) || parcel.contains { simd_dot(q-$0.a,$0.inward)<$0.margin }
+                        },to:&civic)
+                    }
+                    if infill && detached && service==nil && reverse != nil {
+                        HomeGarden.sides(center:foot,axis:axis,width:wide,depth:deep,spare:depth-deep,
+                                         offset:titleOffset,span:slot,seed:grant.id,paving:paving,
+                                         ground:height,blocked:{ q in
                             blockedGround(q) || parcel.contains { simd_dot(q-$0.a,$0.inward)<$0.margin }
                         },to:&civic)
                     }

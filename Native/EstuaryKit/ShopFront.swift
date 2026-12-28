@@ -1,4 +1,4 @@
-/// Fit out a surviving shop or apartment on the walk to a civic entrance.
+/// Fit out a surviving shop or apartment on an active street.
 /// Width, depth and roof height are those of the finished, clipped building.
 /// The parcel RNG is independent of the street survey and its neighbours.
 enum ShopFront {
@@ -40,6 +40,21 @@ enum ShopFront {
                        shift:side*d*0.16,color:vintage<0.38 ? 0xa9a294:0x777978,pitched:false)
     }
 
+    /// A row of shopfronts can develop on an older busy street even
+    /// without a major civic entrance. Don't give the same treatment to
+    /// the quiet side of the block. Check the finished curb at both ends
+    /// of the frontage so a projecting shade doesn't span a road bend.
+    static func streetActivity(jobs:Double,walk:Double,corridor:Double,main:Bool,
+                               width:Double,relief:Double,curb:(Double)->Double?) -> Double {
+        guard width>=8, relief<=0.38 else { return 0 }
+        let activity = max(walk*0.65, (main ? 0.55:0.25)*jobs+0.25*corridor)
+        guard activity>=0.27 else { return 0 }
+        let half = width/2-0.6
+        guard let left = curb(-half), let right = curb(half),
+              min(left,right)>=1.4, max(left,right)<=5.5, abs(left-right)<0.6 else { return 0 }
+        return min(0.62,activity)
+    }
+
     static func model(width w:Double,depth d:Double,height h:Double,ceiling:Double,
                       activity:Double,shop:Bool,joined:Bool,seed:UInt32) -> SiteModel? {
         guard activity>0.08, w>=8, d>=7.5, h>=5, h<=ceiling else { return nil }
@@ -58,10 +73,16 @@ enum ShopFront {
             let n = min(3,max(1,Int(w/(arcade ? 9:7))))
             let span = (w-2)/Double(n)
             let awning = 0.62+0.32*rng.draw()
+            // The main shell gives up its centre door on fitted shops.
+            // Give every independent tenancy a glazed entrance below
+            // its shade. One detailed wall replaces each plain window.
+            let windows = FacadeStyle.make(use:.shop,neighborhood:.downtown,seed:seed,
+                overrides:.init(material:.glass,windows:.grid,entrance:.shopfront,accent:FacadeAccent.none))
             for i in 0..<n {
                 let x = (Double(i)+0.5-Double(n)/2)*span
                 let tint = colors[Int(rng.draw()*Double(colors.count))]
-                site.box(x,front-0.055,0.12,span-0.53,2.91,0.14,0x355261,2,1)
+                site.wall(x:x,z:front-0.055,y:0.12,width:span-0.53,height:2.91,depth:0.14,
+                          style:windows,entry:true,level:1)
                 if !arcade {
                     site.box(x,front-awning/2,3.03,span-0.21,0.35,awning,tint,0,1)
                 }

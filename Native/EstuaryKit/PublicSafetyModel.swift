@@ -1,6 +1,24 @@
 import Foundation
 
 extension SiteModel {
+    /// Shallow planted islands leave sightlines across an emergency exit.
+    /// Keep the street end clear for the six-metre cross drive on larger sites.
+    private mutating func stationBed(_ x:Double, from start:Double, to end:Double, width w:Double) {
+        let d = end-start
+        guard w>=2.2, d>=1.4 else { return }
+        let z = (start+end)/2
+        box(x,z,0,w,0.16,d,0xbeb6a4)
+        box(x,z,0.15,w-0.32,0.09,d-0.32,0x799555,4)
+        let count = max(1,Int(w/5))
+        let pitch = (w-0.6)/Double(count)
+        for i in 0..<count {
+            let offset = pitch*(Double(i)+0.5-Double(count)/2)
+            let dark = (seed &+ UInt32(i)) & 1 == 0
+            box(x+offset,end-0.63,0.22,pitch*0.77,dark ? 0.44:0.33,0.67,
+                dark ? 0x4f723e:0x618548,0,1)
+        }
+    }
+
     /// A clear run to the road dictates the apparatus hall's position.
     /// Wider plots gain truck bays before expanding the crew quarters.
     static func fire(width w:Double,depth d:Double,seed:UInt32) -> Self {
@@ -41,6 +59,18 @@ extension SiteModel {
                           color:roof,limit:2.15),at:x,z,y:7.6)
         site.box(x,front+0.3,3,5.2,0.39,2.6,red)
         site.plate(x,front-1,3.4,5,0xccbdab)
+        // Carry the crew entrance past the end of the planted beds.
+        // Hold a service lane along the tower side for rear parking.
+        let start = -d/2+6.4, end = front-3.5
+        if end-start>=1.4 {
+            site.plate(x,(start+end)/2,2.2,end-start,0xccbdab)
+            let inner = side+2, outer = w/2-2
+            let left = x-1.85, right = x+1.85
+            site.stationBed((inner+left)/2,from:start,to:end,width:left-inner)
+            site.stationBed((outer+right)/2,from:start,to:end,width:outer-right)
+            let lane = w/2-6.5
+            site.stationBed(-(inner+lane)/2,from:start,to:front-1.8,width:lane-inner)
+        }
         let tower = 16+Double(seed%5)
         site.box(-side-2.6,z+2,0,5.2,tower,5.2,brick,1)
         site.box(-side-2.6,z+2,tower,5.9,0.64,5.9,0xe0d4ba)
@@ -80,6 +110,16 @@ extension SiteModel {
         site.box(0,front-1.1,0,5.6,6.1,2.3,0x527280,2)
         site.box(0,front-2.7,3.3,6.6,0.42,3.6,blue)
         site.plate(0,front-5.65,4,6.7,0xd2c3a8,52,0.1)
+        // A public seat between low beds faces the street. Mirror the
+        // whole waiting area with the office wing, away from the patrol gate.
+        let first = 5.0, last = span-4
+        if last-first>=10 {
+            let seat = first+(last-first)*0.38
+            let a = seat-2, b = seat+2
+            site.stationBed(-side*(first+a)/2,from:front-2.7,to:front-0.8,width:a-first)
+            site.stationBed(-side*(b+last)/2,from:front-2.7,to:front-0.8,width:last-b)
+            site.part("bench",-side*seat,front-1.72,0.04,2.6,1,0.83,0x825d41,0,1,.pi)
+        }
         // Keep the mast on a separate level service deck behind the
         // public wing, clear of both the ridge and the panel arrays.
         let cover = [0x39577b,0x376775,0x52756b,0x724d43][Int((seed>>5)%4)]

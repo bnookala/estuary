@@ -108,6 +108,18 @@ enum CivicVerge {
         let count = max(1,Int(pad.depth/10))
         let spacing = pad.depth/Double(count)
         var grove = [(point:Point,radius:Double)]()
+        func plant(side:Double, x:Double, z:Double, size:Double, key:UInt32, gap:Double) -> Bool {
+            let radius = size/2, p = pad.point(side*(pad.width/2+x),z)
+            if let w = walk, side == -site.facing*w.gate.side,
+               abs(simd_dot(p-w.start,pad.normal))<6 { return false }
+            guard x>=radius, x+radius<=reach, abs(z)+radius<=pad.depth/2,
+                  !grove.contains(where:{simd_distance(p,$0.point)<radius+$0.radius+gap}),
+                  clear(p,max(3.5,radius)) else { return false }
+            grove.append((p,radius))
+            batch.add(pad.snowy ? "spruce":"crown",p,ground(p)-0.15,Double(key%32)*0.2,
+                      size,size*1.45,size,key&16==0 ? 0x527741:0x698747,9)
+            return true
+        }
         for side in [-1.0,1] {
             for j in 0..<count {
                 let z = spacing*(Double(j)+0.5)-pad.depth/2
@@ -121,17 +133,34 @@ enum CivicVerge {
                     var rng = CitySurvey.Random(state:key ^ 0xaca36e9b)
                     let shift = (rng.draw()-0.5)*(x>10 ? 8:4)
                     let along = z+(rng.draw()-0.5)*6
-                    let p = pad.point(side*(pad.width/2+x+shift),along)
-                    if let w = walk, side == -site.facing*w.gate.side,
-                       abs(simd_dot(p-w.start,pad.normal))<6 { continue }
-                    let size = 4.3+rng.draw()*3.2
-                    let radius = size/2
-                    guard x+shift>=radius, abs(along)+radius<=pad.depth/2,
-                          !grove.contains(where:{simd_distance(p,$0.point)<radius+$0.radius+0.7}),
-                          clear(p,max(3.5,radius)) else { continue }
-                    grove.append((p,radius))
-                    batch.add(pad.snowy ? "spruce":"crown",p,ground(p)-0.15,Double(key%32)*0.2,
-                              size,size*1.45,size,key&16==0 ? 0x527741:0x698747,9)
+                    _ = plant(side:side,x:x+shift,z:along,size:4.3+rng.draw()*3.2,key:key,gap:0.7)
+                }
+            }
+
+            // A tapered parcel can lose an entire group where a row hits
+            // the diagonal. Work back from the finished curb into empty
+            // pockets only, leaving wider intervals around these small trees.
+            let out = side*pad.axis
+            let samples = max(1,Int(pad.depth/12))
+            for j in 0..<samples {
+                let step = pad.depth/Double(samples)
+                let mid = (Double(j)+0.5)*step-pad.depth/2
+                let key = planKey(pad.point(side*pad.width/2,mid),pad.seed ^ 0xb8ac3501)
+                var rng = CitySurvey.Random(state:key)
+                let z = mid+(rng.draw()-0.5)*step*0.52
+                let base = pad.point(side*pad.width/2,z)
+                let inset = 4.0+rng.draw()*4
+                var x = reach-inset
+                for i in lot.indices {
+                    let a = lot[(i+lot.count-1)%lot.count].p, v = lot[i].p-a
+                    let n = Point(v.y,-v.x), dot = simd_dot(n,out)
+                    guard dot>0.001 else { continue }
+                    x = min(x,(simd_dot(n,a-base)-inset*simd_length(n))/dot)
+                }
+                let size = 3.9+rng.draw()*1.9
+                while x>=4 {
+                    if plant(side:side,x:x,z:z,size:size,key:key,gap:4.5) { break }
+                    x -= 9+rng.draw()*4
                 }
             }
         }

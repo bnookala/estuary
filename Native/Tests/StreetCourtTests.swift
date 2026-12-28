@@ -84,6 +84,13 @@ final class StreetCourtTests: XCTestCase {
         }
     }
 
+    func testNewThroughStreetInterruptsShortRearAlley() throws {
+        let lots = [lot(20,13),lot(20,33,back:true)]
+        let result = try panels(lots,crossing:23)
+        XCTAssertEqual(result.count,2)
+        XCTAssertFalse(result.contains { $0[2]>18 && $0[2]<28 })
+    }
+
     func testSharedTreeGetsOnlyOneBedAndRequiresClearCorners() throws {
         let lots = [lot(20,14),lot(20,32,back:true)]
         let tree = Point(20,23)

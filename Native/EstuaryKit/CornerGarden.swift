@@ -4,9 +4,15 @@ import simd
 /// remaining wedge as a planted strip between the side walls and the curb.
 enum CornerGarden {
     static func band(_ lot:CitySurvey.Polygon, row:[StreetCourt.Lot], outward:Point) -> CitySurvey.Polygon {
-        // The most exposed wall on either side of the shared court sets
-        // the back of this garden. Include houses in the limiting envelope.
-        guard let end = row.map({ simd_dot($0.center,outward)+$0.width/2 }).max() else { return [] }
+        // Reserve private side gardens all the way to their title line.
+        // Houses across the court measure frontage in the opposite direction.
+        guard let end = row.map({ house -> Double in
+            let center = simd_dot(house.center,outward)
+            let half = house.width/2
+            guard !house.urban, let title = house.title else { return center+half }
+            let edge = simd_dot(house.axis,outward)>0 ? title.hi : -title.lo
+            return center+max(half,edge)
+        }).max() else { return [] }
         let beyond = CitySurvey.cut(lot,normal:-outward,offset:-end,street:-1)
         guard beyond.count>=3, let span = beyond.map({simd_dot($0.p,outward)-end}).max(),
               span>=3, span<=36 else { return [] }
@@ -84,10 +90,12 @@ enum CornerGarden {
             }
             let along = strip.map { simd_dot($0.p-wall,side) }
             guard let lo = along.min(), let hi = along.max(), hi-lo>=8 else { continue }
+            // Measure the tree setback from the clipped edge as well.
+            let setback = strip.map { simd_dot($0.p-wall,out) }.min() ?? 0
             let count = max(1,Int((hi-lo)/11))
             for i in 0..<count {
                 let at = lo+(hi-lo)*(Double(i)+0.5)/Double(count)
-                let p = wall+side*at+out*4.3
+                let p = wall+side*at+out*(max(0,setback)+4.3)
                 guard strip.indices.allSatisfy({ k in
                     let a = strip[k].p, v = strip[(k+1)%strip.count].p-a
                     return simd_dot(p-a,Point(-v.y,v.x))>=3.2*simd_length(v)

@@ -45,7 +45,30 @@ extension SiteModel {
             site.box(x,0,stacks,wing,0.37,run-1.5,stone)
             if classic { site.part("hip",x,0,stacks+0.37,wing,2.3,run-1.5,roof,3) }
             else { site.box(x,0,stacks+0.37,wing*0.55,0.52,run-4,glass) }
-            site.part("bench",x,path+0.52,0.09,2.7,1,0.84,0x805a40,0,1,.pi)
+            // Recess a reading seat towards the stacks when the garden
+            // is deep enough. The full transverse walk stays open and the
+            // seat faces the trees. Retain the compact campus layout.
+            if garden>=11 && wing>=9 {
+                let width = min(8.5,wing-1.5)
+                site.plate(x,path-2.45,width,2.6,0xd3c6ab,52,0.08)
+                site.part("bench",x,path-2.9,0.09,2.7,1,0.84,0x805a40,0,1)
+                site.box(x+sign*(width/2+0.46),path-2.45,0,0.86,0.77,2.6,0x52703d,0,1)
+            } else {
+                site.part("bench",x,path+0.52,0.09,2.7,1,0.84,0x805a40,0,1,.pi)
+            }
+
+            // Low beds frame the walk without narrowing it. Reserve the
+            // full six-metre drive across a compound's front edge and the
+            // landing under the portico. Leave room for the existing trees.
+            let inner = entry/2+1.3
+            let width = min(6,span/2-5-inner)
+            let length = min(11,garden-11.6)
+            if width>=3 && length>=2.8 {
+                let bed = sign*(inner+width/2), z = front-4.8-length/2
+                site.box(bed,z,0,width,0.22,length,0xb9b294,0,1)
+                site.box(bed,z,0.22,width-0.36,0.44,length-0.36,
+                         classic ? 0x58773d:0x799146,0,1)
+            }
             let crown = min(6.4,garden-1)
             site.part("crown",sign*(span/2-1),front-garden/2,0,crown,8,crown,0x628047,9)
             if garden>=9 {

@@ -86,4 +86,45 @@ enum HomeGarden {
         batch.add("block",p,base+bank*x/width+rise*1.7/depth-0.06,yaw,
                   length,0.91,0.62,0x48693c,0,1,bank:bank*length/width)
     }
+
+    /// The enclosure follows the building width, but the planted ground
+    /// continues out to the property line. A clipped foundation need not
+    /// be centered on its title. Keep the approach in front of it clear.
+    static func sides(center:Point,axis:Point,width:Double,depth:Double,spare:Double,
+                      offset:Double,span:Double,seed:UInt32,paving:PavementSetbacks,
+                      ground:(Point)->Double,blocked:(Point)->Bool,to batch:inout CivicBatch) {
+        let normal = Point(-axis.y,axis.x), yaw = atan2(axis.y,axis.x)
+        let extra = max(0,min(44.35,spare-0.30)), length = depth+extra
+        let tint = [0x799456,0x799358,0x779052,0x799456][Int(seed%4)]
+        for sign in [-1.0,1.0] {
+            let w = (span-width)/2-sign*offset
+            guard w>=0.55, w<=9 else { continue }
+            let p = center+axis*(sign*(width+w)/2)+normal*(extra/2)
+            let strip = PavementSetbacks.Pad(center:p,width:w,depth:length)
+            guard let pad = paving.fit(strip,along:axis),
+                  pad.width==w, pad.depth==length else { continue }
+            let rise = ground(p+normal*(length/2))-ground(p-normal*(length/2))
+            let bank = ground(p+axis*(w/2))-ground(p-axis*(w/2))
+            guard hypot(rise/length,bank/w)<=0.05 else { continue }
+            let level = ground(p)
+            let steps = max(2,Int(ceil(length/5)))
+            let clear = (0...steps).allSatisfy { i in
+                let z = Double(i)/Double(steps)-0.5
+                return [-0.5,0,0.5].allSatisfy { x in
+                    let q = p+axis*(w*x)+normal*(length*z), h = ground(q)
+                    return h>0.65 && abs(h-level-bank*x-rise*z)<0.05 && !blocked(q)
+                }
+            }
+            guard clear else { continue }
+            batch.add("surface",p,level+0.085-rise/2,yaw,w,1,length,tint,4,1,rise:rise,bank:bank)
+            // Only the right-hand owner can plant the boundary. Leave an
+            // open passage by the house and stop short of the rear gate.
+            if sign>0 && w>=2.3 && extra>=7 && seed & 1 == 0 {
+                let run = extra-2
+                let hedge = p+axis*(w/2-0.4)+normal*(depth/2)
+                batch.add("block",hedge,ground(hedge)-0.09-rise*run/(2*length),yaw,
+                          0.62,1.22,run,0x52713f,0,1,rise:rise*run/length,bank:bank*0.62/w)
+            }
+        }
+    }
 }

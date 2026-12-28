@@ -10,6 +10,9 @@ struct StreetCourt {
         let seed: UInt32
         let urban: Bool
         var loading = 0.0
+        // Paired rows keep their actual lot edges relative to the
+        // finished building, which can shift when the street is clipped.
+        var title: Interval? = nil
         var inward: Point { Point(-axis.y,axis.x) }
     }
     struct Interval {
@@ -19,21 +22,29 @@ struct StreetCourt {
     var lots = [Lot]()
     var trees = [Point]()
 
-    /// Split a side passage at its midline. Only the nearest neighbour
-    /// can share the space. A lone shop never paves over a house's yard.
-    func span(_ a:Lot) -> Interval {
+    /// Only a narrow passage between two urban neighbours gets paving.
+    /// Plant the remaining width within the surveyed title, including
+    /// beside a private house. Leave the ends of the row to CornerGarden.
+    func bands(_ a:Lot) -> (paved:Interval,garden:Interval) {
         let x = a.width/2
-        var left = Double.infinity, right = left
+        var left = (gap:Double.infinity,urban:false), right = left
         for b in lots where a.road==b.road && b.center != a.center {
             let offset = simd_dot(b.center-a.center,a.axis)
             let gap = abs(offset)-x-b.width/2
-            if gap>0 && b.urban && gap<=8 {
-                if offset<0 { left = min(left,gap/2) }
-                else { right = min(right,gap/2) }
-            }
+            if offset<0 && gap<left.gap { left = (gap,b.urban) }
+            if offset>0 && gap<right.gap { right = (gap,b.urban) }
         }
-        return Interval(lo:-x-(left.isFinite ? left:0),hi:x+(right.isFinite ? right:0))
+        func reach(_ next:(gap:Double,urban:Bool),_ edge:Double?) -> (paved:Double,garden:Double) {
+            guard a.urban, next.gap.isFinite, next.gap>0 else { return (x,x) }
+            let limit = edge.map { max(x,min($0,x+next.gap)) }
+            let paved = next.urban && next.gap<=8 ? (limit ?? x+next.gap/2):x
+            return (paved,min(limit ?? paved,x+12))
+        }
+        let l = reach(left,a.title.map { -$0.lo }), r = reach(right,a.title?.hi)
+        return (Interval(lo:-l.paved,hi:r.paved),Interval(lo:-l.garden,hi:r.garden))
     }
+
+    func span(_ a:Lot) -> Interval { bands(a).paved }
 
     /// Parallel rows may share a rear court. Intersect the two frontage
     /// intervals in the same coordinate frame so that a step in one rear
@@ -61,12 +72,12 @@ struct StreetCourt {
             }
         }
         guard walls.count>=2, walls.count*2>=lots.count else { return }
-        let spans = walls.map(StreetCourt(lots:walls).span)
+        let spans = walls.map(bands)
         var beds = Set<Point>()
         for (i,a) in walls.enumerated() {
             let u = a.axis, v = a.inward, theta = atan2(u.y,u.x)
             let x = a.width/2, z = a.depth/2
-            let side = spans[i], gap = gaps[i]
+            let side = spans[i].paved, garden = spans[i].garden, gap = gaps[i]
             let stone = [0xb2a893,0xa8a298,0xaba191,0xa69986][Int(a.seed%4)]
 
             // Terrain panels sit under the sidewalk, private walks and
@@ -82,7 +93,7 @@ struct StreetCourt {
                 // before any new through street that crosses a rear title.
                 func safe(_ q:Point) -> Bool {
                     !blocked(q) && edges.allSatisfy { simd_dot(q-$0.a,$0.inward)>=$0.margin-1.12 } &&
-                        (z0 < -z || !paving.contains(q))
+                        (z0 < -z ? (kind != 4 || !paving.paved(q)):!paving.contains(q))
                 }
                 let y = corners.map(ground)
                 let avg = (y[0]+y[1]+y[2]+y[3])*0.25
@@ -106,19 +117,44 @@ struct StreetCourt {
             panel(side.lo,side.hi,-z-gap,-z,stone)
             panel(side.lo,-x,-z,z,0x948f83)
             panel(x,side.hi,-z,z,0x948f83)
+            // The strip alongside a building can meet the sidewalk. Check
+            // its full length for newer streets before extending to the curb.
+            func flank(_ lo:Double,_ hi:Double) {
+                // Test the entire flank except for the final metre of
+                // foundation reserve behind this sidewalk.
+                let front = max(0,gap-0.35-1.2)
+                let w = hi-lo, d = front+a.depth+a.loading
+                guard w>=0.6 else { return }
+                let c = a.center+u*((lo+hi)/2)+v*((a.loading-front)/2)
+                guard let pad = paving.fit(.init(center:c,width:w,depth:d),along:u),
+                      pad.width==w, pad.depth==d else { return }
+                panel(lo,hi,-z-gap+0.35,z+a.loading,0x789353,4)
+            }
+            flank(garden.lo,side.lo)
+            flank(side.hi,garden.hi)
             for j in walls.indices where j>i {
                 let b = walls[j]
-                guard let (range,distance) = Self.rear(a,b,side,spans[j],limit:72) else { continue }
+                guard let (range,distance) = Self.rear(a,b,garden,spans[j].garden,limit:72) else { continue }
+                let start = z+a.loading, end = z+distance-b.loading
+                let run = end-start
+                // A short alley keeps its old paved width and never covers
+                // the service aprons. Only gardens may share the wider title.
+                if distance<=12 || run<9 {
+                    if distance<=26, run>0,
+                       let (alley,_) = Self.rear(a,b,side,spans[j].paved) {
+                        let c = a.center+u*((alley.lo+alley.hi)/2)+v*((start+end)/2)
+                        let strip = PavementSetbacks.Pad(center:c,width:alley.width,depth:run)
+                        if let pad = paving.fit(strip,along:u), pad.width==strip.width, pad.depth==run {
+                            panel(alley.lo,alley.hi,start,end,0x9e978b)
+                        }
+                    }
+                    continue
+                }
+                let mid = (range.lo+range.hi)/2
+                let center = a.center+u*mid+v*((start+end)/2)
+                guard let pad = paving.fit(.init(center:center,width:range.width,depth:run),along:u),
+                      pad.width==range.width, pad.depth==run else { continue }
                 if distance>26 {
-                    // A shared garden can span two deep urban lots. Measure
-                    // from the back of the service apron on each side and
-                    // test the entire crossing against newer streets.
-                    let start = z+a.loading, end = z+distance-b.loading
-                    let run = end-start, mid = (range.lo+range.hi)/2
-                    let center = a.center+u*mid+v*((start+end)/2)
-                    guard run>=9,
-                          let pad = paving.fit(.init(center:center,width:range.width,depth:run),along:u),
-                          pad.width==range.width, pad.depth==run else { continue }
                     let nx = max(2,Int(ceil(range.width/6))), nz = Int(ceil(run/6))
                     var clear = true
                     survey: for ix in 0...nx {
@@ -129,10 +165,11 @@ struct StreetCourt {
                         }
                     }
                     guard clear else { continue }
-                    panel(range.lo,range.hi,start,start+1.8,0xaba598)
-                    panel(range.lo,range.hi,start+1.8,end-1.8,0x789353,4)
-                    panel(range.lo,range.hi,end-1.8,end,0xaba598)
-
+                }
+                panel(range.lo,range.hi,start,start+1.8,0xaba598)
+                panel(range.lo,range.hi,start+1.8,end-1.8,0x789353,4)
+                panel(range.lo,range.hi,end-1.8,end,0xaba598)
+                if distance>26 {
                     // Vary the planting along the court. Each tree stays
                     // inside its strip, clear of both walks and older trees.
                     guard range.width>=7.5, run>=15 else { continue }
@@ -152,25 +189,15 @@ struct StreetCourt {
                               }) else { continue }
                         batch.add("crown",tree,ground(tree)-0.14,angle,size,size*1.36,size,color,9,1)
                     }
-                    continue
-                }
-                // Short alleys are paved. Larger courts get a planted
-                // centre, with a narrow walk along each building.
-                if distance<=12 {
-                    panel(range.lo,range.hi,z,z+distance,0x9e978b)
-                } else {
-                    panel(range.lo,range.hi,z,z+1.8,0xaba598)
-                    panel(range.lo,range.hi,z+1.8,z+distance-1.8,0x789353,4)
-                    panel(range.lo,range.hi,z+distance-1.8,z+distance,0xaba598)
                 }
             }
             for t in trees where abs(simd_dot(t-a.center,u))<x-2 {
                 let behind = simd_dot(t-a.center,v)-z
-                guard behind>2, behind<6, !blocked(t), !paving.contains(t),
+                guard behind>a.loading+2, behind<6, !blocked(t), !paving.contains(t),
                       walls.indices.contains(where:{ j in
-                          guard let (r,d) = Self.rear(a,walls[j],side,spans[j]) else { return false }
+                          guard let (r,d) = Self.rear(a,walls[j],side,spans[j].paved) else { return false }
                           let offset = simd_dot(t-a.center,u)
-                          return d<=12 && d>=behind+2 && offset>r.lo+1.6 && offset<r.hi-1.6
+                          return d<=12 && d-walls[j].loading>=behind+2 && offset>r.lo+1.6 && offset<r.hi-1.6
                       }) else { continue }
                 let dx = u*1.6, dz = v*1.6
                 guard !beds.contains(t), [t-dx-dz,t+dx-dz,t+dx+dz,t-dx+dz].allSatisfy({ p in

@@ -75,8 +75,8 @@ struct SiteModel {
     }
 
     mutating func wall(x:Double,z:Double,y:Double,width:Double,height:Double,depth:Double,
-                       style:FacadeStyle,entry:Bool,solid:Bool = false) {
-        box(x,z,y,width,height,depth,style.color.rgb,19)
+                       style:FacadeStyle,entry:Bool,solid:Bool = false,level:Int = 0) {
+        box(x,z,y,width,height,depth,style.color.rgb,19,level)
         parts[parts.count-1].wall = style.encoded(door:entry,rails:false,solid:solid)
     }
 
