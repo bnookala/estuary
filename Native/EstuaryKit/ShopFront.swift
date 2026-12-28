@@ -113,12 +113,7 @@ enum ShopFront {
             site.box(0,z,h+3.07,w-4,0.35,run+1,0x8d857a,0,1)
             site.box(0,-d*0.35,h-0.03,w-3,0.65,1.1,0x667854,0,1)
         } else if type<0.74 && w>=14 && d>=12 {
-            // Roof garden with a small stair house and two planted strips.
-            let side = rng.draw()<0.5 ? -1.0:1.0
-            site.box(0,0,h-0.03,w-2,0.2,d-2,0xafa493,0,1)
-            site.box(side*w*0.28,d*0.2,h+0.17,3.4,2.22,3.7,0x89786a,0,1)
-            site.box(0,-d*0.26,h+0.17,w-4,0.41,d*0.21,0x7b874f,0,1)
-            site.box(-side*w*0.24,d*0.1,h+0.17,w*0.3,0.51,d*0.34,0x63774a,0,1)
+            terrace(&site,at:h,rng:&rng)
         } else {
             // A pair of roof lights stays well inside the parapet.
             for x in [-0.2,0.2] {
@@ -126,5 +121,44 @@ enum ShopFront {
             }
         }
         return site
+    }
+
+    /// Leave the rear stair landing and its route to the centre open.
+    /// Deep roofs can return the planting up the quiet side. A shallower
+    /// terrace has a single raised bed with an exposed stone coping.
+    static func terrace(_ site:inout SiteModel,at h:Double,rng:inout CitySurvey.Random) {
+        let w = site.width, d = site.depth
+        let side = rng.draw()<0.5 ? -1.0:1.0
+        let deck = h+0.14
+        let paving = [0xb7ab98,0x9b9991,0xb09c89][Int(3*rng.draw())]
+        site.box(0,0,h-0.03,w-2.2,0.17,d-2.2,paving,52,1)
+        let stair = FacadeStyle.make(use:.apartment,neighborhood:.residential,seed:site.seed,
+            overrides:.init(material:.panel,balconies:BalconyStyle.none,entrance:.plain,accent:FacadeAccent.none))
+        // Pull the stair house away from the end wall on wider buildings.
+        let inset = max(0,w-16)*0.24*rng.draw()
+        site.wall(x:side*(w/2-3.45-inset),z:d/2-3.2,y:deck,width:3.6,height:2.32,depth:3.4,
+                  style:stair,entry:true,level:1)
+
+        let edge = w/2-1.4, front = 1.4-d/2
+        // Preserve a planted share on broad roofs as well as small ones.
+        // The stair starts 4.9 m from the back and needs a clear 2 m landing.
+        let deep = min(d-8.4,(d-2.8)*(0.26+0.12*rng.draw()))
+        let green = [0x617c45,0x80944e,0x628157,0x89965f][Int(4*rng.draw())]
+        if d>=15 && (d>w || rng.draw()<0.52) {
+            let span = 2*edge*(0.74+0.25*rng.draw())
+            site.box(side*(span/2-edge),front+deep/2,deck,span,0.44,deep,green,4,1)
+            let width = min(edge-1.2,2*edge*(0.19+0.16*rng.draw()))
+            let run = (-2*front-deep-0.25)*(0.54+0.44*rng.draw())
+            site.box(-side*(edge-width/2),front+deep+0.25+run/2,deck,width,0.8,run,0x526f41,4,1)
+        } else {
+            let span = 2*edge*(0.74+0.25*rng.draw())
+            let x = -side*(edge-span/2)
+            site.box(x,front+deep/2,deck,span,0.36,deep,0xd5c4a7,0,1)
+            site.box(x,front+deep/2,deck+0.36,span-0.42,0.32,deep-0.42,green,4,1)
+        }
+        // Keep the same ten-part limit even on three-tenancy shops.
+        if site.parts.count<10 && rng.draw()<0.7 {
+            site.part("bench",0,front+deep+0.85,deck,2.5,1,0.8,0x805a40,0,1)
+        }
     }
 }

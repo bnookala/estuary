@@ -5,7 +5,7 @@ import simd
 enum HomeGarden {
     static func emit(front:Point,axis:Point,width:Double,home:SiteModel,foundation:Double,
                      road:Int,frontage:HomeFrontage,paving:PavementSetbacks,
-                     parcel:[BlockFrontage.Wall],ground:(Point)->Double,
+                     parcel:[BlockFrontage.Wall],title:StreetCourt.Interval? = nil,ground:(Point)->Double,
                      blocked:(Point)->Bool,to batch:inout CivicBatch) {
         let n = Point(-axis.y,axis.x), half = width/2
         guard width>=7, abs(home.entryX)+0.83<=half else { return }
@@ -29,16 +29,38 @@ enum HomeGarden {
         let rise = ground(front)-ground(curb)
         let bank = ground(mid+axis*half)-ground(mid-axis*half)
         guard hypot(rise/depth,bank/width)<=0.055 else { return }
-        for a in [-0.5,-0.25,0,0.25,0.5] {
+        func clear(_ x:Double) -> Bool {
             for b in [-0.5,0,0.5] {
-                let q = mid+axis*(width*a)+n*(depth*b), h = ground(q)
-                guard h>0.65, abs(h-level-bank*a-rise*b)<0.033, !blocked(q),
-                      !parcel.contains(where:{ simd_dot(q-$0.a,$0.inward)<$0.margin-0.45 }) else { return }
+                let q = mid+axis*x+n*(depth*b), h = ground(q)
+                guard h>0.65, abs(h-level-bank*x/width-rise*b)<0.033, !blocked(q),
+                      !parcel.contains(where:{ simd_dot(q-$0.a,$0.inward)<$0.margin-0.45 }) else { return false }
             }
+            return true
         }
+        guard [-half,-half/2,0,half/2,half].allSatisfy(clear) else { return }
+        // A house can be narrower than its grant. Continue the same lawn
+        // plane to the ends of the side gardens where the sidewalk stays
+        // straight. A turning head can shorten one side independently.
+        func sideReach(_ sign:Double) -> Double {
+            guard let title else { return half }
+            let end = sign<0 ? -title.lo:title.hi
+            let w = end-half, x = sign*(half+w/2)
+            guard w>=0.55, w<=9 else { return half }
+            let wing = PavementSetbacks.Pad(center:pad.center+axis*x,width:w,depth:inner)
+            guard let fit = paving.fit(wing,along:axis),
+                  fit.width==w, fit.depth==inner else { return half }
+            for offset in [x,sign*end] {
+                guard let gap = reach(offset), abs(gap-depth)<0.15,
+                      !paving.paved(curb+axis*offset), clear(offset) else { return half }
+            }
+            return end
+        }
+        let lo = -sideReach(-1), hi = sideReach(1)
+        let shift = (lo+hi)/2, slope = bank/width
         let yaw = atan2(axis.y,axis.x), base = level-rise/2
         let tint = [0x749052,0x789455,0x718d51,0x799358][Int((home.seed>>4)%4)]
-        batch.add("surface",mid,base+0.08,yaw,width,1,depth,tint,4,1,rise:rise,bank:bank)
+        batch.add("surface",mid+axis*shift,base+0.08+slope*shift,yaw,hi-lo,1,depth,tint,4,1,
+                  rise:rise,bank:slope*(hi-lo))
         // On garage plans the car apron bypasses the door. Carry the
         // narrow entrance walk out to the same curb, above the lawn.
         let entry = home.entryX

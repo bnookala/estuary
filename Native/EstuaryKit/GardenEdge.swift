@@ -13,7 +13,7 @@ enum GardenEdge {
                     blocked:(Point)->Bool) -> Lawn? {
         let start = planted ? 22.0:0
         let run = min(spare,44)-start
-        guard width>=7, run>=(planted ? 6:10) else { return nil }
+        guard width>=7, run>=6 else { return nil }
         let n = Point(-axis.y,axis.x)
         let c = center+n*(depth/2+0.35+start+run/2)
         guard let pad = paving.fit(.init(center:c,width:width,depth:run),along:axis),

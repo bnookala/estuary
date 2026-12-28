@@ -259,8 +259,52 @@ struct FacilitySite {
         let end:Point
     }
     var sideAccess:SideAccess? = nil
+    var fireApronWidth:Double?
     var neighborhood: Neighborhood = .residential
     var yaw: Double { pad.yaw + (facing<0 ? 0:.pi) }
+
+    /// Continue the apparatus apron across a short straight setback. A
+    /// longer run gives trucks room to converge before reaching the curb.
+    /// Use the actual central apron, excluding any compound parking wings.
+    private func widenedApron(on road:PublicSpace.Edge, paving:PavementSetbacks?,
+                              ground:(Point)->Double,blocked:(Point)->Bool) -> Double? {
+        let gate = pad.point(0,facing*pad.depth/2)
+        let run = simd_distance(gate,entrance)
+        guard use == .fire, run<=24, abs(pad.gradeX)<=0.02,
+              let slab = buildingPlan().parts.first, slab.mesh=="surface",
+              abs(slab.position.x)<0.01, abs(slab.position.y-slab.depth/2+pad.depth/2)<0.01
+            else { return nil }
+        let axis = simd_normalize(road.b-road.a)
+        let width = max(10,min(slab.width,slab.width-run*0.52))
+        let half = width/2, along = simd_dot(entrance-road.a,axis)
+        let top = pad.height(0,facing*pad.depth/2)+0.07
+        let base = ground(entrance)+0.28
+        // Keep the widened mouth away from street ends. The 10 cm lap
+        // into the target road can accommodate only a very small skew.
+        guard abs(simd_dot(axis,pad.normal))*half<0.08,
+              min(along,simd_length(road.b-road.a)-along)>=half+4,
+              hypot((base-top)/run,pad.gradeX)<=0.0699 else { return nil }
+        let walk = road.margin>5 ? 2.3:1.65
+        let inner = run-walk-1.2
+        if let paving, inner>0 {
+            let center = gate+pad.normal*(facing*inner/2)
+            guard let pad = paving.fit(.init(center:center,width:width,depth:inner),along:pad.axis),
+                  pad.width==width, pad.depth==inner else { return nil }
+        }
+        let nx = Int(ceil(width/2)), nz = Int(ceil(run/2))
+        for i in 0...nx {
+            let x = width*Double(i)/Double(nx)-half
+            for j in 0...nz {
+                let t = Double(j)/Double(nz)
+                let p = gate+pad.axis*x+pad.normal*(facing*t*run)
+                let lift = blend(top,base,t)+pad.gradeX*x-ground(p)
+                guard !blocked(p), lift>=0.13, lift<=0.55,
+                      t*run>=run-walk-0.1 || paving?.paved(p) != true else { return nil }
+                if j==nz && abs(lift-0.28)>0.065 { return nil }
+            }
+        }
+        return width
+    }
 
     /// Intersect the front path with a *surviving* segment. Local road
     /// simplification can retire the original frontage of the cadastral block.
@@ -352,8 +396,12 @@ struct FacilitySite {
                 score = cost
                 let district = Neighborhood.district(industry:industry,jobs:jobs,density:density,
                     historic:pad.town != nil && density>0.6,coastal:pad.datum<8)
-                best = Self(pad:pad,use:use,facing:side,entrance:front,collector:collector,
+                var candidate = Self(pad:pad,use:use,facing:side,entrance:front,collector:collector,
                             parkingEntrance:parking,sideAccess:extra,neighborhood:district)
+                if use == .fire {
+                    candidate.fireApronWidth = candidate.widenedApron(on:e,paving:paving,ground:ground,blocked:blocked)
+                }
+                best = candidate
             }
         }
         if best==nil && crossedStreet && canInset {
@@ -419,9 +467,10 @@ struct FacilitySite {
         }
         let gate = pad.point(0,facing*d/2), run = simd_distance(gate,entrance)
         let y = pad.height(0,facing*d/2)+0.07
-        let width = sideAccess != nil && use != .hospital ? 2.8:use.driveWidth(pad)
+        let width = sideAccess != nil && use != .hospital ? 2.8:(fireApronWidth ?? use.driveWidth(pad))
+        let bank = -facing*pad.gradeX*(fireApronWidth ?? 0)
         kit.add("surface",(gate+entrance)/2,ground(entrance)+0.28,yaw,width,1,run+0.2,
-                width>4 ? 0x777774:0xc6b69b,6,rise:y-ground(entrance)-0.28)
+                width>4 ? 0x777774:0xc6b69b,6,rise:y-ground(entrance)-0.28,bank:bank)
         if let extra = sideAccess {
             let start = pad.point(extra.offset,facing*d/2)
             let base = ground(extra.end)+0.28

@@ -11,6 +11,8 @@ final class GardenEdgeTests:XCTestCase {
                            blocked:{ _ in false })
         }
         XCTAssertNil(garden(24,planted:true))
+        XCTAssertNil(garden(5.9,planted:false))
+        XCTAssertEqual(try XCTUnwrap(garden(7,planted:false)).pad.depth,7)
         for planted in [false,true] {
             let grass = try XCTUnwrap(garden(36,planted:planted))
             let z = simd_dot(grass.pad.center,n)

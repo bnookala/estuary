@@ -38,7 +38,16 @@ extension SiteModel {
         }
         let garden = (d-run)/2, path = run/2+garden*0.38
         site.plate(0,run/2+garden*0.19,2.7,garden*0.38,0xbfa788,52)
-        site.plate(0,path,span,2.3,0xbfa788,52,0.08)
+        // End a full-sized garden walk at the two reading terraces.
+        // A glazed exit opens directly onto the central path.
+        let terraces = garden>=11 && wing>=9
+        let terraceWidth = min(8.5,wing-1.5)
+        let walk = terraces ? hall+wing+terraceWidth : span
+        site.plate(0,path,walk,2.3,0xbfa788,52,0.08)
+        if terraces {
+            site.box(0,run/2+0.06,0,2.5,2.85,0.16,0x324857,2,1)
+            site.box(0,run/2+0.59,2.9,3.5,0.26,1.24,stone,0,1)
+        }
         for sign in [-1.0,1] {
             let x = sign*(hall+wing)/2
             site.box(x,0,0,wing,stacks,run-2,masonry,19)
@@ -48,11 +57,11 @@ extension SiteModel {
             // Recess a reading seat towards the stacks when the garden
             // is deep enough. The full transverse walk stays open and the
             // seat faces the trees. Retain the compact campus layout.
-            if garden>=11 && wing>=9 {
-                let width = min(8.5,wing-1.5)
+            if terraces {
+                let width = terraceWidth
                 site.plate(x,path-2.45,width,2.6,0xd3c6ab,52,0.08)
                 site.part("bench",x,path-2.9,0.09,2.7,1,0.84,0x805a40,0,1)
-                site.box(x+sign*(width/2+0.46),path-2.45,0,0.86,0.77,2.6,0x52703d,0,1)
+                site.box(x+sign*(width/2+0.46),path-1.3,0,0.86,0.77,4.9,0x52703d,0,1)
             } else {
                 site.part("bench",x,path+0.52,0.09,2.7,1,0.84,0x805a40,0,1,.pi)
             }
@@ -66,14 +75,34 @@ extension SiteModel {
             if width>=3 && length>=2.8 {
                 let bed = sign*(inner+width/2), z = front-4.8-length/2
                 site.box(bed,z,0,width,0.22,length,0xb9b294,0,1)
-                site.box(bed,z,0.22,width-0.36,0.44,length-0.36,
-                         classic ? 0x58773d:0x799146,0,1)
+                // Keep low foliage along the walk. A taller outer hedge
+                // frames the shrubs and a small tree shades deeper beds.
+                let edge = sign*(inner+width-0.66)
+                let row = length-0.44
+                site.box(bed,z,0.22,width-0.36,0.16,length-0.36,0x799146,0,1)
+                site.box(edge,z,0.36,0.86,0.54,row,classic ? 0x456331:0x58773d,0,1)
+                let offset = (seed & 4 == 0 ? 1.0 : -1.0) * (classic ? 1:sign)
+                let group = sign*(inner+(width-1)/2)
+                let spread = min(width-1.5,4.25)
+                let shade = spread>=3.5 && length>=8
+                if shade {
+                    site.part("crown",group,z+offset*row*0.2,0.31,spread,5.2,spread,0x6b8943,9,1)
+                }
+                let count = shade ? 1:min(3,max(1,Int(row/2.2)))
+                let pitch = row/Double(count)
+                for i in 0..<count {
+                    let shift = shade ? -row*0.31 : (Double(i)+0.5)*pitch-row/2
+                    let tint = (seed &+ UInt32(i)) & 2 == 0 ? 0x9f9853:0x688454
+                    site.box(group,z+offset*shift,0.36,width-1.78,0.34,
+                             min(1.64,pitch*0.78),tint,0,1)
+                }
             }
             let crown = min(6.4,garden-1)
             site.part("crown",sign*(span/2-1),front-garden/2,0,crown,8,crown,0x628047,9)
             if garden>=9 {
                 for i in 1...3 {
-                    site.part("crown",sign*span*Double(i)/6,d/2-crown/2,0,crown,9,crown,0x4e713d,9)
+                    let size = terraces ? min(crown,garden*0.62-1.5) : crown
+                    site.part("crown",sign*span*Double(i)/6,d/2-size/2,0,size,9,size,0x4e713d,9)
                 }
             }
         }

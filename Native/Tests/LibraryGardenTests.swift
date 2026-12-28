@@ -37,4 +37,33 @@ final class LibraryGardenTests:XCTestCase {
             XCTAssertFalse(small.parts.contains { $0.color==0xb9b294 || $0.color==0x52703d })
         }
     }
+
+    func testReadingWalkEndsAtSeatsAndTreesStayClear() throws {
+        for d in [48.0,64,86,122] {
+            let site = SiteModel.library(width:68,depth:d,seed:4)
+            let path = try XCTUnwrap(site.parts.first { $0.mesh=="surface" && $0.depth==2.3 })
+            let seats = site.parts.filter { $0.mesh=="surface" && $0.depth==2.6 }
+            XCTAssertEqual(seats.count,2)
+            for seat in seats {
+                XCTAssertEqual(abs(seat.position.x)+seat.extent.x,path.extent.x,accuracy:0.0001)
+                XCTAssertEqual(seat.position.y+seat.extent.y,path.position.y-path.extent.y,accuracy:0.0001)
+            }
+            for tree in site.parts where tree.mesh=="crown" && tree.position.y>0 {
+                XCTAssertGreaterThan(tree.position.y-tree.extent.y,path.position.y+path.extent.y)
+            }
+        }
+    }
+
+    func testFrontTreesKeepDriveAndDoorClear() {
+        for seed:UInt32 in 0...7 {
+            let site = SiteModel.library(width:70,depth:84,seed:seed)
+            let trees = site.parts.filter { $0.mesh=="crown" && $0.position.y<0 && $0.level==1 }
+            XCTAssertEqual(trees.count,2)
+            for tree in trees {
+                XCTAssertGreaterThan(abs(tree.position.x)-tree.extent.x,3)
+                XCTAssertGreaterThan(tree.position.y-tree.extent.y,-42+6)
+                XCTAssertLessThan(tree.position.y+tree.extent.y,-17-4)
+            }
+        }
+    }
 }

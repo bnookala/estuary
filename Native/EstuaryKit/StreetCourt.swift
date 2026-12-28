@@ -13,6 +13,10 @@ struct StreetCourt {
         // Paired rows keep their actual lot edges relative to the
         // finished building, which can shift when the street is clipped.
         var title: Interval? = nil
+        // Remaining depth behind the finished wall, including any loading
+        // apron. A service lot or an unpaired row has no usable rear grant.
+        var rearDepth: Double? = nil
+        var detached = false
         var inward: Point { Point(-axis.y,axis.x) }
     }
     struct Interval {
@@ -59,10 +63,32 @@ struct StreetCourt {
         return common.width>0.5 ? (common,gap):nil
     }
 
+    /// Where a row of apartments backs onto houses, carry soft ground
+    /// to the private boundary. Work in survey coordinates, since the
+    /// midpoint between two clipped walls isn't the property line.
+    static func mixedGarden(_ a:Lot,_ house:Lot,span:Interval) -> (Interval,Double)? {
+        guard a.urban, !house.urban, house.detached, a.road != house.road,
+              let own = a.title, let other = house.title,
+              let spare = a.rearDepth, let yard = house.rearDepth,
+              simd_dot(a.axis,house.axis)<(-0.999999), yard>=0 else { return nil }
+        let delta = house.center-a.center
+        let x = simd_dot(delta,a.axis)
+        let common = Interval(lo:max(span.lo,own.lo,x-other.hi),
+                              hi:min(span.hi,own.hi,x-other.lo))
+        guard common.width>=0.6 else { return nil }
+        let gap = simd_dot(delta,a.inward)-(a.depth+house.depth)/2
+        // Paired streets reserve a metre on each side of the back line.
+        // Turf can cross this seam, never the private yard or a larger void.
+        let end = gap-yard<=spare+2.001 ? gap-yard:spare
+        guard end-a.loading>=2, end<=46 else { return nil }
+        return (common,end)
+    }
+
     func emit(edges:[BlockFrontage.Wall],frontage:HomeFrontage,paving:PavementSetbacks,
               ground:(Point)->Double,blocked:(Point)->Bool,to batch:inout CivicBatch) {
         guard lots.count>=2 else { return }
-        guard lots.filter(\.urban).count>=2 else { return }
+        guard lots.contains(where:{ $0.urban }) else { return }
+        let houses = lots.filter { $0.detached && $0.rearDepth != nil }
         var walls = [Lot](), gaps = [Double]()
         for a in lots where a.urban {
             let door = a.center-a.inward*a.depth/2
@@ -71,7 +97,8 @@ struct StreetCourt {
                 gaps.append(gap)
             }
         }
-        guard walls.count>=2, walls.count*2>=lots.count else { return }
+        let shared = walls.count>=2 && walls.count*2>=lots.count
+        guard shared || !houses.isEmpty else { return }
         let spans = walls.map(bands)
         var beds = Set<Point>()
         for (i,a) in walls.enumerated() {
@@ -114,6 +141,31 @@ struct StreetCourt {
                     }
                 }
             }
+            // A private row can outnumber the shops across the block.
+            // Keep the public court density test separate from these lawns.
+            for house in houses {
+                guard let (r,limit) = Self.mixedGarden(a,house,span:garden) else { continue }
+                let start = z+a.loading, end = z+limit, d = end-start
+                let center = a.center+u*((r.lo+r.hi)/2)+v*((start+end)/2)
+                guard let pad = paving.fit(.init(center:center,width:r.width,depth:d),along:u),
+                      pad.width==r.width, pad.depth==d else { continue }
+                let nx = max(2,Int(ceil(r.width/5))), nz = max(2,Int(ceil(d/5)))
+                var clear = true
+                survey: for ix in 0...nx {
+                    let line = a.center+u*(r.lo+r.width*Double(ix)/Double(nx))
+                    for iz in 0...nz {
+                        let q = line+v*(start+d*Double(iz)/Double(nz))
+                        if blocked(q) || ground(q)<0.65 ||
+                            edges.contains(where:{simd_dot(q-$0.a,$0.inward)<$0.margin}) {
+                            clear = false
+                            break survey
+                        }
+                    }
+                }
+                if clear { panel(r.lo,r.hi,start,end,0x789353,4) }
+            }
+            // A single shop among houses still needs a public approach.
+            guard shared || a.title != nil && a.rearDepth != nil else { continue }
             panel(side.lo,side.hi,-z-gap,-z,stone)
             panel(side.lo,-x,-z,z,0x948f83)
             panel(x,side.hi,-z,z,0x948f83)
@@ -132,6 +184,7 @@ struct StreetCourt {
             }
             flank(garden.lo,side.lo)
             flank(side.hi,garden.hi)
+            guard shared else { continue }
             for j in walls.indices where j>i {
                 let b = walls[j]
                 guard let (range,distance) = Self.rear(a,b,garden,spans[j].garden,limit:72) else { continue }

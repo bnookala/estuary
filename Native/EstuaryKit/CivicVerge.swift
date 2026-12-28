@@ -96,12 +96,6 @@ enum CivicVerge {
             }
             return !site.avenueTrees.contains { simd_distance($0,p)<3+radius }
         }
-        if let w = walk, w.run>10 {
-            let seat = w.start+w.axis*min(10,w.run/2)+pad.normal*2
-            if clear(seat,1.8) {
-                batch.add("bench",seat,ground(seat)+0.10,pad.yaw,2.5,1.1,1,0x84593c,0,1)
-            }
-        }
         // Retain a break in the canopy for the walk, a shady group near
         // each seat and open lawn between small groups of trees. Thin
         // neighbouring crowns by their actual spread after moving them.
@@ -164,5 +158,64 @@ enum CivicVerge {
                 }
             }
         }
+
+        // Keep existing shade trees. Fit a single bench and planting beds
+        // beside the visitor walk only after the canopy is known.
+        if site.use == .hospital, let w = walk,
+           let rest = landing(w,pad:pad,grove:grove,paving:paving,ground:ground,clear:clear) {
+            var seat = SiteModel(width:7,depth:3.4,seed:pad.seed)
+            seat.box(0,0,-0.62,7,0.62,3.4,0xd8cbb0,52)
+            seat.part("bench",0,0.63,0,2.5,1.1,0.94,0x84593c,0,1,.pi)
+            for x in [-2.6,2.6] {
+                seat.box(x,0.42,0,1.54,0.36,2.14,0xb0a187)
+                seat.box(x,0.42,0.36,1.24,0.42,1.84,pad.arid ? 0x888640:0x587944)
+            }
+            seat.emit(to:&batch,center:rest.center,yaw:rest.yaw,datum:rest.level,
+                      gradeX:rest.grade.x,gradeZ:rest.grade.y,minimumLevel:1)
+        } else if let w = walk, w.run>10 {
+            // Short and constrained walks can still fit the original bench.
+            let seat = w.start+w.axis*min(10,w.run/2)+pad.normal*2
+            if clear(seat,1.8) && !grove.contains(where:{ simd_distance(seat,$0.point)<1.8+$0.radius }) {
+                batch.add("bench",seat,ground(seat)+0.10,pad.yaw,2.5,1.1,1,0x84593c,0,1)
+            }
+        }
+    }
+
+    struct Landing {
+        let center, grade: Point
+        let yaw, level: Double
+    }
+
+    /// One long edge shares the path's exact height and crossfall.
+    /// Try either verge near the gate before moving along the walk.
+    static func landing(_ walk:Walk,pad:PublicSpace,grove:[(point:Point,radius:Double)],
+                        paving:PavementSetbacks,ground:(Point)->Double,
+                        clear:(Point,Double)->Bool) -> Landing? {
+        guard walk.run>=15, abs(pad.gradeZ)<=0.02 else { return nil }
+        let slope = walk.rise/walk.run, offset = walk.gate.width/2+1.7
+        guard abs(slope)<=0.035 else { return nil }
+        for run in [min(12,walk.run/2),walk.run*0.62] {
+            for side in [1.0,-1.0] {
+                let u = pad.axis*side, v = pad.normal*side
+                let center = walk.start+walk.axis*run+v*offset
+                let local = simd_dot(center-pad.center,pad.normal)
+                guard abs(local)+1.7<=pad.depth/2, clear(center,4),
+                      !grove.contains(where:{ simd_distance(center,$0.point)<4+$0.radius }),
+                      let fit = paving.fit(.init(center:center,width:7,depth:3.4),along:u),
+                      fit.width==7,fit.depth==3.4 else { continue }
+                let grade = Point(slope*simd_dot(walk.axis,u),pad.gradeZ*side)
+                let level = walk.level+slope*run+grade.y*offset
+                var valid = true
+                for x in [-3.5,0,3.5] {
+                    for z in [-1.7,0,1.7] {
+                        let p = center+u*x+v*z
+                        let lift = level+grade.x*x+grade.y*z-ground(p)
+                        if lift<0.13 || lift>0.55 || !clear(p,0) { valid = false }
+                    }
+                }
+                if valid { return Landing(center:center,grade:grade,yaw:atan2(u.y,u.x),level:level) }
+            }
+        }
+        return nil
     }
 }

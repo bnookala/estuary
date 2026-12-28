@@ -182,14 +182,17 @@ struct FacadeStyle: Equatable {
     /// The marker and payload are exact integers in a Float. Hip residences
     /// already use tint.rgb for their roof, so carry wall RGB separately.
     func encoded(positiveZ:Bool = false, door:Bool = true, rails:Bool = true,
-                 hip:Bool = false, solid:Bool = false) -> SIMD2<Float> {
+                 hip:Bool = false, solid:Bool = false, upper:Bool = false) -> SIMD2<Float> {
         func index<T:CaseIterable & Equatable>(_ value:T) -> Int where T.AllCases == [T] {
             T.allCases.firstIndex(of:value)!
         }
         var flags = (1<<20) | index(material) | (index(windows)<<3)
-        flags |= (index(balconies)<<6) | (index(entrance)<<8) | (index(accent)<<11)
+        // A recessed upper volume starts its own first shader row. Keep
+        // retail glazing and doors on the actual ground floor only.
+        flags |= (index(balconies)<<6) | (index(accent)<<11)
+        if !upper { flags |= index(entrance)<<8 }
         if positiveZ { flags |= 1<<13 }
-        if door { flags |= 1<<14 }
+        if door && !upper { flags |= 1<<14 }
         if darkTrim { flags |= 1<<15 }
         if rails { flags |= 1<<16 }
         if solid { flags |= 1<<17 }
