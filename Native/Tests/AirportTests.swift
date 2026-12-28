@@ -25,10 +25,15 @@ final class AirportTests: XCTestCase {
             XCTAssertEqual(entry.x, 0, accuracy: 1e-8)
             XCTAssertEqual(entry.y, plan.halfSize.y, accuracy: 1e-8)
             XCTAssertFalse(plan.contains(plan.world(Point(0, plan.halfSize.y + 1))))
-            XCTAssertEqual(plan.runways.count, family == .satellites ? 3 : family == .piers ? 2 : 1)
+            XCTAssertEqual(plan.runways.count, family.isRing ? (family == .courtyard ? 3:4) : family == .satellites ? 3 : family == .piers ? 2 : 1)
             for strip in plan.runways {
-                XCTAssertGreaterThan(strip.length, 2300)
-                XCTAssertLessThan(abs(strip.x) + strip.length / 2, plan.halfSize.x)
+                XCTAssertGreaterThan(strip.length, strip.isCrosswind ? 2000 : 2300)
+                for station in [strip.start,strip.end] {
+                    for side in [-1.0,1] {
+                        let corner = strip.point(station,offset:side*strip.width/2)
+                        XCTAssertTrue(plan.contains(plan.world(corner),margin:family.isRing ? -200 : -150))
+                    }
+                }
             }
             func generate() -> (Data, Directory) {
                 var d = original
@@ -42,7 +47,7 @@ final class AirportTests: XCTestCase {
             XCTAssertEqual(bytes, generate().0)
             XCTAssertTrue(layouts.insert(bytes).inserted)
             XCTAssertTrue(d.draws.contains { $0.mesh == "airliner" })
-            XCTAssertEqual(d.tracks.filter { $0.mesh == "airliner" }.count, plan.runways.count)
+            XCTAssertEqual(d.tracks.filter { $0.mesh == "airliner" }.count, plan.activeRunways.count)
             XCTAssertTrue(d.tracks.contains { $0.mesh == "coach" })
             bytes.withUnsafeBytes { data in
                 func location(_ offset: Int) -> Point {
@@ -160,7 +165,7 @@ final class AirportTests: XCTestCase {
                     let runwayTracks = d.tracks.filter { $0.mesh == "airliner" }
                     var previousEdge = -plan.halfSize.y
                     let front = parked.map { $0.point.y - $0.radius }.min()!
-                    for (r, t) in zip(plan.runways, runwayTracks) {
+                    for (r, t) in zip(plan.activeRunways, runwayTracks) {
                         let radius = 19.4 * Double(t.w)
                         XCTAssertGreaterThan(r.z - radius, previousEdge + 40)
                         previousEdge = r.taxi + radius

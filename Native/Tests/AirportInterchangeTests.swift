@@ -12,9 +12,9 @@ final class AirportInterchangeTests: XCTestCase {
             let demand: (bridges: Int, hotels: Int, lots: Int, garages: Int)
             switch family {
             case .regional: demand = (1, 1, 2, 0)
-            case .crescent: demand = (2, 1, 2, 1)
-            case .piers: demand = (2, 2, 4, 2)
-            case .satellites: demand = (2, 2, 6, 3)
+            case .crescent,.rotunda: demand = (2, 1, 2, 1)
+            case .piers,.courtyard: demand = (2, 2, 4, 2)
+            case .satellites,.necklace: demand = (2, 2, 6, 3)
             }
             for seed: UInt32 in [0, 1847, .max] {
                 let plan = airport(family, seed)
@@ -58,7 +58,7 @@ final class AirportInterchangeTests: XCTestCase {
             let parts = plan.model().parts
             let tracks = parts.filter { $0.kind == 7 && $0.mesh == "surface" }
             let level = tracks.filter { $0.rise == 0 }
-            XCTAssertEqual(level.count, family == .satellites ? 4 : 2)
+            XCTAssertEqual(level.count, (family == .satellites || family == .necklace) ? 4 : 2)
             XCTAssertEqual(tracks.count, 2 * level.count)
             for p in level {
                 let ramp = try XCTUnwrap(tracks.first { $0.position.x == p.position.x && $0.rise < 0 })

@@ -17,21 +17,26 @@ enum ReferenceSite: String, CaseIterable {
     case trainDepot = "Train depot", subwayDepot = "Subway depot"
     case airportLocal = "Airport · Regional", airportArc = "Airport · Crescent"
     case airportPiers = "Airport · Piers", airportHub = "Airport · Satellites"
+    case airportRotunda = "Airport · Rotunda", airportCourt = "Airport · Twin courts"
+    case airportWheels = "Airport · Three wheels"
     case railLocal = "Rail terminus · Local", railCity = "Rail terminus · City", railGrand = "Rail terminus · Grand"
     case feeder = "Container · Feeder", intermodal = "Container · Rail", deepwater = "Container · Deepwater"
     case cruise = "Cruise · Single", cruisePair = "Cruise · Twin"
     case dam = "Dam", wind = "Wind turbine"
 
-    func airport(seed:UInt32) -> AirportPlan? {
+    func airport(seed:UInt32,crossing:AirportPlan.CrossingLayout? = nil) -> AirportPlan? {
         let family:AirportPlan.Family
         switch self {
         case .airportLocal: family = .regional
         case .airportArc: family = .crescent
         case .airportPiers: family = .piers
         case .airportHub: family = .satellites
+        case .airportRotunda: family = .rotunda
+        case .airportCourt: family = .courtyard
+        case .airportWheels: family = .necklace
         default: return nil
         }
-        return AirportPlan(center:.zero,elevation:0,yaw:0,seed:seed,family:family)
+        return AirportPlan(center:.zero,elevation:0,yaw:0,seed:seed,family:family,crossing:crossing)
     }
 
     private typealias Plot = (facility:Facility?, ground:Int, build:(UInt32) -> SiteModel)
@@ -43,7 +48,7 @@ enum ReferenceSite: String, CaseIterable {
         func rail(_ family:RailTerminus) -> Plot { (nil,0x849b65,family.model) }
         func port(_ family:MarineTerminal) -> Plot { (nil,0x346c79,family.model) }
         switch self {
-        case .airportLocal,.airportArc,.airportPiers,.airportHub:
+        case .airportLocal,.airportArc,.airportPiers,.airportHub,.airportRotunda,.airportCourt,.airportWheels:
             return (nil,0x899155,{ airport(seed:$0)!.model() })
         case .railLocal: return rail(.local)
         case .railCity: return rail(.city)

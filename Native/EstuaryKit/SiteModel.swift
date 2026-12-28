@@ -125,3 +125,15 @@ struct SiteModel {
         }
     }
 }
+
+extension SiteModel {
+    /// Group the pavement with its paint, lights, taxiways and turnoffs.
+    /// Rotation uses a separate basis from the overall airport orientation.
+    mutating func placeRunway(_ r:AirportPlan.Runway, from:Int, markings:Int, bias:Double) {
+        let u = r.axis, v = r.normal
+        let pivot = Point(r.x,r.z) - u*r.x - v*r.z
+        for i in from..<parts.count {
+            parts[i].transform(pivot,u,v,i < markings ? 0:bias,r.angle)
+        }
+    }
+}

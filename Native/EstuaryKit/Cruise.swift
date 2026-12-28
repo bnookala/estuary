@@ -95,8 +95,19 @@ struct CruiseColumn {
             basins?.canSettle(plan.airport,world:WorldGeography(seed:worldSeed)) != false {
             let bearing = plan.airportAngle
             let towardsTown = simd_dot(field,Point(-sin(bearing),cos(bearing)))>0
-            let family: AirportPlan.Family = plan.urbanWeight<1 ? .regional:
+            let compact: AirportPlan.Family = plan.urbanWeight<1 ? .regional:
                 plan.profile==4 ? .satellites:AirportPlan.Family.allCases[plan.profile%4]
+            // A larger graded footprint must leave room for the hydrology
+            // blend inside this tile. Retain a compact plan on tighter sites.
+            let family: AirportPlan.Family
+            if plan.urbanWeight >= 1 && max(abs(field.x),abs(field.y)) < Self.width/2-4700 {
+                switch plan.profile {
+                case 2: family = .rotunda
+                case 1,6: family = .courtyard
+                case 8: family = .necklace
+                default: family = compact
+                }
+            } else { family = compact }
             let level = procedural ? WorldGeography(seed:worldSeed).height(plan.airport) : 33
             airport = AirportPlan(center:field,elevation:level,yaw:bearing+(towardsTown ? Double.pi:0),
                                   seed:seed,family:family)

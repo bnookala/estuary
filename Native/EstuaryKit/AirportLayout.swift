@@ -22,8 +22,10 @@ extension AirportPlan {
         let satelliteBays: Int
         let crescentBays: Int
         let hangars, cargoSheds, warehouses: Int
+        var ringGates = 0
         var frontage: Double { terminals.last!.right - terminals.first!.left }
         var contactStands: Int {
+            if ringGates > 0 { return ringGates }
             if satelliteBays > 0 { return 4 * satelliteBays + centralGates }
             return crescentBays * 3 + piers.reduce(0) { $0 + 2 * $1.sideGates + 1 }
         }
@@ -44,21 +46,21 @@ extension AirportPlan {
             return Layout(terminals:[Terminal(x:0,width:518,height:14,accent:teal)],
                           piers:fingers(2,spacing:331,tip:123,step:21),
                           satelliteBays:0,crescentBays:0,hangars:2,cargoSheds:2,warehouses:2)
-        case .crescent:
+        case .rotunda,.crescent:
             return Layout(terminals:[Terminal(x:0,width:1180,height:22,accent:copper)],
-                          piers:[],satelliteBays:0,crescentBays:11,
-                          hangars:3,cargoSheds:3,warehouses:3)
-        case .piers:
+                          piers:[],satelliteBays:0,crescentBays:family.isRing ? 0 : 11,
+                          hangars:3,cargoSheds:3,warehouses:3,ringGates:family.ringGateCount)
+        case .courtyard,.piers:
             return Layout(terminals:[Terminal(x:-312,width:556,height:24,accent:blue),
                                      Terminal(x:312,width:556,height:20,accent:teal)],
-                          piers:fingers(4,spacing:361,tip:-18,step:40),
-                          satelliteBays:0,crescentBays:0,hangars:4,cargoSheds:3,warehouses:4)
-        case .satellites:
+                          piers:family.isRing ? [] : fingers(4,spacing:361,tip:-18,step:40),
+                          satelliteBays:0,crescentBays:0,hangars:4,cargoSheds:3,warehouses:4,ringGates:family.ringGateCount)
+        case .necklace,.satellites:
             return Layout(terminals:[Terminal(x:-419,width:342,height:20,accent:teal),
                                      Terminal(x:0,width:380,height:29,accent:blue),
                                      Terminal(x:419,width:342,height:23,accent:copper)],
-                          piers:[],satelliteBays:seed & 1 == 0 ? 7 : 9,crescentBays:0,
-                          hangars:4,cargoSheds:4,warehouses:5)
+                          piers:[],satelliteBays:family.isRing ? 0 : seed & 1 == 0 ? 7 : 9,crescentBays:0,
+                          hangars:4,cargoSheds:4,warehouses:5,ringGates:family.ringGateCount)
         }
     }
 
@@ -68,6 +70,15 @@ extension AirportPlan {
         /// Count the threshold links as two exits. Longer strips also
         /// have two oblique turnoffs next to the middle pair of exits.
         let exits: Int
+        var angle = 0.0
+        var isCrosswind: Bool { angle != 0 }
+        var axis: Point { Point(cos(angle),sin(angle)) }
+        var normal: Point { Point(-axis.y,axis.x) }
+
+        // Station distances and lateral offsets use the strip's own frame.
+        func point(_ station:Double, offset:Double = 0) -> Point {
+            Point(x,z) + axis*(station-x) + normal*offset
+        }
         var rapidExits: Int { length >= 3000 ? 2 : 0 }
         var start: Double { x - length / 2 }
         var end: Double { x + length / 2 }
@@ -79,6 +90,8 @@ extension AirportPlan {
         let shift = Double(seed % 5) * 45 - 90
         let length = 3600 + Double(seed % 4) * 100
         switch family {
+        case .rotunda,.courtyard,.necklace:
+            return crossingLayout.strips
         case .regional:
             return [Runway(x:shift,z:-850,length:2450,width:45,suffix:"",exits:4)]
         case .crescent:

@@ -38,17 +38,17 @@ struct AirportInterchange {
             services = [.shuttle]
             lotsPerSide = 1
             garages = []
-        case .crescent:
+        case .crescent,.rotunda:
             stationX = 242
             services = [.metro]
             lotsPerSide = 1
             garages = [-151]
-        case .piers:
+        case .piers,.courtyard:
             stationX = 312
             services = [.express]
             lotsPerSide = 2
             garages = [-171, 171]
-        case .satellites:
+        case .satellites,.necklace:
             stationX = 402
             services = [.express, .metro]
             lotsPerSide = 3

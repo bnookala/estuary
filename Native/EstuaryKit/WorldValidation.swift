@@ -39,7 +39,7 @@ struct WorldValidation {
         if let airport = tile.airport {
             for strip in airport.runways {
                 for x in stride(from:strip.start,through:strip.end,by:32) {
-                    let ground = map.ground(airport.world(Point(x,strip.z)))
+                    let ground = map.ground(airport.world(strip.point(x)))
                     if abs(ground-airport.elevation)>0.01 { result.fail("Uneven runway") }
                 }
             }
@@ -300,12 +300,10 @@ struct WorldValidation {
                         }
                     } else if building, let airport = map.airport,
                               kind==2 || kind==3 || kind==12 || kind==13 || kind==19 || kind==40 || kind==41 {
-                        let q = simd_abs(airport.local(Point(Double(f[k]),Double(f[k+2]))))
-                        if q.x<airport.halfSize.x && q.y<airport.halfSize.y { fail("Urban building on airfield") }
-                        if q.y<1220 && q.x<7100 {
-                            let limit = airport.elevation+11+max(0,q.x-2310)*0.028
-                            if Double(f[k+1]+f[k+5])>limit+0.1 { approaches += 1 }
-                        }
+                        let p = Point(Double(f[k]),Double(f[k+2]))
+                        if airport.contains(p) { fail("Urban building on airfield") }
+                        let limit = UrbanFabric.approachLimit(airport,center:p,dx:.zero,dz:.zero)
+                        if Double(f[k+1]+f[k+5])>limit+0.1 { approaches += 1 }
                     }
                 }
             }

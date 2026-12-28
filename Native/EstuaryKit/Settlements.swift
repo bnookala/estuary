@@ -1427,7 +1427,7 @@ final class Settlements {
     // nearest suitable distributor. The fence stays clear of through routes.
     private func airportAccess(_ towns: [Gates]) throws {
         guard let field = map.airport else { return }
-        let entry = field.world(Point(0,1280))
+        let entry = field.world(Point(0,field.halfSize.y+90))
         outward[entry] = simd_normalize(entry-field.center)
         var options = [Point]()
         for g in towns {
@@ -1442,7 +1442,7 @@ final class Settlements {
         }
         if !linked { try branch(to:entry) }
         for x in [-42.0,42.0] {
-            let via = field.world(Point(x,1235))
+            let via = field.world(Point(x,field.halfSize.y+45))
             for (a,b) in [(entry,via),(via,field.access)] {
                 roads.append(.init(a:a,b:b,form:.distributor))
                 line(a,b,11,field.elevation+0.25,field.elevation+0.25,asphalt,30,0,6)

@@ -96,12 +96,13 @@ final class Landscape {
         }
         shapeChannels()
         if let airport {
+            let bound = simd_length(airport.halfSize) + 1180
             // Reserve one diagonal of the actual mesh beneath the full airfield.
             // Blend the embankment into undisturbed ground outside the fence.
             for j in 0..<side {
                 for i in 0..<side {
                     let k = (j*side+i)*7, p = Point(Double(grid[k]),Double(grid[k+2]))
-                    if simd_distance_squared(p,airport.center)>17_000_000 { continue }
+                    if simd_distance_squared(p,airport.center)>bound*bound { continue }
                     let q = simd_max(simd_abs(airport.local(p))-airport.halfSize,Point.zero)
                     let dist = simd_length(q)
                     if dist>1180 { continue }
@@ -113,7 +114,7 @@ final class Landscape {
                     grid[k+6] = Float(Int(blend(118,Double(old>>16),f)) << 16 | Int(Double(old & 0xff00)*f) & 0xff00 | (old & 255))
                 }
             }
-            protectApproach(airport.world(Point(0,1280)))
+            protectApproach(airport.world(Point(0,airport.halfSize.y+90)))
         }
     }
 

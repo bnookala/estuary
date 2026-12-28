@@ -86,6 +86,19 @@ private struct ReferencePanel: View {
                 .labelsHidden().pickerStyle(.segmented).padding(16)
                 if selection.showingSites {
                     SiteList(site:$selection.design.site)
+                    if selection.design.site?.airport(seed:selection.design.seed)?.family.isRing == true {
+                        Divider()
+                        Picker("Runways",selection:Binding(
+                            get:{ selection.design.crossing },
+                            set:{ value in selection.updateVariation { $0.crossing = value } }
+                        )) {
+                            Text("Default").tag(AirportPlan.CrossingLayout?.none)
+                            Text("Grid").tag(AirportPlan.CrossingLayout?.some(.grid))
+                            Text("Diagonal").tag(AirportPlan.CrossingLayout?.some(.diagonal))
+                            Text("Offset").tag(AirportPlan.CrossingLayout?.some(.offset))
+                        }
+                        .padding(14)
+                    }
                 } else {
                     BuildingList(building:$selection.design.building)
                 }
@@ -272,7 +285,7 @@ private struct ReferenceStage: View {
     private var title: String { design.site?.rawValue ?? design.building.rawValue }
 
     private var airport: AirportPlan? {
-        design.site?.airport(seed:mode == .base ? 1847:design.seed)
+        design.site?.airport(seed:mode == .base ? 1847:design.seed,crossing:mode == .base ? nil:design.crossing)
     }
 
     private var heading: some View {
@@ -321,11 +334,14 @@ private struct ReferenceStage: View {
     }
 
     private func viewport(base:Bool) -> some View {
-        let badge: String
+        var badge: String
         if design.site == nil {
             badge = base ? "Base shell":"Composed"
         } else {
             badge = base ? "Base · 1847":"Composed · \(design.seed)"
+        }
+        if let plan = design.site?.airport(seed:design.seed,crossing:base ? nil:design.crossing), plan.family.isRing {
+            badge += " · " + plan.crossingLayout.rawValue.capitalized
         }
         return ReferenceViewport(design:design,base:base,airfieldView:airport == nil ? .whole:airfieldView,yaw:$yaw,pitch:$pitch,zoom:$zoom)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -363,7 +379,7 @@ private struct ReferenceStage: View {
                 .labelsHidden().pickerStyle(.segmented).frame(width:206)
             }
             Button("Front") { yaw = 0; pitch = 0.05 }
-            Button("Top") { yaw = 0; pitch = 1.35 }
+            Button("Top") { yaw = 0; pitch = airport == nil ? 1.35:.pi/2 }
             Divider().frame(height:18)
             Button { zoom = max(0.5,zoom / 1.2) } label: { Image(systemName:"minus") }
                 .accessibilityLabel("Zoom out").disabled(zoom <= 0.5)

@@ -2,7 +2,7 @@
 
 From a few kilometres up, the most legible details are relationships. A long strip has a narrower companion taxiway. The large pale aprons between taxiways and buildings have to accommodate aircraft turning around. The passenger side has a very different roofline and road pattern from the freight side. This is the organising principle behind Estuary’s fictional airports.
 
-[Compare the 12 models and open the component inventory](Terminals.html) · [Jump to the Google Maps satellite study](Terminals.html#maps)
+[Compare the 15 models and open the component inventory](Terminals.html) · [Jump to the Google Maps satellite study](Terminals.html#maps)
 
 [![Three passenger terminals, two satellites, three runways and four rail tracks](../previews/Terminals/airportHub-plan.jpg)](../previews/Terminals/airportHub-plan.jpg)
 
@@ -21,6 +21,7 @@ These maps are visual references from different publication dates. Use current o
 | [Sydney · Airservices Australia diagram](https://www.airservicesaustralia.com/aip/current/dap/SSYAD01-187_26NOV2026.pdf#page=1) | Separate domestic and international precincts, multiple runway directions and long connecting taxiways | Allow separated satellite concourses with clear movement routes along both faces. |
 | [Melbourne · Airservices Australia diagram](https://www.airservicesaustralia.com/aip/current/ersa/FAC_YMML_26NOV2026.pdf#page=1) | Crossing runway axes and many opportunities to hold short of a runway | Place hold markings and signs at runway approaches. Preserve broad grass infields between strips. |
 | [New York JFK · FAA diagram](https://aeronav.faa.gov/d-tpp/2601/00610AD.PDF#page=1) | Multiple terminal groups and ramps around a central landside system | Vary pier lengths, size gates for different aircraft, and separate public traffic from the apron. |
+| [Newark Liberty · FAA data](https://www.faa.gov/air_traffic/publications/atpubs/aip_html/part3_ad_2.0_new_jersey.html) | One oblique runway crosses two longer parallel runways near one end | Place the shorter runway and its taxiway on their own bearing and clear the exit lights around both intersections |
 
 ## From the satellite views to the kit
 
@@ -28,17 +29,37 @@ At [Kansai](https://www.google.com/maps/@34.435,135.24,15z/data=!3m1!1e3), a thi
 
 [Seattle](https://www.google.com/maps/@47.4488,-122.3094,15z/data=!3m1!1e3) shows three parallel strips of different lengths, with curved connecting pavement around large grass islands. Its [runways](https://portseattle.org/page/sea-airport-basics) provide scale for the staggered trio. [Los Angeles](https://www.google.com/maps/@33.942,-118.415,15z/data=!3m1!1e3) shows how much clear space a maintenance hangar needs outside the doors. [Haneda](https://www.google.com/maps/@35.5497,139.7842,15z/data=!3m1!1e3) places its passenger access corridor between busy aprons. These examples led to the separate passenger, freight and maintenance precincts.
 
-[San Francisco](https://www.google.com/maps/@37.6165,-122.3881,15z/data=!3m1!1e3) informed the angled gate faces. [JFK](https://www.google.com/maps/@40.645,-73.783,14z/data=!3m1!1e3) and [Sydney](https://www.google.com/maps/@-33.938,151.17,14z/data=!3m1!1e3) show the extent of taxi routes between independently shaped buildings. [Melbourne](https://www.google.com/maps/@-37.669,144.838,15z/data=!3m1!1e3) shows several ages of pavement, broad infields and a crossing runway. Estuary varies the pavement and keeps single or parallel strips. The model uses original geometry throughout. No map images or map services are bundled.
+[San Francisco](https://www.google.com/maps/@37.6165,-122.3881,15z/data=!3m1!1e3) informed the angled gate faces. [JFK](https://www.google.com/maps/@40.645,-73.783,14z/data=!3m1!1e3) and [Sydney](https://www.google.com/maps/@-33.938,151.17,14z/data=!3m1!1e3) show the extent of taxi routes between independently shaped buildings. [Melbourne](https://www.google.com/maps/@-37.669,144.838,15z/data=!3m1!1e3) shows several ages of pavement, broad infields and a crossing runway. Estuary also varies the pavement at crossings. The model uses original geometry throughout. No map images or map services are bundled.
 
 | [Crescent apron](../previews/Terminals/airportArc-apron.jpg) | [Rail transfer and hotel](../previews/Terminals/airportHub-transfer.jpg) |
 | --- | --- |
 | ![Bridges and stand lines follow the curved concourse](../previews/Terminals/airportArc-apron.jpg) | ![Two parked trains beside the café, taxis, glazed bridge and hotel](../previews/Terminals/airportHub-transfer.jpg) |
 
+## Rings and crossings
+
+[Compare nine combinations in the gallery](Terminals.html#fields). The gate layout and runway layout are independent choices on the larger plot. All three plans put the public entrance to the south and the hangars and freight apron to the east. The charter apron moves to fit the remaining space beside the transverse runway.
+
+| [Rotunda](../previews/Terminals/airportRotunda-gates.jpg) | [Twin courts](../previews/Terminals/airportCourt-gates.jpg) | [Three wheels](../previews/Terminals/airportWheels-gates.jpg) |
+| --- | --- | --- |
+| ![Oval and garage](../previews/Terminals/airportRotunda-court.jpg) | ![Four garden sectors](../previews/Terminals/airportCourt-court.jpg) | ![Spokes and lantern](../previews/Terminals/airportWheels-court.jpg) |
+| 1,276 × 652 m oval, 41 gates | Two 490 m rings, 24 gates each | 308, 342 and 308 m satellites, 53 gates |
+| ![Grid crossing](../previews/Terminals/airportRotunda-crossing.jpg) | ![Oblique crossing](../previews/Terminals/airportCourt-crossing.jpg) | ![Offset crossing](../previews/Terminals/airportWheels-crossing.jpg) |
+
+**Grid.** In [San Francisco’s satellite view](https://www.google.com/maps/@37.6165,-122.3881,14z/data=!3m1!1e3) each parallel runway crosses both members of the other pair. The [central garage](https://www.google.com/maps/@37.618,-122.385,16z/data=!3m1!1e3) sits inside a loop of roads and terminals. Estuary wraps that arrangement into a continuous oval. The [FAA layout](https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/SFO-Airport-Capacity-Profile-2019.pdf) also shows the staggered threshold positions.
+
+**Diagonal.** [Newark](https://www.google.com/maps/@40.705,-74.163,15z/data=!3m1!1e3) uses runway 11/29 across the two 04/22 strips. Its [FAA runway data](https://www.faa.gov/air_traffic/publications/atpubs/aip_html/part3_ad_2.0_new_jersey.html) informed the 69° angle. Here a 2,100 m runway and its taxiway cross the main pair near their western ends.
+
+**Offset.** At [JFK](https://www.google.com/maps/@40.645,-73.783,14z/data=!3m1!1e3) both 13/31 strips cross 04L/22R, while 04R/22L sits beyond the runway ends. The [FAA data](https://www.faa.gov/air_traffic/publications/atpubs/aip_html/part3_ad_2.0_new_york.html) distinguish two crossings from four. Estuary preserves this relationship inside a more compact site. The three satellite hubs also borrow the idea of an underground connection from [Charles de Gaulle Terminal 1](https://www.parisaeroport.fr/docs/default-source/groupe-fichiers/presse/2014_03_25-presse-dp-pcg_airport_40th_anniversary_en.pdf#page=5).
+
+[AirportRings.swift](../Native/EstuaryKit/AirportRings.swift) sweeps the glazing and roof profile around a closed curve. Gates are spaced by distance along the wall so they stay apart at the ends of the oval. The wall normal sets the aircraft heading. A taxi lane follows the curve 126 m outside it. Raised walks lead into the [parking court](../Native/EstuaryKit/RotundaCourt.swift).
+
+[AirportCrossings.swift](../Native/EstuaryKit/AirportCrossings.swift) defines the three runway patterns in metres. The pavement, numbers, threshold markings, exits and taxiways rotate together. Main-axis paint continues through intersections. Taxiway holds flank the crossings. Only the two long parallel runways have moving aircraft in these configurations. This is a visual model without wind changes, runway clearance or air traffic control.
+
 ## Generator
 
-The host grades and rotates a **4,700 × 2,380 m** rectangle. The local X axis follows the runways. The entrance lies at the midpoint of the +Z edge. The city road, terminal loop and bridges share that axis. [AirportLayout.swift](../Native/EstuaryKit/AirportLayout.swift) schedules the halls, fingers, gate positions, runway lengths, exits, hangars and freight buildings. [Airports.swift](../Native/EstuaryKit/Airports.swift) assembles the plan once for the viewer or instantiates it in a flight, where it adds moving vehicles. [AirportInterchange.swift](../Native/EstuaryKit/AirportInterchange.swift) builds the street and station side from the same seed.
+The host grades and rotates a **4,700 × 2,380 m** rectangle for compact sites or **5,400 × 4,200 m** for ring sites. The local X axis follows the main runway pair. The entrance lies at the midpoint of the +Z edge. The city road, terminal loop and bridges share that axis. [AirportLayout.swift](../Native/EstuaryKit/AirportLayout.swift) schedules the halls, fingers, gate positions, runway lengths, exits, hangars and freight buildings. [Airports.swift](../Native/EstuaryKit/Airports.swift) assembles the plan once for the viewer or instantiates it in a flight, where it adds moving vehicles. [AirportInterchange.swift](../Native/EstuaryKit/AirportInterchange.swift) builds the street and station side from the same seed.
 
-The following counts apply to seed **1847**. A terminal has its own check-in hall. A finger, satellite or gallery is part of a terminal. A runway exit includes a threshold link or angled turnoff. A connecting taxi route between the parallels is a separate feature.
+The following compact-site counts apply to seed **1847**. A terminal has its own check-in hall. A finger, satellite or gallery is part of a terminal. A runway exit includes a threshold link or angled turnoff. A connecting taxi route between the parallels is a separate feature.
 
 | Family | Passenger terminals | Runway dimensions in metres | Parallel taxiways / exits | Contact / remote stands | Concourse design |
 | --- | ---: | --- | --- | --- | --- |
@@ -47,7 +68,7 @@ The following counts apply to seed **1847**. A terminal has its own check-in hal
 | [Piers](../previews/Terminals/airportPiers-gates.jpg) | 2 | 3,900 × 60 and 3,020 × 45 | 2 / 16 | 36 / 12 | Two piers per hall, each with an end stand |
 | [Satellites](../previews/Terminals/airportHub-gates.jpg) | 3 | 3,900 × 60, 3,020 × 45 and 3,350 × 45 | 3 / 26 | 41 / 4 | Two separate concourses and five gates on the centre hall |
 
-The longer primary strips vary from 3,600 to 3,900 m. The taxiway pavement is 25 m wide with a 3 m shoulder on each side, comparable to the widths illustrated in the [FAA’s historical design table](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_150_5300_13_CHG17_consolidated.pdf#page=57). The runway number uses world heading rounded to tens of degrees. Left and right swap at the opposite threshold, and centre stays centre. The three-runway example fits a compact 333 m centre spacing. The kit makes no claim of independent simultaneous runway operations or compliance with flight standards.
+On compact sites the longer primary strips vary from 3,600 to 3,900 m. The taxiway pavement is 25 m wide with a 3 m shoulder on each side, comparable to the widths illustrated in the [FAA’s historical design table](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_150_5300_13_CHG17_consolidated.pdf#page=57). The runway number uses world heading rounded to tens of degrees. Left and right swap at the opposite threshold, and centre stays centre. The three-runway example fits a compact 333 m centre spacing. The kit makes no claim of independent simultaneous runway operations or compliance with flight standards.
 
 Pier tips vary with the seed. Each satellite has seven or nine gates per face. A gate starts at an exposed wall and grows outward. Its bridge, nose stop, wing stripes, carts and aircraft use the same direction, even on the arc. Some stands remain empty. A 38 m airliner mesh has windows, wings, tail, undercarriage and engines. The larger aircraft are scaled interpretations of this airframe.
 

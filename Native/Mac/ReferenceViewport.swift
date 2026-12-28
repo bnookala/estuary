@@ -8,13 +8,19 @@ struct ReferenceDesign: Equatable {
     var seed: UInt32 = 1847
     var overrides = FacadeOverrides()
     var site: ReferenceSite?
+    var crossing: AirportPlan.CrossingLayout?
 
     var style: FacadeStyle {
         .make(use:building,neighborhood:neighborhood,seed:seed,overrides:overrides)
     }
 
     func model(base:Bool) -> SiteModel {
-        if let site { return site.model(seed:base ? 1847:seed) }
+        if let site {
+            if !base, let crossing, let plan = site.airport(seed:seed,crossing:crossing) {
+                return plan.model()
+            }
+            return site.model(seed:base ? 1847:seed)
+        }
         return building.model(style:base ? nil:style)
     }
 }
@@ -76,8 +82,9 @@ struct ReferencePlot {
         switch view {
         case .whole: target = SIMD3(0,focus,0)
         case .gates:
-            target = SIMD3(0,focus,188)
-            distance = max(1390,3000/aspect)
+            let large = depth > 3000
+            target = SIMD3(0,focus,large ? -48:188)
+            distance = max(large ? 2030:1390,3000/aspect)
         case .station:
             target = SIMD3(320,focus,662)
             distance = max(465,860/aspect)

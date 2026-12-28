@@ -45,6 +45,18 @@ enum UrbanFabric {
     static func approachLimit(_ airport:AirportPlan, center:Point, dx:Point, dz:Point) -> Double {
         let p = airport.local(center)
         let extent = simd_abs(airport.local(center+dx)-p) + simd_abs(airport.local(center+dz)-p)
+        if airport.family.isRing {
+            var ceiling = Double.infinity
+            for r in airport.runways {
+                let delta = p - Point(r.x,r.z)
+                let side = abs(simd_dot(delta,r.normal)) - simd_dot(extent,simd_abs(r.normal))
+                let beyond = abs(simd_dot(delta,r.axis)) - simd_dot(extent,simd_abs(r.axis)) - r.length/2
+                if beyond<4800 && side<320+max(0,beyond)*0.14 {
+                    ceiling = min(ceiling,airport.elevation+11+max(0,beyond)*0.028)
+                }
+            }
+            return ceiling
+        }
         let near = simd_abs(p)-extent
         guard near.y<1220, near.x<7100 else { return .infinity }
         return airport.elevation+11+max(0,near.x-2310)*0.028

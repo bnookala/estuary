@@ -350,7 +350,14 @@ Only passenger entrances increase development pressure. The effect is strongest 
 
 ### Airports
 
-[Open the transport terminal gallery and component inventory](research/Terminals.html) for 36 views of twelve designs. The [airport study](research/Airports.md) connects the models to nine satellite views, airport diagrams and published real-world dimensions.
+[Open the transport terminal gallery and component inventory](research/Terminals.html) for 63 views of fifteen designs. The [airport study](research/Airports.md) connects the models to satellite views of ten airports, airport diagrams and published real-world dimensions.
+
+| [Rotunda](previews/Terminals/airportRotunda-gates.jpg) | [Twin courts](previews/Terminals/airportCourt-gates.jpg) | [Three wheels](previews/Terminals/airportWheels-gates.jpg) |
+| --- | --- | --- |
+| ![Oval ring and parking court](previews/Terminals/airportRotunda-gates.jpg) | ![Garden courtyards](previews/Terminals/airportCourt-gates.jpg) | ![Round satellites](previews/Terminals/airportWheels-gates.jpg) |
+| [![Four crossings](previews/Terminals/airportRotunda-grid.jpg)](previews/Terminals/airportRotunda-grid.jpg) | [![Two oblique crossings](previews/Terminals/airportCourt-diagonal.jpg)](previews/Terminals/airportCourt-diagonal.jpg) | [![One outlying runway](previews/Terminals/airportWheels-offset.jpg)](previews/Terminals/airportWheels-offset.jpg) |
+
+In **⌘B → Sites**, search for **Airport**. Select **Rotunda**, **Twin courts** or **Three wheels**, then use **Runways** to try Grid, Diagonal or Offset. Choose **Compare** and **Top** to keep the default plan next to the variation. The same nine combinations appear in the [gallery](research/Terminals.html#fields). The crosswind strips are clear of moving traffic while the main pair is active.
 
 | [Regional](previews/Terminals/airportLocal-gates.jpg) | [Crescent](previews/Terminals/airportArc-gates.jpg) |
 | --- | --- |
@@ -358,7 +365,9 @@ Only passenger entrances increase development pressure. The effect is strongest 
 | [Piers](previews/Terminals/airportPiers-gates.jpg) | [Satellites](previews/Terminals/airportHub-gates.jpg) |
 | ![Two halls with two fingers each](previews/Terminals/airportPiers-gates.jpg) | ![Three halls and two double-sided concourses](previews/Terminals/airportHub-gates.jpg) |
 
-Press **6** for the airport near Wheatland. The four layouts have one to three runways and one to three passenger halls. All have rail or metro platforms, a hotel, parking, covered transfers, taxis, coach bays and a rental centre. Aircraft, freight vans and public vehicles follow scripted ground paths. Airport trains are static and their portals do not join the regional rail network.
+Press **6** for the airport near Wheatland. The seven layouts have one to four runways and one to three passenger halls. All have rail or metro platforms, a hotel, parking, covered transfers, taxis, coach bays and a rental centre. Aircraft, freight vans and public vehicles follow scripted ground paths. Airport trains are static and their portals do not join the regional rail network.
+
+The three eight-second passes in `--ring-flight` record the ring airports in their streamed metropolitan regions at 24 frames per second.
 
 ### Railway and marine terminals
 
@@ -372,6 +381,7 @@ Regenerate the gallery images from the built app at the documented seed.
 
 ```sh
 ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --terminals previews/Terminals
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --ring-flight .native/ring-flight
 ```
 
 [Research and measurements](research/Next/README.md) includes roof coverage and height measurements from the survey build before public spaces and commuter rail, across three seeds, followed by proposed tests of street connectivity, plot history and skyline continuity.

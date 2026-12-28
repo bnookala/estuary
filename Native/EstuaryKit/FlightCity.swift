@@ -327,9 +327,45 @@ private extension FlightCity {
             let u = Point(cos(field.yaw),sin(field.yaw))
             paint(field.center,axis:u,length:field.halfSize.x*2,width:field.halfSize.y*2,
                   ink:Ink(79,96,61),opacity:0.83)
-            for r in field.runways {
-                paint(field.world(Point(r.x,r.z)),axis:u,length:r.length,width:r.width,ink:Ink(74,77,79))
-                paint(field.world(Point(r.x,r.taxi)),axis:u,length:r.length,width:30,ink:Ink(132,132,127))
+            let strips = field.runways
+            for r in strips {
+                let along = Point(cos(field.yaw+r.angle),sin(field.yaw+r.angle))
+                paint(field.world(r.point(r.x,offset:173)),axis:along,length:r.length-160,width:30,ink:Ink(132,132,127))
+                for i in 0..<r.exits {
+                    let at = r.start+80+(r.length-160)*Double(i)/Double(r.exits-1)
+                    paint(field.world(r.point(at,offset:86.5)),axis:Point(-along.y,along.x),
+                          length:173,width:27,ink:Ink(129,130,125))
+                }
+            }
+            for r in strips {
+                let axis = Point(cos(field.yaw+r.angle),sin(field.yaw+r.angle))
+                paint(field.world(Point(r.x,r.z)),axis:axis,length:r.length,width:r.width,ink:Ink(74,77,79))
+            }
+            if field.family.isRing {
+                let v = Point(-u.y,u.x)
+                paint(field.world(Point(0,-90)),axis:u,length:1940,width:1068,ink:Ink(145,146,143))
+                paint(field.world(Point(445,-650)),axis:u,length:3250,width:31,ink:Ink(119,122,119))
+                paint(field.world(Point(0,1270)),axis:v,length:1650,width:40,ink:Ink(72,77,76))
+                paint(field.world(Point(0,418)),axis:u,length:1180,width:103,ink:Ink(196,201,200))
+                paint(field.world(Point(1710,30)),axis:u,length:1060,width:1030,ink:Ink(139,141,142))
+                for z in [-86.0,496] {
+                    paint(field.world(Point(1660,z)),axis:u,length:775,width:104,ink:Ink(199,201,198))
+                }
+                for (center,radii) in field.family.ringFootprints {
+                    let width = radii.y*0.23
+                    let r = radii-width/2
+                    let n = 40
+                    func at(_ i:Int) -> Point {
+                        let a = Double(i)*2*Double.pi/Double(n)
+                        return field.world(center+Point(sin(a),cos(a))*r)
+                    }
+                    for i in 0..<n {
+                        let a = at(i), b = at(i+1)
+                        paint((a+b)/2,axis:simd_normalize(b-a),length:simd_distance(a,b)+10,
+                              width:width,ink:Ink(217,224,219))
+                    }
+                }
+                return
             }
             paint(field.world(Point(0,280)),axis:u,length:2210,width:460,ink:Ink(132,132,127))
             paint(field.world(Point(0,480)),axis:u,length:1630,width:95,ink:Ink(174,172,167))
