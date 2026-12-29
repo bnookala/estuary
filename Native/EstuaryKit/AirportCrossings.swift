@@ -127,6 +127,13 @@ extension Airfield {
             // A pair of tangent bends reaches its straight before the hold,
             // avoiding the 4 m jog via the runway-side parallel.
             heavyThresholdLink(Point(1160,-680),strips[1])
+            // Give aircraft from the main concourse a single broad turn.
+            // They must reach the hold facing down the threshold approach,
+            // with space for both tips to extend before entering the strip.
+            let hold = Point(strips[1].end-80,strips[1].z+127)
+            let corner = Point(hold.x,east.y)
+            let start = corner-Point(corner.y-hold.y,0)
+            pavement(arc(start,corner,hold,14),36)
         }
         if plan.family.branchExtension > 0 && plan.crossingLayout == .parallel {
             bypassTaxiway(strips[0])

@@ -29,7 +29,7 @@ extension Airfield {
         for side in [-1.0, 1] {
             let first = side < 0 ? -14.0 : -58
             let outer = first + 600
-            pad(Point(side*608,(outer-151)/2),686,outer+215,slab,0.18)
+            pad(Point(side*620,(outer-151)/2),710,outer+215,slab,0.18)
             for j in 0..<16 {
                 let x = side*(293 + Double(j)*41)
                 line(Point(x,-598),Point(x,outer+18),0.42,0x757979,0.22,1)
@@ -40,21 +40,21 @@ extension Airfield {
             }
             // Link the finger heads to the outside bypass at both ends.
             let spine = side*862
-            line(Point(spine,outer-49),Point(spine,outer-95),1.65,yellow,0.35)
-            line(Point(spine,outer-95),Point(spine,-554),1.65,yellow,0.35,oneWay:true)
+            // Join the return at the far court, beyond the last tug release.
+            line(Point(spine,outer),Point(spine,-554),1.65,yellow,0.35,oneWay:true)
             for z in [-346.0, 34, 180] {
                 pavement([Point(spine,z),Point(side*970,z)])
             }
-            pavement([Point(side*970,207),Point(side*970,outer-95)],oneWay:true)
-            pavement([Point(side*970,outer-95),Point(spine,outer-95)])
+            pavement([Point(side*970,207),Point(side*970,outer)],oneWay:true)
+            pavement([Point(side*970,outer),Point(spine,outer)])
             for j in 0...3 {
                 let z = first - 120 + Double(j)*240
-                let turn = arc(Point(spine,z-49),Point(spine,z),Point(spine-side*49,z))
-                stripe(turn)
+                let end = Point(j == 3 ? spine:spine-side*49,z)
                 if j < 3 {
-                    stripe(arc(Point(spine,z+49),Point(spine,z),Point(spine-side*49,z)))
+                    stripe(arc(Point(spine,z-49),Point(spine,z),end))
+                    stripe(arc(Point(spine,z+49),Point(spine,z),end))
                 }
-                line(Point(spine-side*49,z),Point(side*328,z),1.65,yellow,0.35)
+                line(end,Point(side*328,z),1.65,yellow,0.35)
             }
             // A continuous passenger gallery runs behind the six distinct
             // street fronts, closing the gaps between the public and apron sides.

@@ -532,9 +532,9 @@ extension Airfield {
                 line(Point(u+side*18,-135),Point(u+side*18,135),12,asphalt,0.27)
                 line(Point(u+side*18,0),Point(side*970,0),12,asphalt,0.27)
                 for i in -3...3 {
-                    let p = Point(u-side*20,Double(i)*36)
-                    box(p,0.28,38,6.5,34,0x497283)
-                    part("barrel",p,6.78,38,3,35,roof)
+                    let p = Point(u-side*20,Double(i)*33)
+                    box(p,0.28,38,6.5,31,0x497283)
+                    part("barrel",p,6.78,38,3,32,roof)
                     part("van",p+Point(side*66,0),0.3,2.6,3.1,7,white)
                 }
             }

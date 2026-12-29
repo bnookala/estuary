@@ -60,6 +60,14 @@ final class AirportNetworkTests: XCTestCase {
         }
         let schedule = AirportTraffic(plan:plan,network:net,model:site.model)
         XCTAssertGreaterThanOrEqual(schedule.flights.count,3,label)
+        // Either runway flow must leave at least one main concourse
+        // accessible to the 777-9 alongside other passenger traffic.
+        let airport = try XCTUnwrap(EstuaryAirport(plan:plan,origin:.zero,site:net),label)
+        for reverse in [false,true] {
+            let bank = try XCTUnwrap(airport.scheduled(aircraft:["a20n","b779"],reverse:reverse),label)
+            let flight = bank.flights[1]
+            XCTAssertTrue(airport.stands.contains { $0.id == flight.gate && $0.mainTerminal },label)
+        }
         if let shore = plan.shoreline {
             let bridges = shore.crossings
             for flight in schedule.flights {
