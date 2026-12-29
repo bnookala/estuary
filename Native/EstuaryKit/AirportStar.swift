@@ -269,7 +269,12 @@ extension Airfield {
                     let half = arm.halfWidth(s,side)
                     let wall = arm.point(s,side*half)
                     let wide = index != 0 && (j+Int(plan.seed%3))%3 == 0
-                    gate(wall,normal,wide ? 1.32:1.03,radius-half)
+                    // The flared end lounges project into the stand.
+                    // Reserve the width of a passing aircraft and 4 m
+                    // before deciding whether a wide-body can park here.
+                    let clear = radius-half-16-19.4*1.12-5
+                    let scale = min(wide ? 1.32:1.03,clear/(18.85+19.4))
+                    gate(wall,normal,scale,radius-half)
                 }
                 let start = arm.facesStreet(side) ? 343 : radius/tan(arm.halfAngle(side))
                 let end = index == 0 ? arm.length-16:arm.length
@@ -290,10 +295,17 @@ extension Airfield {
                 }
                 starLane(curve)
                 let sign = index < 0 ? -1.0:1
+                let outlet = tip+Point(sign*radius,0)
+                let bend = Point(sign*970,tip.y)
                 if abs(index)==1 {
                     starLane([tip-Point(0,radius),Point(tip.x,-650)])
+                    starLane([outlet,bend])
+                } else {
+                    // The outer loop reaches beyond the last freight
+                    // junction. Swing north into the end of the trunk.
+                    let fillet = arc(bend-Point(sign*64,0),bend,Point(sign*970,207))
+                    starLane([outlet]+fillet)
                 }
-                starLane([tip+Point(sign*radius,0),Point(sign*970,tip.y)])
             }
         }
     }

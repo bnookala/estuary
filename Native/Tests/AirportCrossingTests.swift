@@ -36,11 +36,26 @@ final class AirportCrossingTests: XCTestCase {
                     }
                     // A runway is continuous at every station. Each taxiway
                     // resumes on the other side wherever it shares pavement.
-                    let taxi = lanes.filter { abs($0.yaw-r.angle)<1e-6 }
+                    let taxi = lanes.filter { abs(sin($0.yaw-r.angle))<1e-6 }
                     for x in stride(from:r.start+80,through:r.end-80,by:13) {
                         XCTAssertTrue(pavement.contains { covers($0,r.point(x)) })
-                        let lane = r.point(x,offset:173)
-                        XCTAssertTrue(taxi.contains { covers($0,lane) } || pavement.contains { covers($0,lane) })
+                        if x>=r.start+168 && x<=r.end-168 {
+                            let lane = r.point(x,offset:173)
+                            XCTAssertTrue(taxi.contains { covers($0,lane) } || pavement.contains { covers($0,lane) })
+                        }
+                    }
+                    // The parallel now turns to meet the runway at both
+                    // ends. Survey the curved path as well as the tangent.
+                    for sign in [-1.0,1] {
+                        let x = sign>0 ? r.start+80:r.end-80
+                        let a = r.point(x,offset:52)
+                        let b = r.point(x,offset:173)
+                        let c = r.point(x+sign*88,offset:173)
+                        for p in field.arc(a,b,c,40) {
+                            XCTAssertTrue(lanes.contains { covers($0,p) } || pavement.contains { covers($0,p) })
+                        }
+                        let feedsHangars = r.isCrosswind && layout == .diagonal && sign>0
+                        XCTAssertEqual(taxi.contains { covers($0,b) },feedsHangars,"Taxiway end at \(b)")
                     }
                     // No static aircraft, lights or structures on the through paths.
                     for part in parts where part.mesh != "surface" {

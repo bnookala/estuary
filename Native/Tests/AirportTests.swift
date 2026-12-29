@@ -47,7 +47,7 @@ final class AirportTests: XCTestCase {
             XCTAssertEqual(bytes, generate().0)
             XCTAssertTrue(layouts.insert(bytes).inserted)
             XCTAssertTrue(d.draws.contains { $0.mesh == "airliner" })
-            XCTAssertEqual(d.tracks.filter { $0.mesh == "airliner" }.count, plan.activeRunways.count)
+            XCTAssertGreaterThanOrEqual(d.tracks.filter { $0.mesh == "airliner" }.count,3)
             XCTAssertTrue(d.tracks.contains { $0.mesh == "coach" })
             bytes.withUnsafeBytes { data in
                 func location(_ offset: Int) -> Point {
@@ -64,12 +64,18 @@ final class AirportTests: XCTestCase {
                 for t in d.tracks {
                     XCTAssertNotNil(d.meshes[t.mesh])
                     XCTAssertEqual(t.offset % 256, 0)
-                    let step = Double(t.period) / Double(t.count)
-                    var previous = location(t.offset + 16 * (t.count - 1))
+                    let flight = t.mesh == "airliner"
+                    let step = flight ? 0.5 : Double(t.period) / Double(t.count)
+                    if flight {
+                        XCTAssertNotNil(t.flightStart)
+                        XCTAssertGreaterThan(t.period,Float(t.count-1)/2)
+                    }
+                    var previous = location(t.offset + 16 * (flight ? 0:t.count-1))
                     for i in 0..<t.count {
                         let p = location(t.offset + 16 * i)
-                        XCTAssertTrue(plan.contains(p))
-                        XCTAssertLessThan(simd_distance(previous, p) / step, t.mesh == "airliner" ? 33 : 10)
+                        let y = Double(data.loadUnaligned(fromByteOffset:t.offset+16*i+4,as:Float.self))
+                        if !flight || y < plan.elevation+2 { XCTAssertTrue(plan.contains(p)) }
+                        XCTAssertLessThan(simd_distance(previous,p)/step,flight ? 75:10)
                         previous = p
                     }
                 }
@@ -100,8 +106,10 @@ final class AirportTests: XCTestCase {
             for strip in plan.runways {
                 XCTAssertTrue(parts.contains { $0.mesh=="surface" && $0.position==Point(strip.x,strip.z)
                     && $0.width==strip.length && $0.depth==strip.width })
+                // The parallel meets the two swept bends 88 m before
+                // their 80 m threshold entries. No dead-end pavement.
                 XCTAssertTrue(parts.contains { $0.mesh=="surface" && $0.position==Point(strip.x,strip.taxi)
-                    && $0.width>strip.length-160 && $0.depth==25 })
+                    && abs($0.width-(strip.length-336+4.1))<0.01 && $0.depth==25 })
             }
             for hall in schedule.terminals {
                 XCTAssertTrue(parts.contains { $0.kind==40 && $0.position==Point(hall.x,418)
@@ -163,17 +171,22 @@ final class AirportTests: XCTestCase {
                     }
                     XCTAssertFalse(parked.isEmpty)
                     let runwayTracks = d.tracks.filter { $0.mesh == "airliner" }
-                    var previousEdge = -plan.halfSize.y
-                    let front = parked.map { $0.point.y - $0.radius }.min()!
-                    for (r, t) in zip(plan.activeRunways, runwayTracks) {
+                    // Only the airborne legs may extend past the graded
+                    // airport. Ground movements clear parked wingtips.
+                    for t in runwayTracks {
                         let radius = 19.4 * Double(t.w)
-                        XCTAssertGreaterThan(r.z - radius, previousEdge + 40)
-                        previousEdge = r.taxi + radius
-                        XCTAssertLessThan(previousEdge + 40, front)
                         for i in 0..<t.count {
-                            let p = position(t.offset + 16 * i)
-                            XCTAssertTrue((r.z - 0.1...r.taxi + 0.1).contains(p.y))
-                            XCTAssertTrue((r.start...r.end).contains(p.x))
+                            let at = t.offset+16*i
+                            let altitude = Double(raw.loadUnaligned(fromByteOffset:at+4,as:Float.self))
+                            let p = position(at)
+                            if altitude>plan.elevation+3 {
+                                XCTAssertTrue(plan.activeRunways.contains { abs($0.z-p.y)<0.02 })
+                            } else {
+                                XCTAssertTrue(plan.contains(plan.world(p)))
+                                for jet in parked where abs(p.x-jet.point.x)<65 {
+                                    XCTAssertGreaterThan(simd_distance(p,jet.point),radius+jet.radius+1)
+                                }
+                            }
                         }
                     }
                     var minClearance = Double.infinity

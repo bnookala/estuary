@@ -475,6 +475,15 @@ enum Main {
             launch(view:nil)
             return
         }
+        if arguments.count==3 && arguments[1]=="--airport-ops" {
+            let scene = try EstuaryScene(device:device,cruiseAssets:asset,seed:seed)
+            let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
+            let output = URL(fileURLWithPath:arguments[2],isDirectory:true)
+            let pass = try AirportPass(renderer:renderer,seed:seed)
+            try check(renderer,queue,output,mode:"--airport-ops",models:pass.shots,exhibits:pass.exhibits)
+            try pass.write(to:output)
+            return
+        }
         if arguments.count==3 && arguments[1]=="--terminals" {
             let scene = try EstuaryScene(device:device,cruiseAssets:asset,seed:seed)
             let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
@@ -816,7 +825,7 @@ enum Main {
             try autoreleasepool {
                 guard let command = queue.makeCommandBuffer() else { throw WorldError.renderFailed }
                 if let exhibit = exhibits[name] {
-                    try renderer.encode(exhibit,command:command,target:target,camera:cam)
+                    try renderer.encode(exhibit,command:command,target:target,camera:cam,seconds:t,dusk:name.hasSuffix("-dusk"))
                 } else if let flight, let p = coordinates[name] {
                     try flight.prepare(east:p.x,south:p.y,camera:cam)
                     guard let frame = try flight.encode(command:command,target:target,east:p.x,south:p.y,camera:cam)

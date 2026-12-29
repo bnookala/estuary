@@ -6,6 +6,38 @@ From a few kilometres up, the most legible details are relationships. A long str
 
 [![Three passenger terminals, two satellites, three runways and four rail tracks](../previews/Terminals/airportHub-plan.jpg)](../previews/Terminals/airportHub-plan.jpg)
 
+## Airfield operations
+
+Open **Window → Model Reference → Sites** and select an airport. **Jump to → Pushback** follows a jet from its stand. Try **Departure queue** on Starfish with seed 1847 to see one jet wait while another turns onto 27L. Use **Short final** to approach the other runway. Pause, orbit or zoom in to inspect the boards, and switch on **Dusk** for the lighting. **Flow** switches the active direction. **Variation** changes magnetic north without moving the pavement.
+
+After building the Mac app, these commands create an offline, interactive map of the 15 airport families for a chosen seed. It includes the native plans, flight samples, named routes and close-ups. Click a stand or choose one from the list. Select the runway by its landing or takeoff designator. **Taxiways** reveals the other lanes. **Watch departure queue** appears when the schedule has a longer wait at the second position.
+
+```sh
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --airport-ops .native/airfields
+node tools/airport-operations.mjs .native/airfields .native/Airport-operations.html
+open .native/Airport-operations.html
+```
+
+### From the gate to the runway
+
+[AirportNetwork](../Native/EstuaryKit/AirportNetwork.swift) records the stand lead-ins and taxiway centrelines in local metres. It retains the path across a runway even where the paint stops. The builder splits the lines at junctions, names continuous runs and searches backwards from both ends of every strip. Keeping the two directions of each segment separate lets it reject hairpins. New stand markings need a corresponding lead-in convention in the network collector.
+
+Call `route(stand:runway:reverse:arriving:)` on the assembled network for the ordered points between the stand entrance and runway. Use `routeNames` with the same arguments for the signs in travel order. The aircraft parks nose-in and pushes back onto that path. An arrival rolls out to the far exit and follows its path back to the stand. The map shows the planned path and the scheduled flights separately. Selecting a route never changes another aircraft's clearance.
+
+[AirportTraffic](../Native/EstuaryKit/AirportTraffic.swift) generates a repeating schedule when the field is built. A regional field has three turns per cycle, the other compact fields have four, and a large airport has six when all slots are available. Each flight has a stand, a straight final, flare, rollout, taxi in, gate stop, pushback, taxi out, queue, hold, line-up, takeoff and climb. On a single strip the two streams share the runway. On parallel strips the runway nearest the terminal handles departures. The others receive arrivals. Transverse runways are available for route planning and stay inactive for takeoffs and landings.
+
+The scheduler checks aircraft positions twice a second and reserves runway occupancy for final approach, rollout, line-up, departure and taxi crossings. It shifts arrivals or delays a pushback to avoid a conflict. The second waiting position sits 205 m along the connector from the runway entry. The first holds the aircraft centre 98 m from the runway centreline, leaving 23 m to the stop marking. The [FAA traffic procedures](https://www.faa.gov/air_traffic/publications/aim_html/chap4_section_3.html) inform the sequence. The spacing and timing are simulation choices. The schedule is deterministic and uses one flow per cycle. Weather, wake categories, external pilots, radio clearances and live rerouting are outside the model. Detailed world scenes and the Mac viewer animate the aircraft. The distant flight atlas retains static coverage.
+
+### Markings, signs and lights
+
+[AirportSigns](../Native/EstuaryKit/AirportSigns.swift) uses the [FAA marking and sign conventions](https://www.faa.gov/air_traffic/publications/aim_html/chap2_section_3.html). The local runway angle and field rotation give the true bearing. Subtract the east-positive variation, round to the nearest ten degrees, and display 01 through 36. A westbound set reads **27L, 27C, 27R** left to right from the approaching pilot's perspective. The same physical strips read **09R, 09C, 09L** in that order from the other end. The fictional world starts at zero variation. A host can supply `magneticVariation` in radians on the field plan. The viewer accepts degrees.
+
+Yellow on black identifies the current lane. Black on yellow gives turn directions. White on red identifies the runway at a hold. Two solid and two dashed yellow lines span the connector, with the solid lines toward the waiting jet.
+
+[AirportLights](../Native/EstuaryKit/AirportLights.swift) places green taxiway centrelines and blue edges around intersections, directional thresholds and ends, runway centreline and edge lights, touchdown bars and four-light approach slope indicators. The available ground before the perimeter road or seawall limits the approach bars. The [FAA lighting guide](https://www.faa.gov/air_traffic/publications/atpubs/aim_html/chap2_section_1.html) describes the colour changes and viewing directions.
+
+[Route coverage](../Native/Tests/AirportNetworkTests.swift) includes 80 compact layouts and 88 large layouts on land and offshore. [Traffic tests](../Native/Tests/AirportTrafficTests.swift) compare both flows, intersecting occupancy times, ground separation and replay boundaries. [Sign tests](../Native/Tests/AirportSignsTests.swift) match physical boards to route names and runway ends. [Light tests](../Native/Tests/AirportLightTests.swift) check colour, spacing and support.
+
 ## Road loops, open wings and islands
 
 [Eight airport plans](TerminalArchitecture.md) compare the arrangement of roads, passenger buildings and contact gates. The four public loops put a garage, hotel or shuttle inside the roads. The other four plans explore a Y, a garden junction, a radial roof and two linked halls. [Open the same-scale plans](Terminals.html#cores) to compare the footprint independently of camera angle.
@@ -80,7 +112,7 @@ At [Kansai](https://www.google.com/maps/@34.435,135.24,15z/data=!3m1!1e3), a thi
 
 [AirportRings.swift](../Native/EstuaryKit/AirportRings.swift) sweeps the glazing and roof profile around a closed curve. Gates are spaced by distance along the wall so they stay apart at the ends of the oval. The wall normal sets the aircraft heading. A taxi lane follows the curve 126 m outside it. Raised walks lead into the [parking court](../Native/EstuaryKit/RotundaCourt.swift).
 
-[AirportCrossings.swift](../Native/EstuaryKit/AirportCrossings.swift) defines the four large-field runway patterns in metres. The pavement, numbers, threshold markings, exits and taxiways rotate together. At each intersection [the pavement builder](../Native/EstuaryKit/AirportPavement.swift) cuts the secondary surface to the actual outline of the primary runway, including at oblique angles. The two headings share a level deck. Both sets of markings and tyre streaks stop 6 m before the crossing. Taxiway holds flank the crossings. Only the two long parallel runways have moving aircraft in these configurations. This is a visual model without wind changes, runway clearance or air traffic control.
+[AirportCrossings.swift](../Native/EstuaryKit/AirportCrossings.swift) defines the four large-field runway patterns in metres. The pavement, numbers, threshold markings, exits and taxiways rotate together. At each intersection [the pavement builder](../Native/EstuaryKit/AirportPavement.swift) cuts the secondary surface to the actual outline of the primary runway, including at oblique angles. The two headings share a level deck. Both sets of markings and tyre streaks stop 6 m before the crossing. Taxiway holds flank the crossings. Only the two long parallel runways have moving aircraft in these configurations.
 
 ## Road and apron separation
 
@@ -101,7 +133,7 @@ The following compact-site counts apply to seed **1847**. A terminal has its own
 | [Piers](../previews/Terminals/airportPiers-gates.jpg) | 2 | 3,900 × 60 and 3,020 × 45 | 2 / 16 | 36 / 12 | Two piers per hall, with round outer lounges and broader inner end bays |
 | [Satellites](../previews/Terminals/airportHub-gates.jpg) | 3 | 3,900 × 60, 3,020 × 45 and 3,350 × 45 | 3 / 26 | 41 / 4 | Two separate concourses and five gates on the centre hall |
 
-On compact sites the longer primary strips vary from 3,600 to 3,900 m. The taxiway pavement is 25 m wide with a 3 m shoulder on each side, comparable to the widths illustrated in the [FAA’s historical design table](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_150_5300_13_CHG17_consolidated.pdf#page=57). The runway number uses world heading rounded to tens of degrees. Left and right swap at the opposite threshold, and centre stays centre. The three-runway example fits a compact 333 m centre spacing. The kit makes no claim of independent simultaneous runway operations or compliance with flight standards.
+On compact sites the longer primary strips vary from 3,600 to 3,900 m. The taxiway pavement is 25 m wide with a 3 m shoulder on each side, comparable to the widths illustrated in the [FAA’s historical design table](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_150_5300_13_CHG17_consolidated.pdf#page=57). The runway number uses magnetic heading rounded to tens of degrees. Left and right swap at the opposite threshold, and centre stays centre. The three-runway example fits a compact 333 m centre spacing. The kit makes no claim of independent simultaneous runway operations or compliance with flight standards.
 
 Pier tips vary with the seed. Each satellite has seven or nine gates per face. A gate starts at an exposed wall and grows outward. Its bridge, nose stop, wing stripes, carts and aircraft use the same direction, even on the arc. Some stands remain empty. A 38 m airliner mesh has windows, wings, tail, undercarriage and engines. The larger aircraft are scaled interpretations of this airframe.
 
@@ -116,6 +148,6 @@ Pier tips vary with the seed. Each satellite has seven or nine gates per face. A
 
 Each island has two tracks. The deck stays level above the distribution road before descending to a portal inside the plot. The trains are parked scenery. Regional rail routing and station calls remain separate. The satellite headhouses suggest an underground transfer. The model does not build the tunnel or interior rooms.
 
-Each airport also gets a planted station café court, taxi rank, covered coach bays, crossings, a rental centre with fleet parking, a coach depot, a control tower, radar, rescue garage, fuel storage, marked freight courts, perimeter fencing and patrol roads. Car and coach loops, aircraft movements and freight vans use scripted paths. There is no airborne approach, separation control, passenger simulation or fuel dispatch.
+Each airport also gets a planted station café court, taxi rank, covered coach bays, crossings, a rental centre with fleet parking, a coach depot, a control tower, radar, rescue garage, fuel storage, marked freight courts, perimeter fencing and patrol roads. Cars, coaches and freight vans follow fixed loops. Aircraft use the generated schedule. The model omits passenger simulation and fuel dispatch.
 
 [AirportTests](../Native/Tests/AirportTests.swift) check component counts, seed variation, runway designations, gate separation, deterministic emission, plot containment, motion and speed. [AirportInterchangeTests](../Native/Tests/AirportInterchangeTests.swift) check station and parking counts, train placement, bridge clearance and continuity from platform to portal.

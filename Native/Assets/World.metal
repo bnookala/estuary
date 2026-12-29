@@ -52,7 +52,10 @@ float3 place(float3 p,Instance obj) {
         float shift=bank>0. ? obj.skew.x : obj.skew.y;
         v.x=-bank*obj.size.x*.5+shift*(p.z+.5)+bank*164.*(.5+p.x*bank);
     }
-    v.y+=obj.skew.z*(p.z+.5)+obj.skew.w*p.x;
+    // Airport traffic stores nose-up pitch where ground-aligned
+    // instances store vertical rise. The nose points along local +X.
+    if(obj.size.w==69.) v.xy=turn(v.xy,obj.skew.z);
+    else v.y+=obj.skew.z*(p.z+.5)+obj.skew.w*p.x;
     v.xz=turn(v.xz,obj.origin.w);
     return v+obj.origin.xyz;
 }
@@ -111,7 +114,8 @@ vertex float4 sunVS(uint id [[vertex_id]],uint inst [[instance_id]],device const
                     device const Instance* items [[buffer(1)]],constant Camera& cam [[buffer(2)]]) {
     // The roundabout is cut from a square in the fragment pass. Only
     // its physical island and monument should cast shadows.
-    if(items[inst].size.w==64.) return float4(0,0,2,1);
+    // Inset lamps use camera-facing quads with no physical shadow.
+    if(items[inst].size.w==64. || items[inst].size.w==67.) return float4(0,0,2,1);
     float3 point=verts[id].point;
     return float4(lightSpace(cityPlace(point,streetProfile(items[inst],point.z),cam),cam),1);
 }
@@ -125,8 +129,11 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     o.p=cityPlace(v.point,obj,cam);
     float3 n=float3(v.normal)/max(o.size,float3(.0001));
     if(obj.size.w==63.) n.xy=turn(n.xy,rotorAngle(obj,cam));
-    n.x-=n.y*obj.skew.w/max(.001,o.size.x);
-    n.z-=n.y*obj.skew.z/max(.001,o.size.z);
+    if(obj.size.w==69.) n.xy=turn(n.xy,obj.skew.z);
+    else {
+        n.x-=n.y*obj.skew.w/max(.001,o.size.x);
+        n.z-=n.y*obj.skew.z/max(.001,o.size.z);
+    }
     n.xz=turn(n.xz,obj.origin.w);
     o.n=obj.size.w==39. ? float3(0,1,0):normalize(n);
     uint slot=uint(abs(v.slot)),kind=uint(obj.size.w);
@@ -174,6 +181,26 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
             o.size.y*=.74;
         }
     }
+    if(kind==67) {
+        // Share one lamp between reciprocal approaches. Its optical axis
+        // faces the landing aircraft. Looking back shows the opposite lens.
+        o.p=obj.origin.xyz;
+        float3 eye=cam.eye.xyz-o.p;
+        float along=dot(eye.xz,turn(float2(1,0),obj.origin.w));
+        if(obj.size.y>=4.) {
+            // Four PAPI sectors centred on a three-degree glide path,
+            // from the light nearest the runway to the outermost light.
+            float angle=(3.5-(obj.size.y-4.)/3.)*(M_PI_F/180.f);
+            float slope=eye.y/max(length(eye.xz),.01);
+            o.color=mix(float3(1.,.055,.015),o.color,
+                        smoothstep(tan(angle)-.0004,tan(angle)+.0004,slope));
+            if(along>0.) o.color*=.25;
+        } else if(along>0.) {
+            if(obj.size.y==2.) o.color=float3(1.,.08,.025);
+            if(obj.size.y==3.) o.color=float3(1.,.72,.04);
+        }
+        o.local.xz=float2(v.point.xz)*2.;
+    }
     float3 rel=o.p-cam.eye.xyz;
     float z=dot(cam.forward.xyz,rel),nearPlane=clamp(cam.eye.y*.016,.55,5.);
     // At whole-airport distances the old near plane quantizes the
@@ -181,6 +208,17 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     // model viewer has a clear foreground above the tallest exhibits.
     if(cam.up.w>0.) nearPlane=max(nearPlane,clamp((cam.eye.y-500.)*.1,0.,1500.));
     o.clip=float4(dot(cam.right.xyz,rel),dot(cam.up.xyz,rel),(z-nearPlane)*26000./(26000.-nearPlane),z);
+    if(kind==67) {
+        // Keep a tiny lens visible at an oblique angle. Its apparent
+        // size bottoms out at roughly two pixels in a 1080p exhibit.
+        // Dusk adds a broader corona near the ground, tapering back to
+        // pinpoints as the viewer pulls out to the entire airport.
+        float2 scale=float2(length(cam.right.xyz),length(cam.up.xyz));
+        float dark=cam.up.w>1.5 ? 1.-smoothstep(1300.,4700.,z):0.;
+        float angular=cam.up.w>1.5 ? .0057+.0073*dark:.0035;
+        float diameter=max(obj.size.x*(1.6+2.7*dark),z*angular/scale.y);
+        o.clip.xy+=float2(v.point.xz)*scale*diameter;
+    }
     return o;
 }
 float random2(float2 st) {
@@ -208,6 +246,7 @@ vertex Screen skyVS(uint i [[vertex_id]]) {
 fragment float4 skyFS(Screen in [[stage_in]],constant Camera& cam [[buffer(2)]]) {
     float3 r=cam.right.xyz,u=cam.up.xyz;
     float3 ray=normalize(cam.forward.xyz+in.uv.x*r/dot(r,r)+in.uv.y*u/dot(u,u));
+    if(cam.up.w>1.5) return float4(.085,.118,.19,1.);
     if(cam.up.w>0.) return float4(.91,.933,.936,1.);
     float2 q=ray.xz*2./max(.04,ray.y);
     float cloud=smoothstep(.56,.81,noise2(q)*.64+noise2(q*3.)*.25+noise2(q*9.)*.11);
@@ -499,6 +538,22 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     float3 p=v.p,n=normalize(v.n),c=v.color,rel=p-cam.eye.xyz;
     float dist=length(rel);
     float3 ray=rel/dist;
+    bool dusk=cam.up.w>1.5;
+    if(v.kind==67) {
+        float r=length(v.local.xz);
+        if(r>1.) discard_fragment();
+        if(dusk) {
+            float halo=exp(-2.8*r*r), hot=exp(-10.*r*r);
+            float3 lens=c*(1.38*halo+.79*hot)+.38*hot*hot;
+            return float4(lens+float3(.12,.16,.21)*(1.-halo),1.);
+        }
+        float core=1.-smoothstep(.06,.56,r);
+        float glow=1.-smoothstep(.34,1.05,r);
+        float3 lens=c*(.6+.78*glow)+float3(.45*core);
+        return float4(mix(float3(.38,.41,.43),lens,.36+.64*glow),1.);
+    }
+    // Preserve the high-contrast lettering on internally lit signs.
+    if(v.kind==68) return float4(c*(dusk?1.08:1.),1.);
     float lit=1.;
     if (!is_null_texture(shadow)) {
         float3 st=lightSpace(p+n*cam.shadow.w*.00043+sun*cam.shadow.w*.00057,cam);
@@ -516,6 +571,7 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         // The model stand blends into the backdrop at every orbit angle.
         float level=smoothstep(.0,1.2,-ray.y);
         float3 floor=mix(float3(.91,.933,.936),float3(.984,.982,.959),level);
+        if(dusk) floor=mix(float3(.085,.118,.19),float3(.10,.15,.21),level);
         return float4(floor*mix(float3(.66,.715,.747),float3(1.),lit),1.);
     }
     bool side=abs(v.local.x)*v.size.z>abs(v.local.z)*v.size.x;
@@ -913,5 +969,17 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         }
     }
     float haze=max(smoothstep(9400.,13800.,mix(dist,length(rel.xz),streaming)),1.-exp(-dist*mix(.000119,.000049,smoothstep(650.,2100.,cam.eye.y))));
+    if(dusk) {
+        c*=float3(.28,.36,.48);
+        // A warm glow through terminal glazing against the cool apron.
+        if((k==2 || k==40) && abs(n.y)<.3) {
+            float2 pane=wall/float2(3.2,3.6);
+            float aa=smoothstep(.2,.95,max(fwidth(pane.x),fwidth(pane.y)));
+            float2 frame=abs(fract(pane)-.5);
+            float light=step(max(frame.x,frame.y),.42)*step(.28,random2(floor(pane)));
+            c+=float3(.54,.39,.20)*mix(light,.45,aa);
+        }
+        return float4(mix(c,float3(.18,.23,.34),haze*.54),1.);
+    }
     return float4(mix(c,skyColor(ray),haze),1);
 }

@@ -28,7 +28,7 @@ enum ReferenceSite: String, CaseIterable {
     case cruise = "Cruise · Single", cruisePair = "Cruise · Twin"
     case dam = "Dam", wind = "Wind turbine"
 
-    func airport(seed:UInt32,crossing:AirportPlan.CrossingLayout? = nil,island:Bool = false) -> AirportPlan? {
+    func airport(seed:UInt32,crossing:AirportPlan.CrossingLayout? = nil,island:Bool = false,declination:Double = 0) -> AirportPlan? {
         let family:AirportPlan.Family
         switch self {
         case .airportLocal: family = .regional
@@ -50,7 +50,7 @@ enum ReferenceSite: String, CaseIterable {
         }
         let works = island && family.largeSite ? AirportReclamation(bridgeLength:4200) : nil
         return AirportPlan(center:.zero,elevation:works == nil ? 0:AirportReclamation.level,
-                           yaw:0,seed:seed,family:family,crossing:crossing,reclamation:works)
+                           yaw:0,seed:seed,family:family,crossing:crossing,reclamation:works,magneticVariation:declination * .pi / 180)
     }
 
     private typealias Plot = (facility:Facility?, ground:Int, build:(UInt32) -> SiteModel)

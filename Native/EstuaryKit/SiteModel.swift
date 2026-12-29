@@ -33,6 +33,10 @@ struct SiteModel {
     let width, depth: Double
     let seed: UInt32
     private(set) var parts = [Part]()
+    // Keep the original centrelines only for airports where paint is
+    // interrupted at a crossing. Taxi traffic still traverses the gap.
+    private(set) var taxiSurvey = [Part]()
+    private(set) var surveyedEnd = 0
     var garageX: Double?
     var entryX = 0.0
 
@@ -139,6 +143,36 @@ struct SiteModel {
 }
 
 extension SiteModel {
+    /// Remove the parked copies of aircraft assigned to moving tracks,
+    /// preserving indices of graded platforms elsewhere on the site.
+    mutating func vacate(_ centers: [Point]) {
+        guard !centers.isEmpty else { return }
+        var removed = [Int]()
+        var dst = 0
+        for src in parts.indices {
+            let p = parts[src]
+            if p.mesh == "airliner" && centers.contains(where:{ simd_distance_squared($0,p.position)<49 }) {
+                removed.append(src)
+                continue
+            }
+            if src != dst {
+                parts[dst] = p
+                if let deck = p.platform {
+                    parts[dst].platform = deck - removed.prefix(while:{ $0 < deck }).count
+                }
+            }
+            dst += 1
+        }
+        surveyedEnd -= removed.prefix(while:{ $0 < surveyedEnd }).count
+        parts.removeLast(removed.count)
+    }
+
+    private mutating func preserveTaxiLines() {
+        for p in parts[surveyedEnd...] where p.mesh == "surface" && p.color == 0xffc548 {
+            taxiSurvey.append(p)
+        }
+    }
+
     mutating func turf(_ outline:[Point],color:Int) {
         let surface = Part(mesh:"surface",position:.zero,y:0.30,width:1,height:1,depth:1,
                            color:color,kind:4,level:0,yaw:0,rise:0)
@@ -158,17 +192,21 @@ extension SiteModel {
         }
         let crossing = strips.filter { $0.isCrosswind != r.isCrosswind }
         guard !crossing.isEmpty else { return }
+        preserveTaxiLines()
         // The first marking layer is the asphalt itself. Retain a single
         // continuous base on the main heading and cut both sets of paint.
         trimPavement((markings+1)..<parts.count, against:crossing, setback:6)
         if r.isCrosswind { trimPavement(markings..<(markings+1), against:crossing) }
         trimPavement(taxiways..<markings, against:strips)
         trimPavement(from..<taxiways, against:crossing)
+        surveyedEnd = parts.count
     }
 
     mutating func trimTaxiways(from:Int, strips:[AirportPlan.Runway]) {
         guard strips.contains(where: { $0.isCrosswind }) else { return }
+        preserveTaxiLines()
         trimPavement(from..<parts.count, against:strips)
+        surveyedEnd = parts.count
     }
 
     private mutating func trimPavement(_ range:Range<Int>, against strips:[AirportPlan.Runway],

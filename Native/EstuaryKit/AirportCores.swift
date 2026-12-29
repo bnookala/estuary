@@ -74,7 +74,7 @@ struct TerminalCore {
             Pier(Point(-273,-52),Point(-608,-367),65,19,[104,174,244,314,384]),
             Pier(Point(0,-138),Point(0,-395),46,15,[112,176],nose:false),
             Pier(Point(0,-395),Point(-179,-454),59,20,[154],[44,106,168],nose:false),
-            Pier(Point(0,-395),Point(179,-454),59,20,[66,143],[154],nose:false),
+            Pier(Point(0,-395),Point(179,-454),59,20,[72,143],[154],nose:false),
             Pier(Point(252,-76),Point(596,-334),52,17,[113,183,253,323,393]),
             Pier(Point(354,201),Point(774,280),70,20,[104,169,234,299,364])
         ],international:true)
@@ -323,16 +323,31 @@ extension Airfield {
             let offset = normal*(pier.width/2)
             let start = pier.a+offset
             let end = pier.b+offset
-            let lane = normal*91
-            coreLane([start+lane+v*(gates[0]-24),end+lane])
+            let clearance: Double
+            if plan.family == .midfieldCore && !pier.nose {
+                // The opposing rows share one centreline. Two painted
+                // parallels only 36 m apart would overlap at the wingtips.
+                let outer = pier.a.y < -300
+                let z = outer ? (side < 0 ? -589.0:-312):(side < 0 ? -312.0:-56)
+                clearance = abs(start.y-z)
+                if side > 0 {
+                    // Stop before the transfer building on the inner row.
+                    coreLane([Point(-894,z),Point(outer ? 894:-334,z)])
+                }
+            } else {
+                clearance = 91
+                let lane = normal*clearance
+                coreLane([start+lane+v*(gates[0]-24),end+lane])
+            }
             for (i,s) in gates.enumerated() {
                 let q = start+v*s
                 let scale = pier.width >= 62 && i%2 == 0 ? 1.23:1.04
-                gate(q,normal,scale,91)
+                gate(q,normal,scale,clearance)
                 box(q-normal*2,h+1,19,1.2,9,0xb6c8c8,angle)
                 box(q-normal*2,h+2.2,15,0.4,6,0x446c78,angle)
             }
             if pier.nose {
+                let lane = normal*clearance
                 let tip = pier.b+v*96
                 coreLane(arc(end+lane,end+lane+v*96,tip))
             }
@@ -340,8 +355,12 @@ extension Airfield {
         if pier.nose {
             gate(pier.b,v,1.06,96)
             let end = pier.b+v*96
-            if abs(end.y)<516 { coreLane([end,Point(end.x<0 ? -894:894,end.y)]) }
-            else { coreLane([end,Point(end.x,end.y<0 ? -589:601)]) }
+            // Continue the pier axis to the perimeter. Both arcs then
+            // reach the through lane with a symmetric turn at the tip.
+            let dx = abs((end.x < 0 ? -894:894)-end.x)
+            let dz = abs((end.y < 0 ? -589:601)-end.y)
+            let reach = min(dx/abs(v.x),dz/abs(v.y))
+            coreLane([end,end+reach*v])
         }
     }
 

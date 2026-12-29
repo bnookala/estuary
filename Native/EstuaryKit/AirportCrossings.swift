@@ -70,24 +70,21 @@ extension AirportPlan.Runway {
             || (along < length/2 - 80 + margin && abs(lateral - (taxi-z)) < 16 + margin)
     }
 
-    func number(yaw:Double, reverse:Bool) -> Int {
-        let heading = yaw + angle + (reverse ? Double.pi : 0)
-        let n = Int((heading*18/Double.pi+9).rounded())
-        return ((n-1)%36+36)%36+1
+    /// Local +X points east and +Z south. East-positive variation rotates
+    /// magnetic north clockwise from true north. Round one end, then take
+    /// its exact reciprocal so even half-decade ties agree at both ends.
+    func number(yaw:Double, reverse:Bool, magneticVariation:Double = 0) -> Int {
+        let turn = 2*Double.pi
+        let azimuth = (yaw+angle+Double.pi/2-magneticVariation).truncatingRemainder(dividingBy:turn)
+        let clockwise = azimuth < 0 ? azimuth+turn:azimuth
+        let forward = Int(floor(clockwise*36/turn+0.5+1e-12))
+        let number = (forward+(reverse ? 18:0))%36
+        return number == 0 ? 36:number
     }
 }
 
 extension Airfield {
     func crossingTaxiways(_ strips:[AirportPlan.Runway]) {
-        let parallels = strips.prefix(2)
-        let inner = strips[1]
-        func hold(_ p:Point, along:Point) {
-            let side = Point(-along.y,along.x)
-            for d in [0.0,3] {
-                let q = p + along*d
-                line(q-side*12,q+side*12,1.3,yellow,0.445,1)
-            }
-        }
         // The runway-side taxiways feed a full-width collector. The two
         // eastern branches continue onto the maintenance and freight aprons.
         pavement([Point(-1170,-650),Point(2070,-650)])
@@ -103,7 +100,6 @@ extension Airfield {
             let start = strips[0].taxi
             pavement([Point(x,start),Point(x,-650)])
             for sign in [-1.0,1] {
-                hold(Point(x,inner.z+67*sign),along:Point(0,sign))
                 pavement(arc(Point(x+sign*64,start),Point(x,start),Point(x,start+64)))
                 pavement(arc(Point(x+sign*53,-650),Point(x,-650),Point(x,-703)))
             }
@@ -112,8 +108,8 @@ extension Airfield {
             bypassTaxiway(strips[0])
         }
         // Each transverse parallel ties into the collector, even when both
-        // long runways end before it. Offset the joining lane across the
-        // inner strip and mark both holding positions.
+        // long runways end before it. The finished taxiway network now
+        // supplies the holding positions for all of these connections.
         for strip in strips.dropFirst(2) {
             let station = strip.x+(-650-strip.z-strip.normal.y*173)/strip.axis.y
             let q = strip.point(station,offset:173)
@@ -121,24 +117,11 @@ extension Airfield {
             for sign in [-1.0,1] {
                 pavement(arc(q+strip.axis*(sign*62),q,q+Point(70,0)))
             }
-            for other in parallels {
-                guard let crossing = strip.intersection(with:other) else { continue }
-                let p = crossing + Point(173/abs(strip.axis.y),0)
-                let t = crossing + Point(173*strip.axis.x/strip.axis.y,173)
-                for sign in [-1.0,1] {
-                    hold(p+strip.axis*(sign*81),along:strip.axis*sign)
-                    hold(t+Point(sign*72,0),along:Point(sign,0))
-                }
-            }
         }
         if strips.count==4 {
-            for sign in [-1.0,1] {
-                hold(Point(strips[3].x+sign*72,-650),along:Point(sign,0))
-            }
             // The second taxi link connects the remote southern thresholds.
             let end = min(strips[2].point(strips[2].start).y,strips[3].point(strips[3].start).y)-170
             pavement([Point(strips[2].x+173,end),Point(strips[3].x+173,end)])
-            for s in [-1.0,1] { hold(Point(strips[3].x+s*72,end),along:Point(s,0)) }
         }
     }
 
@@ -263,7 +246,9 @@ extension Airfield {
             x = -1920; z = 780; service = -2640; n = 6
             let r = plan.runways[2]
             let south = r.point(r.start+80,offset:173)
-            pavement([south,south-r.axis*240,Point(x,z-180)])
+            // Continue from the tangent of the threshold curve. This
+            // side carries traffic to the hangars beyond the runway.
+            pavement([south+r.axis*88,south-r.axis*240,Point(x,z-180)])
         case .offset:
             x = -1860; z = 220; service = -2147; n = 3
             pavement([Point(x,z-180),Point(service,z-180)])

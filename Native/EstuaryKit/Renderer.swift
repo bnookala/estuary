@@ -151,11 +151,15 @@ public final class EstuaryRenderer {
         fileprivate let radius: Float
     }
 
-    func exhibit(_ kit:CivicBatch, radius:Float) throws -> Exhibit {
+    func exhibit(_ kit:CivicBatch, radius:Float,
+                 traffic: ((inout Data,inout Directory)->Void)? = nil) throws -> Exhibit {
         var directory = scene.directory, data = Data()
         directory.draws = []
+        directory.tracks = []
+        traffic?(&data,&directory)
         kit.write(to:&data,directory:&directory)
         guard scene.cruiseOnly, !data.isEmpty,
+              directory.tracks.allSatisfy({ directory.meshes[$0.mesh] != nil }),
               directory.draws.allSatisfy({ directory.meshes[$0.mesh] != nil }) else { throw WorldError.invalidScene }
         guard let gpu = data.withUnsafeBytes({ raw in
             scene.buffer.device.makeBuffer(bytes:raw.baseAddress!,length:raw.count,options:.storageModeShared)
@@ -164,13 +168,13 @@ public final class EstuaryRenderer {
     }
 
     func encode(_ exhibit:Exhibit, command:MTLCommandBuffer,target:MTLRenderPassDescriptor,
-                camera:WorldCamera) throws {
-        try render(command,target,camera,11,[],.zero,exhibit:exhibit)
+                camera:WorldCamera,seconds:Float = 11,dusk:Bool = false) throws {
+        try render(command,target,camera,seconds,[],.zero,exhibit:exhibit,dusk:dusk)
     }
 
     private func render(_ command: MTLCommandBuffer,_ target: MTLRenderPassDescriptor,
                         _ camera: WorldCamera,_ seconds: Float,_ tiles: [CruiseTile],_ origin: Point,
-                        exhibit:Exhibit? = nil, shadowStrength:Float = 1) throws {
+                        exhibit:Exhibit? = nil, shadowStrength:Float = 1,dusk:Bool = false) throws {
         guard let color = target.colorAttachments[0].texture else { throw WorldError.renderFailed }
         let shadowMap = try shadowTexture(needed:shadowStrength > 0)
         var stats = collectDrawStatistics ? DrawStatistics(shadowBytes:shadowMap?.allocatedSize ?? 0,
@@ -185,7 +189,7 @@ public final class EstuaryRenderer {
         // Positive up.w selects the exhibit backdrop. Negative values
         // attenuate local shadows without changing the camera layout.
         var u = Uniforms(eye: Vector(eye, seconds), right: Vector(camera.right * scale / aspect, 0),
-                         up: Vector(simd_cross(camera.right,look) * scale,exhibit == nil ? shadowStrength-1:1),
+                         up: Vector(simd_cross(camera.right,look) * scale,exhibit == nil ? shadowStrength-1:dusk ? 2:1),
                          forward: Vector(look,0),shadow: Vector(center, radius),pattern: Vector(0,0,1,0))
         // Keep silhouettes at the horizon. Budget small fixtures by
         // projected size, accounting for zoom, resolution and altitude.
@@ -242,13 +246,24 @@ public final class EstuaryRenderer {
                 let s = scene.sample(offset:t.offset,count:t.count,time:clock.time,period:clock.period,
                                      stride:4,source:buffer)
                 let x = s[0]+Float(delta.x), z = s[2]+Float(delta.y)
-                guard near(x,z,t.mesh=="airliner" ? 9100:4300), let mesh = d.meshes[t.mesh] else { continue }
+                guard exhibit != nil || near(x,z,t.mesh=="airliner" ? 9100:4300), let mesh = d.meshes[t.mesh] else { continue }
                 let rgb = Vector(Float(t.tint >> 16),Float(t.tint >> 8 & 255),Float(t.tint & 255),0) / 255
+                var pitch:Float = 0
+                if t.flightStart != nil {
+                    // The motion samples are half a second apart. Average the
+                    // slope over two seconds for the flare and rotation.
+                    let positions = buffer.contents().advanced(by:t.offset).assumingMemoryBound(to:SIMD4<Float>.self)
+                    let i = Int(clock.time)
+                    let v = positions[min(i+2,t.count-1)]-positions[max(i-2,0)]
+                    pitch = atan2(abs(v.y),max(1,hypot(v.x,v.z)))
+                }
                 actors.append((mesh,Instance(origin: Vector(x,s[1],z,s[3]),
-                               size: Vector(t.w,t.h,t.d,0),color: rgb,skew: .zero)))
+                               size: Vector(t.w,t.h,t.d,t.flightStart == nil ? 0:69),
+                               color: rgb,skew:Vector(0,0,pitch,0))))
             }
         }
-        if tiles.isEmpty { collectTracks(d,source,.zero) }
+        if let exhibit { collectTracks(exhibit.directory,exhibit.instances,.zero) }
+        else if tiles.isEmpty { collectTracks(d,source,.zero) }
         for tile in tiles { collectTracks(tile.directory,tile.buffer,tile.column.origin-origin) }
         func draw(_ encoder: MTLRenderCommandEncoder, sun: Bool) {
             encoder.setVertexBytes(&u,length:MemoryLayout<Uniforms>.stride,index:2)

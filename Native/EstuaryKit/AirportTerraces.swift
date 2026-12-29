@@ -285,7 +285,7 @@ extension Airfield {
         }
         for (end,p) in [(-1.0,spine[0]),(1.0,spine[3])] {
             let z = end < 0 ? -574.0:601
-            gate(p,Point(0,end),1.08,abs(z-p.y))
+            gate(p,Point(0,end),1.06,abs(z-p.y))
             line(Point(p.x,z),Point(lane,z),1.52,yellow,0.36)
         }
         // Baggage carts and covered service bays are grouped on the

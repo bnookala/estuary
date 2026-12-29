@@ -350,6 +350,8 @@ Only passenger entrances increase development pressure. The effect is strongest 
 
 ### Airports
 
+In **⌘B → Sites**, select an airport, then **Jump to → Departure queue** or **Short final**. Use **Dusk** to inspect the lights, **Flow** to reverse traffic and **Variation** to adjust magnetic north. The [airfield operations guide](research/Airports.md#airfield-operations) covers the taxi network, runway reservations and how to export an interactive route map for all 15 airports.
+
 [Compare 23 designs and open the component inventory](research/Terminals.html). The [airport study](research/Airports.md) and [eight new layouts](research/TerminalArchitecture.md) connect the models to satellite views, airport diagrams and real dimensions. The gallery includes 15 airport families, three rail termini, three container terminals and two cruise ports.
 
 | [Bay arc](previews/Terminals/airportBay-gates.jpg) | [Starfish](previews/Terminals/airportStar-gates.jpg) |

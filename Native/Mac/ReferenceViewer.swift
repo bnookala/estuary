@@ -86,6 +86,26 @@ private struct ReferencePanel: View {
                 .labelsHidden().pickerStyle(.segmented).padding(16)
                 if selection.showingSites {
                     SiteList(site:$selection.design.site)
+                    if selection.design.field(base:false) != nil {
+                        Divider()
+                        VStack(alignment:.leading,spacing:10) {
+                            Picker("Flow",selection:Binding(
+                                get:{ selection.design.reversedFlow },
+                                set:{ value in selection.updateVariation { $0.reversedFlow = value } }
+                            )) {
+                                Text("Auto").tag(Bool?.none)
+                                Text("East").tag(Bool?.some(false))
+                                Text("West").tag(Bool?.some(true))
+                            }
+                            Stepper(value:Binding(
+                                get:{ selection.design.declination },
+                                set:{ value in selection.updateVariation { $0.declination = value } }
+                            ),in:-45...45,step:1) {
+                                let v = selection.design.declination
+                                Text("Variation \(Int(abs(v)))° \(v < 0 ? "W":"E")").monospacedDigit()
+                            }.help("Magnetic declination, measured east from map north")
+                        }.padding(14)
+                    }
                     if selection.design.site?.airport(seed:selection.design.seed)?.family.largeSite == true {
                         Divider()
                         Toggle("Reclaimed island",isOn:Binding(
@@ -280,6 +300,9 @@ private struct ReferenceStage: View {
     @ViewState private var yaw = 0.43
     @ViewState private var pitch: Double
     @ViewState private var zoom = 1.0
+    @ViewState private var cue = FlightCue()
+    @ViewState private var speed = 1.0
+    @ViewState private var dusk = false
 
     init(design:ReferenceDesign,mode:Binding<ReferenceMode>) {
         self.design = design
@@ -290,7 +313,7 @@ private struct ReferenceStage: View {
     private var title: String { design.site?.rawValue ?? design.building.rawValue }
 
     private var airport: AirportPlan? {
-        design.site?.airport(seed:mode == .base ? 1847:design.seed,crossing:mode == .base ? nil:design.crossing,island:mode != .base && design.island)
+        design.field(base:mode == .base)
     }
 
     private var heading: some View {
@@ -334,7 +357,46 @@ private struct ReferenceStage: View {
                 }
             }
             Divider()
+            if let airport {
+                let reverse = (mode == .base ? nil:design.reversedFlow) ?? (airport.seed & 1 == 1)
+                HStack {
+                    Text("Active   " + airport.activeRunways.map { airport.designator($0,reverse:reverse) }
+                        .joined(separator:"  ·  ")).monospacedDigit().fontWeight(.medium)
+                    Spacer()
+                    Menu("Jump to") {
+                        cueButton("Short final",.landing)
+                        cueButton("Taxi in",.taxiIn)
+                        cueButton("At the gate",.parked)
+                        cueButton("Pushback",.pushback)
+                        cueButton("Departure queue",.queue)
+                        cueButton("Hold short",.holdShort)
+                        cueButton("Line up",.lineUp)
+                        cueButton("Takeoff",.takeoff)
+                        cueButton("Climb",.climb)
+                    }.fixedSize()
+                    Toggle("Dusk",isOn:$dusk).toggleStyle(.switch).controlSize(.small)
+                    Divider().frame(height:17)
+                    Picker("Traffic speed",selection:$speed) {
+                        Text("Pause").tag(0.0)
+                        Text("1×").tag(1.0)
+                        Text("8×").tag(8.0)
+                        Text("32×").tag(32.0)
+                    }.labelsHidden().pickerStyle(.segmented).frame(width:216)
+                }.padding(.horizontal,16).frame(height:42)
+            }
             cameraBar.padding(.horizontal,16).frame(height:48)
+        }
+    }
+
+    private func cueButton(_ title:String,_ phase:AirportTraffic.Phase) -> some View {
+        Button(title) {
+            cue = FlightCue(phase:phase,revision:cue.revision+1)
+            if airfieldView != .follow {
+                airfieldView = .follow
+                zoom = 1
+                yaw = 0.55
+                pitch = 0.44
+            }
         }
     }
 
@@ -349,7 +411,7 @@ private struct ReferenceStage: View {
             badge += " · " + plan.crossingLayout.rawValue.capitalized
             if plan.reclamation != nil { badge += " · Island" }
         }
-        return ReferenceViewport(design:design,base:base,airfieldView:airport == nil ? .whole:airfieldView,yaw:$yaw,pitch:$pitch,zoom:$zoom)
+        return ReferenceViewport(design:design,base:base,airfieldView:airport == nil ? .whole:airfieldView,cue:cue,speed:speed,dusk:airport != nil && dusk,yaw:$yaw,pitch:$pitch,zoom:$zoom)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .clipped()
             .accessibilityLabel("\(title), \(badge)")
@@ -378,11 +440,15 @@ private struct ReferenceStage: View {
                     airfieldView = view
                     zoom = 1
                     yaw = view == .station ? .pi-0.56:0.24
-                    pitch = view == .station ? 0.56:0.69
+                    pitch = view == .station ? 0.56:view == .runway || view == .follow ? 0.32:0.69
+                    if view == .runway {
+                        let west = (mode == .base ? nil:design.reversedFlow) ?? ((airport?.seed ?? 1) & 1 == 1)
+                        yaw = west ? 1.56:-1.56
+                    }
                 })) {
                     ForEach(AirfieldView.allCases,id:\.self) { view in Text(view.rawValue).tag(view) }
                 }
-                .labelsHidden().pickerStyle(.segmented).frame(width:206)
+                .labelsHidden().pickerStyle(.menu).frame(width:114)
             }
             Button("Front") { yaw = 0; pitch = 0.05 }
             Button("Top") { yaw = 0; pitch = airport == nil ? 1.35:.pi/2 }
