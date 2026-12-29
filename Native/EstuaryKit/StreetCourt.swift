@@ -38,6 +38,7 @@ struct StreetCourt {
     }
     var lots = [Lot]()
     var trees = [Point]()
+    var entries = [(lot:Point,walk:EntryWalk)]()
 
     /// Only a narrow passage between two urban neighbours gets paving.
     /// Plant the remaining width within the surveyed title, including
@@ -119,6 +120,15 @@ struct StreetCourt {
 
     func emit(edges:[BlockFrontage.Wall],frontage:HomeFrontage,paving:PavementSetbacks,
               ground:(Point)->Double,blocked:(Point)->Bool,to batch:inout CivicBatch) {
+        // The door landing is already in place. Keep its private walk
+        // unless accepted forecourt panels cover the entire route.
+        var uncovered = entries.map { $0.walk.width*$0.walk.depth }
+        var forecourts = Set<Int>()
+        defer {
+            for i in entries.indices where uncovered[i]>0.0001 {
+                entries[i].walk.emit(to:&batch,planted:!forecourts.contains(i))
+            }
+        }
         guard lots.count>=2 else { return }
         guard lots.contains(where:{ $0.urban }) else { return }
         let houses = lots.filter { $0.detached && $0.rearDepth != nil }
@@ -143,7 +153,7 @@ struct StreetCourt {
             // Terrain panels sit under the sidewalk, private walks and
             // loading bays. Split creases instead of raising the whole lot.
             func panel(_ x0:Double,_ x1:Double,_ z0:Double,_ z1:Double,_ tint:Int,
-                       _ kind:Int = 52, _ budget:Int = 2, shade:Bool = false) {
+                       _ kind:Int = 52, _ budget:Int = 2, shade:Bool = false, entry:Int? = nil) {
                 let w = x1-x0, d = z1-z0
                 guard w>0.1,d>0.1 else { return }
                 let p = a.center+u*((x0+x1)/2)+v*((z0+z1)/2)
@@ -162,6 +172,18 @@ struct StreetCourt {
                            hypot(rise/d,bank/w)<=0.07
                 if flat && safe(p) && corners.allSatisfy(safe) {
                     batch.add("surface",p,avg+0.083-rise/2,theta,w,1,d,tint,kind,1,rise:rise,bank:bank)
+                    if let entry {
+                        // Even a partial apron can reach into a planting pocket.
+                        forecourts.insert(entry)
+                        // Both rectangles share the lot axes. Recursive
+                        // panels have disjoint interiors, so only count
+                        // each emitted piece inside the walk footprint.
+                        let walk = entries[entry].walk
+                        let offset = simd_dot(walk.center-a.center,v)
+                        let across = min(x1,walk.width/2)-max(x0,-walk.width/2)
+                        let along = min(z1,offset+walk.depth/2)-max(z0,offset-walk.depth/2)
+                        uncovered[entry] -= max(0,across)*max(0,along)
+                    }
                     // Use only a fully accepted plane. A split panel may have
                     // lost part of its lawn to a crossing or a terrain crease.
                     guard shade, w>=8.5, d>=13, hypot(rise/d,bank/w)<=0.042 else { return }
@@ -193,12 +215,12 @@ struct StreetCourt {
                 } else if budget>0 {
                     if w>d {
                         let m = (x0+x1)*0.5
-                        panel(x0,m,z0,z1,tint,kind,budget-1)
-                        panel(m,x1,z0,z1,tint,kind,budget-1)
+                        panel(x0,m,z0,z1,tint,kind,budget-1,entry:entry)
+                        panel(m,x1,z0,z1,tint,kind,budget-1,entry:entry)
                     } else {
                         let m = (z0+z1)*0.5
-                        panel(x0,x1,z0,m,tint,kind,budget-1)
-                        panel(x0,x1,m,z1,tint,kind,budget-1)
+                        panel(x0,x1,z0,m,tint,kind,budget-1,entry:entry)
+                        panel(x0,x1,m,z1,tint,kind,budget-1,entry:entry)
                     }
                 }
             }
@@ -239,7 +261,8 @@ struct StreetCourt {
             }
             // A single shop among houses still needs a public approach.
             guard shared || a.title != nil && a.rearDepth != nil else { continue }
-            panel(side.lo,side.hi,-z-gap,-z,stone)
+            let entry = entries.firstIndex { $0.lot==a.center }
+            panel(side.lo,side.hi,-z-gap,-z,stone,entry:entry)
             panel(side.lo,-x,-z,z,0x948f83)
             panel(x,side.hi,-z,z,0x948f83)
             // The strip alongside a building can meet the sidewalk. Check

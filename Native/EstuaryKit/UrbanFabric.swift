@@ -960,9 +960,10 @@ enum UrbanFabric {
                                                     let wall = parcel[j]
                                                     return j != side && simd_dot(q-wall.a,wall.inward)<wall.margin
                                                 }
-                                            },paved:paving.paved) {
-                                        civic.add("block",path.center,path.start-0.36,angle,path.width,0.36,
-                                                  path.depth,path.color,52,slab.level,rise:path.rise)
+                                            },paved:paving.paved,gardenSeed:detached || shop ? nil:grant.id,
+                                            facadeWidth:wide) {
+                                        if infill { sharedCourt.entries.append((foot,path)) }
+                                        else { path.emit(to:&civic) }
                                     }
                                     relief = true
                                 }

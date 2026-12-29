@@ -80,12 +80,23 @@ struct HomeFrontage {
 struct EntryWalk {
     let center:Point
     let start, rise, width, depth:Double
-    let color:Int
+    let color, level:Int
+    let yaw:Double
+    var shrubs = [EntranceGarden.Shrub]()
+
+    func emit(to batch:inout CivicBatch, planted:Bool = true) {
+        batch.add("block",center,start-0.36,yaw,width,0.36,depth,color,52,level,rise:rise)
+        if planted {
+            for s in shrubs {
+                batch.add("crown",s.point,s.base,yaw,s.spread,s.height,s.spread,s.color,9,level)
+            }
+        }
+    }
 
     static func fit(landing:SiteModel.Part, datum:Double, front:Point, axis:Point,
                     offset:Double, span:Double, distance:(Double)->Double?,
                     ground:(Point)->Double, blocked:(Point)->Bool,
-                    paved:(Point)->Bool) -> EntryWalk? {
+                    paved:(Point)->Bool, gardenSeed:UInt32? = nil, facadeWidth:Double = 0) -> EntryWalk? {
         let width = min(2,landing.width)
         let projection = landing.depth/2-landing.position.y
         guard landing.kind==52, landing.position.x==0, projection>0,
@@ -111,7 +122,14 @@ struct EntryWalk {
                       run*t<0.85 || !paved(q) else { return nil }
             }
         }
-        return EntryWalk(center:curb+inward*(run/2),start:start,rise:rise,
-                         width:width,depth:run,color:landing.color)
+        var walk = EntryWalk(center:curb+inward*(run/2),start:start,rise:rise,
+                             width:width,depth:run,color:landing.color,level:landing.level,
+                             yaw:atan2(axis.y,axis.x))
+        if let gardenSeed {
+            walk.shrubs = EntranceGarden.fit(seed:gardenSeed,front:front,axis:axis,
+                halfWidth:min(facadeWidth/2,span/2-abs(offset)),depth:gap,landing:landing.width,
+                ground:ground,blocked:blocked,paved:paved)
+        }
+        return walk
     }
 }

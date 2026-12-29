@@ -135,6 +135,37 @@ struct StreetMouths {
     func cut(_ a:Point, toward b:Point, width:Double, atEnd:Bool = false) -> Cut {
         guard let arms = nodes[Self.key(a)], arms.count>=2 else { return Cut() }
         let axis = simd_normalize(b-a)
+        var cut = Self.localCut(arms,axis:axis,width:width,atEnd:atEnd,run:simd_distance(a,b))
+
+        // A skew mouth can reach past a short length of street into the
+        // preceding strip. Follow real, equal-width links backwards along
+        // this street, never a nearby projection or a grade separation.
+        // 31 m is the maximum opening represented by the strip format.
+        var at = a, links = arms, distance = 0.0
+        for _ in 0..<8 {
+            guard let link = links.first(where: {
+                $0.sidewalk && $0.length+distance<31 && abs(2*$0.half-width)<0.01 &&
+                    simd_dot(axis,$0.axis) < -0.998
+            }) else { break }
+            distance += link.length
+            at += link.axis*link.length
+            guard let next = nodes[Self.key(at)], next.count>=2 else { break }
+            links = next
+            let mouth = Self.localCut(next,axis:-link.axis,width:width,atEnd:atEnd,run:link.length)
+            let left = mouth.negative-distance, right = mouth.positive-distance
+            if left>cut.negative || right>cut.positive {
+                cut.negative = max(cut.negative,left)
+                cut.positive = max(cut.positive,right)
+                // The opening crosses a node. Neither a stop bar nor a
+                // through stripe belongs inside a compound junction.
+                cut.stop = false
+                cut.median = false
+            }
+        }
+        return cut
+    }
+
+    private static func localCut(_ arms:[Arm],axis:Point,width:Double,atEnd:Bool,run:Double) -> Cut {
         let side = Point(axis.y,-axis.x)*(atEnd ? -1.0:1.0)
         var c = Cut(), priority = false
         for other in arms {
@@ -175,7 +206,7 @@ struct StreetMouths {
             if other.half>width/2+0.6 { priority = true }
         }
         c.stop = priority && arms.count>=3 && min(c.positive,c.negative)>0 &&
-                 simd_distance(a,b)>2*max(c.positive,c.negative)+9
+                 run>2*max(c.positive,c.negative)+9
         return c
     }
 
