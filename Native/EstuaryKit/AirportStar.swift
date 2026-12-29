@@ -27,6 +27,8 @@ private struct StarPier {
     }
     // Leave the shoulders flanking the check-in hall free of stands.
     func stations(_ side: Double) -> [Double] {
+        // Leave the north shoulder clear of the widebody end gate.
+        if abs(index)==2 && !facesStreet(side) { return (0..<8).map { 260+Double($0)*52.5 } }
         let count = index == 0 ? 7 : facesStreet(side) ? 6 : 8
         let first = index == 0 ? 258.0 : facesStreet(side) ? 364 : 266
         let pitch = index == 0 ? (length-16-first)/Double(count-1) : 53
@@ -311,21 +313,22 @@ extension Airfield {
                     let x = sign<0 ? -810.0:820
                     pavement([Point(x,-650),Point(x,tip.y)])
                 } else {
-                    // Angle the end stands slightly north of the cross-field
-                    // axis to keep the bypass clear of the forecourt road.
-                    let angle = Double.pi/60
+                    // The bridge meets the forward lobe of the rounded
+                    // lounge. Angle the nose stop clear of its outer wall.
+                    let wall = Point(sign*622,233)
+                    let angle = -Double.pi/60
                     let outward = Point(sign*cos(angle),-sin(angle))
                     let tangent = Point(sign*sin(angle),cos(angle))
-                    let depth = 171.0
-                    gate(door,outward,1.32,depth,heavy:true)
-                    let front = door+outward*depth
+                    let depth = 170.0
+                    gate(wall,outward,1.32,depth,heavy:true)
+                    let front = wall+outward*depth
                     let north = front-tangent*82
                     // A 777-9 releases 49 m past the gate entry. Keep the
                     // crossover another full ground separation beyond it.
                     let south = front+tangent*146
                     let shift = outward*100
-                    let first = index > 0 ? 3:6
-                    let last = index > 0 ? 18:21
+                    let first = index > 0 ? 2:6
+                    let last = index > 0 ? 18:22
                     starLane(Array(curve[...first])+[index>0 ? north:south])
                     starLane([index>0 ? south:north]+curve[last...])
                     starLane([south,north],oneWay:true)
@@ -333,7 +336,7 @@ extension Airfield {
                     starLane([north,north+shift])
                     starLane([south,south+shift])
                     let outlet = north+shift
-                    starLane([outlet,Point(sign*970,outlet.y)])
+                    starLane([outlet,Point(sign*970,140)])
                 }
             }
         }

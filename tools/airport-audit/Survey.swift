@@ -236,7 +236,20 @@ struct AirportAuditRow: Encodable {
         guard sample else { turns=[]; return }
         // Play the same bank on the host clock. The fixtures have origin zero
         // and yaw zero, so flipping north returns local plan coordinates.
-        let airport=EstuaryAirport(plan:plan,origin:.zero,site:net)!
+        let reference=EstuaryAirport(plan:plan,origin:.zero,site:net)!
+        // The 777-9 now uses the main concourse in both directions.
+        // Fly an actual A380 through each large reference layout so the
+        // 90 m bays always exercise the independent runway margin checks.
+        let airport:EstuaryAirport
+        if plan.family.largeSite {
+            let manifest=reference.flights.map(\.aircraft)+["a388"]
+            guard let mixed=reference.scheduled(aircraft:manifest,reverse:ops.reverse) else {
+                preconditionFailure("A380 sample unavailable at \(plan.family) \(plan.seed)")
+            }
+            airport=mixed
+        } else {
+            airport=reference
+        }
         // Check the actual runway direction. Some entries cannot bring
         // an unfolding 777-9 square to its stop bar from either main gate.
         for (i,jet) in airport.flights.enumerated() where jet.aircraft=="b779" && jet.stand.isSatellite {

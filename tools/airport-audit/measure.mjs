@@ -116,6 +116,8 @@ for(const s of survey) {
 }
 check(fields.every(f=>fields.some(s=>s.family===f.family && s.turns.some(t=>t.aircraft==='b779' && s.stands[t.stand].mainTerminal))), 'terminal service in each airport family')
 check(stats.mainTerminal777+stats.satellite777===stats.foldedTurns,'777-9 passenger concourse coverage')
+check(fields.every(s=>s.turns.filter(t=>t.aircraft==='a388').length===(s.layout==='compact'?0:1)),
+    'A380 reference flights at every large airport')
 const summary={engine:read('engine-revision').trim(),host:read('host-revision').trim(),...stats,
     large,compact,offshore:coverage.filter(s=>s.island).length,contacts:apron.length,heavy:heavy.length,
     routes:count(coverage,'routes'),lanes:count(coverage,'lanes'),holds:count(coverage,'holds'),
