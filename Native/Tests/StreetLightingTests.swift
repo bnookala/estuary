@@ -21,10 +21,10 @@ final class StreetLightingTests: XCTestCase {
         let raw = mouths.cut(.zero,toward:roads[0],width:widths[0]).packed()
         let paint = StreetLighting.paint(raw,for:arm)
         XCTAssertEqual(Int(paint),Int(raw) | StreetLighting.stop | StreetLighting.crosswalk | StreetLighting.downlight)
-        // The shader places the zebra 2.85...6.15 m past the curb
-        // return. Leave a 1.25 m gap to the incoming car's stop line.
+        // The shader places the zebra 4.0...6.5 m past the curb
+        // return. Leave a 1.65 m gap to the incoming car's stop line.
         let curb = Double(max(Int(paint)&255,(Int(paint)>>8)&255))/8
-        XCTAssertEqual(arm.stopLine-(curb+6.15),1.25,accuracy:0.063)
+        XCTAssertEqual(arm.stopLine-(curb+6.5),1.65,accuracy:0.063)
         var batch = CivicBatch()
         for index in 1...2 {
             var cuts = SIMD2(repeating:paint)

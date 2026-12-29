@@ -7,10 +7,10 @@ enum TrafficControl { case signal, stop, priority }
 /// and the motion planner. Distances are measured away from the node.
 struct TrafficApproach {
     static let cycle = 60.0
-    // Leave the entire 3.3 m zebra beyond the perpendicular pavement,
+    // Leave the entire 2.5 m zebra beyond the perpendicular pavement,
     // including a 2.3 m sidewalk and a margin for skew and depth overlap.
-    // The same two-metre allowance is applied to the paint in World.metal.
-    static let zebraInset = 2.0
+    // Keep this allowance in sync with the paint in World.metal.
+    static let zebraInset = 2.75
     let center, outward: Point
     let width, stopLine: Double
     let control: TrafficControl
@@ -47,7 +47,7 @@ struct TrafficApproach {
     /// The sign stands at the stop bar. The existing city drives on the left.
     var pole: Point {
         let shoulder = Point(-outward.y,outward.x)
-        // Leave both the tactile panel and the 3.3 m zebra unobstructed.
+        // Leave both the tactile panel and the 2.5 m zebra unobstructed.
         let inset = control == .signal ? 1.1 : 0
         return center + outward * (stopLine-inset) + shoulder * (width/2+0.92)
     }

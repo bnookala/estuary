@@ -957,7 +957,7 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float through=smoothstep(.5,3.4,min(stop.x,stop.y));
         bool2 walk=(flags&64u)!=0u;
         // Match TrafficApproach.zebraInset without moving the curb returns.
-        stop-=select(float2(0.),float2(2.),walk);
+        stop-=select(float2(0.),float2(2.75),walk);
         float2 median=select(stop,float2(100.),(flags&96u)==32u);
         // End the centre line and lane dashes together at the stop bar.
         // A zebra always interrupts a through stripe, including on tees.
@@ -989,7 +989,7 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
                 c=mix(c,float3(.94),paintFade*smoothstep(16.1,17.2,v.size.x));
         }
         if(curb>.5) c=hardscape(v.local.xz,c,length(fwidth(v.local.xz)));
-        // Stop traffic on its own half of the road, 1.25 m short of the
+        // Stop traffic on its own half of the road, 1.65 m short of the
         // zebra. The signal and vehicle planner share these same setbacks.
         float2 line=select(float2(2.3),float2(5.4),walk);
         float2 aa=clamp(.5*fwidth(v.local.xz),.012,.23);
@@ -998,7 +998,7 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float marking=(1.-smoothstep(.24-aa.y,.24+aa.y,stopGap))*step(.18,abs(v.local.x));
         float2 crossing=select(float2(100.),abs(stop-2.5),walk);
         float z=min(crossing.x,crossing.y);
-        float band=1.-smoothstep(1.65-aa.y,1.65+aa.y,z);
+        float band=1.-smoothstep(1.25-aa.y,1.25+aa.y,z);
         if(!crowded && edge>2.1) {
             // Centre and lane stripes end at the transverse markings.
             float stripe=abs(fract(v.local.x+.5)-.5);
