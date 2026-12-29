@@ -1,4 +1,6 @@
-# Can Window Seat operate at Estuary airports?
+# Original Window Seat airport audit
+
+> **Historical baseline.** This page records the earlier integration blockers. See the [current implementation and repeatable fleet evaluation](WindowSeatAirportOperations.md) for the operating version and the current test matrix.
 
 **Decision — hold integration.** Estuary can find a named route for each tested stand and runway end. Its schedule moves generic aircraft. Window Seat cannot request those routes or preserve the clearances, and placing full-size aircraft on the tracks produces real mesh intersections in the offline test. Keep generated aircraft traffic illustrative until the two engines share an operational interface.
 
@@ -107,7 +109,7 @@ All four narrowbody variants fit between the painted sides of 1,658 gates. At Ba
 
 ## Reproduction
 
-From the Estuary transport checkout on macOS with Xcode, Python 3.9+ and Node 20+, use a trusted local Window Seat checkout. The runner executes its fleet generator and browser helpers, reads its GLBs and compiles its private path types into a scratch executable. It leaves both applications unchanged.
+To reproduce this historical study use Estuary audit revision `4be76bf` with Window Seat `cb453dd` on macOS with Xcode, Python 3.9+ and Node 20+. The runner executes its fleet generator and browser helpers, reads its GLBs and compiles its private path types into a scratch executable. It leaves both applications unchanged.
 
 ```sh
 tools/airport-audit/run.sh /absolute/path/to/window-seat

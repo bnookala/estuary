@@ -130,10 +130,10 @@ function loadField(){
   $('scrub').max=field.period-1
   $('duration').textContent=mmss(field.period)
   const n=field.stands.filter(s=>s.gate).length
-  $('stats').textContent=n+' gates · '+(field.stands.length-n)+' other stands · '+field.ends.length/2+' runways'
+  $('stats').textContent=n+' gates including '+field.stands.filter(s=>s.heavy).length+' heavy · '+(field.stands.length-n)+' other stands · '+field.ends.length/2+' runways'
   $('seed').textContent='Fictional airports · Seed '+field.seed+' · Magnetic north up'
   let gate=0,other=0
-  $('gate').replaceChildren(...field.stands.map((s,i)=>new Option(s.gate?'Gate '+(++gate):'Stand '+(++other),i)))
+  $('gate').replaceChildren(...field.stands.map((s,i)=>new Option(s.gate?(s.heavy?'Heavy H':'Gate G')+(++gate):'Stand '+(++other),i)))
   $('end').replaceChildren(...field.ends.map((name,i)=>new Option(name,i)))
   $('board').replaceChildren()
   field.traffic.forEach((f,i)=>{
@@ -222,7 +222,7 @@ function jet(p,i,traffic,labels){
   if(x< -20||y< -20||x>w+20||y>h+20)return
   ctx.save();ctx.translate(x,y);ctx.rotate(p.yaw)
   const nearest=Math.min(...traffic.filter(q=>q.point&&q!==p).map(q=>Math.hypot(q.point[0]-p.point[0],q.point[1]-p.point[1])*base*zoom))
-  const r=Math.max(base*zoom*16,Math.min(.84,Math.max(.4,nearest/27)))
+  const r=Math.max(base*zoom*10*(field.traffic[i].length??40)/25,Math.min(.84,Math.max(.4,nearest/27)))
   ctx.scale(r,r);ctx.lineWidth=1.7/r;ctx.strokeStyle='#0b2030';ctx.fillStyle=i===flight?'#ffcc59':'white'
   ctx.beginPath();ctx.moveTo(13,0)
   for(const [u,v] of [[10,2],[4,2],[-3,12],[-5,12],[-2,2],[-8,1.5],[-11,5],[-12,5],[-11,0],[-12,-5],[-11,-5],[-8,-1.5],[-2,-2],[-5,-12],[-3,-12],[4,-2],[10,-2]])ctx.lineTo(u,v)
@@ -274,7 +274,7 @@ function draw(){
       tag(p.x,p.y,n,'#ffcf58');placed.push(p)
     }
   }
-  for(const s of field.stands)dot(...xy(s.p),Math.min(4,1.7*zoom),s.gate?'#f1fafb':'#a1b4c3')
+  for(const s of field.stands)dot(...xy(s.p),Math.min(4,1.7*zoom),s.heavy?'#ffb966':s.gate?'#f1fafb':'#a1b4c3')
   const points=path.map(xy)
   ctx.beginPath()
   for(const [x,y] of points)ctx.lineTo(x,y)
@@ -305,7 +305,8 @@ function draw(){
   for(const [i,p] of jets.entries()){
     const row=$('board').children[i],f=field.traffic[i]
     const label=p.point?field.ends[runway(f,p.inbound)]:'–'
-    if(row.children[1].textContent!==p.status)row.children[1].textContent=p.status
+    const status=(f.aircraft?f.aircraft.toUpperCase()+' · ':'')+p.status
+    if(row.children[1].textContent!==status)row.children[1].textContent=status
     if(row.children[2].textContent!==label)row.children[2].textContent=label
     if(p.point){count++;if(i!==flight)jet(p,i,jets,labels)}
   }

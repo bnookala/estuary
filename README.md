@@ -350,6 +350,8 @@ Only passenger entrances increase development pressure. The effect is strongest 
 
 ### Airports
 
+[Fly a Window Seat turnaround and rerun the fleet audit](research/WindowSeatAirportOperations.md). Each airport has two widebody gates, dedicated taxiway links and separate narrowbody piers. The host can request a mixed fleet, exclude closed gates or taxiways and replay the reserved times from short final to departure.
+
 In **⌘B → Sites**, select an airport, then **Jump to → Departure queue** or **Short final**. Use **Dusk** to inspect the lights, **Flow** to reverse traffic and **Variation** to adjust magnetic north. The [airfield operations guide](research/Airports.md#airfield-operations) covers the taxi network, runway reservations and how to export an interactive route map for all 15 airports.
 
 [Compare 23 designs and open the component inventory](research/Terminals.html). The [airport study](research/Airports.md) and [eight new layouts](research/TerminalArchitecture.md) connect the models to satellite views, airport diagrams and real dimensions. The gallery includes 15 airport families, three rail termini, three container terminals and two cruise ports.

@@ -36,7 +36,7 @@ struct AirportPass {
                         routes.append(["path":path.map(point),"names":names])
                     }
                 }
-                stands.append(["p":point(s.nose),"gate":s.isContact,"routes":routes])
+                stands.append(["p":point(s.nose),"gate":s.isContact,"heavy":s.isHeavy,"routes":routes])
             }
             let ends = strips.flatMap { r in [plan.designator(r,reverse:false),plan.designator(r,reverse:true)] }
             var flights = [[String:Any]]()
@@ -50,7 +50,8 @@ struct AirportPass {
                     }
                     positions.append(point(f.point)+[Int((f.yaw*1000).rounded()),Int(f.height.rounded())])
                 }
-                flights.append(["start":flight.start,"stand":flight.stand,"points":positions,"changes":changes,
+                flights.append(["aircraft":flight.plane.id,"length":flight.plane.length,
+                                "start":flight.start,"stand":flight.stand,"points":positions,"changes":changes,
                                 "inbound":flight.inbound,"outbound":flight.outbound])
             }
             let name = site.rawValue.components(separatedBy:" · ").last!

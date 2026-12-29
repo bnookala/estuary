@@ -8,7 +8,7 @@ From a few kilometres up, the most legible details are relationships. A long str
 
 ## Airfield operations
 
-[Window Seat fleet and airport audit](WindowSeatAirportAudit.md) covers the native path reader, 777-9 apron sizing, mixed traffic, marshalling and integration tests. The current traffic schedule uses Estuary’s own aircraft.
+The [Window Seat operating guide](WindowSeatAirportOperations.md) covers the shared traffic clock, the 14 real aircraft models, widebody aprons, marshalling, closures and the fleet audit. The Estuary viewer uses the same schedule with a lightweight airliner mesh.
 
 Open **Window → Model Reference → Sites** and select an airport. **Jump to → Pushback** follows a jet from its stand. Try **Departure queue** on Starfish with seed 1847 to see one jet wait while another turns onto 27L. Use **Short final** to approach the other runway. Pause, orbit or zoom in to inspect the boards, and switch on **Dusk** for the lighting. **Flow** switches the active direction. **Variation** changes magnetic north without moving the pavement.
 
@@ -28,7 +28,7 @@ Call `route(stand:runway:reverse:arriving:)` on the assembled network for the or
 
 [AirportTraffic](../Native/EstuaryKit/AirportTraffic.swift) generates a repeating schedule when the field is built. A regional field has three turns per cycle, the other compact fields have four, and a large airport has six when all slots are available. Each flight has a stand, a straight final, flare, rollout, taxi in, gate stop, pushback, taxi out, queue, hold, line-up, takeoff and climb. On a single strip the two streams share the runway. On parallel strips the runway nearest the terminal handles departures. The others receive arrivals. Transverse runways are available for route planning and stay inactive for takeoffs and landings.
 
-The scheduler checks aircraft positions twice a second and reserves runway occupancy for final approach, rollout, line-up, departure and taxi crossings. It shifts arrivals or delays a pushback to avoid a conflict. The second waiting position sits 205 m along the connector from the runway entry. The first holds the aircraft centre 98 m from the runway centreline, leaving 23 m to the stop marking. The [FAA traffic procedures](https://www.faa.gov/air_traffic/publications/aim_html/chap4_section_3.html) inform the sequence. The spacing and timing are simulation choices. The schedule is deterministic and uses one flow per cycle. Weather, wake categories, external pilots, radio clearances and live rerouting are outside the model. Detailed world scenes and the Mac viewer animate the aircraft. The distant flight atlas retains static coverage.
+The scheduler checks aircraft positions twice a second and reserves runway occupancy for final approach, rollout, line-up, departure and taxi crossings. It shifts arrivals or delays a pushback to avoid a conflict. The queue sits 132 m of taxi travel before the hold. The first aircraft stops with its reference 123 m from the runway centreline, leaving 48 m to the painted bar at a square approach. The 777-9 nose is about 12.7 m short of that bar. The [FAA traffic procedures](https://www.faa.gov/air_traffic/publications/aim_html/chap4_section_3.html) inform the sequence. The spacing and timing are simulation choices. The schedule is deterministic and uses one flow per cycle. Weather, wake categories, external pilots, radio clearances and live rerouting are outside the model. Detailed world scenes and the Mac viewer animate the aircraft. The distant flight atlas retains static coverage.
 
 ### Markings, signs and lights
 
@@ -137,7 +137,7 @@ The following compact-site counts apply to seed **1847**. A terminal has its own
 
 On compact sites the longer primary strips vary from 3,600 to 3,900 m. The taxiway pavement is 25 m wide with a 3 m shoulder on each side, comparable to the widths illustrated in the [FAA’s historical design table](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_150_5300_13_CHG17_consolidated.pdf#page=57). The runway number uses magnetic heading rounded to tens of degrees. Left and right swap at the opposite threshold, and centre stays centre. The three-runway example fits a compact 333 m centre spacing. The kit makes no claim of independent simultaneous runway operations or compliance with flight standards.
 
-Pier tips vary with the seed. Each satellite has seven or nine gates per face. A gate starts at an exposed wall and grows outward. Its bridge, nose stop, wing stripes, carts and aircraft use the same direction, even on the arc. Some stands remain empty. A 38 m airliner mesh has windows, wings, tail, undercarriage and engines. The larger aircraft are scaled interpretations of this airframe.
+The original terminal counts above exclude the two new widebody gates on the dedicated satellite. Pier tips vary with the seed. Each satellite has seven or nine gates per face. A gate starts at an exposed wall and grows outward. Its bridge, nose stop, wing stripes, carts and aircraft use the same direction, even on the arc. Some stands remain empty. A 38 m airliner mesh has windows, wings, tail, undercarriage and engines. The larger aircraft are scaled interpretations of this airframe.
 
 ### Passenger and support facilities
 
