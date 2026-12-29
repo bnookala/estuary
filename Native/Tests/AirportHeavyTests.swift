@@ -29,7 +29,8 @@ final class AirportHeavyTests: XCTestCase {
             let boxes = parts.filter { $0.mesh == "surface" && $0.depth == 0.68 && $0.color == 0xb95035 }
             let lanes = site.network.lanes
             for heavy in [true,false] {
-                let fleet = AirportAircraft.fleet.filter { $0.heavy == heavy }
+                let width = heavy ? (family.largeSite ? 90.0:81.2):44.66
+                let fleet = AirportAircraft.fleet.filter { $0.fits(heavy:heavy,width:width) }
                 let length = try XCTUnwrap(fleet.map(\.length).max())
                 let halfSpan = try XCTUnwrap(fleet.map(\.span).max())/2
                 let jet = try XCTUnwrap(fleet.first { $0.id == (heavy ? "b779":"a20n") })
@@ -38,7 +39,7 @@ final class AirportHeavyTests: XCTestCase {
                     let dock = nose+axis*jet.door.x+stand.port*jet.door.z
                     XCTAssertTrue(docks.contains { simd_distance($0.position,dock)<0.01 && $0.apronActor },label)
                     for side in [-1.0,1] {
-                        let offset = side*(heavy ? 40.6:22.33)
+                        let offset = side*width/2
                         XCTAssertGreaterThan(abs(offset),halfSpan+4,label)
                         let origin = nose+stand.port*offset
                         XCTAssertTrue(boxes.contains {

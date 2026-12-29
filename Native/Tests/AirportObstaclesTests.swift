@@ -20,9 +20,16 @@ final class AirportObstaclesTests: XCTestCase {
                 }
             }
             for reverse in [false,true] {
-                let traffic = AirportTraffic(plan:plan,network:site.network,model:site.model,reverse:reverse)
-                XCTAssertTrue(traffic.flights.contains { $0.plane.id=="b779" },"\(family)")
-                for flight in traffic.flights {
+                var flights = AirportTraffic(plan:plan,network:site.network,model:site.model,reverse:reverse).flights
+                XCTAssertTrue(flights.contains { $0.plane.id=="b779" },"\(family)")
+                if family.largeSite {
+                    let plane = try XCTUnwrap(AirportAircraft.types["a388"])
+                    let extra = AirportTraffic(plan:plan,network:site.network,model:site.model,
+                                               reverse:reverse,manifest:[plane,plane])
+                    XCTAssertEqual(extra.flights.count,2,"\(family)")
+                    flights += extra.flights
+                }
+                for flight in flights {
                     let ground = flight.frames.drop { $0.phase == .final }.prefix { $0.phase != .climb }
                     for (a,b) in zip(ground,ground.dropFirst()) where a.point != b.point {
                         if let hit = obstacles.hit(a.point,b.point,radius:flight.plane.radius) {

@@ -1,6 +1,12 @@
 import Foundation
 import simd
 
+extension AirportPlan {
+    // Width between painted limits. Only the 120 m pitch satellite has
+    // the expanded equipment setback needed for a 90 m A380 bay.
+    func bayWidth(heavy:Bool) -> Double { heavy ? (family.largeSite ? 90:81.2):44.66 }
+}
+
 /// Two widebody positions on a dedicated apron. The narrow piers retain
 /// their original pitch. X runs along the terminal and Z towards its lane.
 struct HeavyApron {
@@ -72,13 +78,14 @@ extension Airfield {
             for k in -2...2 {
                 box(p(x+Double(k)*6.6,-55),0.25,5,4,0.25,glass,yaw)
             }
-            let mast = p(x+side*48,49)
+            let equipment = x+side*(plan.family.largeSite ? 52:48)
+            let mast = p(equipment,49)
             box(mast,0,1.3,22,1.3,metal)
             box(mast,22,9,1.5,2.2,white,yaw)
             // Painted equipment pockets outside the swept wings and tug.
             for i in 0..<4 {
                 let z = 65+Double(i)*13
-                let u = x+side*48
+                let u = equipment
                 pad(p(u,z),10,10,0x818689,0.225,yaw)
                 line(p(u-5,z+5),p(u+5,z+5),0.62,white,0.29,1)
             }

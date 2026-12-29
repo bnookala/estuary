@@ -38,6 +38,47 @@ final class AirportOperationsTests: XCTestCase {
         XCTAssertEqual(a.flights.count,4)
     }
 
+    func testSuperjumboNeedsWideBayAndCompleteRoute() throws {
+        let compact=try XCTUnwrap(EstuaryAirport.example(seed:1847,family:"regional"))
+        let gate=try XCTUnwrap(compact.stands.first { $0.heavy })
+        XCTAssertEqual(gate.width,81.2)
+        XCTAssertNotNil(compact.scheduled(aircraft:["b779"],gateRequests:[0:gate.id]))
+        XCTAssertNil(compact.scheduled(aircraft:["a388"]))
+        XCTAssertNil(compact.scheduled(aircraft:["a388"],gateRequests:[0:gate.id]))
+        let field=try XCTUnwrap(EstuaryAirport.example(seed:1847,family:"midfieldCore"))
+        let big=field.stands.filter { $0.heavy }
+        XCTAssertEqual(big.map(\.width),[90,90])
+        XCTAssertNil(field.scheduled(aircraft:["a388"],closedGates:Set(big.map(\.id))))
+        XCTAssertNil(field.scheduled(aircraft:["a388"],closedTaxiways:Set(field.lanes.map(\.name))))
+        for reverse in [false,true] {
+            let bank=try XCTUnwrap(field.scheduled(aircraft:["a388","b779"],reverse:reverse))
+            let f=bank.flights[0]
+            XCTAssertEqual(f.aircraft,"a388")
+            XCTAssertEqual(f.motion.plane.wheels.count,11)
+            let tow=try XCTUnwrap(f.sample(at:f.time("pushback")!+1))
+            XCTAssertTrue(tow.crew.contains { $0.model=="heavy" })
+            XCTAssertEqual(tow.mainSteering,0)
+            let jet=bank.flights[1]
+            XCTAssertGreaterThanOrEqual(jet.time("extendTips")!,jet.time("holdShort")!)
+            XCTAssertEqual(jet.time("lineUp")!-jet.time("extendTips")!,20)
+            XCTAssertGreaterThan(jet.time("runwayVacated")!,jet.time("taxiIn")!)
+        }
+    }
+
+    func testObstacleInUnfoldingEnvelopePreventsLineUp() throws {
+        let plan=AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.regional)
+        var network=Airfield(plan).assemble().network
+        let aircraft=try XCTUnwrap(AirportAircraft.types["b779"])
+        let bank=try XCTUnwrap(EstuaryAirport(plan:plan,origin:.zero,site:network,types:[aircraft]))
+        let hold=try XCTUnwrap(bank.flights[0].motion.frames.first { $0.phase == .holdShort })
+        // An obstruction below the folded tip, in the deployed tip's path.
+        let tip=hold.point-hold.forward*13+Point(hold.forward.y,-hold.forward.x)*35
+        var model=SiteModel(width:1,depth:1,seed:0)
+        model.box(tip.x,tip.y,0,1,9,1,0)
+        network.obstacles.append(contentsOf:model.parts)
+        XCTAssertNil(EstuaryAirport(plan:plan,origin:.zero,site:network,types:[aircraft]))
+    }
+
     func testShortRunwayDoesNotCompressTheRoll() throws {
         for profile in AirportAircraft.fleet {
             let roll=try XCTUnwrap(AirportAircraft.rolls[profile.id])

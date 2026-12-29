@@ -421,7 +421,7 @@ final class Airfield {
         let bar = tangent * (heavy ? 7.0:4)
         line(nose - bar, nose + bar, 1.2, white, 0.32)
         for s in [-1.0, 1] {
-            let q = nose + tangent * ((heavy ? 40.6:22.33) * s)
+            let q = nose + tangent * (plan.bayWidth(heavy:heavy) * s/2)
             line(q, q + direction * (heavy ? 81:48), 0.68, 0xb95035, 0.30, 1)
         }
         let equipment = model.parts.count
@@ -947,7 +947,7 @@ final class Airfield {
         network.pavement=AirportPavement(model)
         network.obstacles=model.parts.filter {
             !$0.apronActor && ($0.mesh=="block" || $0.mesh=="drum") && $0.y<19 && $0.y+$0.height>2
-                && $0.width*$0.depth>16
+                && ($0.width*$0.depth>16 || $0.height>=20)
         }
         airportSigns(&network)
         airportLights(network)

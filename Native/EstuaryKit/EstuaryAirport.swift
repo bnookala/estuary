@@ -11,6 +11,10 @@ public final class EstuaryAirport: Sendable {
         public let nose, entry:SIMD2<Double>
         public let heavy, contact:Bool
         public let width:Double
+        /// Gate envelope only. A scheduled turn also requires two usable routes.
+        public func accepts(_ plane:AirportAircraft) -> Bool {
+            contact && plane.fits(heavy:heavy,width:width)
+        }
     }
     public struct Taxiway: Sendable {
         public let id:Int
@@ -43,6 +47,8 @@ public final class EstuaryAirport: Sendable {
         public let point:SIMD2<Double>
         public let height, heading:Double
         public let signal:String
+        /// Normalized lift of the belt conveyor, including setup and stow.
+        public let boom:Double
     }
     public struct Pose: Sendable {
         public let point:SIMD2<Double>
@@ -128,7 +134,7 @@ public final class EstuaryAirport: Sendable {
             if s.isContact { count+=1 }
             let label=s.isContact ? (s.isHeavy ? "H":"G")+String(count):"R"+String(i+1)
             return Stand(id:label,nose:tr.world(s.nose),entry:tr.world(s.entry),heavy:s.isHeavy,contact:s.isContact,
-                         width:s.isContact ? (s.isHeavy ? 81.2:44.66):0)
+                         width:s.isContact ? p.bayWidth(heavy:s.isHeavy):0)
         }
         stands=gates
         let flow=bank.reverse
@@ -182,7 +188,7 @@ public final class EstuaryAirport: Sendable {
         var assignments=[Int:Int]()
         for (key,id) in gateRequests {
             guard types.indices.contains(key),let index=stands.firstIndex(where:{$0.id==id && $0.contact}),
-                  !closedGates.contains(id),stands[index].heavy==types[key].heavy else { return nil }
+                  !closedGates.contains(id),stands[index].accepts(types[key]) else { return nil }
             assignments[key]=index
         }
         let gates=Set(stands.indices.filter { closedGates.contains(stands[$0].id) })
@@ -200,7 +206,7 @@ public final class EstuaryAirport: Sendable {
     /// Find a nearby procedural field before the scenery buffers are resident.
     /// Use the same atlas, tile mix and hydrology decisions as CruiseColumn.
     /// Call from the loading worker. The result survives tile eviction.
-    public static func nearest(seed:UInt32,east:Double,north:Double) -> EstuaryAirport? {
+    public static func nearest(seed:UInt32,east:Double,north:Double,for aircraft:AirportAircraft?=nil) -> EstuaryAirport? {
         guard max(abs(east),abs(north))<1e12,east.isFinite,north.isFinite else { return nil }
         let p=Point(east,-north), c=EstuaryCruise.index(p)
         var candidates=[(Double,Point,RegionIndex,MetroScale)]()
@@ -219,6 +225,7 @@ public final class EstuaryAirport: Sendable {
             let populated=metro.atlas?.towns(around:origin,basins:water).isEmpty != true
             if let field=CruiseColumn.airport(plan:metro,tileCenter:origin,worldSeed:seed,
                        seed:CruiseColumn.advance(&state),procedural:true,hasTowns:populated,basins:water),
+               aircraft.map({ $0.fits(heavy:$0.heavy,width:field.bayWidth(heavy:$0.heavy)) }) ?? true,
                let airport=EstuaryAirport(plan:field,origin:origin) { return airport }
         }
         return nil
@@ -271,6 +278,13 @@ extension EstuaryAirport.Flight {
                 }
             }
         }
+        if f.plane.id=="b779" {
+            let strip=strips[f.inbound]
+            changes["runwayVacated"]=f.frames.firstIndex {
+                $0.phase == .taxiIn && abs(simd_dot($0.point-Point(strip.x,strip.z),strip.normal)) >= strip.width/2+40
+            }
+            changes["extendTips"]=changes["lineUp"]! - AirportAircraft.tipTicks
+        }
         crossings=crossing
         events=changes
         stations=lengths
@@ -322,7 +336,8 @@ extension EstuaryAirport.Flight {
         let sign=phase == .pushback ? -1.0:1.0
         let steering=sign*atan(2*angle*plane.wheelbase/max(1,speed))*180/Double.pi
         let jumbo=aircraft.hasPrefix("b74")
-        let threshold=jumbo && speed<10.29 ? 20.0:aircraft=="b779" || aircraft=="b77w" ? 13.0:90
+        let bodySteer=aircraft=="a388" && speed>0 && speed<=30*1852.0/3600 && phase != .pushback
+        let threshold=(jumbo && speed<10.29) || bodySteer ? 20.0:aircraft=="b779" || aircraft=="b77w" ? 13.0:90
         let main=abs(steering)>threshold ? (abs(steering)-threshold)/(70-threshold):0
         let atGate=seconds-time("parked")!, untilPush=time("pushback")!-seconds
         let untilTaxi=time("taxiOut")!-seconds
@@ -333,9 +348,9 @@ extension EstuaryAirport.Flight {
         let extensionAmount=max(0,min(1,(atGate-12)/16,(untilPush-12)/16))
         var crew=[EstuaryAirport.Actor]()
         var clearance:String
-        func actor(_ model:String,_ q:Point,_ direction:Double,_ signal:String="") {
+        func actor(_ model:String,_ q:Point,_ direction:Double,_ signal:String="",boom:Double=0) {
             crew.append(.init(model:model,point:transform.world(q),height:height,
-                              heading:transform.heading(direction),signal:signal))
+                              heading:transform.heading(direction),signal:signal,boom:boom))
         }
         switch phase {
         case .final: clearance=a.missed ? "Go around and rejoin "+arrival:"Cleared to land "+arrival
@@ -363,7 +378,16 @@ extension EstuaryAirport.Flight {
         }
         if phase == .parked && atGate>=14 && untilPush>=28 {
             let gap=max(0,1-min(atGate-14,untilPush-28)/7)*9
-            actor("belt",nose-facing*(plane.length*0.72)-port*(plane.door.z+gap),yaw-Double.pi/2)
+            if aircraft=="a388" {
+                // Bulk hatch station 50.83827 plus the GLB's 274 mm offset.
+                // Keep the raised handrail clear of the curved fuselage.
+                // Approach with the belt down, lift over 4 s, stow before retreat.
+                let t=max(0,min(1,(atGate-21)/4,(untilPush-35)/4))
+                actor("belt",nose-facing*51.11227-port*(1.94+gap),yaw-Double.pi/2,
+                      boom:0.90352530*t*t*(3-2*t))
+            } else {
+                actor("belt",nose-facing*(plane.length*0.72)-port*(plane.door.z+gap),yaw-Double.pi/2)
+            }
         }
         if (phase == .parked && untilPush<=12) || (phase == .pushback && untilTaxi>2) {
             // Solve the tug from the actual nose gear. The hitch sits on the
