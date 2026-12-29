@@ -74,3 +74,44 @@ struct HomeFrontage {
         return best<38 ? best:nil
     }
 }
+
+/// A narrow walk across the remaining verge. The porch itself keeps its
+/// original projection. The outer end laps under the surveyed sidewalk.
+struct EntryWalk {
+    let center:Point
+    let start, rise, width, depth:Double
+    let color:Int
+
+    static func fit(landing:SiteModel.Part, datum:Double, front:Point, axis:Point,
+                    offset:Double, span:Double, distance:(Double)->Double?,
+                    ground:(Point)->Double, blocked:(Point)->Bool,
+                    paved:(Point)->Bool) -> EntryWalk? {
+        let width = min(2,landing.width)
+        let projection = landing.depth/2-landing.position.y
+        guard landing.kind==52, landing.position.x==0, projection>0,
+              abs(offset)+width/2<=span/2,
+              let gap = distance(width), gap<=12 else { return nil }
+        let run = gap-projection
+        guard run>0.5 else { return nil }
+        let inward = Point(-axis.y,axis.x)
+        let curb = front-inward*gap, start = ground(curb)+0.18
+        let top = datum+landing.y+landing.height-landing.rise/2
+        let rise = top-start
+        guard abs(rise)<=run*0.07 else { return nil }
+
+        // Test both edges as well as the centre. Only the sidewalk at the
+        // end of the walk may overlap it, never an intervening street.
+        let steps = Int(ceil(run))
+        for i in 0...steps {
+            let t = Double(i)/Double(steps)
+            let p = curb+inward*(run*t)
+            for q in [p-axis*(width/2),p,p+axis*(width/2)] {
+                let lift = start+rise*t-ground(q)
+                guard lift>=0.05, lift<=0.33, !blocked(q),
+                      run*t<0.85 || !paved(q) else { return nil }
+            }
+        }
+        return EntryWalk(center:curb+inward*(run/2),start:start,rise:rise,
+                         width:width,depth:run,color:landing.color)
+    }
+}

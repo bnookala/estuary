@@ -221,6 +221,11 @@ enum CivicVerge {
             }
             seat.emit(to:&batch,center:rest.center,yaw:rest.yaw,datum:rest.level,
                       gradeX:rest.grade.x,gradeZ:rest.grade.y,minimumLevel:1)
+            if site.use == .playground,
+               let tree = benchTree(rest,walk:w,pad:pad,facing:site.facing,playground:model,
+                                    grove:grove,clear:clear) {
+                batch.add("crown",tree.point,tree.level,rest.yaw,4.2,6.7,4.2,0x638243,9,1)
+            }
         } else if let w = walk, w.run>10 {
             // Short and constrained walks can still fit the original bench.
             let seat = w.start+w.axis*min(10,w.run/2)+pad.normal*2
@@ -233,6 +238,33 @@ enum CivicVerge {
     struct Landing {
         let center, grade: Point
         let yaw, level: Double
+    }
+
+    /// Grow one tree from the sunnier end planter of an inner play-area
+    /// bench. The trunk stays beside the seat, outside the sight line over
+    /// the walk. Allow for the irregular outline of the 4.2 m crown.
+    static func benchTree(_ rest:Landing, walk:Walk, pad:PublicSpace, facing:Double,
+                          playground:SiteModel, grove:[(point:Point,radius:Double)],
+                          clear:(Point,Double)->Bool) -> (point:Point,level:Double)? {
+        guard simd_dot(rest.center-walk.start,walk.axis)<0 else { return nil }
+        let u = Point(cos(rest.yaw),sin(rest.yaw)), v = Point(-u.y,u.x)
+        let sunny = simd_dot(u,Point(0.5683,-0.4603))>0 ? 2.6 : -2.6
+        let radius = 2.4, z = 0.92
+        for x in [sunny,-sunny] {
+            let p = rest.center+u*x+v*z
+            let q = p-pad.center
+            let local = -facing*Point(simd_dot(q,pad.axis),simd_dot(q,pad.normal))
+            guard abs(local.x)+radius<=pad.width/2, abs(local.y)+radius<=pad.depth/2,
+                  !playground.parts.contains(where:{ part in
+                      let gap = simd_abs(local-part.position)-part.extent
+                      return gap.x<radius && gap.y<radius
+                  }),
+                  !grove.contains(where:{ simd_distance($0.point,p)<$0.radius+radius+0.7 }),
+                  clear(p,radius) else { continue }
+            // Embed the trunk slightly in the existing 0.78 m shrub bed.
+            return (p,rest.level+rest.grade.x*x+rest.grade.y*z+0.64)
+        }
+        return nil
     }
 
     /// One long edge shares the path's exact height and crossfall.

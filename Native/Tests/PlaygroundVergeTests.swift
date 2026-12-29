@@ -60,6 +60,24 @@ final class PlaygroundVergeTests:XCTestCase {
             XCTAssertLessThan(rest.center.x,10)
             XCTAssertGreaterThan(rest.center.x-3.5,1.25)
             XCTAssertEqual(rest.center.y,path.start.y+facing*(path.gate.width/2+1.7),accuracy:1e-6)
+            func shade(_ model:SiteModel, grove:[(point:Point,radius:Double)] = [],
+                       clear:(Point,Double)->Bool = { _,_ in true }) -> (point:Point,level:Double)? {
+                CivicVerge.benchTree(rest,walk:walk,pad:pad,facing:facing,
+                                     playground:model,grove:grove,clear:clear)
+            }
+            let tree = try XCTUnwrap(shade(yard))
+            // The opposite planter is too near the centre path for its crown.
+            XCTAssertEqual(tree.point.x,rest.center.x+2.6,accuracy:1e-6)
+            XCTAssertEqual(tree.point.y,rest.center.y+0.92*facing,accuracy:1e-6)
+            XCTAssertGreaterThan(tree.point.x-2.4,1.25)
+            XCTAssertGreaterThan(abs(tree.point.y-walk.start.y)-2.4,walk.gate.width/2)
+            let expected = rest.level+2.6*pad.gradeX+0.92*facing*pad.gradeZ+0.64
+            XCTAssertEqual(tree.level,expected,accuracy:1e-6)
+            XCTAssertNil(shade(yard,grove:[(tree.point+Point(4,0),2)]))
+            XCTAssertNil(shade(yard,clear:{ _,_ in false }))
+            var sheltered = yard
+            sheltered.part("hip",-facing*tree.point.x,-facing*tree.point.y,2.8,4,1,3,0)
+            XCTAssertNil(shade(sheltered))
             for x in [-3.5,3.5] {
                 let q = rest.center+Point(x,-1.7)*facing
                 let atEdge = rest.level+rest.grade.x*x-rest.grade.y*1.7

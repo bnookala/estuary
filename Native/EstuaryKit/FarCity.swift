@@ -15,6 +15,25 @@ struct FarCity {
         SIMD4(Float(x),Float(z),Float(width),Float(height))
     }
 
+    // World.metal cityInk neutral ramp (4–9) and farRoofs (10–15).
+    // The low two bits describe the deck surface, not the paint.
+    private static let roofColours:[SIMD3<Float>] = [
+        .init(0.369,0.359,0.344), .init(0.421,0.411,0.396), .init(0.473,0.463,0.448),
+        .init(0.525,0.515,0.500), .init(0.577,0.567,0.552), .init(0.629,0.619,0.604),
+        .init(0.43,0.26,0.21), .init(0.58,0.36,0.26), .init(0.29,0.425,0.36),
+        .init(0.295,0.36,0.42), .init(0.38,0.346,0.31), .init(0.528,0.505,0.46)
+    ]
+
+    private static func roofInk(_ packed:UInt32) -> UInt8 {
+        let rgb = SIMD3(Float(packed>>16),Float((packed>>8)&255),Float(packed&252))/255
+        var best = Float.infinity, ink:UInt8 = 4
+        for i in roofColours.indices {
+            let distance = simd_distance_squared(rgb,roofColours[i])
+            if distance<best { best = distance; ink = UInt8(4+i) }
+        }
+        return ink
+    }
+
     static func bake(from first: Int, bytes: inout Data, directory d: inout Directory) {
         d.farCity = nil
         let draws = d.draws[first...]
@@ -61,6 +80,8 @@ struct FarCity {
                                 else if g>r+0.06 && g>b { ink = 12 }
                                 else if b>r+0.06 { ink = 13 }
                                 else { ink = g>0.50 ? 15:14 }
+                            } else if part[7]==19 && part[13]<0 && part[12] <= -1048576 && part[13] >= -16777215 {
+                                ink = roofInk(UInt32(-part[13]))
                             } else {
                                 let hash = (part[4]*3).rounded(.down)*0.35 + (part[6]*3).rounded(.down)*0.27
                                 ink = 4 + UInt8(min(5,max(0,Int((hash-floor(hash))*6))))

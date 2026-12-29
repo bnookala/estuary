@@ -6,14 +6,14 @@ extension SiteModel {
     /// Window and balcony centres share the grid in World.metal.
     mutating func frontage(_ style:FacadeStyle, x:Double, z:Double, y:Double = 0,
                            width:Double, height:Double, projection:Double,
-                           entry:Bool = true, sparse:Bool = false) {
+                           entry:Bool = true, sparse:Bool = false, entryRise:Double = 0) {
         let w = min(width,self.width-2*abs(x)), d = min(projection,z+depth/2)
         guard w>=1.8, height>=2.2, d>=0.18, z<=depth/2, y>=0 else { return }
         let bays = max(1,Int((w/3.2).rounded())), floors = max(1,Int((height/3.25).rounded()))
         let pitch = w/Double(bays), storey = height/Double(floors)
         let near = sparse ? 2:1
         let occupied = entry ? entrance(style,x:x,z:z,y:y,width:w,storey:storey,
-                                        depth:d,sparse:sparse):w
+                                        depth:d,sparse:sparse,entryRise:entryRise):w
         if !sparse && style.accent == .trim {
             let reach = min(d,0.29)
             box(x,z-reach/2,y+height-0.2,w,0.19,reach,style.trim,0,near)
@@ -76,7 +76,7 @@ extension SiteModel {
     /// Return the width occupied on the ground floor so independent window
     /// dressings never project through a porch or across its door.
     private mutating func entrance(_ style:FacadeStyle,x:Double,z:Double,y:Double,width w:Double,
-                                   storey h:Double,depth d:Double,sparse:Bool) -> Double {
+                                   storey h:Double,depth d:Double,sparse:Bool,entryRise:Double) -> Double {
         let trim = style.trim, stone = 0xe3d9c6, near = sparse ? 2:1
         let type: EntranceStyle = d>=0.65 ? style.entrance:.plain
         let domestic = type == .porch || ((w<=4.5 || (type == .plain && w<12))
@@ -86,6 +86,24 @@ extension SiteModel {
         let paint = style.darkTrim ? 0x2c4c4d:0x833925
         var head = min(h*0.80,domestic ? 2.36:2.72)
         var width = door, sill = 0.0, recess = 0.0
+        // Urban shells start below grade. Raise the door over a solid
+        // threshold without moving balcony bays or the roof. Porches and
+        // arcades already supply their own floor or piers.
+        if sparse && w>4.5 && d>=0.75 && entryRise>0 && entryRise<=0.9 &&
+            type != .porch && type != .portico && entryRise+2.03<=cover-0.28 {
+            sill = entryRise
+            head = max(head,sill+2.03)
+            width = min(w,door+(domestic ? 0.64:1.15))
+            let paving = style.darkTrim ? 0xb1a797:0xc6bcaa
+            // Keep the door swing flat. Ease the outer edge toward the
+            // street when the approved frontage has enough depth.
+            let run = d>=1.55 ? d-0.95:0
+            if run>0 {
+                let drop = min(0.06,run*0.06,sill/2)
+                box(x,z-d+run/2,y+drop/2,width,sill-drop,run,paving,52,near,rise:drop)
+            }
+            box(x,z-(d-run)/2,y,width,sill,d-run,paving,52,near)
+        }
         if domestic && w<=4.5 && type != .porch && d>=0.65 {
             // This landing bridges the reserved porch strip on homes with
             // a short walk and a garage or cross wing alongside the door.

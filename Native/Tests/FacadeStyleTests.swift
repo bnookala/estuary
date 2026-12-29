@@ -111,6 +111,72 @@ final class FacadeStyleTests: XCTestCase {
         }
     }
 
+    func testSurveyedEntryBridgesBuriedFoundationWithoutChangingUpperFloors() throws {
+        for entrance in EntranceStyle.allCases {
+            let style = FacadeStyle.make(use:.apartment,neighborhood:.residential,seed:10,
+                overrides:.init(material:.brick,balconies:.projecting,entrance:entrance))
+            func strip(_ d:Double,_ lift:Double,sparse:Bool = true) -> [SiteModel.Part] {
+                var site = SiteModel(width:18,depth:d*2,seed:10)
+                site.frontage(style,x:0,z:0,width:18,height:16.25,projection:d,
+                              sparse:sparse,entryRise:lift)
+                return site.parts
+            }
+            XCTAssertEqual(strip(2,0.53,sparse:false),strip(2,0,sparse:false))
+            XCTAssertEqual(strip(0.6,0.53),strip(0.6,0))
+            if entrance == .porch || entrance == .portico {
+                XCTAssertEqual(strip(2,0.53),strip(2,0))
+                continue
+            }
+            for d in [0.76,1.55,2.0] {
+                let parts = strip(d,0.53)
+                let door = try XCTUnwrap(parts.first { $0.mesh=="glazedPair" && $0.y<3 })
+                XCTAssertEqual(door.y,0.53)
+                XCTAssertGreaterThanOrEqual(door.height,2)
+                let stone = parts.filter { $0.kind==52 }
+                XCTAssertEqual(stone.count,d>=1.55 ? 2:1)
+                var edge = -d
+                for slab in stone {
+                    XCTAssertEqual(slab.position.y-slab.depth/2,edge,accuracy:1e-6)
+                    XCTAssertLessThanOrEqual(slab.rise,slab.depth*0.061)
+                    XCTAssertEqual(slab.y+slab.height+slab.rise/2,door.y,accuracy:1e-6)
+                    XCTAssertGreaterThan(slab.width,door.width)
+                    XCTAssertLessThanOrEqual(slab.width,18)
+                    edge = slab.position.y+slab.depth/2
+                }
+                XCTAssertEqual(edge,0,accuracy:1e-6)
+                XCTAssertEqual(parts.filter { $0.y>=3.25 },strip(d,0).filter { $0.y>=3.25 })
+            }
+        }
+    }
+
+    func testEntryWalkMeetsSlopingLandingWithoutCrossingObstacles() throws {
+        let style = FacadeStyle.make(use:.apartment,neighborhood:.residential,seed:10,
+            overrides:.init(material:.brick,entrance:.canopy))
+        var site = SiteModel(width:18,depth:4,seed:10)
+        site.frontage(style,x:0,z:0,width:18,height:16.25,projection:2,sparse:true,entryRise:0.53)
+        let slab = try XCTUnwrap(site.parts.first)
+        let front = Point(0,8)
+        func fit(_ length:Double?,offset:Double = 0,slope:Double = 0,
+                 blocked:(Point)->Bool = { _ in false },paved:(Point)->Bool = { _ in false }) -> EntryWalk? {
+            EntryWalk.fit(landing:slab,datum:1.67,front:front,axis:Point(1,0),offset:offset,span:18,
+                          distance:{ _ in length },ground:{ 2+($0.y-8)*slope },blocked:blocked,paved:paved)
+        }
+        let path = try XCTUnwrap(fit(8,slope:0.013,paved:{ $0.y<0.35 }))
+        XCTAssertEqual(path.center,Point(0,3))
+        XCTAssertEqual(path.depth,6)
+        XCTAssertEqual(path.width,2)
+        XCTAssertEqual(path.color,slab.color)
+        XCTAssertEqual(path.start+path.rise,1.67+slab.y+slab.height-slab.rise/2,accuracy:0.0001)
+        XCTAssertLessThanOrEqual(abs(path.rise),path.depth*0.07)
+        XCTAssertNil(fit(nil))
+        XCTAssertNil(fit(2.2))
+        XCTAssertNil(fit(13))
+        XCTAssertNil(fit(8,offset:8.5))
+        XCTAssertNil(fit(8,slope:0.08))
+        XCTAssertNil(fit(8,blocked:{ $0.x>0.9 && $0.y==3 }))
+        XCTAssertNil(fit(8,paved:{ $0.y==2 }))
+    }
+
     func testFireStationRetainsServiceBaysAndEquipment() {
         let original = SiteModel.fire(width:59,depth:36,seed:32)
         let site = Facility.fire.model(width:59,depth:36,seed:32,neighborhood:.oldTown)

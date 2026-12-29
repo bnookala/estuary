@@ -143,6 +143,10 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
         if((uint(-obj.tint.w)&side)!=0) kind=6;
     }
     o.facade=kind==6 ? 0u:facade;
+    // Only upward faces of marked blocks carry SteppedRoof's palette.
+    // Keep the positive hip-wall RGB and the two slope components intact.
+    if(slot==0 && v.normal.y>.9 && kind!=41 && obj.skew.y<0. && facadeCode(obj)!=0u)
+        o.facade=0x80000000u | uint(-obj.skew.y);
     // Carry signed water depth explicitly. Distant water and bank
     // fragments can otherwise round to the same depth-buffer value.
     if(kind==54) {
@@ -688,6 +692,22 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float a=fwidth(q);
         float joint=smoothstep(.41,.5,abs(fract(q)-.5));
         c*=1.+.07*grain+(clay ? -.13:.15)*joint*(1.-smoothstep(.08,.54,a));
+    } else if((v.facade&0x80000000u)!=0u) {
+        // The roof and its shoulders use the same covering. Only exposed
+        // ledges and terrace floors are paved. Services sit on the crown.
+        uint code=v.facade, surface=code&3u;
+        float3 finish=float3((code>>16)&255u,(code>>8)&255u,code&252u)/255.;
+        float2 q=v.local.xz, edge=.5*v.size.xz-abs(q);
+        float px=length(fwidth(q));
+        float rim=1.-smoothstep(.13,.36+px,min(edge.x,edge.y));
+        if(surface==0u) {
+            float join=abs(fract((q.x+.5*v.size.x)/1.4)-.5);
+            float seam=(1.-smoothstep(.012,.024+px,join))*(1.-smoothstep(.04,.43,px));
+            c=finish*(1.-.064*seam)+.063*grain;
+        } else {
+            c=hardscape(q,finish,px)+.052*grain;
+        }
+        c+=rim*(surface==1u ? .062:.10);
     } else if(v.facade!=0u) {
         bool front=!side && ((v.local.z>0.)==((v.facade&(1u<<13))!=0));
         float2 span=float2(side ? v.size.z:v.size.x,v.size.y);

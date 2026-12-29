@@ -8,8 +8,8 @@ enum ShoulderGarden {
         let side = rng.draw()<0.5 ? -1.0:1.0
         let stone = rng.draw()<0.5 ? 0xb8ad99:0x9c9b94
         let coping = rng.draw()<0.5 ? 0xd5c8ac:0x807972
-        let deck = 0.10
-        site.box(0,0,0,w-0.16,deck,d-0.16,stone,52,1)
+        let deck = 0.10, deckInset = 0.08
+        site.box(0,0,0,w-2*deckInset,deck,d-2*deckInset,stone,52,1)
         site.box(0,0.18-d/2,deck,w-0.16,0.97,0.2,coping,0,1)
         for sign in [-1.0,1.0] {
             site.box(sign*(w/2-0.18),0.1,deck,0.2,0.97,d-0.36,coping,0,1)
@@ -33,6 +33,21 @@ enum ShoulderGarden {
         let seat = min(2.5,run)
         site.part("bench",-side*(w/2-1),front+seat/2,deck,
                   seat,1,0.8,0x805a40,0,1,side * .pi/2)
+
+        // Match buildingWall's window pitch. Replace one complete bay, on
+        // the bench side for even counts, without slicing adjacent windows.
+        let bays = Double((Float(w)/3.2).rounded(.toNearestOrEven))
+        let bay = w/bays
+        let entry = bays.truncatingRemainder(dividingBy:2)==0 ? -side*bay/2:0
+        let wall = d/2, sill = wall-deckInset
+        let reveal = 0.025, jamb = deckInset-reveal
+        // Fill the gap between paving and wall flush with the deck. The
+        // surround and both glazed leaves sit entirely on this threshold.
+        site.box(entry,wall-deckInset/2,0,bay,deck,deckInset,stone,52,1)
+        site.box(entry,wall-reveal/2,deck,bay,2.8,reveal,coping,0,1)
+        site.part("glazedPair",entry,sill+jamb/2,deck,min(2.1,bay-0.72),
+                  2.5,jamb,0x38454b,0,1)
+        site.box(entry,wall-0.31,deck+2.8,min(bay,2.55),0.10,0.62,coping,0,1)
         return site
     }
 }

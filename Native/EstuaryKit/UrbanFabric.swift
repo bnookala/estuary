@@ -917,23 +917,42 @@ enum UrbanFabric {
                                         simd_dot(curb-wall.a,wall.inward)-abs(simd_dot(dx,wall.inward))<wall.margin-0.001
                                     }) {
                                     var strip = SiteModel(width:wide,depth:gap*2,seed:grant.id)
-                                    strip.frontage(style,x:0,z:0,width:wide,height:walls,projection:gap,sparse:true)
+                                    strip.frontage(style,x:0,z:0,width:wide,height:walls,projection:gap,sparse:true,
+                                                   entryRise:height(front)-low+0.43)
                                     strip.emit(to:&civic,center:front,yaw:angle,datum:low-0.23,minimumLevel:1)
+                                    if tile.procedural, !industry, let slab = strip.parts.first,
+                                       let path = EntryWalk.fit(landing:slab,datum:low-0.23,front:front,axis:axis,
+                                            offset:titleOffset,span:grant.span,distance:{ width in
+                                                frontage.gap(poly[side].incoming,from:front,inward:normal,width:width)
+                                            },ground:height,blocked:{ q in
+                                                reservedGround(q) || parcel.indices.contains { j in
+                                                    let wall = parcel[j]
+                                                    return j != side && simd_dot(q-wall.a,wall.inward)<wall.margin
+                                                }
+                                            },paved:paving.paved) {
+                                        civic.add("block",path.center,path.start-0.36,angle,path.width,0.36,
+                                                  path.depth,path.color,52,slab.level,rise:path.rise)
+                                    }
                                     relief = true
                                 }
                             }
                             let kind = industry ? 13:(!hip && material==41 ? 12:material)
+                            let finishPlan = transition.map { _ in
+                                SteppedRoof(street:block.style,parcel:grant.id,neighborhood:district)
+                            }
+                            let facade = style.encoded(door:!fittedShop,rails:!relief,hip:hip)
                             add(shell,foot,low-0.23,angle,wide,walls,deep,kind,hip ? paint:style.color.rgb,
-                                trim:style.encoded(door:!fittedShop,rails:!relief,hip:hip))
+                                trim:finishPlan?.trim(facade,.ledge) ?? facade)
                             var roofCenter = foot, roofWidth = wide, roofDepth = deep
-                            if let step = transition {
+                            if let step = transition, let finishPlan {
                                 let upper = foot+axis*step.side+normal*step.rear
                                 let trim = style.encoded(upper:true)
                                 if let stack = ApartmentStack.fit(step,height:h,seed:roofKey) {
                                     func emit(_ v:ApartmentStack.Volume) {
                                         let p = upper+axis*v.x+normal*v.z
                                         add(.block,p,high+v.bottom,angle,v.width,v.top-v.bottom,
-                                            v.depth,kind,style.color.rgb,trim:trim)
+                                            v.depth,kind,style.color.rgb,
+                                            trim:finishPlan.trim(trim,v.top<h && v.bottom==step.wall ? .terrace:.roof))
                                     }
                                     emit(stack.crown)
                                     for wing in stack.wings { emit(wing) }
@@ -946,7 +965,7 @@ enum UrbanFabric {
                                     }
                                 } else {
                                     add(.block,upper,high+step.wall,angle,step.width,h-step.wall,
-                                        step.depth,kind,style.color.rgb,trim:trim)
+                                        step.depth,kind,style.color.rgb,trim:finishPlan.trim(trim,.roof))
                                     roofCenter = upper
                                     roofWidth = step.width
                                 }
