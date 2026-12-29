@@ -139,9 +139,10 @@ extension Airfield {
             let bend = p+Crescent.direction(Double(i))*70
             let exit = Point(bend.x,junction)
             if abs(i)==8 {
-                // Meet the return lane beyond its one-way section. A long
-                // diagonal leaves room for a widebody turn at either end.
-                pavement([p,Point(i<0 ? -740:740,junction)],36)
+                // Arrive square to the return lane so a widebody can turn
+                // onto it in either wind direction.
+                let pivot = Point(i<0 ? -740:740,p.y-90)
+                pavement(arc(p,pivot,pivot-Point(0,90),8)+[Point(pivot.x,junction)],36)
             } else if i == 0 {
                 pavement([p,exit],36)
             } else {

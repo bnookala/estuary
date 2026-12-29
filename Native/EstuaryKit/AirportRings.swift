@@ -38,8 +38,8 @@ private struct BoardingRing {
     func wideBay(_ index:Int) -> Bool {
         switch profile {
         case .oval: return abs(index-gates/2)==4
-        case .garden: return index == (center.x<0 ? 9:14)
-        case .wheel: return center.x != 0 && index == (center.x<0 ? 7:9)
+        case .garden: return index == (center.x<0 ? 13:10)
+        case .wheel: return center.x != 0 && index == (center.x<0 ? 9:7)
         }
     }
 
@@ -229,8 +229,9 @@ extension Airfield {
                 part("barrel",Point(yard,236),5.25,96,4,29,roof)
             }
         }
-        // Short crossovers let a tug reach the next loop directly.
-        for (left,right) in zip(rings,rings.dropFirst()) {
+        // The close wheel courts leave too little room to straighten
+        // between turns. Use the north collector to change rings there.
+        for (left,right) in zip(rings,rings.dropFirst()) where left.profile != .wheel {
             let delta = right.center - left.center
             let a = atan2(delta.x,-delta.y)
             let p = left.lane(a), q = right.lane(a + .pi)

@@ -12,7 +12,7 @@ final class AirportTrafficTests: XCTestCase {
         func gate(_ x:Double,_ z:Double) throws -> Int {
             try XCTUnwrap(net.stands.firstIndex { $0.isContact && simd_distance($0.entry,Point(x,z))<1 })
         }
-        let requests=try [0:gate(50,136),1:gate(-50,260)]
+        let requests=try [0:gate(50,136),1:gate(-50,247)]
         for reverse in [false,true] {
             let bank=AirportTraffic(plan:plan,network:net,model:site.model,reverse:reverse,
                                     manifest:planes,assignments:requests)

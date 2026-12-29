@@ -315,25 +315,40 @@ extension EstuaryAirport.Flight {
             let r=inbound ? f.inbound:f.outbound
             let path=net.route(stand:f.stand,runway:r,reverse:flow,arriving:inbound)!
             let steps=net.instructions(along:path)
-            var line=net.routeNames(stand:f.stand,runway:r,reverse:flow,arriving:inbound).first ?? ""
+            let line=net.routeNames(stand:f.stand,runway:r,reverse:flow,arriving:inbound).first ?? ""
             let low=changes[inbound ? "taxiIn":"taxiOut"]!, high=changes[inbound ? "parked":"takeoff"]!
-            // A swept turn cuts inside the surveyed junction and may never
-            // cross the normal of the incoming edge. Switch names at the
-            // closest frame, in route order, preserving short connecting legs.
-            var first=low
-            for (j,step) in steps.enumerated() {
-                let last=high-(steps.count-j)
-                guard first<last else { break }
-                var nearest=first+1, best=Double.infinity
-                for k in (first+1)...last {
-                    let d=simd_distance_squared(f.frames[k].point,step.point)
-                    if d<best { best=d; nearest=k }
+            // A swept turn can pass closer to a junction on a later lap. Match
+            // all turns together, minimizing total squared distance in route
+            // order and reserving at least one frame for each named leg.
+            let slots=high-low-steps.count
+            var end=high
+            if slots>0 && !steps.isEmpty {
+                var costs=[Double](repeating:0,count:slots)
+                var choices=[[Int]]()
+                for (j,step) in steps.enumerated() {
+                    // Subtract each turn's earliest frame. Offsets can then
+                    // stay equal or increase, so costs[k] is the best score
+                    // for all preceding turns with offsets at most k.
+                    var best=Double.infinity, offset=0
+                    var row=[Int](repeating:0,count:slots)
+                    for k in 0..<slots {
+                        let point=f.frames[low+1+j+k].point
+                        let score=costs[k]+simd_distance_squared(point,step.point)
+                        if score<best { best=score; offset=k }
+                        costs[k]=best
+                        row[k]=offset
+                    }
+                    choices.append(row)
                 }
-                for k in first..<nearest { names[k]=line }
-                line=step.to
-                first=nearest
+                var offset=slots-1
+                for j in steps.indices.reversed() {
+                    offset=choices[j][offset]
+                    let start=low+1+j+offset
+                    for k in start..<end { names[k]=steps[j].to }
+                    end=start
+                }
             }
-            for k in first..<high { names[k]=line }
+            for k in low..<end { names[k]=line }
             return steps.map { .init(point:tr.world($0.point),from:$0.from,to:$0.to,direction:$0.direction.rawValue) }
         }
         inbound=guide(true)

@@ -41,7 +41,7 @@ extension Airfield {
             // Link the finger heads to the outside bypass at both ends.
             let spine = side*862
             line(Point(spine,outer-49),Point(spine,outer-95),1.65,yellow,0.35)
-            line(Point(spine,outer-95),Point(spine,-573),1.65,yellow,0.35,oneWay:true)
+            line(Point(spine,outer-95),Point(spine,-554),1.65,yellow,0.35,oneWay:true)
             for z in [-346.0, 34, 180] {
                 pavement([Point(spine,z),Point(side*970,z)])
             }
@@ -390,14 +390,14 @@ extension Airfield {
             }
         }
         for j in -6...6 {
-            gate(Point(Double(j)*65,-461.5),Point(0,-1),1.46,111.5)
+            gate(Point(Double(j)*65,-461.5),Point(0,-1),1.46,92.5)
         }
         // Pass the international gates westbound, with a return route
         // on the field collector. Keep the links to the fingers reversible.
-        line(Point(-862,-573),Point(-746,-573),1.65,yellow,0.35)
-        line(Point(746,-573),Point(-746,-573),1.65,yellow,0.35,oneWay:true)
-        line(Point(746,-573),Point(862,-573),1.65,yellow,0.35)
-        for x in [-746.0,-410,0,410,746] { pavement([Point(x,-650),Point(x,-573)]) }
+        line(Point(-862,-554),Point(-746,-554),1.65,yellow,0.35)
+        line(Point(746,-554),Point(-746,-554),1.65,yellow,0.35,oneWay:true)
+        line(Point(746,-554),Point(862,-554),1.65,yellow,0.35)
+        for x in [-746.0,-410,0,410,746] { pavement([Point(x,-650),Point(x,-554)]) }
     }
 
     private func boulevardBridge(side:Double,z:Double) {

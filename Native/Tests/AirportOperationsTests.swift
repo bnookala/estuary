@@ -34,6 +34,20 @@ final class AirportOperationsTests: XCTestCase {
         }
     }
 
+    func testServiceParkingCannotReplaceAPassengerGate() throws {
+        for family in AirportPlan.Family.allCases {
+            let airport = try XCTUnwrap(EstuaryAirport.example(seed:1847,family:String(describing:family)))
+            let closed = Set(airport.stands.filter(\.contact).map(\.id))
+            let remote = try XCTUnwrap(airport.stands.first { !$0.contact })
+            for type in ["a20n","b779","a388"] {
+                let plane = try XCTUnwrap(AirportAircraft.types[type])
+                XCTAssertFalse(remote.accepts(plane))
+                XCTAssertNil(airport.scheduled(aircraft:[type],gateRequests:[0:remote.id]))
+                XCTAssertNil(airport.scheduled(aircraft:[type],closedGates:closed))
+            }
+        }
+    }
+
     func testDispatchIsAtomicAndHonoursExclusions() throws {
         let a=try XCTUnwrap(EstuaryAirport.example(seed:1847,family:"satellites"))
         let heavy=a.stands.filter { $0.heavy && !$0.mainTerminal }.map(\.id)

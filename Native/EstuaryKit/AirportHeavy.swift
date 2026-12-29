@@ -40,7 +40,7 @@ extension Airfield {
     /// between a feeder and the runway portal. Both ends point due north,
     /// with the runway end tangent to the hold-short approach.
     func heavyThresholdLink(_ start: Point, _ strip: AirportPlan.Runway) {
-        let end = Point(strip.end-80,strip.z+127)
+        let end = Point(start.x < 0 ? strip.start+80 : strip.end-80,strip.z+127)
         let offset = end.x-start.x, run = start.y-end.y
         let radius = (run*run+offset*offset)/(4*offset)
         let angle = 2*atan2(offset,run)

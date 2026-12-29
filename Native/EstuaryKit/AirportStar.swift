@@ -299,7 +299,7 @@ extension Airfield {
                 gate(door,arm.axis,1.32,radius+extra+12,heavy:extra>0)
                 let curve = (0...24).map { i -> Point in
                     let a = Double(i)*Double.pi/24
-                    return tip+arm.axis*((radius+extra)*sin(a))-arm.lateral*(radius*cos(a))
+                    return tip+(arm.axis*sin(a)-arm.lateral*cos(a))*radius
                 }
                 let sign = index < 0 ? -1.0:1
                 let bend = Point(sign*970,tip.y)

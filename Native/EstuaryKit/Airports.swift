@@ -35,7 +35,9 @@ struct AirportPlan {
         self.crossing = self.family.largeSite ? crossing : nil
         self.reclamation = reclamation
         shoreline = reclamation.map { AirportShoreline(project:$0,layout:crossing ?? $0.layout) }
-        halfSize = self.family.largeSite ? Point(2700,2100) : Point(2350,1190)
+        // Keep the runway setback when the third parallel moves north
+        // to make room for a second lane between satellite halls.
+        halfSize = self.family.largeSite ? Point(2700,2100) : Point(2350,self.family == .satellites ? 1276:1190)
         axis = Point(cos(yaw), sin(yaw))
         normal = Point(-axis.y, axis.x)
     }
@@ -355,7 +357,13 @@ final class Airfield {
                 let x = strips.count == 1 && j == 0 ? u : i * 1225
                 pavement(arc(Point(x-i*79,z),Point(x,z),Point(x,z+67)), feeder)
                 if j > 0 { pavement(arc(Point(x-i*79,z),Point(x,z),Point(x,z-67)), feeder) }
-                if i > 0 && j < strips.count && (1..<124).contains(strips[j].end-80-x) {
+                let regional = plan.family == .regional
+                // Keep the direct bend when there is room. An unnecessary
+                // S-curve diverts traffic from the opposite concourse
+                // before it is aligned with the runway hold.
+                let limit = regional && i > 0 ? 145.0 : plan.family == .piers ? 110 : 124
+                if j < strips.count && (regional || i > 0) &&
+                    (1..<limit).contains(i < 0 ? x-(strips[j].start+80) : strips[j].end-80-x) {
                     // Staggered short runways can leave less than a full
                     // turn between the feeder and the threshold fillet.
                     heavyThresholdLink(Point(x,z+104),strips[j])
@@ -858,7 +866,8 @@ final class Airfield {
         for s in [-1.0, 1] {
             let u = s * 12
             line(Point(u, 633), Point(u, 1145), 18, asphalt, 0.24)
-            line(Point(u, 1143), Point(s * 6, 1189), 17, asphalt, 0.24)
+            let roadEnd = plan.family.largeSite ? 1189 : plan.halfSize.y - 1
+            line(Point(u, 1143), Point(s * 6, roadEnd), 17, asphalt, 0.24)
             for lane in [-3.0, 3] {
                 for j in 0..<37 {
                     let z = 640 + Double(j) * 13
