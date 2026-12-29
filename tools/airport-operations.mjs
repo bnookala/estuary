@@ -10,11 +10,22 @@ const photos = {}
 let paths = 0
 for (const {id, stands, ends, traffic, lanes} of airports) {
   const names = new Set(lanes.map(segment => segment[2]))
+  const forbidden = new Set(lanes.filter(segment => segment[3]).map(([a, b]) => `${b}|${a}`))
   assert(traffic.length && traffic.every(f => stands[f.stand].gate && f.points.length > 0))
   for (const stand of stands) {
     assert.equal(stand.routes.length, ends.length)
-    for (const route of stand.routes) {
+    assert.equal(stand.arrivals.length, ends.length)
+    for (const [i, inbound] of stand.arrivals.entries()) {
+      // An arrival uses the exit at the reciprocal departure threshold.
+      assert.deepEqual(inbound.path[0], stand.routes[i ^ 1].path.at(-1))
+      assert.deepEqual(inbound.path.at(-1), stand.routes[i].path[0])
+    }
+    for (const route of [...stand.routes, ...stand.arrivals]) {
       assert(route.path.length > 1 && route.names.length && route.names.every(name => names.has(name)))
+      for (let i = 1; i < route.path.length; i++) {
+        const segment = `${route.path[i - 1]}|${route.path[i]}`
+        assert(!forbidden.has(segment), `${id} wrong-way segment ${segment}`)
+      }
       paths++
     }
   }
@@ -34,4 +45,4 @@ const encode = value => JSON.stringify(value).replaceAll('<', '\\u003c')
 const html = template.replace('/*DATA*/[]', () => encode(airports)).replace('/*IMAGES*/{}', () => encode(photos))
 new Script(html.split('<script>')[1].split('</script>')[0])
 writeFileSync(file, html)
-console.log(airports.length, 'fields,', paths, 'two-way routes,', Object.keys(photos).length, 'renders')
+console.log(airports.length, 'fields,', paths, 'arrival and departure routes,', Object.keys(photos).length, 'renders')

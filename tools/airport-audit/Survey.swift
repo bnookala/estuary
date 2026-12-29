@@ -102,6 +102,16 @@ struct AirportAuditRow: Encodable {
             Strip(start:r.point(r.start),end:r.point(r.end),width:r.width,
                   names:[false,true].map { plan.designator(r,reverse:$0) },primary:!r.isCrosswind)
         }
+        // Both directions must be reachable on legal edges. One-way
+        // circuits can give the same gate two different paths to one end.
+        var exits = [Point:Set<Point>]()
+        for lane in net.lanes {
+            exits[lane.a,default:[]].insert(lane.b)
+            if !lane.oneWay { exits[lane.b,default:[]].insert(lane.a) }
+        }
+        func legal(_ path:[Point]) -> Bool {
+            zip(path,path.dropFirst()).allSatisfy { exits[$0]?.contains($1) == true }
+        }
         var ok = 0, failed = 0, unsigned = 0
         for r in strips.indices {
             for reversed in [false,true] {
@@ -111,11 +121,13 @@ struct AirportAuditRow: Encodable {
                     guard let out = net.route(stand:s,runway:r,reverse:reversed,arriving:false),
                           let back = net.route(stand:s,runway:r,reverse:!reversed,arriving:true),
                           out.first == net.stands[s].entry, let last = out.last,
-                          simd_distance(last,threshold)<0.01, out.elementsEqual(back.reversed()) else {
+                          simd_distance(last,threshold)<0.01, back.first == last, back.last == out.first,
+                          legal(out), legal(back) else {
                         failed += 1
                         continue
                     }
-                    if net.routeNames(stand:s,runway:r,reverse:reversed,arriving:false).isEmpty { unsigned += 1 }
+                    if net.routeNames(stand:s,runway:r,reverse:reversed,arriving:false).isEmpty ||
+                       net.routeNames(stand:s,runway:r,reverse:!reversed,arriving:true).isEmpty { unsigned += 1 }
                     if sample { steps[s].append(out[1]) }
                     ok += 1
                 }

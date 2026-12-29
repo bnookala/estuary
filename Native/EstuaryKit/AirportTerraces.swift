@@ -236,7 +236,11 @@ extension Airfield {
             line(Point(side*455,z),Point(side*944,z),0.4,0x737778,0.22,1)
         }
         let lane = side*696
-        line(Point(lane,-574),Point(lane,601),1.6,yellow,0.36)
+        // Arrivals can pass outside the row and turn in beyond the gate.
+        // Released aircraft always taxi north along the stand side.
+        line(Point(lane,601),Point(lane,525),1.6,yellow,0.36)
+        line(Point(lane,525),Point(lane,-574),1.6,yellow,0.36,oneWay:true)
+        pavement([Point(side*970,207),Point(side*970,525),Point(lane,525)])
         for z in [-390.0,-128,155] {
             pavement([Point(lane,z),Point(side*970,z)])
         }

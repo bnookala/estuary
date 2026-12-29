@@ -17,6 +17,8 @@ public final class EstuaryAirport: Sendable {
         public let name:String
         public let width:Double
         public let a,b:SIMD2<Double>
+        /// Only a → b is permitted when true. Otherwise both directions are open.
+        public let oneWay:Bool
     }
     public struct Runway: Sendable {
         public let names:[String]
@@ -134,7 +136,7 @@ public final class EstuaryAirport: Sendable {
         let flow=bank.reverse
         let laneIDs=Dictionary(uniqueKeysWithValues:field.lanes.enumerated().map { ([$0.element.a,$0.element.b],$0.offset) })
         lanes=net.lanes.enumerated().map { i,s in
-            Taxiway(id:laneIDs[[s.a,s.b]] ?? i,name:s.name,width:s.width,a:tr.world(s.a),b:tr.world(s.b))
+            Taxiway(id:laneIDs[[s.a,s.b]] ?? i,name:s.name,width:s.width,a:tr.world(s.a),b:tr.world(s.b),oneWay:s.oneWay)
         }
         runways=strips.enumerated().map { i,s in
             Runway(names:[false,true].map { p.designator(s,reverse:$0) },a:tr.world(s.point(s.start)),

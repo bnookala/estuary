@@ -17,7 +17,14 @@ extension Airfield {
             let z = -366.0 + Double(j)*44
             line(Point(1160,z),Point(2259,z),0.34,0x737979,0.23,1)
         }
-        pavement([Point(1170,-485),Point(2280,-485)],36)
+        // Enter the widebody gate row at the first hangar and leave via
+        // the western feeder. Pushbacks face the same way as arrivals.
+        let entry=Point(1610,-485)
+        pavement([entry,Point(1170,-485)],36,oneWay:true)
+        pavement([entry,Point(2280,-485)],36)
+        pavement([Point(1610,-650),entry],36)
+        pavement(arc(Point(1532,-650),Point(1610,-650),Point(1610,-572)),36)
+        pavement(arc(Point(1610,-563),entry,Point(1532,-485)),36,oneWay:true)
         pavement([Point(2070,-650),Point(2070,-485)],36)
         pavement(arc(Point(1992,-650),Point(2070,-650),Point(2070,-572)),36)
         for side in [-1.0,1] {

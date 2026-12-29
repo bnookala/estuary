@@ -32,7 +32,8 @@ extension AirportPlan {
             case .offset:
                 // The outer strip clears both west thresholds. Only the inner
                 // strip crosses the long pair, leaving room for a taxi route.
-                return [primary(-1900,-1310,4180,"L"), primary(-1850,-913,3430,"R"),
+                // Allow 110 m between the two opposite taxi streams.
+                return [primary(-1900,-1310,4180,"L"), primary(-1850,-933,3430,"R"),
                         transverse(-2320,-1670,2700,"L"), transverse(-1460,-1720,3240,"R")]
             }
         }
@@ -87,7 +88,19 @@ extension Airfield {
     func crossingTaxiways(_ strips:[AirportPlan.Runway]) {
         // The runway-side taxiways feed a full-width collector. The two
         // eastern branches continue onto the maintenance and freight aprons.
-        pavement([Point(-1170,-650),Point(2070,-650)])
+        let west=Point(AirportShoreline.taxiways[0],-650)
+        let east=Point(AirportShoreline.taxiways[2],-650)
+        pavement([Point(-1170,-650),west])
+        pavement([west,east],oneWay:true)
+        pavement([east,Point(1160,-650)])
+        // The heavy apron has a separate return lane behind its gates.
+        pavement([Point(1160,-650),Point(1610,-650)],36)
+        pavement([Point(1610,-650),Point(2070,-650)])
+        // Switch between the opposing collectors without crossing a strip
+        // or having to taxi all the way to the next runway feeder.
+        for x in [-410.0,410] {
+            pavement([Point(x,-650),Point(x,strips[1].taxi)])
+        }
         for x in [-970.0,970] {
             pavement([Point(x,-650),Point(x,207)])
             for side in [-1.0,1] {

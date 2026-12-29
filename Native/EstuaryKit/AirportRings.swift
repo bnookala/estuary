@@ -254,6 +254,9 @@ extension Airfield {
 
     private func ringTaxilanes(_ ring: BoardingRing) {
         let segments = ring.profile.bays * 2
+        let step = ring.profile == .oval ? 14:ring.profile == .garden ? 5:3
+        let west = ring.profile == .wheel && ring.center.x<0 ? 0:step
+        let east = ring.profile == .wheel && ring.center.x>0 ? 0:step
         for i in 0..<segments {
             let a = (2*Double(i)/Double(segments)-1) * ring.arc
             let b = (2*Double(i+1)/Double(segments)-1) * ring.arc
@@ -262,7 +265,13 @@ extension Airfield {
             // Keep the taxilane colour distinct from the concrete and
             // leave a continuous low service route under the jet bridges.
             line(p-u*1.6,q+u*1.6,32,0x838887,0.225)
-            line(p,q,1.55,yellow,0.4)
+            // The gates between successive exits face the same flow.
+            // The parallel apron collector carries aircraft the other way.
+            if (-west..<east).contains(i-ring.profile.bays) {
+                line(q,p,1.55,yellow,0.4,oneWay:true)
+            } else {
+                line(p,q,1.55,yellow,0.4)
+            }
             let edge = p + ring.normal(a)*14
             line(edge,edge+(q-p)*0.58,0.82,0xe0bd6b,0.32,1)
             if i.isMultiple(of:2) {
@@ -289,6 +298,12 @@ extension Airfield {
             }
         }
         join(0,Point(ring.center.x,-650))
+        // Break up the long arc between the crown and the side exits.
+        // Join at surveyed vertices, inside the landscaped apron islands.
+        for index in [-west,east] where index != 0 {
+            let p = ring.lane(Double(index)*ring.arc/Double(ring.profile.bays))
+            pavement([p,Point(p.x,-650)])
+        }
         for s in [-1.0,1] where ring.center.x * s > 0 || ring.profile == .oval {
             join(s * .pi / 2,Point(s*970,ring.center.y))
         }

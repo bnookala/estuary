@@ -287,8 +287,12 @@ extension Airfield {
             if index == 0 {
                 gate(door,arm.axis,1.03,650+door.y)
                 for side in [-1.0,1] {
-                    starLane(arc(arm.point(arm.length-16,side*radius),
-                                 Point(side*radius,-650),Point(side*58,-650)))
+                    // A straight throat also serves the side whose fillet
+                    // would meet the collector against its direction.
+                    let a = arm.point(arm.length-16,side*radius)
+                    let b = Point(side*radius,-650)
+                    starLane([a,b])
+                    starLane(arc(a,b,Point(side*58,-650)))
                 }
             } else {
                 gate(door,arm.axis,1.32,radius+12)
@@ -303,6 +307,9 @@ extension Airfield {
                 if abs(index)==1 {
                     starLane([tip-Point(0,radius),Point(tip.x,-650)])
                     starLane([outlet,bend])
+                    // A second path beside the tip avoids the gate loop.
+                    let x = sign<0 ? -810.0:820
+                    pavement([Point(x,-650),Point(x,tip.y)])
                 } else {
                     // The outer loop reaches beyond the last freight
                     // junction. Swing north into the end of the trunk.

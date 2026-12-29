@@ -578,11 +578,11 @@ extension Airfield {
         model.translate(from:serviceStart,by:Point(0,extra))
     }
 
-    private func branchLane(_ path: [Point]) {
+    private func branchLane(_ path: [Point],oneWay:Bool = false) {
         for (a,b) in zip(path,path.dropFirst()) {
             let u = simd_normalize(b-a)
             line(a-u,b+u,30,0x868984,0.225)
-            line(a,b,1.57,yellow,0.39)
+            line(a,b,1.57,yellow,0.39,oneWay:oneWay)
         }
     }
 
@@ -603,7 +603,9 @@ extension Airfield {
         let extra = plan.family.branchExtension
         let south = (delta ? 183.0:112)+extra
         let cross = (delta ? reach.y:-46)+extra
-        branchLane([q(x,(delta ? 250:262)+extra),bottom,reach,q(970,reach.y)])
+        branchLane([q(x,(delta ? 250:262)+extra),q(x,cross)])
+        branchLane([q(x,cross),bottom],oneWay:true)
+        branchLane([bottom,reach,q(970,reach.y)])
         taxiRoute([q(x,cross),q(970,cross)])
         branchLane([q(970,207),q(970,south)])
         if delta {
@@ -612,13 +614,15 @@ extension Airfield {
             branchLane([q(417,261+extra),q(914,261+extra),q(914,south),q(970,south)])
         }
 
-        // A bypass 92 m outboard of the pushback lane lets traffic pass a
-        // reversing wide-body. Its northern end meets the diagonal taxilane.
-        let bypass = x+92
+        // Allow the full ground separation between incoming aircraft on
+        // the outside and pushbacks facing north on the stand side.
+        let bypass = x+108
         let join = bottom+arm.axis*((bypass-x)*side/arm.axis.x)
         let middle = (reach.y+cross)/2
         let feed = side < 0 ? 810.0:820
-        taxiRoute([join,q(bypass,cross)])
+        taxiRoute([join,q(bypass,cross)],oneWay:true)
+        let transfer = (middle+cross)/2
+        taxiRoute([q(x,transfer),q(bypass,transfer)])
         taxiRoute([q(x,middle),q(970,middle)])
         // Continue the two through routes from the runway collector. Fan
         // out around the end stands before reaching the satellite and wings.
@@ -686,12 +690,12 @@ extension Airfield {
 
     // Through routes have dark asphalt, concrete shoulders and yellow
     // centrelines above the apron joints. Short chords avoid square corners.
-    private func taxiRoute(_ path: [Point]) {
+    private func taxiRoute(_ path: [Point],oneWay:Bool = false) {
         for (a,b) in zip(path,path.dropFirst()) {
             let u = simd_normalize(b-a)
             line(a-u*1.5,b+u*1.5,41,0x858985,0.235)
             line(a-u*1.5,b+u*1.5,27,0x696e6d,0.255)
-            line(a-u*0.2,b+u*0.2,1.57,yellow,0.40)
+            line(a-u*0.2,b+u*0.2,1.57,yellow,0.40,oneWay:oneWay)
         }
     }
 

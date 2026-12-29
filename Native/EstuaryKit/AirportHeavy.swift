@@ -90,11 +90,18 @@ extension Airfield {
             // Continue the eastern runway feeder directly to the heavy
             // ramp. With a cut of 78 m the tightest quadratic radius is 55 m.
             pavement([Point(1160,-650),Point(1160,-485)],36)
-            pavement(arc(Point(1160,-563),Point(1160,-485),Point(1238,-485)),36)
+            pavement(arc(Point(1238,-485),Point(1160,-485),Point(1160,-563)),36,oneWay:true)
             for side in [-1.0,1] {
                 pavement(arc(Point(1160+side*78,-650),Point(1160,-650),Point(1160,-572)),36)
             }
         } else {
+            // Keep the terminal and cargo routes connected while either
+            // heavy stand occupies the eastern spine during pushback.
+            let junction = plan.runways.count == 1 ? -251:plan.runways.last!.taxi
+            // The regional link clears the whole hardstand row. On the
+            // other aprons it fits between the two remote nose stops.
+            let bypass = plan.family == .regional ? 680.0:1075
+            pavement([Point(bypass,junction),Point(bypass,207)],36)
             // Connect the service apron via the perimeter, behind the
             // satellite. The mast row starts beyond this access road.
             line(rear,Point(2298,rear.y),12,asphalt,0.26)

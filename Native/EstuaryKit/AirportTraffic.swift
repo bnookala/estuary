@@ -143,12 +143,30 @@ struct AirportTraffic {
 
     /// Slots protect the full runway (including a taxi crossing) as well as
     /// separation on the apron. Only intersecting time intervals compete.
-    private struct Reservations {
+    struct Reservations {
         struct Slot {
+            enum Movement { case other, taxi, clearingStand }
             let point: Point
-            let height: Double
+            let height, yaw: Double
             let mask: Int
+            let movement: Movement
+
+            /// On a shared stub, keep the tug from releasing a jet facing
+            /// oncoming traffic. Both noses must point along the same lane,
+            /// within half the width of a 36 m widebody taxiway.
+            func meetsPushback(_ other:Slot) -> Bool {
+                guard movement == .clearingStand || other.movement == .clearingStand,
+                      movement != .other, other.movement != .other else { return false }
+                let d=other.point-point, across=Point(-d.y,d.x)
+                let u=Point(cos(yaw),sin(yaw)), v=Point(cos(other.yaw),sin(other.yaw))
+                return simd_dot(d,u)>0 && simd_dot(d,v)<0 &&
+                    abs(simd_dot(across,u))<=18 && abs(simd_dot(across,v))<=18
+            }
         }
+        static let groundGap=96.0
+        // A jet at 10.5 m/s can cover 189 m during the 18 s tug detach.
+        // Round that distance plus the usual separation up to 300 m.
+        static let pushbackLookahead=300.0
         let strips: [AirportPlan.Runway]
         var slots = [[Slot]]()
 
@@ -156,6 +174,7 @@ struct AirportTraffic {
             let firstRoll = frames.firstIndex { $0.phase == .landing } ?? 0
             let missed=frames.firstIndex { $0.missed }
             let lift = frames.firstIndex { $0.phase == .climb } ?? frames.count
+            var release:Point?
             return frames.enumerated().map { i,f in
                 var mask = 0
                 if f.height<6 {
@@ -172,7 +191,20 @@ struct AirportTraffic {
                         mask |= 1 << runway
                     }
                 }
-                return Slot(point:f.point,height:f.height,mask:mask)
+                // Protect the exit through the stationary detach and
+                // until the aircraft has taxied 96 m clear of the tug.
+                let movement:Slot.Movement
+                switch f.phase {
+                case .pushback:
+                    release=f.point
+                    movement = .clearingStand
+                case .taxiOut:
+                    if let p=release, simd_distance_squared(p,f.point)>=Self.groundGap*Self.groundGap { release=nil }
+                    movement = release == nil ? .taxi:.clearingStand
+                case .taxiIn,.queue,.holdShort: movement = .taxi
+                default: movement = .other
+                }
+                return Slot(point:f.point,height:f.height,yaw:f.yaw,mask:mask,movement:movement)
             }
         }
         func free(_ frames:[Frame],from:Int) -> Bool { free(protected(frames),from:from) }
@@ -182,8 +214,11 @@ struct AirportTraffic {
                 let p = path[i]
                 for q in slots[from+i] {
                     if p.mask & q.mask != 0 { return false }
-                    let gap = max(p.height,q.height)>5 ? 240.0:96
-                    if abs(p.height-q.height)<100 && simd_distance_squared(p.point,q.point)<gap*gap { return false }
+                    guard abs(p.height-q.height)<100 else { continue }
+                    let gap = max(p.height,q.height)>5 ? 240.0:Self.groundGap
+                    let distance=simd_distance_squared(p.point,q.point)
+                    if distance<gap*gap { return false }
+                    if distance<Self.pushbackLookahead*Self.pushbackLookahead && p.meetsPushback(q) { return false }
                 }
             }
             return true

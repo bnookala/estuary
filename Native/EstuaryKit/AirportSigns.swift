@@ -83,6 +83,18 @@ extension Airfield {
         for sign in network.signs {
             sign.draw(in:self)
         }
+        // Mark the permitted direction between junctions. Leave the
+        // centreline lights visible and the short turn fillets clear.
+        for lane in network.lanes where lane.oneWay && lane.length>54 {
+            let u=(lane.b-lane.a)/lane.length, right=Point(-u.y,u.x)
+            let count=Int(ceil(lane.length/180))
+            for i in 0..<count {
+                let tip=lane.a+u*((Double(i)+0.5)*lane.length/Double(count)+5)
+                for sign in [-1.0,1] {
+                    line(tip-u*10+right*(sign*5),tip,1.1,yellow,0.44,1)
+                }
+            }
+        }
     }
 }
 
@@ -331,13 +343,12 @@ struct AirportSign {
             }
         }
 
-        // A graph edge can be entered in either direction. Numbered runs
-        // may also turn in both directions at a fork, so keep every exit.
+        // Only advertise turns that can be entered from this approach.
         func directions(_ u:Point,at end:Point,on name:String) -> [Panel] {
             var left = [String](), right = [String]()
             for i in junctions[end] ?? [] {
                 let lane = lanes[i]
-                guard lane.name != name else { continue }
+                guard lane.name != name, lane.permitsEntry(at:end) else { continue }
                 let v = simd_normalize((lane.a==end ? lane.b:lane.a)-end)
                 guard simd_dot(u,v) >= -0.5001 else { continue }
                 switch AirportNetwork.TaxiInstruction.direction(u,v) {
@@ -354,7 +365,7 @@ struct AirportSign {
         // optional repeaters along straight stretches of the same taxiway.
         let preferred = [68.0,52,83,36,99,114,28,21,13,7,119]
         for lane in lanes {
-            for end in [lane.a,lane.b] {
+            for end in [lane.a,lane.b] where lane.permitsExit(at:end) {
                 let u = (end == lane.b ? lane.b-lane.a:lane.a-lane.b)/lane.length
                 let panels = directions(u,at:end,on:lane.name)
                 guard panels.count>1 else { continue }

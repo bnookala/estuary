@@ -231,7 +231,12 @@ extension Airfield {
             let turn = arc(Point(x,535),Point(x,601),Point(side*828,601))
             coreLane([Point(x,-650)] + turn + [Point(side*296,601)])
         }
-        coreLane([Point(-894,-589),Point(894,-589)])
+        // The straight midfield row can circulate westbound. Oblique
+        // piers need both approach angles at their tangent junctions.
+        line(Point(894,-589),Point(-894,-589),1.54,yellow,0.35,oneWay:plan.family == .midfieldCore)
+        for x in [-410.0,0,410] {
+            pavement([Point(x,-589),Point(x,-650)])
+        }
         for p in c.piers { boardingPier(p) }
         coreJunctions(c)
         for (i,h) in c.halls.enumerated() {

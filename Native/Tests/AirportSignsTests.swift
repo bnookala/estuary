@@ -157,10 +157,10 @@ final class AirportSignsTests: XCTestCase {
             }
         }
         for lane in network.lanes {
-            for end in [lane.a,lane.b] {
+            for end in [lane.a,lane.b] where lane.permitsExit(at:end) {
                 let u = simd_normalize(end==lane.b ? lane.b-lane.a:lane.a-lane.b)
                 let right = Point(-u.y,u.x)
-                for next in incident[end] ?? [] where next.name != lane.name {
+                for next in incident[end] ?? [] where next.name != lane.name && next.permitsEntry(at:end) {
                     let v = simd_normalize((next.a==end ? next.b:next.a)-end)
                     let side = simd_dot(v,right)
                     guard abs(side)>0.42 && simd_dot(u,v) >= -0.5001 else { continue }
