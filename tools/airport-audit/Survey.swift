@@ -221,6 +221,15 @@ struct AirportAuditRow: Encodable {
         // Play the same bank on the host clock. The fixtures have origin zero
         // and yaw zero, so flipping north returns local plan coordinates.
         let airport=EstuaryAirport(plan:plan,origin:.zero,site:net)!
+        // Check the actual runway direction. Some entries cannot bring
+        // an unfolding 777-9 square to its stop bar from either main gate.
+        for (i,jet) in airport.flights.enumerated() where jet.aircraft=="b779" && jet.stand.isSatellite {
+            for gate in airport.stands where gate.mainTerminal && gate.heavy {
+                let forced=airport.scheduled(aircraft:airport.flights.map(\.aircraft),
+                                             reverse:ops.reverse,gateRequests:[i:gate.id])
+                precondition(forced==nil,"Unused terminal gate "+gate.id)
+            }
+        }
         turns = airport.flights.map { turn in
             let flight=turn.motion
             let player=AirportReplay(airport:airport,id:turn.id)!

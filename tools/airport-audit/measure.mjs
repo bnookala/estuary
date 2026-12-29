@@ -88,10 +88,11 @@ for(const s of survey) {
     check(s.active===(s.family==='regional'?3:s.layout==='compact'?4:6),key,'schedule')
     for(const f of s.turns) {
         const p=stats.profiles.find(p=>p.id===f.aircraft),gate=s.stands[f.stand]
-        if(p.id==='b779') check(gate.mainTerminal,key,'777-9 sample terminal')
+        if(p.id==='b779') check(gate.gate!=null,key,'777-9 contact gate')
         check(gate.heavy===(p.span>40) && gate.scale*40.6>=p.clearanceSpan+8,key,p.id,'bay')
     }
 }
+check(fields.every(f=>fields.some(s=>s.family===f.family && s.turns.some(t=>t.aircraft==='b779' && s.stands[t.stand].mainTerminal))), 'terminal service in each airport family')
 check(stats.mainTerminal777+stats.satellite777===stats.foldedTurns,'777-9 passenger concourse coverage')
 const summary={engine:read('engine-revision').trim(),host:read('host-revision').trim(),...stats,
     large,compact,offshore:coverage.filter(s=>s.island).length,contacts:apron.length,heavy:heavy.length,

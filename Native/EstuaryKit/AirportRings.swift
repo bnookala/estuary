@@ -61,8 +61,13 @@ private struct BoardingRing {
             // Keep both painted limits outside the neighbouring narrow bays.
             var target = (Double(i)+0.5)*pitch
             if profile == .oval {
-                if wideBay(i-1) { target+=7 }
-                if wideBay(i+1) { target-=7 }
+                // Taper the extra space over three bays to preserve the
+                // minimum pitch between the remaining narrowbody gates.
+                for d in 1...3 {
+                    let offset=7*Double(4-d)/3
+                    if wideBay(i-d) { target+=offset }
+                    if wideBay(i+d) { target-=offset }
+                }
             }
             while lengths[k+1] < target { k += 1 }
             let fraction = (target-lengths[k])/(lengths[k+1]-lengths[k])

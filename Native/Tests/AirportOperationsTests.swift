@@ -49,7 +49,14 @@ final class AirportOperationsTests: XCTestCase {
 
     func testSuperjumboNeedsWideBayAndCompleteRoute() throws {
         let compact=try XCTUnwrap(EstuaryAirport.example(seed:1847,family:"regional"))
-        let gate=try XCTUnwrap(compact.stands.first { $0.heavy })
+        // The original compact 81.2 m satellite remains usable. A
+        // main gate with the same width may have a different hold approach.
+        let gate=try XCTUnwrap(compact.stands.first { $0.heavy && !$0.mainTerminal })
+        let terminal=try XCTUnwrap(compact.scheduled(aircraft:["b779"]))
+        let assigned=terminal.flights[0].gate
+        XCTAssertTrue(compact.stands.contains { $0.mainTerminal && $0.id==assigned })
+        XCTAssertNotNil(compact.scheduled(aircraft:["b779"],gateRequests:[0:assigned]))
+        XCTAssertNil(compact.scheduled(aircraft:["a388"],gateRequests:[0:assigned]))
         XCTAssertEqual(gate.width,81.2)
         XCTAssertNotNil(compact.scheduled(aircraft:["b779"],gateRequests:[0:gate.id]))
         XCTAssertNil(compact.scheduled(aircraft:["a388"]))
