@@ -56,6 +56,13 @@ final class AirportNetworkTests: XCTestCase {
         XCTAssertTrue(names.allSatisfy {
             !$0.isEmpty && $0.count <= 3 && !$0.contains(where:{ "IOX".contains($0) })
         })
+        var exits = [Point:Set<Point>]()
+        for lane in net.lanes {
+            exits[lane.a,default:[]].insert(lane.b)
+            if !lane.oneWay { exits[lane.b,default:[]].insert(lane.a) }
+        }
+        let directed = net.lanes.contains { $0.oneWay }
+        var asymmetric = false
         for (r,strip) in plan.runways.enumerated() {
             for reverse in [false,true] {
                 let goal = strip.point(reverse ? strip.end-80:strip.start+80)
@@ -64,22 +71,35 @@ final class AirportNetworkTests: XCTestCase {
                     let inbound = try XCTUnwrap(net.route(stand:i,runway:r,reverse:!reverse,arriving:true),label)
                     XCTAssertLessThan(simd_distance(outbound.last!,goal),0.01,label)
                     XCTAssertEqual(outbound.first, net.stands[i].entry)
-                    XCTAssertTrue(outbound.elementsEqual(inbound.reversed()),label)
-                    XCTAssertLessThanOrEqual(outbound.count,net.lanes.count+1)
-                    for j in 1..<(outbound.count-1) {
-                        let u = simd_normalize(outbound[j]-outbound[j-1])
-                        let v = simd_normalize(outbound[j+1]-outbound[j])
-                        XCTAssertGreaterThanOrEqual(simd_dot(u,v),-0.5001,"Hairpin at \(outbound[j]) on \(label)")
+                    XCTAssertLessThan(simd_distance(inbound.first!,goal),0.01,label)
+                    XCTAssertEqual(inbound.last,net.stands[i].entry)
+                    if !outbound.elementsEqual(inbound.reversed()) { asymmetric = true }
+                    for points in [outbound,inbound] {
+                        XCTAssertLessThanOrEqual(points.count,net.lanes.count+1)
+                        for (a,b) in zip(points,points.dropFirst()) {
+                            guard exits[a]?.contains(b) == true else {
+                                return XCTFail("Illegal traversal \(a) → \(b) on \(label)")
+                            }
+                        }
+                        for j in 1..<(points.count-1) {
+                            let u = simd_normalize(points[j]-points[j-1])
+                            let v = simd_normalize(points[j+1]-points[j])
+                            XCTAssertGreaterThanOrEqual(simd_dot(u,v),-0.5001,"Hairpin at \(points[j]) on \(label)")
+                        }
                     }
                 }
                 let route = net.routeNames(stand:0,runway:r,reverse:reverse,arriving:false)
                 let back = net.routeNames(stand:0,runway:r,reverse:!reverse,arriving:true)
-                XCTAssertFalse(route.isEmpty)
-                XCTAssertTrue(route.allSatisfy(names.contains))
-                XCTAssertTrue(route.elementsEqual(back.reversed()))
-                XCTAssertTrue(zip(route,route.dropFirst()).allSatisfy(!=))
+                if !directed { XCTAssertTrue(route.elementsEqual(back.reversed())) }
+                for steps in [route,back] {
+                    XCTAssertFalse(steps.isEmpty)
+                    XCTAssertTrue(steps.allSatisfy(names.contains))
+                    XCTAssertTrue(zip(steps,steps.dropFirst()).allSatisfy(!=))
+                }
             }
         }
+        XCTAssertEqual(asymmetric,directed,label)
+        if plan.family.largeSite { XCTAssertTrue(directed,label) }
     }
 
     // Every possible path uses these segments. Include the full envelope

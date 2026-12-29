@@ -15,7 +15,11 @@ struct AirportNetwork {
     struct Lane {
         let a,b: Point
         let name: String
+        let oneWay: Bool
         var width=25.0
+
+        func permitsEntry(at point:Point) -> Bool { !oneWay || point == a }
+        func permitsExit(at point:Point) -> Bool { !oneWay || point == b }
     }
 
     var pavement:AirportPavement?
@@ -24,7 +28,7 @@ struct AirportNetwork {
     var obstacles=[SiteModel.Part]()
     let stands: [Stand]
     let lanes: [Lane]
-    private let routes: [Routes]
+    private let routes: [(departure:Routes, arrival:Routes)]
     private let links: [[Point]]
 
     init(plan: AirportPlan, model: SiteModel) {
@@ -48,7 +52,7 @@ struct AirportNetwork {
                 // The maintenance hangar has a stop bar 39 m before the door.
                 positions.append(Stand(nose:b-p.axis*39,entry:a,isContact:false))
             } else if simd_length(h) > 0.05 {
-                sections.append(Section(a,b))
+                sections.append(Section(a,b,oneWay:p.oneWay))
             }
         }
         // Uncut centrelines survive the removal of paint at crossings.
@@ -75,7 +79,7 @@ struct AirportNetwork {
             }) { segment.width=36 }
             return segment
         }
-        routes = portals.map { graph.paths(to:$0,stops:stops,stands:positions) }
+        routes = graph.routes(portals:portals,stops:stops,stands:positions)
         links = connectors
     }
 
@@ -115,13 +119,13 @@ struct AirportNetwork {
         var segments=[Lane]()
         for s in available {
             let a=graph.node(s.a),b=graph.node(s.b)
-            graph.connect(a,b)
+            graph.connect(a,b,oneWay:s.oneWay)
             if graph.edges.count>segments.count { segments.append(s) }
         }
         lanes=segments
         let stops=network.stands.map { graph.node($0.entry) }
         let ends=plan.runways.flatMap { [$0.point($0.start+80),$0.point($0.end-80)] }.map { graph.node($0) }
-        routes=ends.map { graph.paths(to:$0,stops:stops,stands:network.stands) }
+        routes=graph.routes(portals:ends,stops:stops,stands:network.stands)
     }
 
     func addLinks(to field: Airfield) {
@@ -133,7 +137,8 @@ struct AirportNetwork {
     private func path(_ stand:Int,_ runway:Int,_ reverse:Bool,_ arriving:Bool,
                       visit:(Int)->Void) -> Bool {
         guard stands.indices.contains(stand), runway >= 0, runway < routes.count/2 else { return false }
-        let tree = routes[2*runway+(arriving != reverse ? 1:0)]
+        let end = routes[2*runway+(arriving != reverse ? 1:0)]
+        let tree = arriving ? end.arrival:end.departure
         var edge = tree.first[stand]
         guard edge >= 0 else { return false }
         while edge >= 0 {
@@ -143,7 +148,8 @@ struct AirportNetwork {
         return true
     }
 
-    /// A landing uses the opposite end and traverses the route in reverse.
+    /// Both trees are stored stand first. Read the arrival tree from the
+    /// rollout end of the runway towards the stand.
     func route(stand:Int, runway:Int, reverse:Bool, arriving:Bool) -> [Point]? {
         guard stands.indices.contains(stand) else { return nil }
         var result = [stands[stand].entry]
@@ -239,9 +245,11 @@ private extension AirportNetwork {
     struct Section {
         let a,b,low,high,u: Point
         let length: Double
-        init(_ a:Point,_ b:Point) {
+        let oneWay: Bool
+        init(_ a:Point,_ b:Point,oneWay:Bool = false) {
             self.a = a
             self.b = b
+            self.oneWay = oneWay
             low = simd_min(a,b)
             high = simd_max(a,b)
             length = simd_distance(a,b)
@@ -260,6 +268,7 @@ private extension AirportNetwork {
             let a,b: Int
             let length: Double
             let unit: Point
+            let oneWay: Bool
             func other(_ i:Int) -> Int { i == a ? b:a }
         }
         var points = [Point]()
@@ -284,11 +293,17 @@ private extension AirportNetwork {
             return n
         }
 
-        mutating func connect(_ a:Int,_ b:Int) {
-            guard a != b, !incident[a].contains(where:{ edges[$0].other(a) == b }) else { return }
-            let n = edges.count
+        mutating func connect(_ a:Int,_ b:Int,oneWay:Bool) {
+            guard a != b else { return }
             let d = points[b]-points[a], length = simd_length(d)
-            edges.append(Edge(a:a,b:b,length:length,unit:d/length))
+            let edge = Edge(a:a,b:b,length:length,unit:d/length,oneWay:oneWay)
+            if let existing = incident[a].first(where:{ edges[$0].other(a) == b }) {
+                // An overlapping apron marking cannot reopen the reverse lane.
+                if oneWay { edges[existing] = edge }
+                return
+            }
+            let n = edges.count
+            edges.append(edge)
             incident[a].append(n)
             incident[b].append(n)
         }
@@ -330,14 +345,23 @@ private extension AirportNetwork {
                     if simd_distance_squared(s.closest(p),p) < 4 { splits[i].append(stop) }
                 }
                 let sorted = splits[i].sorted { simd_dot(points[$0],s.u)<simd_dot(points[$1],s.u) }
-                for (a,b) in zip(sorted,sorted.dropFirst()) { connect(a,b) }
+                for (a,b) in zip(sorted,sorted.dropFirst()) { connect(a,b,oneWay:s.oneWay) }
+            }
+        }
+
+        func routes(portals:[Int],stops:[Int],stands:[Stand]) -> [(departure:Routes,arrival:Routes)] {
+            let directed = edges.contains { $0.oneWay }
+            return portals.map { end in
+                let out = paths(to:end,stops:stops,stands:stands,arriving:false)
+                let back = directed ? paths(to:end,stops:stops,stands:stands,arriving:true):out
+                return (out,back)
             }
         }
 
         /// Work backwards from the threshold, keeping independent costs
         /// for both directions of each segment. A position-only search can
         /// enter a fillet on one tangent and double back on the other.
-        func paths(to end:Int,stops:[Int],stands:[Stand]) -> Routes {
+        func paths(to end:Int,stops:[Int],stands:[Stand],arriving:Bool) -> Routes {
             let count = edges.count*2
             var next = [Int](repeating:-1,count:count)
             var cost = [Double](repeating:.infinity,count:count)
@@ -346,6 +370,8 @@ private extension AirportNetwork {
             func relax(_ node:Int, via:Int, direction:Point, distance:Double) {
                 for i in incident[node] where via < 0 || i != via/2 {
                     let e = edges[i], forward = e.b == node
+                    // Arrivals traverse this stand-to-threshold tree backwards.
+                    if e.oneWay && forward == arriving { continue }
                     let edge = 2*i+(forward ? 0:1)
                     let straight = distance+e.length
                     guard straight < cost[edge] else { continue }
@@ -450,7 +476,7 @@ private extension AirportNetwork {
             }
             return edges.indices.map { i in
                 let e = edges[i]
-                return Lane(a:points[e.a],b:points[e.b],name:names[root(i)])
+                return Lane(a:points[e.a],b:points[e.b],name:names[root(i)],oneWay:e.oneWay)
             }
         }
     }

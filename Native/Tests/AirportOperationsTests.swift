@@ -3,6 +3,37 @@ import simd
 @testable import EstuaryKit
 
 final class AirportOperationsTests: XCTestCase {
+    func testHeavyGateKeepsItsDirectionWhenTheNearEntranceCloses() throws {
+        let plan=AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.rotunda)
+        let net=Airfield(plan).assemble().network
+        let field=try XCTUnwrap(EstuaryAirport(plan:plan,origin:.zero,site:net))
+        let gate=try XCTUnwrap(field.stands.first(where:{ $0.heavy }))
+        // Close the new junction opposite the first hangar. The original
+        // entrance at the far end of maintenance must still reach the gate.
+        let near=try XCTUnwrap(net.lanes.first {
+            abs($0.a.x-1610)<1 && abs($0.b.x-1610)<1 &&
+            min($0.a.y,$0.b.y) < -567 && max($0.a.y,$0.b.y) > -567
+        })
+        let row=field.lanes.filter { $0.oneWay && abs($0.a.y-485)<1 && abs($0.b.y-485)<1 }
+        XCTAssertTrue(row.contains { $0.a == gate.entry })
+        XCTAssertTrue(row.contains { $0.b == gate.entry })
+        for closed in [false,true] {
+            let bank=try XCTUnwrap(field.scheduled(aircraft:["b779"],reverse:false,
+                closedTaxiways:closed ? [near.name]:[],gateRequests:[0:gate.id]))
+            let flight=try XCTUnwrap(bank.flights.first)
+            XCTAssertEqual(flight.gate,gate.id)
+            let frames=flight.motion.frames
+            let inbound=frames.filter { $0.phase == .taxiIn && $0.point.y > -625 }
+            let east=try XCTUnwrap(inbound.map { $0.point.x }.max())
+            XCTAssertEqual(east,closed ? 2070:1610,accuracy:2)
+            let release=try XCTUnwrap(frames.first { $0.phase == .taxiOut })
+            XCTAssertLessThan(release.forward.x,-0.99)
+            XCTAssertTrue(inbound.contains { $0.forward.x < -0.99 && abs($0.point.y+485)<1 })
+            XCTAssertFalse(closed && bank.lanes.contains { $0.name == near.name })
+            XCTAssertTrue(bank.lanes.contains { $0.a == gate.entry && $0.oneWay && $0.b.x < $0.a.x })
+        }
+    }
+
     func testDispatchIsAtomicAndHonoursExclusions() throws {
         let a=try XCTUnwrap(EstuaryAirport.example(seed:1847,family:"satellites"))
         let heavy=a.stands.filter { $0.heavy && !$0.mainTerminal }.map(\.id)

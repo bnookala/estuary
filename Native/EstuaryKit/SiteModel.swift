@@ -18,6 +18,8 @@ struct SiteModel {
         var platform: Int?
         // The host animates these assets, including bridge arms and apron carts.
         var apronActor = false
+        // On a directed taxi centreline the paint axis is the travel direction.
+        var oneWay = false
 
         var axis: Point { Point(cos(yaw),sin(yaw)) }
         var extent: Point {
@@ -49,9 +51,10 @@ struct SiteModel {
     }
 
     mutating func part(_ mesh:String,_ x:Double,_ z:Double,_ y:Double,_ w:Double,_ h:Double,_ d:Double,
-                       _ color:Int,_ kind:Int = 0,_ level:Int = 0,_ yaw:Double = 0, rise:Double = 0) {
+                       _ color:Int,_ kind:Int = 0,_ level:Int = 0,_ yaw:Double = 0, rise:Double = 0,
+                       oneWay:Bool = false) {
         parts.append(Part(mesh:mesh,position:Point(x,z),y:y,width:w,height:h,depth:d,
-                          color:color,kind:kind,level:level,yaw:yaw,rise:rise))
+                          color:color,kind:kind,level:level,yaw:yaw,rise:rise,oneWay:oneWay))
     }
 
     mutating func box(_ x:Double,_ z:Double,_ y:Double,_ w:Double,_ h:Double,_ d:Double,

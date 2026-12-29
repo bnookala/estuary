@@ -53,6 +53,8 @@ if let field = EstuaryAirport.nearest(seed: 1847, east: 0, north: 0),
 
 Use the same absolute seconds for every participant. Returning to a timestamp restores each actor and its reservations. The player supplies pause, seek and resume. Keep bridge endpoints in east, height, north order. Ground height comes from `pavementHeight(at:)` including the bridge, independently of the terrain below it. The stand and lane IDs are local to this generated site.
 
+Draw an arrow from `a` to `b` wherever `EstuaryAirport.Taxiway.oneWay` is true. Direction belongs to the individual segment. A named taxiway may have reversible ends. Use the flight’s `inbound` and `outbound` instructions in their given order, since each can use different connectors even for the same gate and runway end.
+
 To change a bank, request a replacement with the desired aircraft in order. Omit a cancelled flight. Use zero-based flight indices in `gateRequests`, `serviceDelays`, `holdDelays` and `missedApproaches`. A missed approach adds an approach, climbing circuit and rejoin before the landing. Specify all current exclusions in `closedGates`, `closedRunways` and `closedTaxiways`. Closing either end closes the strip and excludes crossing links. Dispatch reruns the graph search over the remaining links. A request succeeds as a whole or returns nil. Keep the old bank on failure.
 
 The implementation plans a finite traffic bank before playback. Each aircraft needs its own compatible gate in that bank. A fifth widebody or a third A380 requires a later bank. Replanning creates a new timeline. There is no live handoff to a human pilot or controller during a turn. Crosswind strips remain available as surveyed geometry while the active traffic uses the primary direction.

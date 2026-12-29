@@ -76,7 +76,7 @@ final class AirportBranchTests: XCTestCase {
                     XCTAssertEqual(nose.x*sign,width/2+16,accuracy:0.01)
                 }
                 // A separate lane lets traffic pass behind a pushback.
-                let bypass = delta ? 250.0:258
+                let bypass = delta ? 266.0:274
                 XCTAssertTrue(paint.contains {
                     $0.depth == 1.57 && abs($0.axis.y)>0.999 && $0.width>400 &&
                         abs($0.position.x-sign*bypass)<0.01

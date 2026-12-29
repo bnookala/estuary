@@ -3,6 +3,61 @@ import simd
 @testable import EstuaryKit
 
 final class AirportTrafficTests: XCTestCase {
+    func testArrivalCanPassAPushbackInTheSamePierCourt() throws {
+        let plan=AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.piers)
+        let site=Airfield(plan).assemble(), net=site.network
+        let planes=try ["a20n","a21n"].map { try XCTUnwrap(AirportAircraft.types[$0]) }
+        // Opposite sides of the centre court. The tug releases northbound
+        // while the arriving aircraft passes it on the southbound lane.
+        func gate(_ x:Double,_ z:Double) throws -> Int {
+            try XCTUnwrap(net.stands.firstIndex { $0.isContact && simd_distance($0.entry,Point(x,z))<1 })
+        }
+        let requests=try [0:gate(50,136),1:gate(-50,260)]
+        for reverse in [false,true] {
+            let bank=AirportTraffic(plan:plan,network:net,model:site.model,reverse:reverse,
+                                    manifest:planes,assignments:requests)
+            let a=try XCTUnwrap(bank.flights.first { $0.stand == requests[0] })
+            let b=try XCTUnwrap(bank.flights.first { $0.stand == requests[1] })
+            var closest=Double.infinity
+            for (index,p) in a.frames.enumerated() where p.phase == .pushback && p.forward.y < -0.99 {
+                let tick=a.start+index-b.start
+                guard b.frames.indices.contains(tick) else { continue }
+                let q=b.frames[tick]
+                if q.phase == .taxiIn && q.forward.y>0.99 {
+                    closest=min(closest,simd_distance(p.point,q.point))
+                }
+            }
+            XCTAssertEqual(closest,100,accuracy:0.1)
+        }
+    }
+
+    func testPushbackReservesItsExitAgainstOncomingTaxiOnly() {
+        func jet(_ x:Double,_ y:Double,_ yaw:Double,_ phase:AirportTraffic.Phase) -> AirportTraffic.Frame {
+            .init(point:Point(x,y),height:0.5,yaw:yaw,phase:phase)
+        }
+        let exit=[jet(0,0,0,.pushback),jet(0,0,0,.taxiOut),jet(2,0,0,.taxiOut)]
+        let inbound=jet(220,0,.pi,.taxiIn)
+        var board=AirportTraffic.Reservations(strips:[])
+        board.reserve(board.protected(exit),at:0)
+        // The same approaching jet must be held during detach and at the
+        // first forward samples, even beyond the ordinary 96 m buffer.
+        for tick in 0...2 { XCTAssertFalse(board.free([inbound],from:tick)) }
+        XCTAssertFalse(board.free([jet(220,0,.pi,.taxiOut)],from:0))
+        XCTAssertFalse(board.free([jet(220,0,.pi,.pushback)],from:0))
+        XCTAssertTrue(board.free([jet(-150,0,0,.taxiOut)],from:0)) // following
+        XCTAssertTrue(board.free([jet(-150,0,.pi,.taxiIn)],from:0)) // receding
+        XCTAssertTrue(board.free([jet(150,105,.pi,.taxiIn)],from:0)) // parallel lane
+        XCTAssertTrue(board.free([jet(150,0,.pi/2,.taxiIn)],from:0)) // crossing
+        XCTAssertTrue(board.free([jet(350,0,.pi,.taxiIn)],from:0)) // distant
+        XCTAssertTrue(board.free([jet(150,0,.pi,.parked)],from:0))
+        XCTAssertFalse(board.free([jet(-95,0,0,.taxiOut)],from:0))
+
+        // Booking the arrival first delays the whole push, including the tug.
+        var arrivalFirst=AirportTraffic.Reservations(strips:[])
+        arrivalFirst.reserve(arrivalFirst.protected([inbound]),at:0)
+        XCTAssertGreaterThan(arrivalFirst.firstSlot(arrivalFirst.protected(exit),from:0),0)
+    }
+
     func testCompleteTurns() throws {
         for family in AirportPlan.Family.allCases {
             let plan = AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:family)

@@ -118,7 +118,7 @@ extension AirportPlan {
 }
 
 extension Airfield {
-    func crescentWing() {
+    func crescentWing(junction:Double) {
         let size = Crescent.size
         part("crescentWing",Crescent.center,0.21,size.x,size.y,size.z,0xd9dcd7)
         let end = layout.primaryStands/2
@@ -128,9 +128,19 @@ extension Airfield {
         }
         let lane = (-(end+1)...(end+1)).map { Crescent.pivot+Crescent.bearing($0)*(Crescent.radius+Crescent.reach($0)) }
         for (a,b) in zip(lane,lane.dropFirst()) { line(a,b,1.5,yellow,0.39) }
-        // Continue the center spur to the existing parallel. Stopping at
-        // the apron cross lane would require two turns only 49 m apart.
-        pavement([Point(0,-251),lane[end+1]],36)
+        // Leave the arc on its normal so aircraft can turn in from
+        // either side. Each exit crosses the apron lane and continues
+        // to the independent parallel on the runway side.
+        for i in [-13,-8,0,8,13] {
+            let p = lane[end+1+i]
+            let bend = p+Crescent.direction(Double(i))*70
+            let exit = Point(bend.x,junction)
+            if i == 0 {
+                pavement([p,exit])
+            } else {
+                pavement(arc(p,bend,bend-Point(0,70),6)+[exit])
+            }
+        }
         for side in [-1.0,1] {
             let p = lane.last!
             line(Point(side*p.x,p.y),Point(side*922,207),1.5,yellow,0.39)

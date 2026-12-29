@@ -26,17 +26,23 @@ struct AirportPass {
             func point(_ p:Point)->[Int] { [Int((p.x*10).rounded()),Int((p.y*10).rounded())] }
             var stands = [[String:Any]]()
             for (i,s) in net.stands.enumerated() {
-                var routes = [[String:Any]]()
-                for j in strips.indices {
-                    for reversed in [false,true] {
-                        guard let path = net.route(stand:i,runway:j,reverse:reversed,arriving:false) else {
-                            throw WorldError.invalidScene
+                // Index both lists by the selected runway heading. An
+                // arrival leaves at the far end and may use a different lane.
+                func routes(arriving:Bool) throws -> [[String:Any]] {
+                    var result = [[String:Any]]()
+                    for j in strips.indices {
+                        for reversed in [false,true] {
+                            guard let path = net.route(stand:i,runway:j,reverse:reversed,arriving:arriving) else {
+                                throw WorldError.invalidScene
+                            }
+                            let names = net.routeNames(stand:i,runway:j,reverse:reversed,arriving:arriving)
+                            result.append(["path":path.map(point),"names":names])
                         }
-                        let names = net.routeNames(stand:i,runway:j,reverse:reversed,arriving:false)
-                        routes.append(["path":path.map(point),"names":names])
                     }
+                    return result
                 }
-                stands.append(["p":point(s.nose),"gate":s.isContact,"heavy":s.isHeavy,"routes":routes])
+                stands.append(["p":point(s.nose),"gate":s.isContact,"heavy":s.isHeavy,
+                               "routes":try routes(arriving:false),"arrivals":try routes(arriving:true)])
             }
             let ends = strips.flatMap { r in [plan.designator(r,reverse:false),plan.designator(r,reverse:true)] }
             var flights = [[String:Any]]()
@@ -58,7 +64,7 @@ struct AirportPass {
             fields.append(["name":name,"id":id,"height":height,"width":plan.halfSize.x*2,
                            "ends":ends,"stands":stands,"traffic":flights,"period":traffic.period,
                            "time":traffic.epoch,"reverse":traffic.reverse,"seed":Int(seed),
-                           "lanes":net.lanes.map { l in [point(l.a),point(l.b),l.name] as [Any] }])
+                           "lanes":net.lanes.map { l in [point(l.a),point(l.b),l.name,l.oneWay] as [Any] }])
             print(id,stands.count,"stands",flights.count,"turns",traffic.period/2,"seconds")
             if site == .airportHub || site == .airportDelta || site == .airportStar {
                 let plot = try ReferencePlot(design,base:false,renderer:renderer)
