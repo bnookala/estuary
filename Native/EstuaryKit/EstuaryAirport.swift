@@ -10,6 +10,8 @@ public final class EstuaryAirport: Sendable {
         public let id:String
         public let nose, entry:SIMD2<Double>
         public let heavy, contact:Bool
+        /// A contact bay on the passenger concourses, outside the dedicated heavy satellite.
+        public let mainTerminal:Bool
         public let width:Double
         /// Gate envelope only. A scheduled turn also requires two usable routes.
         public func accepts(_ plane:AirportAircraft) -> Bool {
@@ -112,9 +114,26 @@ public final class EstuaryAirport: Sendable {
         let field=site ?? Airfield(p).assemble().network
         let net=closedStrips.isEmpty && closedLanes.isEmpty ? field:
             AirportNetwork(open:field,plan:p,excluding:closedLanes,strips:closedStrips)
-        let bank=AirportTraffic(plan:p,network:net,model:SiteModel(width:0,depth:0,seed:p.seed),reverse:reverse,
-                                manifest:types,closedStands:closedStands,closedStrips:closedStrips,
-                                delays:delays,holds:requestedHolds,missed:missed,assignments:assignments)
+        func dispatch(_ requests:[Int:Int]) -> AirportTraffic {
+            AirportTraffic(plan:p,network:net,model:SiteModel(width:0,depth:0,seed:p.seed),reverse:reverse,
+                           manifest:types,closedStands:closedStands,closedStrips:closedStrips,
+                           delays:delays,holds:requestedHolds,missed:missed,assignments:requests)
+        }
+        var bank=dispatch(assignments)
+        // If another widebody took the only reachable concourse bay, try
+        // reserving it for the 777-9. Only replace a complete, legal bank
+        // with another complete bank. Never displace an explicit request.
+        if let types, bank.flights.count==types.count,
+           let slot=types.firstIndex(where:{ $0.id=="b779" }), assignments[slot]==nil,
+           net.stands[bank.flights[slot].stand].isSatellite {
+            for (i,earlier) in bank.flights.prefix(slot).enumerated()
+                where assignments[i]==nil && earlier.plane.heavy && !net.stands[earlier.stand].isSatellite {
+                var reserved=assignments
+                reserved[slot]=earlier.stand
+                let alternative=dispatch(reserved)
+                if alternative.flights.count==types.count { bank=alternative; break }
+            }
+        }
         guard !bank.flights.isEmpty,bank.flights.count==(types?.count ?? (p.family == .regional ? 3:p.family.largeSite ? 6:4))
         else { return nil }
         plan=p
@@ -132,9 +151,10 @@ public final class EstuaryAirport: Sendable {
         var count=0
         let gates=net.stands.enumerated().map { i,s -> Stand in
             if s.isContact { count+=1 }
-            let label=s.isContact ? (s.isHeavy ? "H":"G")+String(count):"R"+String(i+1)
+            let label=s.isContact ? (s.isSatellite ? "H":"G")+String(count):"R"+String(i+1)
             return Stand(id:label,nose:tr.world(s.nose),entry:tr.world(s.entry),heavy:s.isHeavy,contact:s.isContact,
-                         width:s.isContact ? p.bayWidth(heavy:s.isHeavy):0)
+                         mainTerminal:s.isContact && !s.isSatellite,
+                         width:s.isContact ? p.bayWidth(heavy:s.isHeavy,satellite:s.isSatellite):0)
         }
         stands=gates
         let flow=bank.reverse
@@ -225,7 +245,7 @@ public final class EstuaryAirport: Sendable {
             let populated=metro.atlas?.towns(around:origin,basins:water).isEmpty != true
             if let field=CruiseColumn.airport(plan:metro,tileCenter:origin,worldSeed:seed,
                        seed:CruiseColumn.advance(&state),procedural:true,hasTowns:populated,basins:water),
-               aircraft.map({ $0.fits(heavy:$0.heavy,width:field.bayWidth(heavy:$0.heavy)) }) ?? true,
+               aircraft.map({ $0.fits(heavy:$0.heavy,width:field.bayWidth(heavy:$0.heavy,satellite:true)) }) ?? true,
                let airport=EstuaryAirport(plan:field,origin:origin) { return airport }
         }
         return nil

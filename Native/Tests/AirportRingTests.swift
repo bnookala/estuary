@@ -52,13 +52,15 @@ final class AirportRingTests: XCTestCase {
             XCTAssertEqual(plan.layout.contactStands,gates + 2)
             let lines = parts.filter { $0.mesh == "surface" && $0.color == 0xffc548 }
             let lanes = lines.filter { $0.depth == 1.55 }
-            let stands = lines.filter { $0.depth == 1.3 && abs($0.width-110.1) < 0.001 }
+            let stands = lines.filter { ($0.depth == 1.3 || $0.depth == 1.32) && $0.y == 0.31 }
             XCTAssertEqual(stands.count,gates)
             var positions = [Point]()
             for stand in stands {
-                let nose = stand.position-stand.axis*55
-                let wall = nose-stand.axis*16
-                let lane = stand.position+stand.axis*55
+                let reach=(stand.width-0.1)/2
+                let nose = stand.position-stand.axis*reach
+                let wall = nose-stand.axis*(stand.depth==1.32 ? 20:16)
+                let lane = stand.position+stand.axis*reach
+                XCTAssertGreaterThanOrEqual(simd_distance(wall,lane),stand.depth==1.32 ? 145:125.99)
                 let ring = try XCTUnwrap(rings.first {
                     let radial = (wall-$0.position)/Point($0.width/2,$0.depth/2)
                     return abs(simd_length(radial)-1)<0.001

@@ -25,7 +25,8 @@ struct Acceptance: Encodable {
         let turns,variants,failures:Int
     }
     var fields=[Field](), failures=[String](), tows=[Tow]()
-    var additionalBanks=0,additionalFlights=0
+    var additionalBanks=0,additionalFlights=0,additionalTerminal777=0
+    var mainTerminalTurns=0, mainTerminal777=0, satellite777=0
     var superTurns=0, superRejected=0, foldedTurns=0, gearChecks=0, bodySteering=0
     var turns=0, ticks=0, pairs=0, intervals=0, crossings=0, queued=0, held=0, rejects=0
     var closest=Double.infinity, steering=0.0, shortestHold=Double.infinity
@@ -52,15 +53,17 @@ struct Acceptance: Encodable {
         // Retain all five original banks. Add the superjumbo separately so
         // the odd heavy count cannot drop an existing type or trade away coverage.
         let heavy=AirportAircraft.fleet.filter { $0.heavy && $0.id != "a388" }.map(\.id)
-        let wideGates=base.stands.filter(\.heavy)
+        let heavyGates=base.stands.filter(\.heavy)
+        let wideGates=heavyGates.filter { !$0.mainTerminal }
         for (stand,mark) in zip(base.stands,row.stands) where stand.contact {
-            if stand.heavy != mark.heavy || abs(stand.width-(mark.scale ?? 0)*40.6)>0.001 {
+            if stand.mainTerminal != mark.mainTerminal || stand.heavy != mark.heavy || abs(stand.width-(mark.scale ?? 0)*40.6)>0.001 {
                 failures.append(label+" marked width "+stand.id)
             }
         }
         let small=AirportAircraft.fleet.filter { !$0.heavy }.map(\.id)
-        if base.stands.filter(\.heavy).count != 2 || base.scheduled(aircraft:Array(heavy.prefix(3))) != nil ||
-            base.scheduled(aircraft:["b779"],closedGates:Set(base.stands.filter(\.heavy).map(\.id))) != nil {
+        if heavyGates.filter(\.mainTerminal).count != 2 ||
+            base.scheduled(aircraft:Array(repeating:"b779",count:heavyGates.count+1)) != nil ||
+            base.scheduled(aircraft:["b779"],closedGates:Set(heavyGates.map(\.id))) != nil {
             failures.append(label+" invalid assignment")
         } else { rejects+=2 }
         var banks=(0..<(heavy.count/2)).map { i in
@@ -69,7 +72,7 @@ struct Acceptance: Encodable {
         guard wideGates.count==2, let superjet=AirportAircraft.types["a388"] else {
             failures.append(label+" missing heavy gates or A380");return
         }
-        if base.stands.contains(where:{ $0.accepts(superjet) != ($0.contact && $0.heavy && plan.family.largeSite) }) {
+        if base.stands.contains(where:{ $0.accepts(superjet) != ($0.contact && $0.heavy && !$0.mainTerminal && plan.family.largeSite) }) {
             failures.append(label+" A380 gate eligibility")
         }
         if plan.family.largeSite {
@@ -92,6 +95,18 @@ struct Acceptance: Encodable {
                   airport.flights.map(\.aircraft)==ids,
                   request.allSatisfy({ airport.flights[$0.key].gate==$0.value }), Set(airport.flights.map(\.gate)).count==ids.count else {
                 failures.append(label+" wave \(wave) west \(west)"); continue
+            }
+            // A satellite is legitimate only when neither main gate can
+            // dispatch this exact bank in the selected runway direction.
+            if let slot=ids.firstIndex(of:"b779"), airport.flights[slot].stand.isSatellite {
+                satellite777+=1
+                for gate in heavyGates where gate.mainTerminal {
+                    var forced=request
+                    forced[slot]=gate.id
+                    if base.scheduled(aircraft:ids,reverse:west,gateRequests:forced) != nil {
+                        failures.append(label+" unused terminal gate "+gate.id)
+                    }
+                }
             }
             for flight in airport.flights {
                 seen.insert(flight.aircraft)
@@ -116,6 +131,10 @@ struct Acceptance: Encodable {
         turns+=1
         guard let stand=airport.stands.first(where:{$0.id==f.gate}), stand.accepts(p), stand.width>=p.clearanceSpan+8 else {
             failures.append(label+" insufficient wing clearance");return
+        }
+        if stand.mainTerminal {
+            mainTerminalTurns+=1
+            if p.id=="b779" { mainTerminal777+=1 }
         }
         if p.id=="a388" { superTurns+=1 }
         func replay(_ i:Int)->EstuaryAirport.Pose { player.sample(at:Double(i)/2) }
@@ -282,6 +301,9 @@ struct Acceptance: Encodable {
                         continue
                     }
                     additionalFlights+=a.flights.count
+                    if let jet=a.flights.first(where:{ $0.aircraft=="b779" }), !jet.stand.isSatellite {
+                        additionalTerminal777+=1
+                    }
                 }
             }
         }

@@ -291,7 +291,7 @@ extension Airfield {
                                  Point(side*radius,-650),Point(side*58,-650)))
                 }
             } else {
-                gate(door,arm.axis,1.32,radius+12)
+                gate(door,arm.axis,1.32,radius+12,heavy:abs(index)==2)
                 let curve = (0...24).map { i -> Point in
                     let a = Double(i)*Double.pi/24
                     return tip+(arm.axis*sin(a)-arm.lateral*cos(a))*radius

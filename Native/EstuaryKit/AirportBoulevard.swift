@@ -313,7 +313,9 @@ extension Airfield {
                 let wall = end+radial*50
                 gate(wall,radial,1.25,(883-abs(wall.x))/abs(radial.x))
             } else {
-                gate(Point(side*(cap+48),z+face*31),Point(side,0),1.25,883-cap-48)
+                let wide=number==3 || number==7
+                gate(Point(side*(cap+48),z+face*(wide ? 33:31)),Point(side,0),1.25,883-cap-48,
+                     heavy:wide && face<0)
             }
         }
     }

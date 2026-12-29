@@ -9,7 +9,7 @@ struct AirportAuditRow: Encodable {
         let bridge: Point?
         let scale: Double?
         let gate: Int?
-        let heavy:Bool
+        let heavy,mainTerminal:Bool
     }
     struct Strip: Encodable {
         let start,end: Point
@@ -21,6 +21,11 @@ struct AirportAuditRow: Encodable {
         let center, forward: Point
         let panels: [String]
     }
+    struct Actor: Encodable {
+        let model:String
+        let point:Point
+        let heading:Double
+    }
     struct Turn: Encodable {
         let aircraft:String
         let paths: [[Point]]
@@ -28,6 +33,8 @@ struct AirportAuditRow: Encodable {
         let stand,inbound,outbound,start: Int
         let changes: [String:Int]
         let frames: [[Double]]
+        let bridgeRoot,bridgeDoor:Point
+        let crew:[Int:[Actor]]
     }
     let family,layout: String
     let island,sample,west: Bool
@@ -38,7 +45,7 @@ struct AirportAuditRow: Encodable {
     let active,holds,lanes: Int
     let turns: [Turn]
     let segments: [[Point]]
-    let buildings: [[Point]]
+    let buildings,aprons: [[Point]]
     let laneIDs: [String]
     let arrows, stopBars: [Board]
     let nextSteps: [[Point]]
@@ -47,13 +54,52 @@ struct AirportAuditRow: Encodable {
     let holdsWithoutSigns: Int
     let airliners,unmatched,offWaterSupport: Int
 
+    // Curved concourses and star piers have their own meshes. Walk the
+    // floor edges of the actual wall triangles, keeping the open courts.
+    private static let shells:[String:[[Point]]] = {
+        var bytes=Data()
+        var d=Directory(version:1,land:0,seed:0,bytes:0,phase:0,gates:[],crossingTime:0,
+                        meshes:[:],draws:[],tracks:[],stops:[],channel:[],city:.init(offset:0,count:0))
+        AirportPlan.installRingMeshes(to:&bytes,directory:&d)
+        AirportPlan.installCrescent(to:&bytes,directory:&d)
+        AirportPlan.installStarMeshes(to:&bytes,directory:&d)
+        return bytes.withUnsafeBytes { raw in
+            let values=raw.bindMemory(to:Float.self)
+            return d.meshes.mapValues { mesh in
+                func floor(_ i:Int)->Point {
+                    let k=mesh.offset/4+i*7
+                    return Point(Double(values[k]),Double(values[k+2]))
+                }
+                var next=[Point:Point](), starts=[Point]()
+                for i in stride(from:0,to:mesh.count,by:3) {
+                    for j in 0..<3 {
+                        let a=i+j,b=i+(j+1)%3
+                        guard values[mesh.offset/4+a*7+1]==0,values[mesh.offset/4+b*7+1]==0 else { continue }
+                        starts.append(floor(a))
+                        next[floor(a)]=floor(b)
+                    }
+                }
+                var loops=[[Point]]()
+                for start in starts where next[start] != nil {
+                    var p=start, loop=[Point]()
+                    while let q=next.removeValue(forKey:p) { loop.append(p); p=q }
+                    // Use the same winding as rectangular footprints. Reverse
+                    // the inner wall as well so each courtyard stays open.
+                    if p==start && loop.count>2 { loops.append(loop.reversed()) }
+                }
+                return loops
+            }
+        }
+    }()
+
     init(_ plan: AirportPlan, sample: Bool) {
         family = String(describing:plan.family)
         seed = plan.seed
         island = plan.reclamation != nil
         layout = plan.family.largeSite ? plan.crossingLayout.rawValue:"compact"
         self.sample = sample
-        let site = Airfield(plan).assemble()
+        let airfield = Airfield(plan)
+        let site = airfield.assemble()
         let net = site.network
         let ops = AirportTraffic(plan:plan,network:net,model:site.model)
         west = ops.reverse
@@ -69,20 +115,35 @@ struct AirportAuditRow: Encodable {
         } : []
         laneIDs = sample ? net.lanes.map(\.name) : []
         segments = net.lanes.map { [$0.a,$0.b] }
-        buildings = sample ? site.model.parts.compactMap { part -> [Point]? in
-            guard part.mesh == "block", part.y < 4, part.height > 4, part.width*part.depth > 200 else { return nil }
+        func footprint(_ part:SiteModel.Part) -> [Point] {
             let u = part.axis*(part.width/2)
             let v = Point(-part.axis.y,part.axis.x)*(part.depth/2)
             let p = part.position
+            if part.mesh == "drum" {
+                return (0..<32).map { i in
+                    let angle = Double(i)*Double.pi/16
+                    return p + u*cos(angle) + v*sin(angle)
+                }
+            }
             return [p-u-v,p+u-v,p+u+v,p-u+v]
+        }
+        buildings = sample ? site.model.parts.flatMap { part -> [[Point]] in
+            guard part.y<4,part.height>4,part.width*part.depth>200 else { return [] }
+            if part.mesh=="block" || part.mesh=="drum" { return [footprint(part)] }
+            guard let loops=Self.shells[part.mesh] else { return [] }
+            let u=part.axis*part.width,v=Point(-part.axis.y,part.axis.x)*part.depth
+            return loops.map { path in path.map { p in part.position + u*p.x + v*p.y } }
         } : []
+        aprons = sample ? site.model.parts.filter {
+            $0.mesh == "surface" && $0.color == airfield.slab && $0.width*$0.depth>200
+        }.map(footprint) : []
         var steps = [[Point]](repeating:[],count:net.stands.count)
         var contact = 0
         stands = net.stands.map { s in
             let candidates = bridges.filter { simd_distance($0.position,s.nose) < 8 }
             if s.isContact { contact += 1; precondition(candidates.count == 1) }
             let bridge = s.isContact ? candidates.first:nil
-            let half=s.isHeavy ? (plan.family.largeSite ? 45.0 : 40.6) : 22.33
+            let half=plan.bayWidth(heavy:s.isHeavy,satellite:s.isSatellite)/2
             if s.isContact {
                 for side in [1.0,-1.0] {
                     let p=s.nose+s.port*(half*side)+s.outward*(s.isHeavy ? 40.5:24)
@@ -93,7 +154,7 @@ struct AirportAuditRow: Encodable {
                 }
             }
             return Stand(nose:s.nose,entry:s.entry,bridge:bridge?.position,scale:s.isContact ? half/20.3:nil,
-                         gate:s.isContact ? contact:nil,heavy:s.isHeavy)
+                         gate:s.isContact ? contact:nil,heavy:s.isHeavy,mainTerminal:s.isContact && !s.isSatellite)
         }
         let jets = site.model.parts.filter { $0.mesh == "airliner" }
         airliners = jets.count
@@ -156,19 +217,34 @@ struct AirportAuditRow: Encodable {
             }
         }
         offWaterSupport = unsupported
-        turns = sample ? ops.flights.map { flight in
+        guard sample else { turns=[]; return }
+        // Play the same bank on the host clock. The fixtures have origin zero
+        // and yaw zero, so flipping north returns local plan coordinates.
+        let airport=EstuaryAirport(plan:plan,origin:.zero,site:net)!
+        turns = airport.flights.map { turn in
+            let flight=turn.motion
+            let player=AirportReplay(airport:airport,id:turn.id)!
+            let dock=player.sample(at:player.time("parked")!)
             var changes = [String:Int]()
+            var crew = [Int:[Actor]]()
             let points = flight.frames.enumerated().map { k,f -> [Double] in
                 if changes[f.phase.rawValue] == nil { changes[f.phase.rawValue] = k }
                 if k > 0, flight.frames[k-1].phase == .queue, f.phase == .taxiOut { changes["advance"] = k }
-                return [f.point.x,f.point.y,f.yaw,f.height]
+                let elapsed=Double(k)/2
+                let pose=player.sample(at:elapsed)
+                let fold=player.wingFold(on:turn,at:player.clock(at:elapsed))
+                if !pose.crew.isEmpty {
+                    crew[k]=pose.crew.map { Actor(model:$0.model,point:Point($0.point.x,-$0.point.y),heading:$0.heading-90) }
+                }
+                return [f.point.x,f.point.y,f.yaw,f.height,pose.bridge,Double(fold)]
             }
             let routes = [(flight.inbound,true),(flight.outbound,false)]
             let paths = routes.map { net.route(stand:flight.stand,runway:$0.0,reverse:ops.reverse,arriving:$0.1)! }
             let names = routes.map { net.routeNames(stand:flight.stand,runway:$0.0,reverse:ops.reverse,arriving:$0.1) }
             return Turn(aircraft:flight.plane.id,paths:paths,names:names,stand:flight.stand,inbound:flight.inbound,outbound:flight.outbound,start:flight.start,
-                        changes:changes,frames:points)
-        }: []
+                        changes:changes,frames:points,bridgeRoot:Point(dock.bridgeRoot.x,-dock.bridgeRoot.z),
+                        bridgeDoor:Point(dock.bridgeDoor.x,-dock.bridgeDoor.z),crew:crew)
+        }
     }
 }
 

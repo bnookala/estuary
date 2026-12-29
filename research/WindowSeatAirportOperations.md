@@ -6,6 +6,8 @@ Build Window Seat using its pinned EstuaryKit revision. The integrated audit als
 
 The 777-9 remains the design aircraft for all airport families. Both tips stay horizontal on the runway. The host starts a 20-second fold at `runwayVacated`, once the reference passes 42 m beyond the runway edge. At `extendTips`, the aircraft has 20 seconds of stationary hold remaining before `lineUp`. The scheduler checks the entire swept disc for the route, including the horizontal tips, and reserves the space even during a folded taxi.
 
+Each layout has two 81.2 m widebody gates on the main passenger concourses. Dispatch tries these gates first, in seeded order, and checks arrival, pushback and departure before reserving one. A closure, prior assignment or unusable route can send the aircraft to one of two satellite gates. Explicit gate requests still have to pass every check. Use `Stand.mainTerminal` to distinguish the concourses from the dedicated satellite and `Stand.contact` to identify any gate with a bridge.
+
 Use `EstuaryAirport.nearest(seed:east:north:for:)` to filter the search by aircraft. A stand passes `accepts(_:)` only when its class matches and the painted limits allow at least 4 m per side. The A380 needs 87.75 m and uses the two 90 m bays on a large site. The scheduler checks both routes with its own wheelbase, all 11 axle centres and a 46 m protected radius. A blocked route or a compact field can reject a request. The host keeps the chosen aircraft.
 
 The port bridge targets the main-deck L1 sill. The A380 loader uses a modelled 3.30 m bulk sill. The native handrail needs extra space next to the closed fuselage, so the belt sits farther outboard than the browser’s open-hatch rig. Both follow the same service sequence.
@@ -27,7 +29,7 @@ The port bridge targets the main-deck L1 sill. The A380 loader uses a modelled 3
 
 ## What changed since the first audit
 
-- Each field has two widebody positions on a separate apron. The compact apron has 81.2 m bays on a 110 m pitch. Hubs have 90 m bays on a 120 m pitch. The narrowbody bays are 44.66 m wide. The widebody feeder is 36 m wide and connects to shared routes. Wingtip clearance uses the extended 777-9.
+- The heavy satellite has 81.2 m bays on a 110 m pitch at compact fields. At large fields it has 90 m bays on a 120 m pitch. The narrowbody bays are 44.66 m wide. The widebody feeder is 36 m wide and connects to shared routes. Wingtip clearance uses the extended 777-9.
 - [Aircraft profiles](../Native/EstuaryKit/AirportAircraft.swift) use the host catalogue, reference offsets, wheel pair positions and measured L1 targets. [Motion](../Native/EstuaryKit/AirportMotion.swift) follows the main axle through curved junctions. When a direct tow would face the wrong way, dispatch looks for a side exit or tries another gate.
 - [Pavement](../Native/EstuaryKit/AirportSurfaceMap.swift) follows real clipped surfaces, shoulders and flared junctions. Each proposed track is sampled at intervals of at most two metres between recorded positions. The wheels must remain on paving, and reclaimed sites require land or a taxi bridge under each wheel. The aircraft uses the highest wheel contact with a 2 cm allowance and blends small changes in level. The renderer includes the overhang of long surfaces when checking the camera frustum.
 - [Traffic](../Native/EstuaryKit/AirportTraffic.swift) reserves a complete turn on a shared half-second clock. The normal ground separation is 96 m between aircraft references. A runway reservation also protects low traffic within 122 m of its centreline and 56 m beyond each end. A crossing locks that runway. Queue and hold times are explicit on the shared clock. Each aircraft uses its own braking and acceleration profile.
@@ -53,7 +55,7 @@ Use the same absolute seconds for every participant. Returning to a timestamp re
 
 To change a bank, request a replacement with the desired aircraft in order. Omit a cancelled flight. Use zero-based flight indices in `gateRequests`, `serviceDelays`, `holdDelays` and `missedApproaches`. A missed approach adds an approach, climbing circuit and rejoin before the landing. Specify all current exclusions in `closedGates`, `closedRunways` and `closedTaxiways`. Closing either end closes the strip and excludes crossing links. Dispatch reruns the graph search over the remaining links. A request succeeds as a whole or returns nil. Keep the old bank on failure.
 
-The implementation plans a finite traffic bank before playback. Each aircraft needs its own compatible gate in that bank. A third simultaneous widebody requires a later bank. Replanning creates a new timeline. There is no live handoff to a human pilot or controller during a turn. Crosswind strips remain available as surveyed geometry while the active traffic uses the primary direction.
+The implementation plans a finite traffic bank before playback. Each aircraft needs its own compatible gate in that bank. A fifth widebody or a third A380 requires a later bank. Replanning creates a new timeline. There is no live handoff to a human pilot or controller during a turn. Crosswind strips remain available as surveyed geometry while the active traffic uses the primary direction.
 
 ## Reproduce the evaluation
 

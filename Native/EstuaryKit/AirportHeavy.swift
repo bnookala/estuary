@@ -4,7 +4,9 @@ import simd
 extension AirportPlan {
     // Width between painted limits. Only the 120 m pitch satellite has
     // the expanded equipment setback needed for a 90 m A380 bay.
-    func bayWidth(heavy:Bool) -> Double { heavy ? (family.largeSite ? 90:81.2):44.66 }
+    func bayWidth(heavy:Bool,satellite:Bool) -> Double {
+        heavy ? (satellite && family.largeSite ? 90:81.2):44.66
+    }
 }
 
 /// Two widebody positions on a dedicated apron. The narrow piers retain
@@ -72,7 +74,7 @@ extension Airfield {
         part("barrel",p(0,-38),21.2,60,6,42,roof,yaw)
         for side in [-1.0,1] {
             let x = side*pitch/2
-            gate(p(x,0),apron.outward,1,depth,heavy:true)
+            gate(p(x,0),apron.outward,1,depth,heavy:true,satellite:true)
             box(p(x,-50),0.22,38,7,10,metal,yaw)
             box(p(x,-54),7.2,42,0.76,14,white,yaw)
             for k in -2...2 {

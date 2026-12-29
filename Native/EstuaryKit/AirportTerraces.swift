@@ -264,7 +264,7 @@ extension Airfield {
             let stations:[[Double]] = [[-425.0,-360,-295,-230,-165,-100],[-20,45,107],[160,225,290,355,420,485]]
             for (j,z) in stations[i].enumerated() {
                 let wall = a+u*((z-a.y)/u.y)+n*33
-                gate(wall,n,j%3 == 0 ? 1.45:1.13,(lane-wall.x)/n.x)
+                gate(wall,n,j%3 == 0 ? 1.45:1.13,(lane-wall.x)/n.x,heavy:i==0 && j==2)
             }
         }
         for i in [1,2] {

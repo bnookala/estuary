@@ -4,7 +4,7 @@ import simd
 
 final class AirportCoreTests: XCTestCase {
     func testCurbLoopsAndGateSchedules() throws {
-        let cases: [(AirportPlan.Family,Int,Int)] = [(.radialCore,4,57),(.fanCore,3,65),(.midfieldCore,3,95)]
+        let cases: [(AirportPlan.Family,Int,Int)] = [(.radialCore,4,57),(.fanCore,3,65),(.midfieldCore,3,97)]
         for (family,halls,stands) in cases {
             let plan = AirportPlan(center:.zero,elevation:20,yaw:0,seed:1847,family:family)
             let field = Airfield(plan)
@@ -13,7 +13,7 @@ final class AirportCoreTests: XCTestCase {
             XCTAssertEqual(plan.layout.primaryStands,stands)
             XCTAssertEqual(plan.layout.hallCount,halls)
             let parts = field.model.parts
-            let stops = parts.filter { $0.mesh == "surface" && $0.depth == 1.3 && $0.color == field.yellow }
+            let stops = parts.filter { $0.mesh == "surface" && ($0.depth == 1.3 || $0.depth == 1.32) && $0.color == field.yellow }
             XCTAssertEqual(stops.count,stands)
             let parking = parts.filter { $0.mesh == "saloon" && $0.y > 10 }
             XCTAssertGreaterThan(parking.count,200)
@@ -34,7 +34,7 @@ final class AirportCoreTests: XCTestCase {
             let loop = field.coreTerminals()
             let parts = field.model.parts
             let roads = parts.filter { $0.mesh=="surface" && $0.color==field.asphalt }
-            let leads = parts.filter { $0.mesh=="surface" && $0.depth==1.3 && $0.color==field.yellow }
+            let leads = parts.filter { $0.mesh=="surface" && ($0.depth==1.3 || $0.depth==1.32) && $0.color==field.yellow }
             let noses = leads.map { $0.position-$0.axis*(($0.width-0.1)/2) }
             func clearance(_ p:Point,_ road:SiteModel.Part) -> Double {
                 let d = p-road.position

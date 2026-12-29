@@ -10,6 +10,7 @@ full GLB. No actual bridge connector or tow socket is implied.
 from pathlib import Path
 import ast
 import base64
+import copy
 import zlib
 import json
 import math
@@ -98,6 +99,7 @@ class Glb:
         self.main = []
         self.skin = []
         self.folded = []
+        self.tips = []
         def visit(i,xyz,fold=None):
             node = self.d['nodes'][i]
             # Window Seat neutral hierarchies only use translations.
@@ -123,7 +125,9 @@ class Glb:
                     positions = [(x+dx,y+dy,z+dz) for dx,dy,dz in local]
                     points = [positions[j] for j in set(indices)]
                     self.points.extend(points)
-                    if self.mask: self.mask.draw(positions,indices)
+                    if self.mask:
+                        if fold: self.tips.append((positions,indices,fold))
+                        else: self.mask.draw(positions,indices)
                     if fold:
                         (_,y0,z0),sign = fold
                         self.folded.extend((a,y0-sign*(c-z0),z0+sign*(b-y0)) for a,b,c in points)
@@ -136,6 +140,20 @@ class Glb:
         for k in self.d['scenes'][self.d['scene']]['nodes']: visit(k,(0,0,0))
         self.bounds = components(self.points)
         self.hull = convex((x,z) for x,_,z in self.points)
+
+    def silhouettes(self):
+        # Only projection masks vary. Separation tests retain the full hull.
+        if not self.tips: return dict(mask=self.mask.png())
+        masks = []
+        for degrees in range(0,91,5):
+            layer = copy.deepcopy(self.mask)
+            for vertices,indices,((_,y,z),sign) in self.tips:
+                angle = math.radians(degrees*sign)
+                c,s = math.cos(angle),math.sin(angle)
+                rotated = [(u,v,z+c*(w-z)+s*(v-y)) for u,v,w in vertices] if degrees else vertices
+                layer.draw(rotated,indices)
+            masks.append(layer.png())
+        return dict(mask=masks[0],foldMasks=masks[1:])
 
     def access(self,i):
         a = self.d['accessors'][i]
@@ -196,7 +214,7 @@ for m in models:
     g = Glb(root/f'models/aircraft/{id}.glb')
     t = Glb(root/f'models/traffic/{id}.glb')
     assert not t.controls and g.steer==[-42.0]
-    m.update(mask=g.mask.png(),hull=g.hull,full=g.bounds,traffic=t.bounds,trafficHull=t.hull,
+    m.update(**g.silhouettes(),hull=g.hull,full=g.bounds,traffic=t.bounds,trafficHull=t.hull,
              controls=sorted(g.controls),wheels=g.wheels,steerLimit=abs(g.steer[0]),mainSteer=g.main,
              portDoors=port_doors(fleet[id],g))
     if 'fold' in g.controls: m['folded']=components(g.folded)

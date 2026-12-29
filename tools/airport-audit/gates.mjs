@@ -339,11 +339,11 @@ export function apronClearance(sites,fleet) {
           for(const {shape:b} of other) adjacent=Math.min(adjacent,margin(a,b,adjacent))
         }
         for (const {model:m,p,cache} of allowed) {
-          if(!s.heavy && m.full.span>40)continue // Heavies use the dedicated feeders.
+          if(!s.heavy && m.full.span>40)continue // Mixed traffic uses time-separated reservations, checked by simultaneous().
           passing=Math.min(passing,lane(a,paths,p,cache,initial)[1])
         }
       }
-      results.push({family:site.family,seed:site.seed,gate:s.gate,heavy:s.heavy,superjet:group.some(m=>m.id==='a388'),adjacent,passing})
+      results.push({family:site.family,seed:site.seed,gate:s.gate,heavy:s.heavy,mainTerminal:s.mainTerminal,superjet:group.some(m=>m.id==='a388'),adjacent,passing})
     }
   }
   return results

@@ -417,7 +417,9 @@ extension Airfield {
             for j in 0..<row.count {
                 let heavy = (j+rowID+Int(plan.seed%5)) % 3 == 0
                 let scale = heavy ? (row.wide ? 1.47:1.20) : 1.04
-                gate(row.first+row.step*Double(j),row.outward,scale,row.distance)
+                let wall=row.first+row.step*Double(j)
+                let wide=delta ? rowID==0 && abs(j-6)==3 : wall.y < -490
+                gate(wall,row.outward,scale,row.distance,heavy:wide)
             }
         }
     }

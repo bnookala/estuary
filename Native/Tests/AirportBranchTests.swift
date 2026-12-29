@@ -13,7 +13,7 @@ final class AirportBranchTests: XCTestCase {
             let parts = field.model.parts
             let heads = parts.filter { $0.mesh == "drum" && $0.width == 4.6 }
             let stripes = parts.filter { $0.mesh == "surface" && $0.color == field.yellow }
-            let leads = stripes.filter { $0.depth == 1.3 }
+            let leads = stripes.filter { $0.depth == 1.3 || $0.depth == 1.32 }
             let lanes = stripes.filter { $0.depth == 1.57 }
             XCTAssertEqual(heads.count,count)
             XCTAssertEqual(leads.count,count)

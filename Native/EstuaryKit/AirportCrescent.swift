@@ -5,7 +5,19 @@ import simd
 /// taxi lane. The wing is deeper at the station and tapers at the tips.
 private enum Crescent {
     static let radius = 1048.5
-    static let taxi = radius+112.5
+    // Deepen the apron around the two widebody gates. Keep the
+    // original end connections and the same continuous arc.
+    static func reach(_ i:Int) -> Double {
+        let j=Double(abs(i))
+        return 112.5 + 36*min(1,max(0,(13-j)/7))
+    }
+
+    static func bearing(_ i:Int) -> Point {
+        let j=abs(i)
+        let shift = [0.0,-0.04,-0.08,-0.12,0,0.12,0.08,0.04]
+        let offset = j<shift.count ? shift[j]:0
+        return direction(Double(i)+(i<0 ? -offset:offset))
+    }
     static let pivot = Point(0,1096)
     static let center = Point(0,270)
     static let size = SIMD3<Double>(1640,36,480)
@@ -111,11 +123,14 @@ extension Airfield {
         part("crescentWing",Crescent.center,0.21,size.x,size.y,size.z,0xd9dcd7)
         let end = layout.primaryStands/2
         for i in -end...end {
-            let v = Crescent.direction(Double(i))
-            gate(Crescent.pivot+v*Crescent.radius,v,0.98,Crescent.taxi-Crescent.radius)
+            let v = Crescent.bearing(i)
+            gate(Crescent.pivot+v*Crescent.radius,v,0.98,Crescent.reach(i),heavy:abs(i)==4)
         }
-        let lane = (-(end+1)...(end+1)).map { Crescent.pivot+Crescent.direction(Double($0))*Crescent.taxi }
+        let lane = (-(end+1)...(end+1)).map { Crescent.pivot+Crescent.bearing($0)*(Crescent.radius+Crescent.reach($0)) }
         for (a,b) in zip(lane,lane.dropFirst()) { line(a,b,1.5,yellow,0.39) }
+        // Continue the center spur to the existing parallel. Stopping at
+        // the apron cross lane would require two turns only 49 m apart.
+        pavement([Point(0,-251),lane[end+1]],36)
         for side in [-1.0,1] {
             let p = lane.last!
             line(Point(side*p.x,p.y),Point(side*922,207),1.5,yellow,0.39)

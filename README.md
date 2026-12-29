@@ -372,7 +372,7 @@ Only passenger entrances increase development pressure. The effect is strongest 
 
 ### Airports
 
-[Fly a Window Seat turnaround and rerun the fleet audit](research/WindowSeatAirportOperations.md). Each airport has two widebody gates, dedicated taxiway links and separate narrowbody piers. The host can request a mixed fleet, exclude closed gates or taxiways and replay the reserved times from short final to departure.
+[Fly a Window Seat turnaround and rerun the fleet audit](research/WindowSeatAirportOperations.md). Each airport has two widebody gates on passenger concourses and two more at a dedicated satellite. Dispatch tries the concourse first. The host can request a mixed fleet, exclude closed gates or taxiways and replay the reserved times from short final to departure.
 
 In **⌘B → Sites**, select an airport, then **Jump to → Departure queue** or **Short final**. Use **Dusk** to inspect the lights, **Flow** to reverse traffic and **Variation** to adjust magnetic north. The [airfield operations guide](research/Airports.md#airfield-operations) covers the taxi network, runway reservations and how to export an interactive route map for all 15 airports.
 

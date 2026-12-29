@@ -46,20 +46,26 @@ struct AirportTraffic {
         var nextArrival=0, nextRelease=0
         let gates=network.stands.indices.filter { network.stands[$0].isContact && !closedStands.contains($0) }
         let narrow=gates.filter { !network.stands[$0].isHeavy }, heavy=gates.filter { network.stands[$0].isHeavy }
+        let primary=heavy.filter { !network.stands[$0].isSatellite }
+        let satellite=heavy.filter { network.stands[$0].isSatellite }
         var used=Set<Int>()
         for (i,plane) in roster.enumerated() {
             guard let outbound=active.last else { break }
             let inbound=active[i%max(1,active.count-1)]
-            let candidates=plane.heavy ? heavy:narrow
-            guard !candidates.isEmpty else { break }
-            let first=(Int(plan.seed)+i*max(1,candidates.count/size))%candidates.count
+            // Keep seeded variety within each group. A satellite is a
+            // fallback only after checking all main concourse routes.
+            func rotate(_ group:[Int]) -> [Int] {
+                guard !group.isEmpty else { return [] }
+                let first=(Int(plan.seed)+i*max(1,group.count/size))%group.count
+                return Array(group[first...]+group[..<first])
+            }
+            let ordered=plane.heavy ? rotate(primary)+rotate(satellite) : rotate(narrow)
             var selected=false
-            for offset in candidates.indices {
-                let gate=candidates[(first+offset)%candidates.count]
+            for gate in ordered {
                 if used.contains(gate) || (assignments[i] ?? gate) != gate ||
                     (assignments[i]==nil && assignments.values.contains(gate)) { continue }
                 let stand=network.stands[gate]
-                guard plane.fits(heavy:stand.isHeavy,width:plan.bayWidth(heavy:stand.isHeavy)),
+                guard plane.fits(heavy:stand.isHeavy,width:plan.bayWidth(heavy:stand.isHeavy,satellite:stand.isSatellite)),
                       let arrival=network.route(stand:gate,runway:inbound,reverse:flow,arriving:true),
                       let departure=network.route(stand:gate,runway:outbound,reverse:flow,arriving:false) else { continue }
                 let motion=Movement(ground:plan.family.largeSite ? 0.62:0.50,reverse:flow,plane:plane,
@@ -286,7 +292,10 @@ private extension AirportTraffic {
             guard distance>plane.reference+4 else { return false }
             return markers.contains { bar in
                 let d=bar.center-hold.point
-                return simd_dot(bar.forward,u)>0.95 && abs(simd_dot(d,Point(-u.y,u.x)))<12.5
+                // The 777-9 opens its wings here, facing the marked runway entry.
+                let folding = plane.id=="b779"
+                return simd_dot(bar.forward,u)>(folding ? 0.99:0.95)
+                    && abs(simd_dot(d,Point(-u.y,u.x)))<(folding ? 6:12.5)
                     && abs(simd_dot(d,u)-distance)<2 && simd_dot(d,bar.forward)>plane.reference+4
             }
         }

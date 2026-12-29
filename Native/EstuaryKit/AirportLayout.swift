@@ -13,7 +13,7 @@ extension AirportPlan {
 
     struct Pier {
         let x, tip: Double
-        var sideGates: Int { Int((317 - tip) / 61) }
+        let sideGates: Int
     }
 
     struct Layout {
@@ -41,7 +41,11 @@ extension AirportPlan {
             (0..<n).map { index in
                 let key = seed &* 1_664_525 &+ UInt32(index) &* 0x9e37_79b9
                 let x = (Double(index) - Double(n-1)/2) * spacing
-                return Pier(x:x, tip:tip + Double((key >> 12) % 4) * step)
+                // Leave room for a widebody tail and passing traffic at the inner tips.
+                let z=tip + Double((key >> 12) % 4) * step
+                let cross = n == 2 ? 3.0 : -150
+                let stop = abs(x) < spacing ? max(z,cross+144) : z
+                return Pier(x:x,tip:stop,sideGates:Int((317-z)/61))
             }
         }
         switch family {

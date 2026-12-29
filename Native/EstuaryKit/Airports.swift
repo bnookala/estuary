@@ -400,12 +400,12 @@ final class Airfield {
 
     // A gate is generated outwards from an exposed wall. Its bridge and
     // lead-in stripe use the same parked nose and fuselage dimensions.
-    func gate(_ wall: Point, _ direction: Point, _ scale: Double, _ laneDistance: Double, heavy: Bool = false) {
+    func gate(_ wall: Point, _ direction: Point, _ scale: Double, _ laneDistance: Double,
+              heavy: Bool = false, satellite: Bool = false) {
         let tangent = Point(-direction.y, direction.x)
         let angle = atan2(direction.y, direction.x)
         let nose = wall + direction * (heavy ? 20:16)
-        // The two heavy docks have no scenery aircraft. The flight schedule
-        // owns them. Keep the main piers within the narrowbody envelope.
+        // Keep all widebody docks available for scheduled turns.
         if !heavy && bits(100) < 73 {
             let size = min(1.04,max(0.95,scale))
             plane(nose + direction * (18.85 * size), angle + .pi, size)
@@ -421,11 +421,11 @@ final class Airfield {
         model.apronActors(from:arm)
         box(foot, 0.28, 5.4, heavy ? 8.5:7.25, 5.4, white)
         box(foot + direction*2.68, heavy ? 8.05:6.8, 0.44, 0.53, 3.85, 0xffedce, angle, airfieldLight, 1)
-        line(nose, wall + direction * laneDistance, heavy ? 1.31:1.3, yellow, 0.31)
+        line(nose, wall + direction * laneDistance, satellite ? 1.31 : heavy ? 1.32:1.3, yellow, 0.31)
         let bar = tangent * (heavy ? 7.0:4)
         line(nose - bar, nose + bar, 1.2, white, 0.32)
         for s in [-1.0, 1] {
-            let q = nose + tangent * (plan.bayWidth(heavy:heavy) * s/2)
+            let q = nose + tangent * (plan.bayWidth(heavy:heavy,satellite:satellite) * s/2)
             line(q, q + direction * (heavy ? 81:48), 0.68, 0xb95035, 0.30, 1)
         }
         let equipment = model.parts.count
@@ -525,7 +525,7 @@ final class Airfield {
                             k == 0 && !small ? 1.41 : 0.96, small ? 141.5 : 156.5)
                     }
                 }
-                gate(Point(x, z), Point(0, -1), small ? 0.85 : 1.36, z - cross)
+                gate(Point(x, z), Point(0, -1), small ? 0.85 : 1.36, z - cross, heavy:abs(x)<200)
             }
         case .satellites:
             // A below-apron people mover lets traffic circulate on both
@@ -547,7 +547,7 @@ final class Airfield {
             // The middle terminal has its own contiguous domestic apron.
             let last = layout.centralGates / 2
             for j in -last...last {
-                gate(Point(Double(j) * 66, 369.5), Point(0,-1), 1.02, 162.5)
+                gate(Point(Double(j) * 66, 369.5), Point(0,-1), 1.02, 162.5, heavy:abs(j)==last)
             }
         case .crescent:
             crescentWing()
@@ -591,8 +591,7 @@ final class Airfield {
         case .satellites:
             line(Point(0, z), Point(0, 207), 1.5, yellow, 0.39)
             line(Point(-922, 207), Point(922, 207), 1.5, yellow, 0.39)
-        case .crescent:
-            line(Point(0, z), Point(0, -65), 1.5, yellow, 0.39)
+        case .crescent: break
         }
     }
 

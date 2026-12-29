@@ -22,14 +22,14 @@ struct TerminalCore {
         let a, b: Point
         let width, height: Double
         let left, right: [Double]
-        let nose: Bool
+        let nose, wideTip: Bool
         var length: Double { simd_distance(a,b) }
         var gates: Int { left.count + right.count + (nose ? 1 : 0) }
 
         /// Distances run from the root along the axis. Omit positions on
         /// either face where a transfer gallery or another pier joins it.
         init(_ a:Point,_ b:Point,_ width:Double,_ height:Double,
-             _ left:[Double],_ right:[Double]? = nil, nose:Bool = true) {
+             _ left:[Double],_ right:[Double]? = nil, nose:Bool = true, wideTip:Bool = false) {
             self.a = a
             self.b = b
             self.width = width
@@ -37,6 +37,7 @@ struct TerminalCore {
             self.left = left
             self.right = right ?? left
             self.nose = nose
+            self.wideTip = wideTip
         }
     }
 
@@ -71,11 +72,11 @@ struct TerminalCore {
                Hall("bayEast",32,137,30,12)],
         piers:[
             Pier(Point(-320,258),Point(-771,410),57,17,[136,194,252,310,368,426]),
-            Pier(Point(-273,-52),Point(-608,-367),65,19,[126,191,256,321,386]),
+            Pier(Point(-273,-52),Point(-608,-367),65,19,[126,191,256,321,386],wideTip:true),
             Pier(Point(0,-138),Point(0,-395),46,15,[132,194],nose:false),
             Pier(Point(0,-395),Point(-179,-454),59,20,[154],[44,106,168],nose:false),
             Pier(Point(0,-395),Point(179,-454),59,20,[86,153],[154],nose:false),
-            Pier(Point(252,-76),Point(596,-334),52,17,[146,209,272,335,398]),
+            Pier(Point(252,-76),Point(596,-334),52,17,[146,209,272,335,398],wideTip:true),
             Pier(Point(354,201),Point(774,280),70,20,[126,187,248,309,370])
         ],international:true)
 
@@ -122,7 +123,7 @@ extension AirportPlan.Family {
         if self == .boulevard { return (7,85) }
         if self == .terraces { return (2,34) }
         let c = core
-        let gates = c.piers.reduce(0) { $0+$1.gates }
+        let gates = c.piers.reduce(self == .midfieldCore ? 2:0) { $0+$1.gates }
         return (c.halls.count + (c.international ? 1:0), gates + c.satellites.count*8)
     }
 }
@@ -287,11 +288,26 @@ extension Airfield {
                 }
                 let heading = atan2(d.y,d.x)
                 var lane = [Point]()
+                // The outer lounges have room for a widebody facing east.
+                // Give the two flanking bays another 8 degrees of spacing,
+                // tapering back to the existing endpoints at the entrance.
+                let wide = i == 1 ? nil : (i == 0 ? 16:12)
                 for index in 0...28 {
-                    let angle = heading + Double(index-14)*0.16
+                    var angle = heading + Double(index-14)*0.16
+                    if let wide {
+                        let offset = Double(index-wide)
+                        let room = Double(offset < 0 ? wide:28-wide)
+                        let spread = min(abs(offset)/4,(room-abs(offset))/(room-4))
+                        angle += spread * 0.14 * (offset < 0 ? -1:1)
+                    }
                     let v = Point(cos(angle),sin(angle))
-                    lane.append(p+v*157)
-                    if index%4 == 0 { gate(p+v*67,v,1.08,90) }
+                    // Widen the east approach over the existing slab only.
+                    // The back semicircle and the gaps between halls stay put.
+                    let radius = wide != nil && v.x > 0 ? 1/hypot(v.x/231,v.y/157):157
+                    lane.append(p+v*radius)
+                    if index%4 == 0 {
+                        gate(p+v*67,v,1.08,radius-67,heavy:index == wide)
+                    }
                 }
                 coreLane(lane)
                 coreLane([lane[14],Point(894,lane[14].y)])
@@ -302,6 +318,12 @@ extension Airfield {
             // The transfer pavilions mark both ends of the tunnel.
             for z in [-452.0,-175] { hall(Point(-158,z),111,54,24) }
             hall(Point(-34,-120),265,86,19)
+            // Both end walls of the long midfield hall face the perimeter
+            // lane across open apron, clear of the narrow side stands.
+            let bar = c.piers[0]
+            for end in [bar.a,bar.b] {
+                gate(end,Point(end.x < 0 ? -1:1,0),1,894-abs(end.x),heavy:true)
+            }
         }
         return coreCirculation(c)
     }
@@ -317,6 +339,8 @@ extension Airfield {
         let h = pier.height
         let p = (pier.a+pier.b)/2
         corePierRoof(pier,at:p,yaw:angle)
+        let approach = pier.wideTip ? 160.0:96
+        let tip = pier.b+v*approach
         for side in [-1.0,1] {
             let gates = side < 0 ? pier.left:pier.right
             if gates.isEmpty { continue }
@@ -353,19 +377,35 @@ extension Airfield {
             }
             if pier.nose {
                 let lane = normal*clearance
-                let tip = pier.b+v*96
-                coreLane(arc(end+lane,end+lane+v*96,tip))
+                let corner = end+lane+v*approach
+                if pier.wideTip {
+                    // Preserve both through links. The straight segment on
+                    // each side of the entry lets a tug release in either
+                    // direction without backing into the adjacent bend.
+                    let run = 56.0
+                    let cut = clearance+pier.width/2-run
+                    let turn = arc(corner-v*cut,corner,tip+normal*run)
+                    coreLane([end+lane]+turn+[tip])
+                } else {
+                    coreLane(arc(end+lane,corner,tip))
+                }
             }
         }
         if pier.nose {
-            gate(pier.b,v,1.06,96)
-            let end = pier.b+v*96
+            gate(pier.b,v,1.06,approach,heavy:pier.wideTip)
+            let end = tip
             // Continue the pier axis to the perimeter. Both arcs then
             // reach the through lane with a symmetric turn at the tip.
             let dx = abs((end.x < 0 ? -894:894)-end.x)
             let dz = abs((end.y < 0 ? -589:601)-end.y)
             let reach = min(dx/abs(v.x),dz/abs(v.y))
-            coreLane([end,end+reach*v])
+            if pier.wideTip && end.x < 0 {
+                // Keep the NW join clear of the two closely spaced
+                // perimeter corners, with a straight pull off the tug.
+                coreLane([end,end+v*60,Point(-788,-589)])
+            } else {
+                coreLane([end,end+reach*v])
+            }
         }
     }
 

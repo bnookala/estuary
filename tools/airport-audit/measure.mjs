@@ -73,7 +73,10 @@ const apron=apronClearance(coverage,fleet)
 const moving=movement(fields,fleet), m=moving.summary
 const margins=runwayMargins(fields,fleet), timed=simultaneous(fields,fleet)
 const heavy=apron.filter(s=>s.heavy)
-check(heavy.length===336 && heavy.filter(s=>s.superjet).length===large*2 &&
+check(heavy.filter(s=>s.mainTerminal).length===coverage.length*2 &&
+    heavy.filter(s=>!s.mainTerminal).length===coverage.length*2 &&
+    heavy.filter(s=>s.superjet && !s.mainTerminal).length===large*2 &&
+    !heavy.some(s=>s.superjet && s.mainTerminal) &&
     apron.every(s=>s.adjacent>=4 && s.passing>=4),'stand clearance')
 check(!m.unmatchedHolds && !m.reversals.length && m.bends===m.withArrow && m.backwards>0,'route guidance')
 check(m.fleet.every(p=>p.count>0 && !p.overruns) && Object.values(margins).every(hits=>!hits.length),'runway protection')
@@ -85,9 +88,11 @@ for(const s of survey) {
     check(s.active===(s.family==='regional'?3:s.layout==='compact'?4:6),key,'schedule')
     for(const f of s.turns) {
         const p=stats.profiles.find(p=>p.id===f.aircraft),gate=s.stands[f.stand]
+        if(p.id==='b779') check(gate.mainTerminal,key,'777-9 sample terminal')
         check(gate.heavy===(p.span>40) && gate.scale*40.6>=p.clearanceSpan+8,key,p.id,'bay')
     }
 }
+check(stats.mainTerminal777+stats.satellite777===stats.foldedTurns,'777-9 passenger concourse coverage')
 const summary={engine:read('engine-revision').trim(),host:read('host-revision').trim(),...stats,
     large,compact,offshore:coverage.filter(s=>s.island).length,contacts:apron.length,heavy:heavy.length,
     routes:count(coverage,'routes'),lanes:count(coverage,'lanes'),holds:count(coverage,'holds'),
@@ -108,12 +113,18 @@ const labels={courtyard:'Twin courts',necklace:'Three wheels',radialCore:'Bay ar
 const samples=fields.map(s=>{
     const name=labels[s.family]??s.family[0].toUpperCase()+s.family.slice(1)
     const gates=s.stands.filter(g=>g.gate)
-    const turns=s.turns.map(({aircraft,start,changes,stand,frames,names,inbound,outbound})=>({
-        aircraft,start,changes,names,inbound,outbound,gate:s.stands[stand].gate,
-        frames:frames.map(([x,z,t])=>[+x.toFixed(2),+z.toFixed(2),+t.toFixed(5)])
+    const turns=s.turns.map(({aircraft,start,changes,stand,frames,names,inbound,outbound,bridgeRoot,bridgeDoor,crew})=>({
+        aircraft,start,changes,names,inbound,outbound,gate:s.stands[stand].gate,bridgeRoot,bridgeDoor,
+        crew:Object.fromEntries(Object.entries(crew).map(([tick,actors])=>[tick,actors.map(({model,point:[x,z],heading})=>
+            [model,+x.toFixed(2),+z.toFixed(2),+heading.toFixed(2)])])),
+        frames:frames.map(([x,z,t,,bridge,fold])=>{
+            const p=[+x.toFixed(2),+z.toFixed(2),+t.toFixed(5)]
+            if(bridge||fold) p.push(+bridge.toFixed(4),+fold.toFixed(4))
+            return p
+        })
     }))
     return {name,family:s.family,seed:s.seed,gates,turns,west:s.west,strips:s.strips,
-        lanes:s.segments,buildings:s.buildings,holds:s.stopBars.map(h=>h.center)}
+        lanes:s.segments,buildings:s.buildings,aprons:s.aprons,holds:s.stopBars.map(h=>h.center)}
 })
 const report={summary,samples,fleet,crew}
 const json=JSON.stringify(report).replaceAll('<','\\u003c')

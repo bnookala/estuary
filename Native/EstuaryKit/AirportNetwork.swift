@@ -8,6 +8,7 @@ struct AirportNetwork {
         let nose, entry: Point
         let isContact: Bool
         var isHeavy = false
+        var isSatellite = false
         var outward: Point { simd_normalize(entry-nose) }
         var port: Point { Point(-outward.y,outward.x) }
     }
@@ -38,8 +39,8 @@ struct AirportNetwork {
             let cap = p.depth == 1.57 && p.y == 0.40 ? 0.5:0.1
             let h = p.axis*((p.width-cap)/2)
             let a = p.position-h, b = p.position+h
-            if p.depth == 1.3 || p.depth == 1.31 {
-                positions.append(Stand(nose:a,entry:b,isContact:true,isHeavy:p.depth == 1.31))
+            if p.depth == 1.3 || p.depth == 1.31 || p.depth == 1.32 {
+                positions.append(Stand(nose:a,entry:b,isContact:true,isHeavy:p.depth != 1.3,isSatellite:p.depth == 1.31))
             } else if p.depth == 1.4 || p.depth == 1.15 || p.depth == 1.25 ||
                         (p.depth == 1.5 && p.y == 0.41) || (p.depth == 1.6 && p.y == 0.39) {
                 positions.append(Stand(nose:b,entry:a,isContact:false))
