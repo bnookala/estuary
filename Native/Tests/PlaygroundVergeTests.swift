@@ -42,6 +42,38 @@ final class PlaygroundVergeTests:XCTestCase {
                                      ground:{ _ in 8 },blocked:blocked,paving:obstructions)
     }
 
+    func testLandingStaysNearPlayAndFollowsTheInnerPathGrade() throws {
+        let pad = PublicSpace(center:.zero,axis:Point(1,0),width:55,depth:55,datum:8.24,
+                              gradeX:0.015,gradeZ:-0.01,use:.garden,seed:21,town:nil,snowy:false,arid:false,exits:[])
+        let yard = SiteModel.playground(width:55,depth:55,seed:2)
+        for facing in [-1.0,1] {
+            let path = try XCTUnwrap(route(facing,blocked:{ $0.x<0 }))
+            let level = pad.height(path.start.x,path.start.y)+path.gate.lift
+            let walk = CivicVerge.Walk(start:path.start,axis:path.axis,run:path.run,level:level,
+                                       rise:0,gate:path.gate)
+            func fit(_ model:SiteModel, _ paving:PavementSetbacks = .init()) -> CivicVerge.Landing? {
+                CivicVerge.landing(walk,pad:pad,grove:[],paving:paving,
+                                   ground:{ pad.height($0.x,$0.y)-0.24 },
+                                   clear:{ p,_ in p.x<pad.width/2 },playground:model)
+            }
+            let rest = try XCTUnwrap(fit(yard))
+            XCTAssertLessThan(rest.center.x,10)
+            XCTAssertGreaterThan(rest.center.x-3.5,1.25)
+            XCTAssertEqual(rest.center.y,path.start.y+facing*(path.gate.width/2+1.7),accuracy:1e-6)
+            for x in [-3.5,3.5] {
+                let q = rest.center+Point(x,-1.7)*facing
+                let atEdge = rest.level+rest.grade.x*x-rest.grade.y*1.7
+                XCTAssertEqual(atEdge,pad.height(q.x,q.y)+path.gate.lift,accuracy:1e-6)
+            }
+            var crowded = yard
+            crowded.box(-facing*14,-17.5,0,27,1,10,0)
+            XCTAssertNil(fit(crowded))
+            var paving = PavementSetbacks()
+            paving.street(Point(0,path.start.y),Point(28,path.start.y),halfWidth:6)
+            XCTAssertNil(fit(yard,paving))
+        }
+    }
+
     func testLongSideGardenReachesExistingSidewalkOnly() throws {
         for facing in [-1.0,1] {
             let walk = try XCTUnwrap(route(facing,blocked:{ $0.x<0 }))

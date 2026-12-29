@@ -263,29 +263,23 @@ struct FacilitySite {
     struct FireApron {
         let width, sidewalk:Double
 
-        /// Continue the hall asphalt to the road. The sidewalk turns down
-        /// into a short, flush end on either side of the truck exit. All
-        /// panels share the original plane, including its crossfall.
+        /// The street shader paves its outer 1.8 m. Continue that walk
+        /// flush across all bays, retaining the road shoulder on wider
+        /// streets and the hall asphalt behind the sidewalk.
         func emit(to kit:inout CivicBatch,entrance:Point,gate:Point,yaw:Double,
                   base:Double,top:Double,bank:Double) {
-            let run = simd_distance(entrance,gate), depth = run+0.2
-            let inward = (gate-entrance)/run, across = Point(cos(yaw),sin(yaw))
-            let slope = (top-base)/depth, cross = bank/width
-            let start = min(run+0.1,sidewalk>1.8 ? sidewalk-1.8 : -0.1)
+            let run = simd_distance(entrance,gate)
+            let inward = (gate-entrance)/run, slope = (top-base)/(run+0.2)
             let end = min(sidewalk,run+0.1)
-            let lip = min(0.72,width*0.05)
-            func panel(_ a:Double,_ b:Double,_ x:Double,_ span:Double,_ walk:Bool) {
+            let start = min(end,max(-0.1,sidewalk-1.8))
+            func strip(_ a:Double,_ b:Double,_ tint:Int,_ kind:Int) {
                 guard b>a else { return }
-                let center = entrance+inward*((a+b)/2)+across*x
-                kit.add("surface",center,base+(a+0.1)*slope+x*cross,yaw,span,1,b-a,
-                        walk ? 0x9c968a:0x717477,walk ? 52:6,rise:(b-a)*slope,bank:span*cross)
+                kit.add("surface",entrance+inward*((a+b)/2),base+(a+0.1)*slope,
+                        yaw,width,1,b-a,tint,kind,rise:(b-a)*slope,bank:bank)
             }
-            panel(-0.1,run+0.1,0,width-2*lip,false)
-            for x in [-(width-lip)/2,(width-lip)/2] {
-                panel(-0.1,start,x,lip,false)
-                panel(start,end,x,lip,true)
-                panel(end,run+0.1,x,lip,false)
-            }
+            strip(-0.1,start,0x535758,6)
+            strip(start,end,0x9c968a,52)
+            strip(end,run+0.1,0x717477,6)
         }
     }
     var fireApron:FireApron?

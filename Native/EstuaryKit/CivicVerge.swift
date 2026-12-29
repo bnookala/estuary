@@ -199,10 +199,19 @@ enum CivicVerge {
             }
         }
 
+        if site.use == .parking && (block.field.density>0.55 || block.field.jobs>0.5) {
+            for tree in ParkingGrove.trees(site,lot:lot,existing:grove,clear:clear) {
+                let size = tree.radius*2
+                batch.add(pad.snowy ? "spruce":"crown",tree.point,ground(tree.point)-0.15,
+                          Double(tree.key%32)*0.2,size,size*1.45,size,tree.key&16==0 ? 0x527741:0x698747,9)
+            }
+        }
+
         // Keep existing shade trees. Fit a single bench and planting beds
         // beside the visitor walk only after the canopy is known.
         if site.use == .hospital || site.use == .playground, let w = walk,
-           let rest = landing(w,pad:pad,grove:grove,paving:paving,ground:ground,clear:clear) {
+           let rest = landing(w,pad:pad,grove:grove,paving:paving,ground:ground,clear:clear,
+                              playground:site.use == .playground ? model:nil) {
             var seat = SiteModel(width:7,depth:3.4,seed:pad.seed)
             seat.box(0,0,-0.62,7,0.62,3.4,0xd8cbb0,52)
             seat.part("bench",0,0.63,0,2.5,1.1,0.94,0x84593c,0,1,.pi)
@@ -227,18 +236,36 @@ enum CivicVerge {
     }
 
     /// One long edge shares the path's exact height and crossfall.
-    /// Try either verge near the gate before moving along the walk.
+    /// On playgrounds try the inner length of the walk near the equipment
+    /// before the street verge. Negative runs are on the surveyed pad.
     static func landing(_ walk:Walk,pad:PublicSpace,grove:[(point:Point,radius:Double)],
                         paving:PavementSetbacks,ground:(Point)->Double,
-                        clear:(Point,Double)->Bool) -> Landing? {
-        guard walk.run>=15, abs(pad.gradeZ)<=0.02 else { return nil }
-        let slope = walk.rise/walk.run, offset = walk.gate.width/2+1.7
-        guard abs(slope)<=0.035 else { return nil }
-        for run in [min(12,walk.run/2),walk.run*0.62] {
-            for side in [1.0,-1.0] {
+                        clear:(Point,Double)->Bool, playground:SiteModel? = nil) -> Landing? {
+        guard abs(pad.gradeZ)<=0.02 else { return nil }
+        let offset = walk.gate.width/2+1.7
+        let direction = simd_dot(walk.axis,pad.axis)<0 ? -1.0:1.0
+        var runs = [Double]()
+        if playground != nil {
+            // Keep the whole seven-metre seat bay on one grade.
+            for r in stride(from:4-walk.gate.inset,through:-4,by:3) { runs.append(r) }
+        }
+        if walk.run>=15 { runs += [min(12,walk.run/2),walk.run*0.62] }
+        for run in runs {
+            let slope = run<0 ? pad.gradeX*direction:walk.rise/walk.run
+            guard abs(slope)<=0.035 else { continue }
+            // Face the play area first. The gate side is in model space.
+            let first = run<0 ? -walk.gate.side*direction:1.0
+            for side in [first,-first] {
                 let u = pad.axis*side, v = pad.normal*side
                 let center = walk.start+walk.axis*run+v*offset
                 let local = simd_dot(center-pad.center,pad.normal)
+                if run<0, let yard = playground {
+                    let at = Point(walk.gate.side*(pad.width/2+run),-first*local)
+                    guard !yard.parts.contains(where:{ part in
+                        let gap = simd_abs(part.position-at)-part.extent
+                        return gap.x<3.9 && gap.y<2.1
+                    }) else { continue }
+                }
                 guard abs(local)+1.7<=pad.depth/2, clear(center,4),
                       !grove.contains(where:{ simd_distance(center,$0.point)<4+$0.radius }),
                       let fit = paving.fit(.init(center:center,width:7,depth:3.4),along:u),

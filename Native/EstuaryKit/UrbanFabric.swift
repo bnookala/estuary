@@ -925,10 +925,32 @@ enum UrbanFabric {
                             let kind = industry ? 13:(!hip && material==41 ? 12:material)
                             add(shell,foot,low-0.23,angle,wide,walls,deep,kind,hip ? paint:style.color.rgb,
                                 trim:style.encoded(door:!fittedShop,rails:!relief,hip:hip))
+                            var roofCenter = foot, roofWidth = wide, roofDepth = deep
                             if let step = transition {
                                 let upper = foot+axis*step.side+normal*step.rear
-                                add(.block,upper,high+step.wall,angle,step.width,h-step.wall,
-                                    step.depth,kind,style.color.rgb,trim:style.encoded(upper:true))
+                                let trim = style.encoded(upper:true)
+                                if let stack = ApartmentStack.fit(step,height:h,seed:roofKey) {
+                                    func emit(_ v:ApartmentStack.Volume) {
+                                        let p = upper+axis*v.x+normal*v.z
+                                        add(.block,p,high+v.bottom,angle,v.width,v.top-v.bottom,
+                                            v.depth,kind,style.color.rgb,trim:trim)
+                                    }
+                                    emit(stack.crown)
+                                    for wing in stack.wings { emit(wing) }
+                                    roofCenter = upper+axis*stack.crown.x
+                                    roofWidth = stack.crown.width
+                                    if let deck = stack.terrace, roofKey%3 != 0,
+                                       let garden = ShoulderGarden.model(width:deck.width,depth:deck.depth,seed:roofKey) {
+                                        garden.emit(to:&civic,center:upper+axis*deck.x+normal*deck.z,
+                                                    yaw:angle+(deck.facesRear ? .pi:0),datum:high+deck.level,minimumLevel:1)
+                                    }
+                                } else {
+                                    add(.block,upper,high+step.wall,angle,step.width,h-step.wall,
+                                        step.depth,kind,style.color.rgb,trim:trim)
+                                    roofCenter = upper
+                                    roofWidth = step.width
+                                }
+                                roofDepth = step.depth
                             }
                             // A hip is already part of a residence. Give other
                             // low buildings one cap, clipped to the flight limit.
@@ -936,16 +958,13 @@ enum UrbanFabric {
                                let form = RoofForm.urban(seed:roofKey,industrial:industry,apartment:apartment,
                                                         original:original,height:h),
                                let mesh = Mesh(rawValue:form.rawValue) {
-                                let w = transition?.width ?? wide, d = transition?.depth ?? deep
-                                let roof = transition.map { foot+axis*$0.side+normal*$0.rear } ?? foot
+                                let w = roofWidth, d = roofDepth, roof = roofCenter
                                 let rise = form.rise(span:min(w,d),limit:min(ceiling-h,3.8,h*0.36),seed:roofKey)
                                 let turn = d>w ? Double.pi/2:0
                                 add(mesh,roof,high+h,angle+turn,max(w,d),rise,min(w,d),3,finish)
                             }
                             if replacement && !tower && h>10 && h+1.8<ceiling {
                                 // Each former title retains its own roof volume.
-                                let roofWidth = transition?.width ?? wide, roofDepth = transition?.depth ?? deep
-                                let roofCenter = transition.map { foot+axis*$0.side+normal*$0.rear } ?? foot
                                 let bay = roofWidth/Double(grant.parents)
                                 for k in 0..<grant.parents {
                                     let roof = ShopFront.roofBay(width:bay,depth:roofDepth,height:h,ceiling:ceiling,

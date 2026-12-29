@@ -32,7 +32,7 @@ final class FireApronTests: XCTestCase {
         }
     }
 
-    func testSidewalkEndsFlankContinuousAsphaltOnBothGrades() throws {
+    func testContinuousWalkAndRoadShoulderShareApronGrade() throws {
         let url = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Assets/Port.esk")
         for side in [-1.0,1] {
@@ -40,55 +40,50 @@ final class FireApronTests: XCTestCase {
                 let site = try station(72,side:side,margin:margin)
                 let apron = try XCTUnwrap(site.fireApron)
                 let inward = -side*site.pad.normal
-                for run in [1.1,10] {
+                for run in [1.1,1.6,2.25,10] {
                     var batch = CivicBatch()
                     apron.emit(to:&batch,entrance:site.entrance,gate:site.entrance+inward*run,
                                yaw:site.yaw,base:8,top:8.05,bank:side*0.2)
                     var (directory,bytes) = try Directory.cruiseAssets(url:url,seed:1)
                     batch.write(to:&bytes,directory:&directory)
                     let across = -side*site.pad.axis
-                    var lanes = [Int:[(start:Double,end:Double,walk:Bool)]]()
-                    let lip = min(0.72,apron.width*0.05)
+                    var bands = [(start:Double,end:Double,kind:Int,tint:Int)]()
                     for draw in directory.draws where draw.mesh=="surface" {
                         bytes.withUnsafeBytes { raw in
                             let f = raw.bindMemory(to:Float.self)
                             for i in 0..<draw.count {
                                 let k = draw.offset/4+i*16
                                 let center = Point(Double(f[k]),Double(f[k+2]))-site.entrance
-                                let mid = simd_dot(center,inward), x = simd_dot(center,across)
-                                let d = Double(f[k+6]), w = Double(f[k+4])
+                                let mid = simd_dot(center,inward), d = Double(f[k+6])
                                 let start = mid-d/2, end = mid+d/2
-                                let lane = abs(x)<0.001 ? 0:(x>0 ? 1:-1)
-                                lanes[lane,default:[]].append((start,end,f[k+7]==52))
-                                XCTAssertEqual(x,Double(lane)*(apron.width-lip)/2,accuracy:0.001)
-                                XCTAssertEqual(w,lane==0 ? apron.width-2*lip:lip,accuracy:0.001)
-                                let cross = side*0.2/apron.width
-                                XCTAssertEqual(Double(f[k+15]),cross*w,accuracy:0.001)
-                                XCTAssertEqual(Double(f[k+1]),8+(start+0.1)*0.05/(run+0.2)+cross*x,accuracy:0.001)
+                                let tint = (8...10).reduce(0) { ($0<<8) | Int((f[k+$1]*255).rounded()) }
+                                bands.append((start,end,Int(f[k+7]),tint))
+                                XCTAssertEqual(simd_dot(center,across),0,accuracy:0.001)
+                                XCTAssertEqual(Double(f[k+4]),apron.width,accuracy:0.001)
+                                XCTAssertEqual(Double(f[k+15]),side*0.2,accuracy:0.001)
+                                XCTAssertEqual(Double(f[k+1]),8+(start+0.1)*0.05/(run+0.2),accuracy:0.001)
                                 XCTAssertEqual(Double(f[k+14]),d*0.05/(run+0.2),accuracy:0.001)
-                                if lane==0 {
-                                    XCTAssertEqual(f[k+7],6)
-                                    XCTAssertGreaterThanOrEqual(w,apron.width*0.9-0.001)
-                                }
                             }
                         }
                     }
-                    for lane in [-1,0,1] {
-                        let bands = try XCTUnwrap(lanes[lane]).sorted { $0.start<$1.start }
-                        var edge = -0.1
-                        for band in bands {
-                            XCTAssertEqual(band.start,edge,accuracy:0.001)
-                            XCTAssertGreaterThan(band.end,band.start)
-                            edge = band.end
-                        }
-                        XCTAssertEqual(edge,run+0.1,accuracy:0.001)
-                        if lane==0 { XCTAssertEqual(bands.count,1); continue }
-                        let walks = bands.filter { $0.walk }
-                        XCTAssertEqual(walks.count,1)
-                        let walk = try XCTUnwrap(walks.first)
-                        XCTAssertEqual(walk.start,margin>5 ? 0.5 : -0.1,accuracy:0.001)
-                        XCTAssertEqual(walk.end,min(run+0.1,margin>5 ? 2.3:1.65),accuracy:0.001)
+                    bands.sort { $0.start<$1.start }
+                    var edge = -0.1
+                    for band in bands {
+                        XCTAssertEqual(band.start,edge,accuracy:0.001)
+                        XCTAssertGreaterThan(band.end,band.start)
+                        edge = band.end
                     }
+                    XCTAssertEqual(edge,run+0.1,accuracy:0.001)
+                    let walks = bands.filter { $0.kind==52 }
+                    XCTAssertEqual(walks.count,1)
+                    let walk = try XCTUnwrap(walks.first)
+                    XCTAssertEqual(walk.start,margin>5 ? 0.5 : -0.1,accuracy:0.001)
+                    XCTAssertEqual(walk.end,min(run+0.1,margin>5 ? 2.3:1.65),accuracy:0.001)
+                    XCTAssertEqual(walk.tint,0x9c968a)
+                    let asphalt = bands.filter { $0.kind==6 }.map { $0.tint }
+                    var expected = margin>5 ? [0x535758]:[]
+                    if run+0.1>apron.sidewalk { expected.append(0x717477) }
+                    XCTAssertEqual(asphalt,expected)
                 }
             }
         }
