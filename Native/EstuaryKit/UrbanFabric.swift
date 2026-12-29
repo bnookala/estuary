@@ -936,11 +936,18 @@ enum UrbanFabric {
                         let untrimmed = shopTrim==nil
                         func emitShell(_ transition:StreetWallSetback?) {
                             let walls = (transition?.wall ?? h)+high-low+0.23
+                            let front = foot-dz
+                            func blockedEntry(_ q:Point) -> Bool {
+                                reservedGround(q) || parcel.indices.contains { j in
+                                    let wall = parcel[j]
+                                    return j != side && simd_dot(q-wall.a,wall.inward)<wall.margin
+                                }
+                            }
+                            var path:EntryWalk?
                             // Near geometry is reserved for clear, level frontages.
                             // The painted version keeps the remaining city cheap.
                             var relief = false
                             if !sky && !hip && !fittedShop && grant.id%9==0 && high-low<0.45 && remnant==nil && service==nil {
-                                let front = foot-dz
                                 let gap = min(2,simd_dot(front-edge.a,normal)-edge.margin)
                                 let curb = front-normal*gap
                                 if gap>0.75 && !blockedGround(curb) && !paving.contains(curb)
@@ -951,18 +958,12 @@ enum UrbanFabric {
                                     strip.frontage(style,x:0,z:0,width:wide,height:walls,projection:gap,sparse:true,
                                                    entryRise:height(front)-low+0.43)
                                     strip.emit(to:&civic,center:front,yaw:angle,datum:low-0.23,minimumLevel:1)
-                                    if tile.procedural, !industry, let slab = strip.parts.first,
-                                       let path = EntryWalk.fit(landing:slab,datum:low-0.23,front:front,axis:axis,
+                                    if tile.procedural, !industry, let slab = strip.parts.first {
+                                        path = EntryWalk.fit(landing:slab,datum:low-0.23,front:front,axis:axis,
                                             offset:titleOffset,span:grant.span,distance:{ width in
                                                 frontage.gap(poly[side].incoming,from:front,inward:normal,width:width)
-                                            },ground:height,blocked:{ q in
-                                                reservedGround(q) || parcel.indices.contains { j in
-                                                    let wall = parcel[j]
-                                                    return j != side && simd_dot(q-wall.a,wall.inward)<wall.margin
-                                                }
-                                            },paved:paving.paved) {
-                                        civic.add("block",path.center,path.start-0.36,angle,path.width,0.36,
-                                                  path.depth,path.color,52,slab.level,rise:path.rise)
+                                            },ground:height,blocked:blockedEntry,paved:paving.paved,
+                                            gardenSeed:detached || shop ? nil:grant.id,facadeWidth:wide)
                                     }
                                     relief = true
                                 }
@@ -971,7 +972,23 @@ enum UrbanFabric {
                             let finishPlan = transition.map { _ in
                                 SteppedRoof(street:block.style,parcel:grant.id,neighborhood:district)
                             }
-                            let facade = style.encoded(door:!fittedShop,rails:!relief,hip:hip)
+                            let streetDoor = !fittedShop
+                            let facade = style.encoded(door:streetDoor,rails:!relief,hip:hip)
+                            // The ground-floor shader puts a single door at the
+                            // centre of the -Z wall. Connect it with one near
+                            // strip, leaving paved courts to supply their own access.
+                            if tile.procedural, streetDoor, !relief, grant.id%9 != 0,
+                               shell == .block, use == .apartment || use == .townhouse,
+                               !shop, untrimmed, service==nil, remnant==nil, high-low<0.30 {
+                                path = EntryWalk.fitPainted(style:style,front:front,axis:axis,
+                                    offset:titleOffset,span:grant.span,distance:{ width in
+                                        frontage.gap(poly[side].incoming,from:front,inward:normal,width:width,infill:true)
+                                    },ground:height,blocked:blockedEntry,paved:paving.paved)
+                            }
+                            if let path {
+                                if infill { sharedCourt.entries.append((foot,path)) }
+                                else { path.emit(to:&civic) }
+                            }
                             add(shell,foot,low-0.23,angle,wide,walls,deep,kind,hip ? paint:style.color.rgb,
                                 trim:finishPlan?.trim(facade,.ledge) ?? facade)
                             var roofCenter = foot, roofWidth = wide, roofDepth = deep

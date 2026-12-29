@@ -846,6 +846,21 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
                 c+=(city.rgb-c*city.a)*proxy*(1.-grass);
             }
         }
+    } else if(k==78) {
+        // Low foundation planting. Round the ends, break the mulch into
+        // bark and leaf litter, and fade the fine stone edge in flight.
+        float radius=min(.54,.34*min(v.size.x,v.size.z));
+        float2 d=abs(v.local.xz)-v.size.xz*.5+radius;
+        float inside=radius-length(max(d,0.))-min(max(d.x,d.y),0.);
+        float px=max(.006,length(fwidth(v.local.xz)));
+        float detail=1.-smoothstep(.05,.34,px);
+        float bark=noise2(p.xz*13.);
+        float moss=noise2(p.xz*3.2);
+        if(inside<0.) discard_fragment();
+        c*=.83+.23*moss+.18*grain+detail*.35*(bark-.5);
+        c=mix(c,float3(.315,.376,.171),.68*smoothstep(.56,.84,moss+.15*grain));
+        float border=1.-smoothstep(.082-px*.5,.082+px*.5,inside);
+        c=mix(c,float3(.59,.546,.45)+.12*grain,border*detail);
     } else if(k==52 || k==53) {
         float2 q=v.local.xz;
         float footprint=length(fwidth(q));

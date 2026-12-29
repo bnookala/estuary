@@ -79,6 +79,51 @@ extension CitySurvey.Graph {
             }
             if duplicate(a,b) || duplicate(b,a) { paths.insert(i) }
         }
+        // Offset junctions have no shared tip. Test them after the
+        // triangular paths so no detour can rely on a retired street.
+        var keep = Set<Int>(), walks = [Int:[Int]]()
+        for (i,e) in segments.enumerated() where !e.footpath && survey.roads[e.road].era>0 &&
+            survey.roads[e.road].width<9 && !paths.contains(i) && !keep.contains(i) {
+            let run = simd_distance_squared(e.a,e.b)
+            guard run>=54*54, run<=110*110,
+                  max(abs(e.a.x),abs(e.a.y),abs(e.b.x),abs(e.b.y))<CruiseColumn.width/2-400 else { continue }
+            let a = ApproachIndex.node(e.a), b = ApproachIndex.node(e.b)
+            func crowded(_ p:Point) -> Bool {
+                guard let arms = index.streets[p], arms.count==3 else { return false }
+                return arms.contains { simd_distance_squared(p,$0.point)<30*30 }
+            }
+            guard crowded(a) || crowded(b) else { continue }
+            func route(_ p:Point,_ q:Point) -> [Int]? {
+                ApproachIndex.greenway(from:p,to:q,via:i) { node in
+                    (index.streets[node] ?? []).filter { !paths.contains($0.index) }
+                }
+            }
+            if let detour = route(a,b) ?? route(b,a) {
+                keep.formUnion(detour)
+                // Keep both exits at each end available to vehicles.
+                for p in [a,b] {
+                    for arm in index.streets[p] ?? [] { keep.insert(arm.index) }
+                }
+                paths.insert(i)
+                walks[e.road,default:[]].append(i)
+            }
+        }
+        // Protect frontage on either side of the proposed walk. Match
+        // just this segment, as a survey road can span several blocks.
+        if !walks.isEmpty {
+            for id in occupied {
+                let block = survey.blocks[id]
+                for (j,v) in block.outline.enumerated() {
+                    guard let candidates = walks[v.incoming] else { continue }
+                    for i in candidates {
+                        let e = segments[i]
+                        if ApproachIndex.servesRow(block,side:j,from:e.a,to:e.b,roads:survey.roads) {
+                            paths.remove(i)
+                        }
+                    }
+                }
+            }
+        }
         if paths.isEmpty { return self }
         var copy = segments
         for i in paths {
