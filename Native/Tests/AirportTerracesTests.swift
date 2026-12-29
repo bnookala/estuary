@@ -46,7 +46,7 @@ final class AirportTerracesTests: XCTestCase {
         let field = Airfield(AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.terraces))
         _ = field.terraceTerminals()
         let parts = field.model.parts
-        let leads = parts.filter { $0.mesh == "surface" && $0.depth == 1.3 && $0.color == field.yellow }
+        let leads = parts.filter { $0.mesh == "surface" && ($0.depth == 1.3 || $0.depth == 1.32) && $0.color == field.yellow }
         XCTAssertEqual(leads.count,34)
         let angled = leads.filter { abs($0.axis.x)>0.1 && abs($0.axis.y)>0.1 }
         XCTAssertEqual(angled.count,6)

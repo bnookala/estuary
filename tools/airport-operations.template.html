@@ -31,7 +31,7 @@ label{display:block;margin:11px 0 5px;color:var(--soft);font-size:12px}label sel
 #sequence{margin:11px 0 0;display:flex;align-items:center;gap:5px;flex-wrap:wrap;color:#86a1b2}
 kbd{border:1px solid var(--sun);color:var(--sun);background:#141f23;border-radius:4px;padding:3px 6px}
 #length,#count{color:var(--a)}
-#board{margin-top:9px}.flight{width:100%;display:grid;grid-template-columns:66px 1fr 40px;align-items:center;border:0;border-bottom:1px solid #314451;border-radius:0;background:none;text-align:left;padding:8px 4px;font-size:13px}
+#board{margin-top:9px}.flight{width:100%;display:grid;grid-template-columns:56px 1fr 34px;align-items:center;border:0;border-bottom:1px solid #314451;border-radius:0;background:none;text-align:left;padding:8px 4px;font-size:13px}
 .flight b{color:var(--sun)}.flight.focus{background:#253c4a}.flight small{text-align:right}
 #events{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0 0}
 #events button{font-size:12px;padding:5px 8px}#gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
@@ -39,6 +39,9 @@ kbd{border:1px solid var(--sun);color:var(--sun);background:#141f23;border-radiu
 dialog{width:min(94vw,1450px);padding:12px;border-radius:12px;border:1px solid #425663;background:#11222e}dialog::backdrop{background:#050d17d9}
 dialog img{display:block;width:100%;max-height:78vh;object-fit:contain;margin-bottom:12px}dialog .row{flex-wrap:wrap}
 @media(max-width:850px){main{display:block;height:auto}#map{flex:auto;height:58vh;min-height:320px}aside{border:none}header{padding:12px}header h1{font-size:16px}header .spacer{display:none}header svg{width:22px}#place{min-width:116px;flex:1}#events button{min-height:35px}footer{padding:10px;gap:6px}#map .row{left:9px;top:9px}.legend{bottom:10px;left:9px}#toggle{padding-inline:6px}}
+.flight span{display:block}.flight em{display:block;color:#abbdca;font:12px/1.4 system-ui}
+.split label{min-width:0}.split label:first-child{flex:1.7}
+@media(max-width:500px){#map button{padding:6px;font-size:12px}.legend{font-size:10px;gap:4px}}
 </style>
 <header><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h26M3 12h26M6 24h9q5 0 5-6v-6M8 12v7q0 5 5 5M6 4v11M26 4v11"/></svg>
 <h1>Estuary <span>/</span> Airfield operations</h1><div class="spacer"></div>
@@ -46,18 +49,18 @@ dialog img{display:block;width:100%;max-height:78vh;object-fit:contain;margin-bo
 <main>
 <article>
 <div id="map"><canvas id="canvas" aria-label="Pan or zoom the airport. Select a gate to see its taxi route."></canvas>
-<div class="row"><button id="plus" aria-label="Zoom in">＋</button><button id="minus" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="network">Taxiways</button><button id="follow">Follow</button></div>
-<div class="legend"><i></i> Planned route <b>✈</b> Scheduled flight</div></div>
-<footer><button id="toggle">Pause</button><time id="clock"></time><input type="range" id="scrub" min="0" step="1" aria-label="Simulation time"><time id="duration"></time>
+<div class="row"><button id="plus" aria-label="Zoom in">＋</button><button id="minus" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="apron">Apron</button><button id="network" aria-pressed="true">Taxiways</button><button id="follow">Follow</button></div>
+<div class="legend"><i></i> Planned route <b>➜</b> One way <b>□</b> AI parking</div></div>
+<footer><button id="toggle">Play</button><time id="clock"></time><input type="range" id="scrub" min="0" step="1" aria-label="Simulation time"><time id="duration"></time>
 <select id="speed" aria-label="Replay speed"><option value="1">1×</option><option value="8" selected>8×</option><option value="32">32×</option><option value="64">64×</option></select></footer>
 </article>
 <aside>
 <section><div class="row"><h2>Taxi route</h2><div class="spacer"></div><b id="length"></b></div>
 <div id="stats"></div>
 <div class="split"><button id="out">Departure</button><button id="in">Arrival</button></div>
-<div class="split"><label>Stand<select id="gate"></select></label><label>Runway<select id="end"></select></label></div>
+<div class="split"><label>Passenger gate<select id="gate"></select></label><label>Runway<select id="end"></select></label></div>
 <div id="sequence"></div>
-<p class="note">Pick a stand on the map or use the menus. Turn on Taxiways to see one-way arrows in yellow. Planning a route leaves the traffic schedule unchanged.</p>
+<p class="note">Yellow arrows show one-way traffic. Switch between arrival and departure to compare routes. G gates serve the main terminal and H gates serve the satellite terminal. Gray squares mark AI-only service parking.</p>
 </section>
 <section><div class="row"><h2>Traffic replay</h2><div class="spacer"></div><b id="count"></b></div>
 <div id="board"></div><div id="events"></div>
@@ -72,11 +75,12 @@ dialog img{display:block;width:100%;max-height:78vh;object-fit:contain;margin-bo
 const airports=/*DATA*/[], images=/*IMAGES*/{}
 const $=id=>document.getElementById(id), ctx=$('canvas').getContext('2d'), bg=new Image()
 const names={final:'On final',landing:'Landing roll',taxiIn:'Taxi in',parked:'At gate',pushback:'Pushback',taxiOut:'Taxi out',queue:'In queue',holdShort:'Holding short',lineUp:'Lining up',takeoff:'Takeoff',climb:'Climbing'}
-let field,tick,flight=0,arrival=false,dusk=true,lanes=false,playing=true,follow=false,path,zoom=1,base=1,cx=0,cz=0,w,h,drag,last=0,dirty=true
+let field,tick,flight=0,arrival=false,dusk=true,lanes=true,playing=false,follow=false,frameGate=false,path,zoom=1,base=1,cx=0,cz=0,w,h,drag,last=0,dirty=true
 const press=(id,v)=>$(id).setAttribute('aria-pressed',v)
 const mmss=t=>[Math.floor(t/120),Math.floor(t/2)%60].map(n=>String(n).padStart(2,'0')).join(':')
 const flightName=i=>'ES'+String(field.seed%800+100+i)
 const runway=(f,inbound)=>2*(inbound?f.inbound:f.outbound)+Number(field.reverse)
+function gateLabel(s){return s.terminal+' · Gate '+s.code}
 function updateRoute(){
   const stand=field.stands[+$('gate').value], end=+$('end').value
   const r=arrival?stand.arrivals[end]:stand.routes[end]
@@ -109,36 +113,41 @@ function selectFlight(index){
   if(!snapshot(f).point)tick=f.start+Math.max(0,f.changes.find(c=>c[1]==='landing')[0]-50)
   applyFlight()
   $('events').replaceChildren()
-  for(const phase of ['final','taxiIn','pushback','queue','lineUp','takeoff']){
+  for(const phase of ['final','taxiIn','parked','pushback','queue','lineUp','takeoff']){
     const start=f.changes.find(c=>c[1]===phase)[0]
     const b=document.createElement('button')
     b.textContent={final:'Final',queue:'Queue',lineUp:'Line up'}[phase]||names[phase]
     b.onclick=()=>{
       const event=phase==='final'?Math.max(0,f.changes.find(c=>c[1]==='landing')[0]-50):start
-      tick=f.start+event;applyFlight()
+      tick=f.start+event+(phase==='parked'?65:0);applyFlight()
+      if(phase==='parked')apron()
     }
     $('events').append(b)
   }
   for(const [i,b] of Array.from($('board').children).entries())b.classList.toggle('focus',i===flight)
 }
-function fit(){follow=false;press('follow',false);zoom=1;cx=cz=0;dirty=true}
+function apron(){
+  if(playing)$('toggle').click()
+  follow=false;press('follow',false);frameGate=true;dirty=true
+}
+function fit(){frameGate=false;follow=false;press('follow',false);zoom=1;cx=cz=0;dirty=true}
 function light(v){dusk=v;press('day',!v);press('night',v);bg.src=images[field.id+(v?'-dusk':'')];dirty=true}
 function loadField(){
   field=airports[+$('place').value]
-  tick=field.time
+  const first=field.traffic[0]
+  tick=first.start+first.changes.find(c=>c[1]==='parked')[0]+65
   $('scrub').max=field.period-1
   $('duration').textContent=mmss(field.period)
   const n=field.stands.filter(s=>s.gate).length
-  $('stats').textContent=n+' gates including '+field.stands.filter(s=>s.heavy).length+' heavy · '+(field.stands.length-n)+' other stands · '+field.ends.length/2+' runways'
+  $('stats').textContent=n+' passenger gates · '+(field.stands.length-n)+' AI parking positions · '+field.ends.length/2+' runways'
   $('seed').textContent='Fictional airports · Seed '+field.seed+' · Magnetic north up'
-  let gate=0,other=0
-  $('gate').replaceChildren(...field.stands.map((s,i)=>new Option(s.gate?(s.heavy?'Heavy H':'Gate G')+(++gate):'Stand '+(++other),i)))
+  $('gate').replaceChildren(...field.stands.flatMap((s,i)=>s.gate?[new Option(s.code+' · '+s.terminal,i)]:[]))
   $('end').replaceChildren(...field.ends.map((name,i)=>new Option(name,i)))
   $('board').replaceChildren()
   field.traffic.forEach((f,i)=>{
     const b=document.createElement('button')
     b.className='flight'
-    b.innerHTML='<b>'+flightName(i)+'</b><span></span><small></small>'
+    b.innerHTML='<b>'+flightName(i)+'</b><div><span></span><em>'+gateLabel(field.stands[f.stand])+'</em></div><small></small>'
     b.onclick=()=>selectFlight(i)
     $('board').append(b)
   })
@@ -155,15 +164,17 @@ function loadField(){
     follow=true;press('follow',true)
     if(!playing)$('toggle').click()
   }
-  light(dusk);fit();selectFlight(0)
+  light(dusk);fit();selectFlight(0);apron()
 }
 $('place').replaceChildren(...airports.map((f,i)=>new Option(f.name,i)))
-$('place').value=airports.findIndex(f=>f.id==='starfish')
+$('place').value=airports.findIndex(f=>f.id==='piers')
 $('place').onchange=loadField
 $('day').onclick=()=>light(false);$('night').onclick=()=>light(true)
 $('out').onclick=()=>{arrival=false;updateRoute()}
 $('in').onclick=()=>{arrival=true;updateRoute()}
-$('gate').onchange=$('end').onchange=updateRoute
+$('gate').onchange=()=>{updateRoute();apron()}
+$('end').onchange=updateRoute
+$('apron').onclick=apron
 $('follow').onclick=()=>{if(follow){fit();return}selectFlight(flight);follow=true;zoom=Math.max(zoom,2.6);press('follow',true)}
 $('network').onclick=()=>{lanes=!lanes;press('network',lanes);dirty=true}
 $('toggle').onclick=()=>{playing=!playing;$('toggle').textContent=playing?'Pause':'Play'}
@@ -200,6 +211,7 @@ $('canvas').onpointerup=e=>{
   if(move>5)return
   let best=18
   field.stands.forEach((s,i)=>{
+    if(!s.gate)return
     const [x,y]=xy(s.p),d=Math.hypot(e.offsetX-x,e.offsetY-y)
     if(d<best){best=d;$('gate').value=i;updateRoute()}
   })
@@ -230,11 +242,11 @@ function jet(p,i,traffic,labels){
   const candidates=[[0,offset],[0,-offset],[36,offset],[-36,offset],[36,-offset],[-36,-offset],[0,offset+20],[0,-offset-20]]
   for(const [dx,dy] of candidates){
     const u=x+dx,v=y+dy
-    if(u<24||u>w-24||v<9||v>h-9)continue
-    if(labels.some(([a,b])=>Math.abs(a-u)<53&&Math.abs(b-v)<18))continue
+    if(u<44||u>w-44||v<9||v>h-9)continue
+    if(labels.some(([a,b])=>Math.abs(a-u)<86&&Math.abs(b-v)<18))continue
     if(traffic.some(q=>{if(!q.point||p===q)return false;const [a,b]=xy(q.point);return Math.abs(a-u)<31&&Math.abs(b-v)<16}))continue
     labels.push([u,v])
-    tag(u,v,flightName(i),i===flight?'#ffcc59':'#fff')
+    tag(u,v,flightName(i)+' · '+field.stands[field.traffic[i].stand].code,i===flight?'#ffcc59':'#fff')
     break
   }
 }
@@ -245,6 +257,12 @@ function draw(){
     else fit()
   }
   base=Math.min((w-26)/field.width,(h-26)/field.height)/10
+  if(frameGate){
+    const p=field.stands[+$('gate').value].p
+    cx=p[0];cz=p[1]+750
+    zoom=Math.min(14,Math.max(1,Math.min((w-20)/7600,(h-80)/6100)/base))
+    frameGate=false
+  }
   const [mx,my]=xy([0,0]),height=base*zoom*field.height*10,width=height*16/9
   ctx.fillStyle=dusk?'#182534':'#d6dedf';ctx.fillRect(0,0,w,h)
   if(bg.complete&&bg.naturalWidth)ctx.drawImage(bg,mx-width/2,my-height/2,width,height)
@@ -259,8 +277,9 @@ function draw(){
     ctx.restore()
   }
   if(lanes){
-    ctx.strokeStyle='#ffcf58c0';ctx.lineWidth=1.3;ctx.beginPath()
+    ctx.strokeStyle=dusk?'#f0d28094':'#603a1090';ctx.lineWidth=1.2;ctx.beginPath()
     const locations=new Map()
+    const arrows=new Path2D()
     for(const [a,b,n,oneWay] of field.lanes){
       const [u,v]=xy(a),[x,y]=xy(b),d=Math.hypot(x-u,y-v)
       ctx.moveTo(u,v);ctx.lineTo(x,y)
@@ -270,22 +289,28 @@ function draw(){
         const count=d<52?1:2*Math.ceil(d/160)
         for(let i=0;i<count;i++){
           const t=(i+.5)/count,px=u+t*(x-u),py=v+t*(y-v)
-          ctx.moveTo(px-3*dx+4*dy,py-3*dy-4*dx)
-          ctx.lineTo(px+3*dx,py+3*dy)
-          ctx.lineTo(px-3*dx-4*dy,py-3*dy+4*dx)
+          arrows.moveTo(px-5*dx+5*dy,py-5*dy-5*dx)
+          arrows.lineTo(px+4*dx,py+4*dy)
+          arrows.lineTo(px-5*dx-5*dy,py-5*dy+5*dx)
         }
       }
       if(oneWay&&d<52)continue
       if(d>(locations.get(n)?.d||0))locations.set(n,{x:(x+u)/2,y:(y+v)/2,d})
     }
     ctx.stroke()
+    ctx.lineWidth=4.8;ctx.strokeStyle='#192d3c';ctx.stroke(arrows)
+    ctx.lineWidth=2.6;ctx.strokeStyle='#ffcf58';ctx.stroke(arrows)
     const placed=[]
     for(const [n,p] of [...locations.entries()].sort((a,b)=>b[1].d-a[1].d)){
       if(p.x<0||p.y<0||p.x>w||p.y>h||placed.some(q=>Math.abs(p.x-q.x)<31&&Math.abs(p.y-q.y)<18))continue
       tag(p.x,p.y,n,'#ffcf58');placed.push(p)
     }
   }
-  for(const s of field.stands)dot(...xy(s.p),Math.min(4,1.7*zoom),s.heavy?'#ffb966':s.gate?'#f1fafb':'#a1b4c3')
+  for(const s of field.stands){
+    const [x,y]=xy(s.p)
+    if(s.gate)dot(x,y,Math.min(4,1.7*zoom),s.heavy?'#ffb966':'#f1fafb')
+    else {ctx.fillStyle='#41586b';ctx.strokeStyle='#bfd2df';ctx.lineWidth=1;ctx.fillRect(x-3,y-3,6,6);ctx.strokeRect(x-3,y-3,6,6)}
+  }
   const points=path.map(xy)
   ctx.beginPath()
   for(const [x,y] of points)ctx.lineTo(x,y)
@@ -303,7 +328,12 @@ function draw(){
   }
   const labels=[]
   for(const [index,name] of [[arrival?points.length-1:0,$('gate').selectedOptions[0].text],[arrival?0:points.length-1,'RWY '+field.ends[+$('end').value]]]){
-    const [x,y]=points[index];labels.push([x,y-17]);dot(x,y,5,'#74eed4');tag(x,y-17,name,'#0c2630','#74eed4')
+    const [x,y]=points[index]
+    const gate=index===(arrival?points.length-1:0)
+    // Place the gate label beyond the parked nose, clear of the aircraft.
+    const next=points[index===0?1:index-1],forward=gate && y>next[1]?1:-1
+    const labelY=y+forward*21
+    labels.push([x,labelY]);dot(x,y,5,'#74eed4');tag(x,labelY,name,'#0c2630','#74eed4')
   }
   if(selected.point)jet(selected,flight,jets,labels)
   const unit=base*zoom*10
@@ -317,7 +347,8 @@ function draw(){
     const row=$('board').children[i],f=field.traffic[i]
     const label=p.point?field.ends[runway(f,p.inbound)]:'–'
     const status=(f.aircraft?f.aircraft.toUpperCase()+' · ':'')+p.status
-    if(row.children[1].textContent!==status)row.children[1].textContent=status
+    const phase=row.querySelector('span')
+    if(phase.textContent!==status)phase.textContent=status
     if(row.children[2].textContent!==label)row.children[2].textContent=label
     if(p.point){count++;if(i!==flight)jet(p,i,jets,labels)}
   }

@@ -8,8 +8,18 @@ mkdir -p "$out/cache"
 here=tools/airport-audit
 native="$ws/Apple/Native"
 if [[ "${1:-}" != /* ]]; then echo 'Use an absolute checkout path'; exit 1; fi
-git rev-parse HEAD > "$out/engine-revision"
-git -C "$ws" rev-parse HEAD > "$out/host-revision"
+# Distinguish local integration runs from tests of a published revision.
+record_revision() {
+    local repo=$1 revision
+    shift
+    revision=$(git -C "$repo" rev-parse HEAD)
+    if ! git -C "$repo" diff --quiet HEAD -- "$@" || [[ -n $(git -C "$repo" ls-files --others --exclude-standard -- "$@") ]]; then
+        revision="${revision}+"
+    fi
+    echo "$revision"
+}
+record_revision . Native/EstuaryKit tools/airport-audit > "$out/engine-revision"
+record_revision "$ws" Apple/Native models tools data/maps WindowSeatNative.xcodeproj > "$out/host-revision"
 python3 -B "$here/extract.py" "$ws" "$out"
 
 # Run the scheduled flights through the host player without app dependencies.

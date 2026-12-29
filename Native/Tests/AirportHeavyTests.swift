@@ -13,7 +13,8 @@ final class AirportHeavyTests: XCTestCase {
             let site = Airfield(plan).assemble()
             let label = String(describing:family)
             let contacts = site.network.stands.filter(\.isContact)
-            let wide = contacts.filter(\.isHeavy)
+            let wide = contacts.filter(\.isSatellite)
+            XCTAssertEqual(contacts.filter { $0.isHeavy && !$0.isSatellite }.count,2,label)
             XCTAssertEqual(wide.count,2,label)
             XCTAssertEqual(contacts.count,plan.layout.primaryStands+2,label)
             XCTAssertFalse(site.network.stands.contains { $0.isHeavy && !$0.isContact },label)
@@ -28,17 +29,18 @@ final class AirportHeavyTests: XCTestCase {
             let docks = parts.filter { $0.mesh == "drum" && $0.width == 4.6 }
             let boxes = parts.filter { $0.mesh == "surface" && $0.depth == 0.68 && $0.color == 0xb95035 }
             let lanes = site.network.lanes
-            for heavy in [true,false] {
-                let fleet = AirportAircraft.fleet.filter { $0.heavy == heavy }
+            for (heavy,satellite) in [(true,true),(true,false),(false,false)] {
+                let width = heavy ? (satellite && family.largeSite ? 90.0:81.2):44.66
+                let fleet = AirportAircraft.fleet.filter { $0.fits(heavy:heavy,width:width) }
                 let length = try XCTUnwrap(fleet.map(\.length).max())
                 let halfSpan = try XCTUnwrap(fleet.map(\.span).max())/2
                 let jet = try XCTUnwrap(fleet.first { $0.id == (heavy ? "b779":"a20n") })
-                for stand in contacts where stand.isHeavy == heavy {
+                for stand in contacts where stand.isHeavy == heavy && stand.isSatellite == satellite {
                     let nose = stand.nose, axis = stand.outward
                     let dock = nose+axis*jet.door.x+stand.port*jet.door.z
                     XCTAssertTrue(docks.contains { simd_distance($0.position,dock)<0.01 && $0.apronActor },label)
                     for side in [-1.0,1] {
-                        let offset = side*(heavy ? 40.6:22.33)
+                        let offset = side*width/2
                         XCTAssertGreaterThan(abs(offset),halfSpan+4,label)
                         let origin = nose+stand.port*offset
                         XCTAssertTrue(boxes.contains {
@@ -48,7 +50,8 @@ final class AirportHeavyTests: XCTestCase {
                     let tail = nose+axis*length
                     XCTAssertGreaterThanOrEqual(try XCTUnwrap(lanes.map { distance(tail,$0) }.min()),
                                                 halfSpan+4,"\(label) through traffic at \(nose)")
-                    guard heavy else { continue }
+                    // The dedicated apron also guarantees a straight 140 m tug lane.
+                    guard satellite else { continue }
                     XCTAssertGreaterThan(simd_distance(nose,stand.entry),3*length,label)
                     for other in contacts where other.nose != nose {
                         XCTAssertGreaterThan(simd_distance(nose,other.nose),halfSpan*2+8,label)

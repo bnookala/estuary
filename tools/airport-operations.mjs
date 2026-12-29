@@ -12,7 +12,12 @@ for (const {id, stands, ends, traffic, lanes} of airports) {
   const names = new Set(lanes.map(segment => segment[2]))
   const forbidden = new Set(lanes.filter(segment => segment[3]).map(([a, b]) => `${b}|${a}`))
   assert(traffic.length && traffic.every(f => stands[f.stand].gate && f.points.length > 0))
+  let gate=0,parking=0
   for (const stand of stands) {
+    assert.equal(typeof stand.satellite,'boolean',id+' needs terminal metadata from AirportPass')
+    assert(!stand.satellite || stand.gate && stand.heavy)
+    stand.code=stand.gate?(stand.satellite?'H':'G')+(++gate):'P'+(++parking)
+    stand.terminal=stand.gate?(stand.satellite?'Satellite terminal':'Main terminal'):'AI service parking'
     assert.equal(stand.routes.length, ends.length)
     assert.equal(stand.arrivals.length, ends.length)
     for (const [i, inbound] of stand.arrivals.entries()) {

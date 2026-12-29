@@ -5,7 +5,19 @@ import simd
 /// taxi lane. The wing is deeper at the station and tapers at the tips.
 private enum Crescent {
     static let radius = 1048.5
-    static let taxi = radius+112.5
+    // Deepen the apron around the two widebody gates. Keep the
+    // original end connections and the same continuous arc.
+    static func reach(_ i:Int) -> Double {
+        let j=Double(abs(i))
+        return 112.5 + 70*min(1,max(0,(13-j)/7))
+    }
+
+    static func bearing(_ i:Int) -> Point {
+        let j=abs(i)
+        let shift = [0.0,-0.04,-0.08,-0.12,0,0.12,0.08,0.04]
+        let offset = j<shift.count ? shift[j]:0
+        return direction(Double(i)+(i<0 ? -offset:offset))
+    }
     static let pivot = Point(0,1096)
     static let center = Point(0,270)
     static let size = SIMD3<Double>(1640,36,480)
@@ -59,7 +71,7 @@ extension AirportPlan {
         for pier in layout.piers { stroke(Point(pier.x,pier.tip),Point(pier.x,377),48) }
         if family == .satellites {
             let half = Double(layout.satelliteBays)*34+5
-            for x in [-443.0,443] { stroke(Point(x-half,38),Point(x+half,38),61) }
+            for x in [-443.0,443] { stroke(Point(x-half,-78),Point(x+half,-78),61) }
         } else if family == .crescent {
             let n = layout.primaryStands/2
             for i in -n...n {
@@ -111,11 +123,14 @@ extension Airfield {
         part("crescentWing",Crescent.center,0.21,size.x,size.y,size.z,0xd9dcd7)
         let end = layout.primaryStands/2
         for i in -end...end {
-            let v = Crescent.direction(Double(i))
-            gate(Crescent.pivot+v*Crescent.radius,v,0.98,Crescent.taxi-Crescent.radius)
+            let v = Crescent.bearing(i)
+            gate(Crescent.pivot+v*Crescent.radius,v,0.98,Crescent.reach(i),heavy:abs(i)==4)
         }
-        let lane = (-(end+1)...(end+1)).map { Crescent.pivot+Crescent.direction(Double($0))*Crescent.taxi }
-        for (a,b) in zip(lane,lane.dropFirst()) { line(a,b,1.5,yellow,0.39) }
+        let lane = (-(end+1)...(end+1)).map { Crescent.pivot+Crescent.bearing($0)*(Crescent.radius+Crescent.reach($0)) }
+        for i in 0..<(lane.count-1) {
+            let paired = (-8..<8).contains(i-end-1)
+            pavement([lane[i],lane[i+1]],36,oneWay:paired)
+        }
         // Leave the arc on its normal so aircraft can turn in from
         // either side. Each exit crosses the apron lane and continues
         // to the independent parallel on the runway side.
@@ -123,8 +138,13 @@ extension Airfield {
             let p = lane[end+1+i]
             let bend = p+Crescent.direction(Double(i))*70
             let exit = Point(bend.x,junction)
-            if i == 0 {
-                pavement([p,exit])
+            if abs(i)==8 {
+                // Arrive square to the return lane so a widebody can turn
+                // onto it in either wind direction.
+                let pivot = Point(i<0 ? -740:740,p.y-90)
+                pavement(arc(p,pivot,pivot-Point(0,90),8)+[Point(pivot.x,junction)],36)
+            } else if i == 0 {
+                pavement([p,exit],36)
             } else {
                 pavement(arc(p,bend,bend-Point(0,70),6)+[exit])
             }

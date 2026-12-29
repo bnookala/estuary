@@ -52,7 +52,7 @@ final class AirportBoulevardTests: XCTestCase {
             let reach = (lead.width-0.1)/2
             let end = lead.position+lead.axis*reach
             let centre = lead.position-lead.axis*(reach+66)
-            XCTAssertEqual(abs(end.x),883,accuracy:1e-5)
+            XCTAssertEqual(abs(end.x),862,accuracy:1e-5)
             XCTAssertTrue(heads.contains { simd_distance($0.position,centre)<0.01 })
         }
         let upper = parts.filter { $0.mesh == "surface" && $0.color == airport.asphalt && $0.width == 16.6 }

@@ -1,6 +1,14 @@
 import Foundation
 import simd
 
+extension AirportPlan {
+    // Width between painted limits. Only the 120 m pitch satellite has
+    // the expanded equipment setback needed for a 90 m A380 bay.
+    func bayWidth(heavy:Bool,satellite:Bool) -> Double {
+        heavy ? (satellite && family.largeSite ? 90:81.2):44.66
+    }
+}
+
 /// Two widebody positions on a dedicated apron. The narrow piers retain
 /// their original pitch. X runs along the terminal and Z towards its lane.
 struct HeavyApron {
@@ -32,7 +40,7 @@ extension Airfield {
     /// between a feeder and the runway portal. Both ends point due north,
     /// with the runway end tangent to the hold-short approach.
     func heavyThresholdLink(_ start: Point, _ strip: AirportPlan.Runway) {
-        let end = Point(strip.end-80,strip.z+127)
+        let end = Point(start.x < 0 ? strip.start+80 : strip.end-80,strip.z+127)
         let offset = end.x-start.x, run = start.y-end.y
         let radius = (run*run+offset*offset)/(4*offset)
         let angle = 2*atan2(offset,run)
@@ -66,19 +74,20 @@ extension Airfield {
         part("barrel",p(0,-38),21.2,60,6,42,roof,yaw)
         for side in [-1.0,1] {
             let x = side*pitch/2
-            gate(p(x,0),apron.outward,1,depth,heavy:true)
+            gate(p(x,0),apron.outward,1,depth,heavy:true,satellite:true)
             box(p(x,-50),0.22,38,7,10,metal,yaw)
             box(p(x,-54),7.2,42,0.76,14,white,yaw)
             for k in -2...2 {
                 box(p(x+Double(k)*6.6,-55),0.25,5,4,0.25,glass,yaw)
             }
-            let mast = p(x+side*48,49)
+            let equipment = x+side*(plan.family.largeSite ? 52:48)
+            let mast = p(equipment,49)
             box(mast,0,1.3,22,1.3,metal)
             box(mast,22,9,1.5,2.2,white,yaw)
             // Painted equipment pockets outside the swept wings and tug.
             for i in 0..<4 {
                 let z = 65+Double(i)*13
-                let u = x+side*48
+                let u = equipment
                 pad(p(u,z),10,10,0x818689,0.225,yaw)
                 line(p(u-5,z+5),p(u+5,z+5),0.62,white,0.29,1)
             }
@@ -101,7 +110,7 @@ extension Airfield {
             // The regional link clears the whole hardstand row. On the
             // other aprons it fits between the two remote nose stops.
             let bypass = plan.family == .regional ? 680.0:1075
-            pavement([Point(bypass,junction),Point(bypass,207)],36)
+            pavement([Point(bypass,junction),Point(bypass,207)],36,oneWay:true)
             // Connect the service apron via the perimeter, behind the
             // satellite. The mast row starts beyond this access road.
             line(rear,Point(2298,rear.y),12,asphalt,0.26)

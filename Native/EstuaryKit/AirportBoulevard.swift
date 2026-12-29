@@ -13,7 +13,7 @@ extension Airfield {
             stroke(Point(250*side,-169),Point(250*side,554),90)
             for j in 0..<3 {
                 let z = (side<0 ? -14.0:-58)+240*Double(j)
-                let end = (380+57*Double(bays[j]))*side
+                let end = (359+57*Double(bays[j]))*side
                 stroke(Point(250*side,z),Point(end,z),45)
                 stroke(Point(end+24*side,z-51),Point(end+24*side,z+51),bays[j]==6 ? 85:49)
             }
@@ -29,7 +29,7 @@ extension Airfield {
         for side in [-1.0, 1] {
             let first = side < 0 ? -14.0 : -58
             let outer = first + 600
-            pad(Point(side*608,(outer-151)/2),686,outer+215,slab,0.18)
+            pad(Point(side*620,(outer-151)/2),710,outer+215,slab,0.18)
             for j in 0..<16 {
                 let x = side*(293 + Double(j)*41)
                 line(Point(x,-598),Point(x,outer+18),0.42,0x757979,0.22,1)
@@ -39,20 +39,22 @@ extension Airfield {
                 line(Point(side*292,z),Point(side*942,z),0.41,0x757979,0.22,1)
             }
             // Link the finger heads to the outside bypass at both ends.
-            let spine = side*883
-            line(Point(spine,-573),Point(spine,outer-49),1.65,yellow,0.35)
+            let spine = side*862
+            // Join the return at the far court, beyond the last tug release.
+            line(Point(spine,outer),Point(spine,-554),1.65,yellow,0.35,oneWay:true)
             for z in [-346.0, 34, 180] {
                 pavement([Point(spine,z),Point(side*970,z)])
             }
-            pavement([Point(side*970,207),Point(side*970,outer-95),Point(spine,outer-95)])
+            pavement([Point(side*970,207),Point(side*970,outer)],oneWay:true)
+            pavement([Point(side*970,outer),Point(spine,outer)])
             for j in 0...3 {
                 let z = first - 120 + Double(j)*240
-                let turn = arc(Point(spine,z-49),Point(spine,z),Point(spine-side*49,z))
-                stripe(turn)
+                let end = Point(j == 3 ? spine:spine-side*49,z)
                 if j < 3 {
-                    stripe(arc(Point(spine,z+49),Point(spine,z),Point(spine-side*49,z)))
+                    stripe(arc(Point(spine,z-49),Point(spine,z),end))
+                    stripe(arc(Point(spine,z+49),Point(spine,z),end))
                 }
-                line(Point(spine-side*49,z),Point(side*328,z),1.65,yellow,0.35)
+                line(end,Point(side*328,z),1.65,yellow,0.35)
             }
             // A continuous passenger gallery runs behind the six distinct
             // street fronts, closing the gaps between the public and apron sides.
@@ -259,7 +261,7 @@ extension Airfield {
                 box(p+Point(0,t),0,1,11.2,1,metal)
             }
         }
-        let cap = 380.0 + Double(bays)*57
+        let cap = 359.0 + Double(bays)*57
         let pier = Point(side*(cap+284)/2,z)
         hall(pier,cap-284,42,13)
         // A longitudinal clerestory gives the longest fingers a stepped profile.
@@ -304,16 +306,18 @@ extension Airfield {
         }
         for face in [-1.0,1] {
             for j in 0..<bays {
-                let x = 354 + Double(j)*57
+                let x = 333 + Double(j)*57
                 let wall = Point(side*x,z+face*21)
                 gate(wall,Point(0,face),j == bays-1 ? 1.24:1,99)
             }
             if round {
                 let radial = Point(side*cos(0.43),face*sin(0.43))
                 let wall = end+radial*50
-                gate(wall,radial,1.25,(883-abs(wall.x))/abs(radial.x))
+                gate(wall,radial,1.25,(862-abs(wall.x))/abs(radial.x))
             } else {
-                gate(Point(side*(cap+48),z+face*31),Point(side,0),1.25,883-cap-48)
+                let wide=number==3 || number==7
+                gate(Point(side*(cap+48),z+face*(wide ? 33:31)),Point(side,0),1.25,862-cap-48,
+                     heavy:wide && face<0)
             }
         }
     }
@@ -386,14 +390,14 @@ extension Airfield {
             }
         }
         for j in -6...6 {
-            gate(Point(Double(j)*65,-461.5),Point(0,-1),1.46,111.5)
+            gate(Point(Double(j)*65,-461.5),Point(0,-1),1.46,92.5)
         }
         // Pass the international gates westbound, with a return route
         // on the field collector. Keep the links to the fingers reversible.
-        line(Point(-883,-573),Point(-786,-573),1.65,yellow,0.35)
-        line(Point(786,-573),Point(-786,-573),1.65,yellow,0.35,oneWay:true)
-        line(Point(786,-573),Point(883,-573),1.65,yellow,0.35)
-        for x in [-786.0,-410,0,410,786] { pavement([Point(x,-650),Point(x,-573)]) }
+        line(Point(-862,-554),Point(-746,-554),1.65,yellow,0.35)
+        line(Point(746,-554),Point(-746,-554),1.65,yellow,0.35,oneWay:true)
+        line(Point(746,-554),Point(862,-554),1.65,yellow,0.35)
+        for x in [-746.0,-410,0,410,746] { pavement([Point(x,-650),Point(x,-554)]) }
     }
 
     private func boulevardBridge(side:Double,z:Double) {

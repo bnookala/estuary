@@ -26,6 +26,25 @@ final class AirportTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(extent,abs(1010-draw.x)+1375)
     }
 
+    func testCompactPerimeterRoadClearsTheOuterRunway() throws {
+        for family in AirportPlan.Family.allCases where !family.largeSite {
+            let plan = AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:family)
+            let field = Airfield(plan)
+            let parts = field.assemble().model.parts
+            let edge = try XCTUnwrap(plan.runways.map { $0.z - $0.width/2 }.min())
+            let road = parts.filter {
+                $0.mesh == "surface" && $0.color == field.asphalt && $0.depth == 8 && $0.extent.x > 1000
+            }
+            XCTAssertEqual(road.count,2,"\(family)")
+            let fence = try XCTUnwrap(parts.filter { $0.color == 0x606862 }.map { $0.position.y }.min())
+            XCTAssertEqual(fence,-plan.halfSize.y+30,accuracy:0.01)
+            for lane in road {
+                XCTAssertGreaterThanOrEqual(edge-lane.position.y-lane.extent.y,75,"\(family)")
+                XCTAssertGreaterThan(lane.position.y-lane.extent.y,fence)
+            }
+        }
+    }
+
     func testLayoutsAndTraffic() throws {
         let original = try kit()
         var layouts = Set<Data>()
@@ -130,8 +149,20 @@ final class AirportTests: XCTestCase {
                     && $0.width==strip.length && $0.depth==strip.width })
                 // The parallel meets the two swept bends 46 m before
                 // their 80 m threshold entries. No dead-end pavement.
-                XCTAssertTrue(parts.contains { $0.mesh=="surface" && $0.position==Point(strip.x,strip.taxi)
-                    && abs($0.width-(strip.length-252+4.1))<0.01 && $0.depth==25 })
+                // A one-way middle section can divide the parallel into
+                // three pieces. Check both ends and every joint for gaps.
+                let segments = parts.filter {
+                    $0.mesh=="surface" && $0.color==0x626564 && $0.depth==25 &&
+                    abs($0.axis.y)<0.0001 && abs($0.position.y-strip.taxi)<0.01
+                }.map { ($0.position.x-$0.width/2, $0.position.x+$0.width/2) }
+                 .sorted { $0.0 < $1.0 }
+                var edge = strip.start+126-2.05
+                XCTAssertEqual(segments.first?.0 ?? .infinity,edge,accuracy:0.01)
+                for (left,right) in segments {
+                    XCTAssertLessThanOrEqual(left,edge+0.01)
+                    edge = max(edge,right)
+                }
+                XCTAssertEqual(edge,strip.end-126+2.05,accuracy:0.01)
             }
             for hall in schedule.terminals {
                 XCTAssertTrue(parts.contains { $0.kind==40 && $0.position==Point(hall.x,418)

@@ -7,7 +7,7 @@ final class AirportOperationsTests: XCTestCase {
         let plan=AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.rotunda)
         let net=Airfield(plan).assemble().network
         let field=try XCTUnwrap(EstuaryAirport(plan:plan,origin:.zero,site:net))
-        let gate=try XCTUnwrap(field.stands.first(where:{ $0.heavy }))
+        let gate=try XCTUnwrap(field.stands.first(where:{ $0.heavy && !$0.mainTerminal }))
         // Close the new junction opposite the first hangar. The original
         // entrance at the far end of maintenance must still reach the gate.
         let near=try XCTUnwrap(net.lanes.first {
@@ -34,24 +34,47 @@ final class AirportOperationsTests: XCTestCase {
         }
     }
 
+    func testServiceParkingCannotReplaceAPassengerGate() throws {
+        for family in AirportPlan.Family.allCases {
+            let airport = try XCTUnwrap(EstuaryAirport.example(seed:1847,family:String(describing:family)))
+            let closed = Set(airport.stands.filter(\.contact).map(\.id))
+            let remote = try XCTUnwrap(airport.stands.first { !$0.contact })
+            for type in ["a20n","b779","a388"] {
+                let plane = try XCTUnwrap(AirportAircraft.types[type])
+                XCTAssertFalse(remote.accepts(plane))
+                XCTAssertNil(airport.scheduled(aircraft:[type],gateRequests:[0:remote.id]))
+                XCTAssertNil(airport.scheduled(aircraft:[type],closedGates:closed))
+            }
+        }
+    }
+
     func testDispatchIsAtomicAndHonoursExclusions() throws {
         let a=try XCTUnwrap(EstuaryAirport.example(seed:1847,family:"satellites"))
-        let heavy=a.stands.filter(\.heavy).map(\.id)
+        let heavy=a.stands.filter { $0.heavy && !$0.mainTerminal }.map(\.id)
+        let primary=a.stands.filter { $0.heavy && $0.mainTerminal }.map(\.id)
         let small=try XCTUnwrap(a.stands.first { $0.contact && !$0.heavy })
         XCTAssertEqual(heavy.count,2)
         XCTAssertTrue(a.lanes.contains { $0.width==36 })
         XCTAssertNil(a.scheduled(aircraft:["b779"],gateRequests:[0:small.id]))
         XCTAssertNil(a.scheduled(aircraft:["a20n"],gateRequests:[0:heavy[0]]))
-        XCTAssertNil(a.scheduled(aircraft:["b779","b77w","b748"]))
+        XCTAssertEqual(primary.count,2)
+        XCTAssertNil(a.scheduled(aircraft:Array(repeating:"b779",count:primary.count+heavy.count+1)))
         XCTAssertNil(a.scheduled(aircraft:["missing"]))
         XCTAssertNil(a.scheduled(aircraft:["b779"],serviceDelays:[0:.nan]))
         XCTAssertNil(a.scheduled(aircraft:["b779"],closedTaxiways:Set(a.lanes.map(\.name))))
         XCTAssertNil(a.scheduled(aircraft:["b779"],closedRunways:Set(a.runways.flatMap(\.names))))
-        let b=try XCTUnwrap(a.scheduled(aircraft:["b779","b748"],gateRequests:[1:heavy[0]]))
+        let b=try XCTUnwrap(a.scheduled(aircraft:["b779","b748"],gateRequests:[0:heavy[1],1:heavy[0]]))
         XCTAssertEqual(b.flights.map(\.gate),heavy.reversed())
-        let c=try XCTUnwrap(a.scheduled(aircraft:["b779"],closedGates:[heavy[0]]))
+        let c=try XCTUnwrap(a.scheduled(aircraft:["b779"],closedGates:Set(primary+[heavy[0]])))
         XCTAssertEqual(c.flights.first?.gate,heavy[1])
         let previous=try XCTUnwrap(a.flights.first)
+        XCTAssertTrue(primary.contains(previous.gate))
+        let other=try XCTUnwrap(a.scheduled(aircraft:["b779"],closedGates:[previous.gate]))
+        XCTAssertTrue(primary.contains(other.flights[0].gate))
+        XCTAssertNotEqual(other.flights[0].gate,previous.gate)
+        let reserved=try XCTUnwrap(a.scheduled(aircraft:["b779","b77w"],gateRequests:[1:previous.gate]))
+        XCTAssertEqual(reserved.flights[1].gate,previous.gate)
+        XCTAssertEqual(reserved.flights[0].gate,other.flights[0].gate)
         let blocked=try XCTUnwrap(a.runways.first { $0.names.contains(previous.arrival) })
         let d=try XCTUnwrap(a.scheduled(aircraft:["b779"],closedRunways:[previous.arrival]))
         XCTAssertFalse(blocked.names.contains(d.flights[0].arrival))
@@ -67,6 +90,59 @@ final class AirportOperationsTests: XCTestCase {
         }
         XCTAssertFalse(alternate.isEmpty)
         XCTAssertEqual(a.flights.count,4)
+    }
+
+    func testSuperjumboNeedsWideBayAndCompleteRoute() throws {
+        let compact=try XCTUnwrap(EstuaryAirport.example(seed:1847,family:"regional"))
+        // The original compact 81.2 m satellite remains usable. A
+        // main gate with the same width may have a different hold approach.
+        let gate=try XCTUnwrap(compact.stands.first { $0.heavy && !$0.mainTerminal })
+        let terminal=try XCTUnwrap(compact.scheduled(aircraft:["b779"]))
+        let assigned=terminal.flights[0].gate
+        XCTAssertTrue(compact.stands.contains { $0.mainTerminal && $0.id==assigned })
+        XCTAssertNotNil(compact.scheduled(aircraft:["b779"],gateRequests:[0:assigned]))
+        XCTAssertNil(compact.scheduled(aircraft:["a388"],gateRequests:[0:assigned]))
+        XCTAssertEqual(gate.width,81.2)
+        XCTAssertNotNil(compact.scheduled(aircraft:["b779"],gateRequests:[0:gate.id]))
+        XCTAssertNil(compact.scheduled(aircraft:["a388"]))
+        XCTAssertNil(compact.scheduled(aircraft:["a388"],gateRequests:[0:gate.id]))
+        let field=try XCTUnwrap(EstuaryAirport.example(seed:1847,family:"midfieldCore"))
+        let big=field.stands.filter { $0.heavy && !$0.mainTerminal }
+        for bay in field.stands where bay.mainTerminal && bay.heavy {
+            XCTAssertNil(field.scheduled(aircraft:["a388"],gateRequests:[0:bay.id]))
+        }
+        XCTAssertEqual(big.map(\.width),[90,90])
+        XCTAssertNil(field.scheduled(aircraft:["a388"],closedGates:Set(big.map(\.id))))
+        XCTAssertNil(field.scheduled(aircraft:["a388"],closedTaxiways:Set(field.lanes.map(\.name))))
+        for reverse in [false,true] {
+            let bank=try XCTUnwrap(field.scheduled(aircraft:["a388","b779"],reverse:reverse))
+            let f=bank.flights[0]
+            XCTAssertEqual(f.aircraft,"a388")
+            XCTAssertEqual(f.motion.plane.wheels.count,11)
+            XCTAssertEqual(f.motion.plane.touchdown,66) // Window Seat approach minus 5 m/s
+            let tow=try XCTUnwrap(f.sample(at:f.time("pushback")!+1))
+            XCTAssertTrue(tow.crew.contains { $0.model=="heavy" })
+            XCTAssertEqual(tow.mainSteering,0)
+            let jet=bank.flights[1]
+            XCTAssertGreaterThanOrEqual(jet.time("extendTips")!,jet.time("holdShort")!)
+            XCTAssertEqual(jet.time("lineUp")!-jet.time("extendTips")!,20)
+            XCTAssertGreaterThan(jet.time("runwayVacated")!,jet.time("taxiIn")!)
+        }
+    }
+
+    func testObstacleInUnfoldingEnvelopePreventsLineUp() throws {
+        let plan=AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.regional)
+        let network=Airfield(plan).assemble().network
+        let aircraft=try XCTUnwrap(AirportAircraft.types["b779"])
+        let bank=try XCTUnwrap(EstuaryAirport(plan:plan,origin:.zero,site:network,types:[aircraft]))
+        let hold=try XCTUnwrap(bank.flights[0].motion.frames.first { $0.phase == .holdShort })
+        // An obstruction below the folded tip, in the deployed tip's path.
+        let tip=hold.point-hold.forward*13+Point(hold.forward.y,-hold.forward.x)*35
+        let obstructed=Airfield(plan)
+        obstructed.box(tip,0,1,9,1,0)
+        let site=obstructed.assemble()
+        XCTAssertTrue(site.network.obstacles.contains { $0.position == tip })
+        XCTAssertNil(EstuaryAirport(plan:plan,origin:.zero,site:site.network,types:[aircraft]))
     }
 
     func testShortRunwayDoesNotCompressTheRoll() throws {

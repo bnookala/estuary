@@ -27,11 +27,25 @@ private struct BoardingRing {
             }
         }
     }
-    static let clearance = 126.0
+    // Give the widebody pair a deeper apron at the crown. Blend back
+    // into the existing side entrances without adding another junction.
+    func clearance(_ a:Double) -> Double {
+        let t=min(1,max(0,(1.55-abs(a))/0.95))
+        let extra = profile == .wheel && center.x == 0 ? 24.0:50
+        return 126 + extra*t*t*(3-2*t)
+    }
+
+    func wideBay(_ index:Int) -> Bool {
+        switch profile {
+        case .oval: return abs(index-gates/2)==4
+        case .garden: return index == (center.x<0 ? 13:10)
+        case .wheel: return center.x != 0 && index == (center.x<0 ? 9:7)
+        }
+    }
 
     func wall(_ a: Double) -> Point { center + Point(sin(a), -cos(a)) * radii }
     func normal(_ a: Double) -> Point { simd_normalize(Point(sin(a), -cos(a)) / radii) }
-    func lane(_ a: Double) -> Point { wall(a) + normal(a) * Self.clearance }
+    func lane(_ a: Double) -> Point { wall(a) + normal(a) * clearance(a) }
 
     /// Equal angles crowd the end stands on a long oval. Subdivide by
     /// cumulative chord length instead, reserving an ungated entrance arc.
@@ -45,7 +59,17 @@ private struct BoardingRing {
         let pitch = lengths[256] / Double(gates)
         var k = 0
         return (0..<gates).map { i in
-            let target = (Double(i)+0.5)*pitch
+            // Keep both painted limits outside the neighbouring narrow bays.
+            var target = (Double(i)+0.5)*pitch
+            if profile == .oval {
+                // Taper the extra space over three bays to preserve the
+                // minimum pitch between the remaining narrowbody gates.
+                for d in 1...3 {
+                    let offset=7*Double(4-d)/3
+                    if wideBay(i-d) { target+=offset }
+                    if wideBay(i+d) { target-=offset }
+                }
+            }
             while lengths[k+1] < target { k += 1 }
             let fraction = (target-lengths[k])/(lengths[k+1]-lengths[k])
             return (Double(k)+fraction)*increment-arc
@@ -57,7 +81,7 @@ extension AirportPlan.Family {
     fileprivate var boardingRings: [BoardingRing] {
         switch self {
         case .rotunda:
-            return [.init(center:Point(0,-90),radii:Point(638,326),arc:2.5,gates:41,profile:.oval,height:29)]
+            return [.init(center:Point(0,-42),radii:Point(638,326),arc:2.5,gates:41,profile:.oval,height:29)]
         case .courtyard:
             return [-430.0,430].map {
                 .init(center:Point($0,-123),radii:Point(repeating:245),arc:2.83,gates:24,profile:.garden,height:24)
@@ -152,7 +176,9 @@ extension Airfield {
             part(ring.profile.rawValue,ring.center,0.2,2*ring.radii.x,ring.height,2*ring.radii.y,tint,0,2)
             switch ring.profile {
             case .oval:
+                let court = model.parts.count
                 rotundaCourt()
+                model.translate(from:court,by:ring.center-Point(0,-90))
                 for u in [-255.0,0,255] {
                     let a = Double.pi - asin(u/ring.radii.x)
                     let z = ring.wall(a).y - 6
@@ -171,7 +197,7 @@ extension Airfield {
             }
             for (j,a) in ring.angles.enumerated() {
                 let heavy = (j+Int(plan.seed%4)) % 4 == 0
-                gate(ring.wall(a),ring.normal(a),heavy ? 1.32:1,BoardingRing.clearance)
+                gate(ring.wall(a),ring.normal(a),heavy ? 1.32:1,ring.clearance(a),heavy:ring.wideBay(j))
             }
             ringTaxilanes(ring)
         }
@@ -203,8 +229,9 @@ extension Airfield {
                 part("barrel",Point(yard,236),5.25,96,4,29,roof)
             }
         }
-        // Short crossovers let a tug reach the next loop directly.
-        for (left,right) in zip(rings,rings.dropFirst()) {
+        // The close wheel courts leave too little room to straighten
+        // between turns. Use the north collector to change rings there.
+        for (left,right) in zip(rings,rings.dropFirst()) where left.profile != .wheel {
             let delta = right.center - left.center
             let a = atan2(delta.x,-delta.y)
             let p = left.lane(a), q = right.lane(a + .pi)
@@ -221,7 +248,7 @@ extension Airfield {
         }
         if plan.family == .courtyard { island(Point(0,-545),362,88) }
         for side in [-1.0,1] {
-            island(Point(side*788,-510),230,95,side*0.42)
+            island(Point(side*850,-510),152,95,side*0.42)
             if plan.family == .necklace { island(Point(side*310,-530),155,72,side*0.58) }
             func p(_ x: Double,_ z: Double) -> Point { Point(x*side,z) }
             pad(p(802,355),230,129,0x83898a,0.22)
@@ -254,9 +281,7 @@ extension Airfield {
 
     private func ringTaxilanes(_ ring: BoardingRing) {
         let segments = ring.profile.bays * 2
-        let step = ring.profile == .oval ? 14:ring.profile == .garden ? 5:3
-        let west = ring.profile == .wheel && ring.center.x<0 ? 0:step
-        let east = ring.profile == .wheel && ring.center.x>0 ? 0:step
+        let step = ring.profile == .oval ? 14:ring.profile == .garden ? 8:3
         for i in 0..<segments {
             let a = (2*Double(i)/Double(segments)-1) * ring.arc
             let b = (2*Double(i+1)/Double(segments)-1) * ring.arc
@@ -267,7 +292,7 @@ extension Airfield {
             line(p-u*1.6,q+u*1.6,32,0x838887,0.225)
             // The gates between successive exits face the same flow.
             // The parallel apron collector carries aircraft the other way.
-            if (-west..<east).contains(i-ring.profile.bays) {
+            if (-step..<step).contains(i-ring.profile.bays) {
                 line(q,p,1.55,yellow,0.4,oneWay:true)
             } else {
                 line(p,q,1.55,yellow,0.4)
@@ -287,7 +312,7 @@ extension Airfield {
             let p = ring.lane(a), out = ring.normal(a)
             let curve = min(simd_distance(p,destination)*0.43,52)
             let radius = a == 0 ? ring.radii.x:ring.radii.y
-            let turn = curve/(radius+BoardingRing.clearance)
+            let turn = curve/(radius+ring.clearance(a))
             // The last few metres of each taxiway extend off the apron.
             let seam = a == 0 ? Point(p.x,-604) : Point(out.x*945,p.y)
             if simd_distance(p,seam)>1 { line(p,seam,1.55,yellow,0.4) }
@@ -300,7 +325,7 @@ extension Airfield {
         join(0,Point(ring.center.x,-650))
         // Break up the long arc between the crown and the side exits.
         // Join at surveyed vertices, inside the landscaped apron islands.
-        for index in [-west,east] where index != 0 {
+        for index in [-step,step] {
             let p = ring.lane(Double(index)*ring.arc/Double(ring.profile.bays))
             pavement([p,Point(p.x,-650)])
         }

@@ -177,17 +177,20 @@ function at(f,t) {
 }
 
 export function simultaneous(sites,fleet) {
-  const types = fleet.map(p=>({...profile(p),id:p.id}))
+  const types = fleet.map(p=>({...profile(p),id:p.id,span:p.full.span}))
   const maxRadius = Math.max(...types.map(p=>p.radius))
   const shapes = ([x,z,yaw])=>types.map(p=>place(p,x,z,Math.cos(yaw),Math.sin(yaw)))
   const hits = []
   let intervals = 0, samples = 0, minimum = Infinity
-  for (const {family,seed,turns} of sites) {
+  for (const {family,seed,turns,stands} of sites) {
     for (const [i,a] of turns.entries()) for (const [j,b] of turns.slice(0,i).entries()) {
       const first = Math.max(a.start+a.changes.landing,b.start+b.changes.landing)*5
       const last = Math.min(a.start+a.changes.climb,b.start+b.changes.climb)*5
       if (last<=first) continue
       intervals++
+      // Keep the original unrestricted 14 x 14 substitutions. A380
+      // substitutions apply only to flights using the widened contact.
+      const fits=(f,m)=>m.id!=='a388'||stands[f.stand].scale*40.6>=m.span+8
       const events = new Map()
       for (let t=first;t<last;t++) {
         samples++
@@ -196,7 +199,7 @@ export function simultaneous(sites,fleet) {
         if (d>2*maxRadius) continue
         const left = shapes(p), right = shapes(q)
         for (const [l,m] of types.entries()) for (const [r,n] of types.entries()) {
-          if (d>m.radius+n.radius) continue
+          if (d>m.radius+n.radius || !fits(a,m) || !fits(b,n)) continue
           const depth = -margin(left[l],right[r],0)
           if (depth<=eps) continue
           const key = m.id+'/'+n.id
@@ -318,9 +321,10 @@ export function apronClearance(sites,fleet) {
   for(const site of sites) {
     const paths=site.segments.map(segment)
     const stands=site.stands.filter(s=>s.gate)
+    const allowed=models.filter(({model:m})=>m.id!=='a388'||site.layout!=='compact')
     const shapes=stands.map(s=>{
       const {x,z,fx,fz,initial}=contact(s,paths)
-      return models.filter(({model:m})=>(m.full.span>40)===s.heavy).map(({model:m,p})=>({
+      return allowed.filter(({model:m})=>(m.full.span>40)===s.heavy && m.full.span+8<=40.6*s.scale).map(({model:m,p})=>({
         shape:place(p,x-p.reference*fx,z-p.reference*fz,fx,fz),initial,id:m.id
       }))
     })
@@ -334,12 +338,12 @@ export function apronClearance(sites,fleet) {
           if(Math.hypot(stands[j].nose[0]-s.nose[0],stands[j].nose[1]-s.nose[1])>175)continue
           for(const {shape:b} of other) adjacent=Math.min(adjacent,margin(a,b,adjacent))
         }
-        for (const {model:m,p,cache} of models) {
-          if(!s.heavy && m.full.span>40)continue // Heavies use the dedicated feeders.
+        for (const {model:m,p,cache} of allowed) {
+          if(!s.heavy && m.full.span>40)continue // Mixed traffic uses time-separated reservations, checked by simultaneous().
           passing=Math.min(passing,lane(a,paths,p,cache,initial)[1])
         }
       }
-      results.push({family:site.family,seed:site.seed,gate:s.gate,heavy:s.heavy,adjacent,passing})
+      results.push({family:site.family,seed:site.seed,gate:s.gate,heavy:s.heavy,mainTerminal:s.mainTerminal,superjet:group.some(m=>m.id==='a388'),adjacent,passing})
     }
   }
   return results

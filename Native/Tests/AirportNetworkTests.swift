@@ -29,13 +29,45 @@ final class AirportNetworkTests: XCTestCase {
         }
     }
 
+    // Intersect the extended gate lead-in with the actual directed network.
+    // Measure to the first opposing lane, including curved concourses where
+    // the return lane need not be parallel to the terminal wall.
+    private func checkApron(_ stand:AirportNetwork.Stand,_ lanes:[AirportNetwork.Lane],_ label:String) throws {
+        let depth = 20 + simd_distance(stand.nose,stand.entry)
+        XCTAssertGreaterThanOrEqual(depth,170-0.01,label)
+        var tracks = [(depth:Double,direction:Double)]()
+        for lane in lanes where lane.oneWay {
+            let a = lane.a-stand.entry, b = lane.b-stand.entry
+            let near = simd_dot(a,stand.port), far = simd_dot(b,stand.port)
+            let direction = simd_dot(simd_normalize(b-a),stand.port)
+            guard abs(direction)>0.9, min(near,far)<=0.01, max(near,far) >= -0.01 else { continue }
+            let point = a+(b-a)*(near/(near-far))
+            tracks.append((simd_dot(point,stand.outward),direction))
+        }
+        let first = try XCTUnwrap(tracks.first { abs($0.depth)<0.01 },label)
+        let opposing = tracks.filter { $0.depth>0.01 && $0.direction*first.direction<0 }
+        let second = try XCTUnwrap(opposing.map(\.depth).min(),label)
+        XCTAssertGreaterThanOrEqual(second,100-0.01,label)
+    }
+
     private func check(_ plan:AirportPlan) throws {
         let site = Airfield(plan).assemble()
         let net = site.network
         let label = "\(plan.family) seed \(plan.seed), \(String(describing:plan.crossing))"
         try checkClearance(model:site.model,net:net,label:label)
+        for stand in net.stands where stand.isHeavy && !stand.isSatellite {
+            try checkApron(stand,net.lanes,label)
+        }
         let schedule = AirportTraffic(plan:plan,network:net,model:site.model)
         XCTAssertGreaterThanOrEqual(schedule.flights.count,3,label)
+        // Either runway flow must leave at least one main concourse
+        // accessible to the 777-9 alongside other passenger traffic.
+        let airport = try XCTUnwrap(EstuaryAirport(plan:plan,origin:.zero,site:net),label)
+        for reverse in [false,true] {
+            let bank = try XCTUnwrap(airport.scheduled(aircraft:["a20n","b779"],reverse:reverse),label)
+            let flight = bank.flights[1]
+            XCTAssertTrue(airport.stands.contains { $0.id == flight.gate && $0.mainTerminal },label)
+        }
         if let shore = plan.shoreline {
             let bridges = shore.crossings
             for flight in schedule.flights {

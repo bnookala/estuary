@@ -11,10 +11,12 @@ const code=bundle.replace('reset() { S = null; }, step,',
 const {OPS,TYPES,Terminal,ACT,OWN_ACT}=vm.compileFunction(code+'\nreturn {OPS,TYPES,Terminal,ACT,OWN_ACT}',[])()
 const read=name=>JSON.parse(fs.readFileSync(out+'/'+name+'.json'))
 const sites=read('tow')
-const assets=read('web')
+const assets=read('web'), fleet=read('fleet')
 const results=[]
 for (const a of assets) {
-    const type=TYPES[a.id]
+    const type=TYPES[a.id], plane=fleet.find(p=>p.id===a.id)
+    assert.equal(ACT[OWN_ACT[a.id]].type,a.id)
+    assert(Math.abs(type.model.gear.nx-plane.noseGear)<1e-5)
     const record={id:a.id,count:0,marshalled:0,bridgeExtended:0,wallPassed:0,detach:0,barLimit:0,
         hitchLimit:0,reinitialized:0,maxBar:0,work:new Set()}
     for(const f of sites) {
@@ -46,6 +48,16 @@ for (const a of assets) {
         if(o.br.ret===0 && Number.isFinite(bridge.length)) record.bridgeExtended++
         assert(Math.abs(bridge.floor-a.bridgeTarget[1])<1e-5)
         assert(Math.abs(ahead({x:o.br.dx,y:o.br.dy})+a.bridgeTarget[0])<1e-5)
+        const across=(o.br.dy+z)*east-(o.br.dx-x)*north
+        assert(Math.abs(across-a.bridgeTarget[2])<1e-5)
+        assert(o.belt.model==='belt' && o.belt.work.boom>0 && o.holds[1])
+        if(a.id==='a388') {
+            // The web rig uses an open cargo door. Recover the model root
+            // from the centre pose before comparing with the docked hatch.
+            const side=(o.belt.x-x)*north-(o.belt.y+z)*east-o.belt.L/2
+            assert(Math.abs(side-1.15758564)<1e-5 && Math.abs(ahead(o.belt)+51.11227)<1e-5)
+            assert(Math.abs(o.belt.work.boom-0.90352530)<1e-7)
+        }
         record.work.add(o.belt.model)
 
         // Feed the unmodified scheduled trajectory to the web equipment solver.
@@ -53,6 +65,8 @@ for (const a of assets) {
         // eighteen stationary seconds of pushback serve as the web hold1 phase.
         const dep=state(true)
         const pushback=0,taxiOut=f.frames.length
+        assert(taxiOut>36)
+        assert.equal(f.heavy,type.cls===2)
         const initial=f.frames[pushback]
         Object.assign(dep.F,{x:initial[0],y:-initial[1],hdg:90+initial[2]*180/Math.PI})
         OPS.testOwn(dep,0)
@@ -64,7 +78,12 @@ for (const a of assets) {
             OPS.testOwn(dep,.5)
             const tug=dep.own.tug
             record.tug=tug.model
+            assert.equal(tug.model,f.heavy?'heavy':'pushback')
+            if(i<taxiOut-36) assert(tug.bar && !dep.own.det && dep.own.br.ret===1)
             if(tug.bar) {
+                const reach=plane.reference-plane.noseGear
+                assert(Math.hypot(tug.bar.x-px-reach*Math.cos(yaw),
+                                  tug.bar.y+pz+reach*Math.sin(yaw))<1e-4)
                 if(i>pushback && last && Math.hypot(last.x-tug.bar.x,last.y-tug.bar.y)>=15) reset=true
                 bar=Math.max(bar,Math.abs(tug.towYaw))
                 const d=(tug.bar.h-tug.h)*Math.PI/180

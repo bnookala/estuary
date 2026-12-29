@@ -11,7 +11,15 @@ public struct AirportAircraft: Sendable {
     public let touchdown, rotate, power:Double
     public var heavy:Bool { span>40 }
     public var wheelbase:Double { mainGear-noseGear }
-    var radius:Double { max(reference,length-reference,span/2)+2 }
+    // The indexed A380 wing fences reach 43.937 m from the asset origin.
+    // Protect the full disc through turns. The 777-9 reservation includes
+    // the entire hinge arc, even while both tips are upright.
+    var radius:Double { id=="a388" ? 46 : max(reference,length-reference,span/2)+2 }
+    var clearanceSpan:Double { id=="b779" ? 71.90:span }
+    static let tipTicks = 40  // 20 seconds at two samples per second
+    func fits(heavy:Bool,width:Double) -> Bool {
+        self.heavy == heavy && width >= clearanceSpan+8
+    }
     var turnRadius:Double { heavy ? 43:26 }
     /// Neutral GLB wheel pair centres in metres aft of the nose and
     /// to port. Body gears, centre gears and tandem trucks are distinct.
@@ -37,6 +45,11 @@ public struct AirportAircraft: Sendable {
             return [Point(7.75,0), Point(31.0834,-5.5), Point(31.0834,5.5), Point(32.5566,-5.5), Point(32.5566,5.5), Point(34.1534,-1.92), Point(34.1534,1.92), Point(35.6266,-1.92), Point(35.6266,1.92)]
         case "b748":
             return [Point(7.75,0), Point(35.15245,-5.5), Point(35.15245,5.5), Point(36.58755,-5.5), Point(36.58755,5.5), Point(38.22245,-1.92), Point(38.22245,1.92), Point(39.65755,-1.92), Point(39.65755,1.92)]
+        case "a388":
+            return [Point(4.97,0), Point(32.725,-6.228), Point(32.725,6.228),
+                    Point(34.425,-6.228), Point(34.425,6.228),
+                    Point(35.151,-2.632), Point(35.151,2.632), Point(36.851,-2.632),
+                    Point(36.851,2.632), Point(38.551,-2.632), Point(38.551,2.632)]
         case "a343":
             return [Point(6.67,0), Point(31.0595,-5.34), Point(31.0595,5.34), Point(33.04,0), Point(33.0405,-5.34), Point(33.0405,5.34)]
         default: preconditionFailure("Unmeasured aircraft")
@@ -79,6 +92,8 @@ public struct AirportAircraft: Sendable {
               door:.init(9.5,4.768,2.96312),touchdown:72,rotate:84,power:96),
         .init(id:"a343",reference:29.2974,length:63.69,span:60.392,noseGear:6.67,mainGear:32.05,halfTrack:5.34,
               door:.init(5.85,4.595,2.40868),touchdown:68,rotate:79,power:96),
+        .init(id:"a388",reference:33.4558,length:72.73,span:79.75,noseGear:4.97,mainGear:33.575,halfTrack:6.228,
+              door:.init(6.32,5.18,2.72675),touchdown:66,rotate:76,power:96),
     ]
 
     /// Same independent engine spools, pitch threshold and 20 Hz integration

@@ -3,6 +3,30 @@ import simd
 @testable import EstuaryKit
 
 final class AirportTrafficTests: XCTestCase {
+    func testPierPushbackClearsTerminalBeforeTheLaneTurns() throws {
+        let field = try XCTUnwrap(EstuaryAirport.example(seed:1847,family:"piers"))
+        let bank = try XCTUnwrap(field.scheduled(aircraft:["a21n"],reverse:false,gateRequests:[0:"G16"]))
+        let flight = bank.flights[0].motion
+        let release = try XCTUnwrap(flight.frames.first { $0.phase == .taxiOut })
+        let tail = release.point-release.forward*(flight.plane.length-flight.plane.reference)
+        XCTAssertLessThanOrEqual(release.point.y,309)
+        XCTAssertGreaterThanOrEqual(368.5-tail.y,4)
+    }
+
+    func testReleaseFollowsTheOneWayLaneAndRespectsClosures() throws {
+        let crescent = try XCTUnwrap(EstuaryAirport.example(seed:18,family:"crescent"))
+        let bank = try XCTUnwrap(crescent.scheduled(aircraft:["a21n"],reverse:false,gateRequests:[0:"G9"]))
+        let flight = bank.flights[0]
+        let release = try XCTUnwrap(flight.motion.frames.first { $0.phase == .taxiOut })
+        // G9 is at the transition to an eastbound lane. The reversible
+        // western exit would require starting out against apron traffic.
+        XCTAssertGreaterThan(release.forward.x,0.7)
+        let court = try XCTUnwrap(EstuaryAirport.example(seed:1847,family:"courtyard"))
+        // J lies behind the stand entry on Q and is needed for the tug.
+        XCTAssertNotNil(court.scheduled(aircraft:["a20n"],reverse:false,gateRequests:[0:"G12"]))
+        XCTAssertNil(court.scheduled(aircraft:["a20n"],reverse:false,closedTaxiways:["J"],gateRequests:[0:"G12"]))
+    }
+
     func testArrivalCanPassAPushbackInTheSamePierCourt() throws {
         let plan=AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.piers)
         let site=Airfield(plan).assemble(), net=site.network
@@ -12,7 +36,7 @@ final class AirportTrafficTests: XCTestCase {
         func gate(_ x:Double,_ z:Double) throws -> Int {
             try XCTUnwrap(net.stands.firstIndex { $0.isContact && simd_distance($0.entry,Point(x,z))<1 })
         }
-        let requests=try [0:gate(50,136),1:gate(-50,260)]
+        let requests=try [0:gate(50,136),1:gate(-50,plan.layout.piers[1].sideGate(3))]
         for reverse in [false,true] {
             let bank=AirportTraffic(plan:plan,network:net,model:site.model,reverse:reverse,
                                     manifest:planes,assignments:requests)

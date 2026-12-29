@@ -11,110 +11,195 @@ input{accent-color:#85edd0;flex:1;min-width:80px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:19px 0 28px}.stats div{padding:16px 20px;border:1px solid #274349;border-radius:12px;background:#11262d}
 b{display:block;font-size:26px;letter-spacing:-.4px;font-weight:550;color:#f1f6f3;font-variant-numeric:tabular-nums}.map{position:relative;overflow:hidden;border-radius:14px;border:1px solid #355057;background:#102a30}
 svg{display:block;width:100%;height:clamp(325px,44vh,660px)}
-.overlay{position:absolute;left:16px;top:16px;padding:10px 14px;background:#061619e6;border-radius:8px;pointer-events:none}.overlay strong{display:block;color:#88edcf;font-weight:500;font-size:18px}
-#key{position:absolute;right:12px;bottom:82px;color:#bcd5d9;background:#081b20d9;padding:6px 10px;border-radius:6px;font-size:12px}
+.overlay{position:absolute;left:16px;top:16px;padding:10px 14px;background:#061619e6;border-radius:8px;pointer-events:none;max-width:min(420px,88%)}.overlay span{display:block}#tips{color:#adcdd1}.overlay strong{display:block;color:#88edcf;font-weight:500;font-size:18px}
+#key{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;color:#bcd5d9;background:#081b20d9;padding:6px 10px;border-radius:6px;font-size:12px}
 footer{padding:12px 14px;background:#122c32;border-top:1px solid #26464b}
 #play{background:#79e9c8;color:#062329;min-width:80px;border:0;font-weight:600}
 #time{font:14px ui-monospace,monospace;min-width:112px}
 #legs{display:flex;gap:6px;flex-wrap:wrap;padding:12px 0}#legs button{font-size:13px;padding:7px 10px}
 p{color:#aec3c6;max-width:870px}table{width:100%;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:10px 6px;border-bottom:1px solid #284248}th{font-size:12px;color:#9ab5ba;font-weight:500}th:first-child,td:first-child{text-align:left}details{margin:14px 0;border-top:1px solid #284248;padding:14px 0;overflow:auto}summary{cursor:pointer;font-size:18px;font-weight:550}.fine{font-size:13px;color:#88a5aa}
-@media(max-width:800px){main{padding:16px}.stats{grid-template-columns:1fr 1fr}.stats div{padding:13px}.stats b{font-size:21px}#key{display:none}button,select{font-size:13px}td,th{white-space:nowrap}header{gap:4px}}
+@media(max-width:800px){main{padding:16px}.stats{grid-template-columns:1fr 1fr}.stats div{padding:13px}.stats b{font-size:21px}#key{font-size:11px;gap:4px 9px}button,select{font-size:13px}td,th{white-space:nowrap}header{gap:4px}}
+@media(max-width:620px){.overlay{position:static;max-width:none;border-radius:0;padding:10px 14px}.map{display:grid}.overlay{grid-row:1}.overlay strong{font-size:16px}.overlay span{display:inline}#tips:not(:empty)::before{content:" · "}#time{font-size:12px;min-width:94px}footer{gap:6px}#play{min-width:0}#speed{padding:8px 5px}}
+#markers.wide text{font-size:13px;paint-order:stroke;stroke:#324f56;stroke-width:2px}
 </style>
 <main><header><div><small>Estuary &nbsp; / &nbsp; Window Seat &nbsp; · &nbsp; Operations study</small><h1>From touchdown to takeoff</h1></div><span id="status"></span></header>
 <nav><div class="controls"><select id="field" aria-label="Airport"></select><select id="flight" aria-label="Flight"></select></div>
-<div class="controls"><button id="fieldView">Airport</button><button id="apron">Heavy apron</button><button id="follow">Follow aircraft</button></div></nav>
-<section class="map"><svg id="chart" aria-label="Airport plan and simultaneous aircraft movements"></svg><div class="overlay"><small id="ident"></small><strong id="phase"></strong><span id="position" class="fine"></span></div>
-<div id="key"><span style="color:#7aebc6">● Selected flight</span> &nbsp; <span style="color:#fff">● Traffic</span> &nbsp; <span style="color:#ffbf70">▰ Heavy stand</span></div>
+<div class="controls"><button id="fieldView">Airport</button><button id="lanes">Taxiways</button><button id="apron">Gate area</button><button id="follow">Follow aircraft</button></div></nav>
+<section class="map"><svg id="chart" aria-label="Airport plan and simultaneous aircraft movements"></svg><div class="overlay"><small id="ident"></small><strong id="phase"></strong><span id="position" class="fine"></span><span id="tips" class="fine"></span></div>
+<div id="key"><span style="color:#84ffcf">● Selected flight</span><span style="color:#ffcf58">➜ One-way taxiway</span><span style="color:#65d9f6">━ Arrival</span><span style="color:#71e2be">┄ Departure</span><span style="color:#ffbf70">▭ Widebody gate</span><span>□ AI service parking</span></div>
 <footer><button id="play">Play</button><input type="range" id="scrub" step=".1" min="0" aria-label="Airport clock"><span id="time"></span><select id="speed" aria-label="Playback speed"><option>1×</option><option>5×</option><option selected>15×</option><option>40×</option></select></footer></section>
 <div id="legs"></div><div class="stats" id="stats"></div>
 <h2>Fleet acceptance</h2><p id="intro"></p>
 <details open><summary>Aircraft and ground crews</summary><table id="fleet"></table></details>
 <details><summary id="fieldtitle"></summary><table id="matrix"></table></details>
 <details><summary>What the checks cover</summary><div id="tests"></div></details>
-<p class="fine">This diagram replays simulated flights in local metres. It shows 30 reference banks. The acceptance table covers a separate 168-layout matrix. Aircraft silhouettes come from the indexed models. The diagram omits scenery and exaggerates symbols at airport scale.</p>
+<p class="fine">This diagram replays simulated flights in local metres. It shows 30 reference banks. The acceptance table covers a separate 168-layout matrix. Aircraft silhouettes come from the indexed models. G marks the main terminal. H marks the satellite terminal with two passenger bridges. Gray squares mark AI-only service parking. Aircraft stay at map scale. Crew and equipment are symbols at the recorded positions. The diagram omits scenery and parked display aircraft.</p>
 </main>
 <script>
 const {samples,fleet,summary:s,crew}=/*AUDIT_DATA*/null
 const $=id=>document.getElementById(id),num=n=>n.toLocaleString('en-US')
+const revision=id=>id.slice(0,9)+(id.endsWith('+')?' (modified)':'')
 const ok=s.status==='PASS'
 $('status').textContent=(ok?'✓  ':'')+s.fields.filter(f=>!f.failures).length+' / '+s.fields.length+' layouts  ·  '+s.status
 $('status').className=ok?'passed':'failed'
 const tag=(value,title)=>'<div><small>'+title+'</small><b>'+value+'</b></div>'
 $('stats').innerHTML=tag(num(s.turns),'Turnarounds')+tag(num(s.routes),'Named routes')+tag(s.heavy,'Widebody gates')+tag(s.closest.toFixed(2)+' m','Closest aircraft centres')
-$('intro').textContent='Each layout runs five mixed banks with two widebodies and two smaller jets. The aircraft use one clock through arrival, docking, service, tow, queue and departure. The survey covers '+num(s.contacts)+' contact stands and '+s.offshore+' offshore layouts.'
+$('intro').textContent='Every layout runs five mixed banks. The '+s.large+' large layouts each add an A380 turn in both directions. The '+s.compact+' compact layouts must reject it. The 777-9 used a main terminal gate on '+s.mainTerminal777+' of '+s.foldedTurns+' turns. The remaining '+s.satellite777+' turns used the satellite terminal after both main gates failed route or availability checks. The survey covers '+num(s.contacts)+' passenger gates and '+s.offshore+' offshore layouts.'
 function table(id,heads,rows){$(id).innerHTML='<tr>'+heads.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}
 table('fleet',['Window Seat model','Span','Takeoff roll','Turns','Docked','Detached','Max tow angle'],fleet.map(m=>{
 const c=crew.find(t=>t.id===m.id),p=s.profiles.find(t=>t.id===m.id)
 return [m.name+' · '+m.id.toUpperCase(),p.span.toFixed(1)+' m',num(Math.round(p.runway))+' m',c.count,c.bridgeExtended,c.detach,c.maxBar.toFixed(1)+'°']}))
 $('fieldtitle').textContent=s.fields.length+' surveyed layouts'
 table('matrix',['Family','Seed','Runways','Setting','Types','Turns','Result'],s.fields.map(f=>[samples.find(t=>t.family===f.family).name,f.seed,f.layout,f.island?'Offshore':'Inland',f.variants,f.turns,f.failures?'<span class="failed">Fail</span>':'<span class="passed">Pass</span>']))
-$('tests').innerHTML='<p>A separate seed sweep dispatched '+num(s.additionalFlights)+' flights across '+num(s.additionalBanks)+' banks in both directions. The native player checked '+num(s.ticks)+' timed poses on the reference matrix. Traffic shared '+num(s.intervals)+' overlapping ground intervals and crossed other runway centrelines '+num(s.crossings)+' times. Maximum steering demand was '+s.steering.toFixed(2)+'° against a 42° limit.</p><p>The smallest separating-axis gaps were '+s.adjacency.toFixed(2)+' m between compatible parked aircraft and '+s.passing.toFixed(2)+' m beside straight through traffic. Heavy aircraft use their own apron and feeder. Turning traffic is checked on its assigned path.</p><p>All '+num(s.shots)+' concurrent 10 Hz samples from the 30 reference banks were screened against 196 ordered aircraft pairings. The checker flagged '+s.flags+' pairings. Physical direction arrows matched '+s.arrows+' of '+s.signs+' sharp scheduled turns, including '+s.reverseArrows+' reverse approaches.</p><p class="fine">Estuary '+s.engine.slice(0,9)+' · Window Seat '+s.host.slice(0,9)+'</p>'
+$('tests').innerHTML='<p>A separate seed sweep dispatched '+num(s.additionalFlights)+' flights across '+num(s.additionalBanks)+' banks in both directions. The native player checked '+num(s.ticks)+' timed poses, including '+num(s.foldedTurns)+' Boeing 777-9 fold cycles and '+num(s.superTurns)+' Airbus A380 turns. The 777-9 used the main terminal for '+num(s.mainTerminal777)+' of its '+num(s.foldedTurns)+' turns. All clearance checks use extended wings. Traffic shared '+num(s.intervals)+' overlapping ground intervals and crossed other runway centrelines '+num(s.crossings)+' times. Maximum steering demand was '+s.steering.toFixed(2)+'° against a 42° limit.</p><p>The smallest separating-axis gaps were '+s.adjacency.toFixed(2)+' m between compatible parked aircraft and '+s.passing.toFixed(2)+' m beside straight through traffic. Widebody flights use eligible gates at the main terminal or the satellite terminal. Turning traffic is checked on its assigned path.</p><p>All '+num(s.shots)+' concurrent 10 Hz samples from the 30 reference banks were screened against the original 196 ordered pairings. The A380 was also tested in slots with a wide enough gate. The checker flagged '+s.flags+' pairings. Physical direction arrows matched '+s.arrows+' of '+s.signs+' sharp scheduled turns, including '+s.reverseArrows+' reverse approaches.</p><p class="fine">Estuary '+revision(s.engine)+' · Window Seat '+revision(s.host)+'</p>'
 const legs={final:'Final',landing:'Landing',taxiIn:'Taxi in',parked:'At gate',pushback:'Pushback',taxiOut:'Taxi out',queue:'Queue',advance:'Advance',holdShort:'Hold short',lineUp:'Line up',takeoff:'Takeoff',climb:'Climb'}
 const picker=(id,names)=>$(id).innerHTML=names.map((x,i)=>'<option value="'+i+'">'+x+'</option>').join('')
 picker('field',samples.map(a=>a.name+' · '+a.seed+' · '+(a.west?'West':'East')))
-$('field').value=samples.findIndex(x=>x.family==='midfieldCore'&&x.seed===1848)
-let field,flight,time=0,mode='apron',playing=false,last=0
+$('field').value=samples.findIndex(x=>x.family==='piers'&&x.seed===1848)
+let field,flight,overview,time=0,mode='apron',playing=false,last=0
 const models=Object.fromEntries(fleet.map(f=>[f.id,f]))
-const gate=f=>field.gates[f.gate-1],code=f=>(gate(f).heavy?'H':'G')+f.gate,strip=i=>field.strips[i].names[+field.west]
+const gate=f=>field.gates[f.gate-1],strip=i=>field.strips[i].names[+field.west]
+const gateCode=g=>(g.mainTerminal?'G':'H')+g.gate,code=f=>gateCode(gate(f))
+const locationName=g=>g.mainTerminal?'Main terminal':'Satellite terminal'
+const mix=(a,b,u)=>a+(b-a)*u
+function outward(g){
+ const dx=g.entry[0]-g.nose[0], dz=g.entry[1]-g.nose[1],d=Math.hypot(dx,dz)
+ return [dx/d,dz/d]
+}
+function along(g,d){
+ const [u,v]=outward(g)
+ return [g.nose[0]+d*u,g.nose[1]+d*v]
+}
 const poly=path=>'M'+path.map(p=>p.join(',')).join('L')
 const line=(d,c,w,extra='')=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linejoin="round" stroke-linecap="round" '+extra+'/>'
 function setup(){
  field=samples[+$('field').value]
- picker('flight',field.turns.map(f=>f.aircraft.toUpperCase()+' · '+code(f)))
+ const bounds=field.strips.flatMap(r=>[r.start,r.end]).concat(field.lanes.flatMap(([a,b])=>[a,b]),field.gates.map(g=>g.nose))
+ const xs=bounds.map(p=>p[0]),zs=bounds.map(p=>p[1]),xmin=Math.min(...xs),zmin=Math.min(...zs)
+ overview=[xmin-155,zmin-155,Math.max(...xs)-xmin+310,Math.max(...zs)-zmin+310]
+ picker('flight',field.turns.map(f=>f.aircraft.toUpperCase()+' · '+locationName(gate(f))+' · Gate '+code(f)))
  $('flight').value=0;select()
 }
 function select(){
- playing=false; $('play').textContent='Play';flight=field.turns[+$('flight').value]
+ flight=field.turns[+$('flight').value]
  $('scrub').min=flight.start/2;$('scrub').max=(flight.start+flight.frames.length-1)/2
  $('legs').innerHTML=Object.keys(legs).map(k=>'<button data-phase="'+k+'">'+legs[k]+'</button>').join('')
- for(const b of $('legs').children)b.onclick=()=>{mode='follow';jump(b.dataset.phase)}
- const links=field.lanes.map(poly).join('')
+ for(const b of $('legs').children)b.onclick=()=>{mode=b.dataset.phase==='parked'?'apron':'follow';jump(b.dataset.phase)}
+ // Arrows follow the actual split edge, including loops and crossovers.
+ const lanes=field.lanes.map(([a,b,name,oneWay,width])=>{
+  const d=poly([a,b])
+  return line(d,'#324f56',width)+line(d,oneWay?'#ffcf58':'#9f9b74',oneWay?2.6:1.2)
+ }).join('')
+ const arrows=field.lanes.map(([[x,z],[u,v],name,oneWay])=>{
+  if(!oneWay)return ''
+  const len=Math.hypot(u-x,v-z),n=Math.ceil(len/104),ang=Math.atan2(v-z,u-x)*180/Math.PI
+  if(len<18)return ''
+  return Array.from({length:n},(_,i)=>{
+   const t=(i+.5)/n
+   return '<path transform="translate('+mix(x,u,t)+' '+mix(z,v,t)+') rotate('+ang+') scale('+Math.min(1,len/36)+')" d="M11 0L-8 -8L-4 0L-8 8Z" fill="#ffcf58" stroke="#10242d" stroke-width="1.7"><title>'+name+' · One way</title></path>'
+  }).join('')
+ }).join('')
+ const service=field.service.map(([x,z])=>'<rect x="'+(x-8)+'" y="'+(z-8)+'" width="16" height="16" fill="#405761" stroke="#bcd5d9" stroke-width="2"><title>AI service parking</title></rect>').join('')
  const leads=field.gates.map(s=>poly([s.entry,s.nose])).join('')
  const runways=field.strips.map(r=>{
  const [x,z]=r.start,[u,v]=r.end,d=Math.hypot(x-u,z-v),ang=Math.atan2(v-z,u-x)*180/Math.PI
  return '<g transform="translate('+x+','+z+') rotate('+ang+')">'+line('M0,0H'+d,'#55676b',r.width+8)+line('M0,0H'+d,'#dce1d7',2,'stroke-dasharray="28 26"')+r.names.map((n,i)=>'<text x="'+(i?d-95:20)+'" y="-50" fill="#c4dadb" font-size="46">'+n+'</text>').join('')+'</g>'}).join('')
  const paint=field.gates.map(g=>{
- const [x,y]=g.nose,b=Math.atan2(g.entry[1]-y,g.entry[0]-x)*180/Math.PI
- const w=40.6*g.scale
- return '<g transform="translate('+x+','+y+') rotate('+b+')"><rect y="'+(-w/2)+'" width="'+(g.heavy?81:48)+'" height="'+w+'" fill="'+(g.heavy?'#ca884b44':'#aacccd12')+'" stroke="'+(g.heavy?'#ffbf70':'#69858a')+'" stroke-width="1.2"/></g>'}).join('')
+  const [x,y]=g.nose,[u,v]=outward(g),w=40.6*g.scale,len=g.heavy?81:48,bar=g.heavy?7:4
+  const color=g.heavy?'#ffbf70':'#69858a'
+  return '<g transform="translate('+x+','+y+') rotate('+Math.atan2(v,u)*180/Math.PI+')"><rect y="'+(-w/2)+'" width="'+len+'" height="'+w+'" fill="'+color+'" fill-opacity=".12" stroke="'+color+'" stroke-width="1.2"/>'+line('M0,'+(-bar)+'V'+bar,'#faf1ce',1.2)+'</g>'
+ }).join('')
  const track=poly(flight.frames.slice(flight.changes.taxiIn,flight.changes.parked+1).map(p=>p.slice(0,2)))
  const out=poly(flight.frames.slice(flight.changes.pushback,flight.changes.takeoff+1).map(p=>p.slice(0,2)))
- const masks=fleet.map(m=>'<mask id="mask'+m.id+'" maskUnits="userSpaceOnUse" x="0" y="-40" width="80" height="80"><image href="'+m.mask+'" width="80" height="80" y="-40"/></mask>').join('')
- $('chart').innerHTML='<defs>'+masks+'<pattern id="dots" width="50" height="50" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.1" fill="#305058"/></pattern></defs><rect x="-25000" y="-25000" width="50000" height="50000" fill="url(#dots)"/>'+line(links,'#324f56',27)+line(leads,'#29454b',42)+runways+line(links+leads,'#b2ab79',1.2)+paint+'<path d="'+field.buildings.map(x=>poly(x)+'Z').join('')+'" fill="#56757c" stroke="#719095" stroke-width=".7"/>'+line(track,'#65d9f6',3)+line(out,'#71e2be',3,'stroke-dasharray="13 8"')+'<g id="jets"></g>'
+ const masks=fleet.flatMap(m=>[m.mask,...(m.foldMasks||[])].map((src,i)=>
+  '<mask id="mask'+m.id+i+'" maskUnits="userSpaceOnUse" x="0" y="-40" width="80" height="80"><image href="'+src+'" width="80" height="80" y="-40"/></mask>')).join('')
+ const polygons=(shapes,color,edge)=>'<path d="'+shapes.map(x=>poly(x)+'Z').join('')+'" fill="'+color+'" stroke="'+edge+'" stroke-width=".7"/>'
+ const markers=field.gates.map(g=>{
+  const [x,z]=along(g,g.heavy?-32:-24)
+  return '<text x="'+x+'" y="'+z+'" fill="'+(g===gate(flight)?'#95ffdf':'#c9e0e2')+'" font-size="'+(g.heavy?8:6)+'" text-anchor="middle" font-weight="600">'+gateCode(g)+'</text>'
+ }).join('')
+ $('chart').innerHTML='<defs>'+masks+'<pattern id="dots" width="50" height="50" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.1" fill="#305058"/></pattern></defs><rect x="-25000" y="-25000" width="50000" height="50000" fill="url(#dots)"/>'+
+  polygons(field.aprons,'#203e45','#325059')+line(leads,'#29454b',42)+lanes+runways+
+  line(leads,'#b2ab79',1.2)+paint+service+polygons(field.buildings,'#56757c','#719095')+
+  line(track,'#65d9f6',2,'vector-effect="non-scaling-stroke"')+line(out,'#71e2be',2,'stroke-dasharray="10 6" vector-effect="non-scaling-stroke"')+
+  '<g id="directions">'+arrows+'</g><g id="markers">'+markers+'</g><g id="jets"></g>'
  $('ident').textContent=flight.aircraft.toUpperCase()+'  ·  '+strip(flight.inbound)+' → '+code(flight)+' → '+strip(flight.outbound)
- mode=gate(flight).heavy?'apron':'follow';jump('pushback',18)
+ mode='lanes';jump('parked')
 }
-function jump(k,offset=0){time=(flight.start+flight.changes[k])/2+offset;draw()}
+function jump(k){
+ // Use the same fully serviced frame as the docking check. Earlier
+ // marshalling and bridge movements remain available on the scrubber.
+ playing=false; $('play').textContent='Play'
+ time=(flight.start+flight.changes[k])/2+(k==='parked'?32.5:0)
+ draw()
+}
 function pose(f){
- const t=time*2-f.start,i=Math.floor(t),p=f.frames[i],q=f.frames[i+1]||p
- if(!p)return null
- return [p[0]+(t-i)*(q[0]-p[0]),p[1]+(t-i)*(q[1]-p[1]),p[2]+(t-i)*Math.atan2(Math.sin(q[2]-p[2]),Math.cos(q[2]-p[2]))]
+ const t=time*2-f.start,i=Math.floor(t),u=t-i,p=f.frames[i],q=f.frames[i+1]||p
+ if(!p||t>f.frames.length-1)return null
+ const angle=q[2]-p[2]
+ return {x:mix(p[0],q[0],u),z:mix(p[1],q[1],u),yaw:p[2]+u*Math.atan2(Math.sin(angle),Math.cos(angle)),
+  bridge:mix(p[3]||0,q[3]||0,u),fold:mix(p[4]||0,q[4]||0,u),i,u}
+}
+// The native telescoping bridge ends with a short section square to L1.
+function bridge(f,amount){
+ const [u,v]=outward(gate(f)),[x,z]=f.bridgeDoor,root=f.bridgeRoot,t=.28+.72*amount
+ const elbow=[mix(root[0],x-2.7*v,t),mix(root[1],z+2.7*u,t)]
+ const end=[elbow[0]+2.7*v,elbow[1]-2.7*u],d=poly([root,elbow,end])
+ return line(d,'#20404b',5)+line(d,amount===1?'#f7eee1':'#a0b9be',3.3)+
+  '<circle cx="'+root[0]+'" cy="'+root[1]+'" r="2.7" fill="#e8eeea"/>'
+}
+function equipment(f,p){
+ const next=f.crew[p.i+1]
+ return (f.crew[p.i]||[]).map(([model,x,z,heading],i)=>{
+  if(next?.[i]?.[0]===model){
+   const q=next[i]
+   x=mix(x,q[1],p.u);z=mix(z,q[2],p.u)
+   heading+=p.u*((q[3]-heading+540)%360-180)
+  }
+  const icon=model==='belt'?'<rect x="-8" y="-1" width="8" height="2"/>':
+   model==='heavy'||model==='pushback'?'<rect x="-3" y="-1.6" width="6" height="3.2" rx=".6"/>':
+   '<circle r="'+(model==='marshaller'?1.3:1)+'"/>'
+  return '<g transform="translate('+x+' '+z+') rotate('+heading+')" fill="#faca82" stroke="#122c32" stroke-width=".4">'+icon+'</g>'
+ }).join('')
+}
+function aircraft(f,big){
+ const a=pose(f)
+ if(!a)return ''
+ const m=models[f.aircraft],selected=f===flight,color=selected?'#84ffcf':'#f3fbff'
+ const mask=m.id+Math.round(a.fold*(m.foldMasks?.length||0))
+ const group='<g transform="translate('+a.x+' '+a.z+') rotate('+(180+a.yaw*180/Math.PI)+') translate('+(-m.reference)+' 0)">'
+ const jet=group+'<rect y="-40" width="80" height="80" fill="'+color+'" mask="url(#mask'+mask+')"/></g>'
+ const focus=big?'<circle cx="'+a.x+'" cy="'+a.z+'" r="65" fill="none" stroke="'+color+'" stroke-width="8"/>':''
+ const label='<text x="'+(a.x+(big?90:gate(f).heavy?45:25))+'" y="'+(a.z-8)+'" fill="'+color+'" font-size="'+(big?105:7)+'" font-weight="600" paint-order="stroke" stroke="#102a30" stroke-width="'+(big?26:1.8)+'">'+f.aircraft.toUpperCase()+' · '+code(f)+'</text>'
+ return focus+jet+(big?'':bridge(f,a.bridge)+equipment(f,a))+((mode==='apron'||mode==='lanes')&&selected?'':label)
 }
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 function draw(){
  const t=time*2-flight.start,cur=Object.keys(legs).filter(k=>t>=flight.changes[k]).pop()
- const p=pose(flight)
+ const p=pose(flight),g=gate(flight),big=mode==='fieldView'
  if(!p)return
- const hh=field.gates.filter(g=>g.heavy), c=hh.flatMap(g=>[g.nose,g.entry])
- let x=0,z=0,w=5400,h=4070
- if(mode==='apron'){x=c.reduce((a,p)=>a+p[0],0)/4;z=c.reduce((a,p)=>a+p[1],0)/4;w=765;h=510}
- if(mode==='follow'){x=p[0];z=p[1];w=520;h=300}
- for(const id of ['fieldView','apron','follow'])$(id).classList.toggle('on',mode===id)
- $('chart').setAttribute('viewBox',[x-w/2,z-h/2,w,h].join(' '))
- $('jets').innerHTML=field.turns.map(f=>{
- const a=pose(f);if(!a)return ''
- const m=models[f.aircraft],selected=f===flight,big=mode==='fieldView',color=selected?'#84ffcf':'#f3fbff'
- const group='<g transform="translate('+a[0]+' '+a[1]+') rotate('+(180+a[2]*180/Math.PI)+') scale('+(big?2.15:1)+') translate('+(-m.reference)+' 0)">'
- return group+'<rect y="-40" width="80" height="80" fill="'+color+'" mask="url(#mask'+m.id+')"/></g><text x="'+(a[0]+(big?105:45))+'" y="'+(a[1]-8)+'" fill="'+color+'" font-size="'+(big?54:13)+'" font-weight="550">'+f.aircraft.toUpperCase()+' · '+code(f)+'</text>'}).join('')
- $('phase').textContent=legs[cur]
- $('position').textContent=cur==='parked'?'Nose stop '+code(flight):cur==='holdShort'?'Awaiting release · '+strip(flight.outbound):cur==='taxiIn'||cur==='taxiOut'?flight.names[+(cur==='taxiOut')].join(' › '):field.name+' · '+field.seed
+ const [x,z]=along(g,g.heavy?21:13),w=g.heavy?300:210,h=g.heavy?180:130
+ if(mode==='apron'&&(Math.abs(p.x-x)>w/2-40||Math.abs(p.z-z)>h/2-40))mode='follow'
+ if(playing&&mode==='lanes'&&Math.hypot(p.x-g.nose[0],p.z-g.nose[1])>165)mode='follow'
+ const bounds=mode==='lanes'?[g.nose[0]-360,g.nose[1]-210,720,600]:mode==='apron'?[x-w/2,z-h/2,w,h]:big?overview:[p.x-205,p.z-125,410,250]
+ for(const id of ['fieldView','lanes','apron','follow'])$(id).classList.toggle('on',mode===id)
+ $('markers').style.display=big?'none':''
+ $('markers').classList.toggle('wide',mode==='lanes')
+ $('directions').style.display=big?'none':''
+ $('chart').setAttribute('viewBox',bounds.join(' '))
+ $('jets').innerHTML=field.turns.map(f=>aircraft(f,big)).join('')
+ $('phase').textContent=cur==='parked'?locationName(g)+' · Gate '+code(flight):legs[cur]
+ const docking=p.bridge===1?'Bridge docked':p.bridge===0?'Bridge stowed':'Bridge '+Math.round(100*p.bridge)+'% extended'
+ $('position').textContent=cur==='parked'?docking+' · '+(40.6*g.scale).toFixed(1)+' m gate width':cur==='holdShort'?'Awaiting release · '+strip(flight.outbound):cur==='taxiIn'||cur==='taxiOut'?flight.names[+(cur==='taxiOut')].join(' › '):field.name+' · '+field.seed
+ $('tips').textContent=flight.aircraft!=='b779'?'':p.fold===1?'Wingtips folded':p.fold===0?'Wingtips extended':'Wingtips '+Math.round(p.fold*90)+'°'
  $('time').textContent=clock(time-flight.start/2)+' / '+clock((flight.frames.length-1)/2)
  $('scrub').value=time
  for(const b of $('legs').children)b.classList.toggle('on',b.dataset.phase===cur)
 }
 $('scrub').oninput=()=>{time=+$('scrub').value;draw()}
 $('field').onchange=setup;$('flight').onchange=select
-for(const id of ['fieldView','apron','follow'])$(id).onclick=()=>{mode=id;draw()}
+for(const id of ['fieldView','follow'])$(id).onclick=()=>{mode=id;draw()}
+for(const id of ['apron','lanes'])$(id).onclick=()=>{mode=id;jump('parked')}
 $('play').onclick=()=>{if(time>=+$('scrub').max)time=+$('scrub').min;playing=!playing;last=performance.now();$('play').textContent=playing?'Pause':'Play'}
 function tick(now){if(playing){time=Math.min(+$('scrub').max,time+(now-last)/1000*parseInt($('speed').value));draw();if(time>=+$('scrub').max){playing=false;$('play').textContent='Play'}}last=now;requestAnimationFrame(tick)}
 setup();requestAnimationFrame(tick)

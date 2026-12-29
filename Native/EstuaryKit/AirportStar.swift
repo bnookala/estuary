@@ -27,6 +27,8 @@ private struct StarPier {
     }
     // Leave the shoulders flanking the check-in hall free of stands.
     func stations(_ side: Double) -> [Double] {
+        // Leave the north shoulder clear of the widebody end gate.
+        if abs(index)==2 && !facesStreet(side) { return (0..<8).map { 260+Double($0)*52.5 } }
         let count = index == 0 ? 7 : facesStreet(side) ? 6 : 8
         let first = index == 0 ? 258.0 : facesStreet(side) ? 364 : 266
         let pitch = index == 0 ? (length-16-first)/Double(count-1) : 53
@@ -295,36 +297,56 @@ extension Airfield {
                     starLane(arc(a,b,Point(side*58,-650)))
                 }
             } else {
-                gate(door,arm.axis,1.32,radius+12)
                 let curve = (0...24).map { i -> Point in
                     let a = Double(i)*Double.pi/24
                     return tip+(arm.axis*sin(a)-arm.lateral*cos(a))*radius
                 }
-                starLane(curve)
                 let sign = index < 0 ? -1.0:1
-                let outlet = tip+Point(sign*radius,0)
-                let bend = Point(sign*970,tip.y)
                 if abs(index)==1 {
+                    gate(door,arm.axis,1.32,radius+12)
+                    let bend = Point(sign*970,tip.y)
+                    starLane(curve)
+                    let outlet = tip+Point(sign*radius,0)
                     starLane([tip-Point(0,radius),Point(tip.x,-650)])
                     starLane([outlet,bend])
                     // A second path beside the tip avoids the gate loop.
                     let x = sign<0 ? -810.0:820
                     pavement([Point(x,-650),Point(x,tip.y)])
                 } else {
-                    // The outer loop reaches beyond the last freight
-                    // junction. Swing north into the end of the trunk.
-                    let fillet = arc(bend-Point(sign*64,0),bend,Point(sign*970,207))
-                    starLane([outlet]+fillet)
+                    // The bridge meets the forward lobe of the rounded
+                    // lounge. Angle the nose stop clear of its outer wall.
+                    let wall = Point(sign*622,233)
+                    let angle = -Double.pi/60
+                    let outward = Point(sign*cos(angle),-sin(angle))
+                    let tangent = Point(sign*sin(angle),cos(angle))
+                    let depth = 170.0
+                    gate(wall,outward,1.32,depth,heavy:true)
+                    let front = wall+outward*depth
+                    let north = front-tangent*82
+                    // A 777-9 releases 49 m past the gate entry. Keep the
+                    // crossover another full ground separation beyond it.
+                    let south = front+tangent*146
+                    let shift = outward*100
+                    let first = index > 0 ? 2:6
+                    let last = index > 0 ? 18:22
+                    starLane(Array(curve[...first])+[index>0 ? north:south])
+                    starLane([index>0 ? south:north]+curve[last...])
+                    starLane([south,north],oneWay:true)
+                    starLane([north+shift,south+shift],oneWay:true)
+                    starLane([north,north+shift])
+                    starLane([south,south+shift])
+                    let outlet = north+shift
+                    starLane([outlet,Point(sign*970,140)])
                 }
             }
         }
     }
 
-    private func starLane(_ path:[Point]) {
+    private func starLane(_ path:[Point],oneWay:Bool = false) {
         for (a,b) in zip(path,path.dropFirst()) {
             let u = simd_normalize(b-a)
             line(a-u*1.5,b+u*1.5,30,0x868984,0.225)
-            line(a,b,1.57,yellow,0.39)
+            line(a,b,1.57,yellow,0.39,oneWay:oneWay)
         }
     }
 }

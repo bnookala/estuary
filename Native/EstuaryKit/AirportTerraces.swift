@@ -240,7 +240,8 @@ extension Airfield {
         // Released aircraft always taxi north along the stand side.
         line(Point(lane,601),Point(lane,525),1.6,yellow,0.36)
         line(Point(lane,525),Point(lane,-574),1.6,yellow,0.36,oneWay:true)
-        pavement([Point(side*970,207),Point(side*970,525),Point(lane,525)])
+        pavement([Point(side*970,207),Point(side*970,525)],oneWay:true)
+        pavement([Point(side*970,525),Point(lane,525)])
         for z in [-390.0,-128,155] {
             pavement([Point(lane,z),Point(side*970,z)])
         }
@@ -268,7 +269,7 @@ extension Airfield {
             let stations:[[Double]] = [[-425.0,-360,-295,-230,-165,-100],[-20,45,107],[160,225,290,355,420,485]]
             for (j,z) in stations[i].enumerated() {
                 let wall = a+u*((z-a.y)/u.y)+n*33
-                gate(wall,n,j%3 == 0 ? 1.45:1.13,(lane-wall.x)/n.x)
+                gate(wall,n,j%3 == 0 ? 1.45:1.13,(lane-wall.x)/n.x,heavy:i==0 && j==2)
             }
         }
         for i in [1,2] {
@@ -294,7 +295,7 @@ extension Airfield {
         }
         // Baggage carts and covered service bays are grouped on the
         // outside of the taxi lane, clear of all through connections.
-        for z in [-272.0,16,319] {
+        for z in [-211.0,16,319] {
             let hub = Point(side*813,z)
             pad(hub,141,103,0x818789,0.22)
             box(hub,0.25,102,5,27,metal,0,13)
