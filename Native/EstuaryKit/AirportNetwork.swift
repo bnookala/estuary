@@ -20,6 +20,20 @@ struct AirportNetwork {
 
         func permitsEntry(at point:Point) -> Bool { !oneWay || point == a }
         func permitsExit(at point:Point) -> Bool { !oneWay || point == b }
+
+        // The tug releases behind the first route point. That short
+        // forward leg can span several chords of a curved taxiway.
+        func blocksRelease(to point:Point,along u:Point,distance:Double,closed:Bool) -> Bool {
+            let start = simd_dot(point-a,u), end = simd_dot(point-b,u)
+            let along = end-start
+            if !closed && along <= 0 { return false }
+            let lo = max(0,min(start,end)), hi = min(distance,max(start,end))
+            guard hi-lo > 0.01, abs(along) > 0.96*simd_distance(a,b) else { return false }
+            // Ignore crossings and neighbouring branches. Check the
+            // centre of the shared interval against the release line.
+            let t = ((lo+hi)/2-start)/along
+            return abs(simd_dot(a-point+(b-a)*t,Point(-u.y,u.x))) < 6
+        }
     }
 
     var pavement:AirportPavement?
@@ -28,6 +42,7 @@ struct AirportNetwork {
     var obstacles=[SiteModel.Part]()
     let stands: [Stand]
     let lanes: [Lane]
+    private var closedLanes = [Lane]()
     private let routes: [(departure:Routes, arrival:Routes)]
     private let links: [[Point]]
 
@@ -93,9 +108,9 @@ struct AirportNetwork {
         stands=network.stands
         links=network.links
         let closed=strips.map { plan.runways[$0] }
-        let available=network.lanes.filter { s in
-            guard !names.contains(s.name) else { return false }
-            return !closed.contains { r in
+        func unavailable(_ s:Lane) -> Bool {
+            if names.contains(s.name) { return true }
+            return closed.contains { r in
                 // Segment against the runway protection rectangle. Include
                 // crossings where neither endpoint falls inside the strip.
                 let o=Point(r.x,r.z)
@@ -117,7 +132,8 @@ struct AirportNetwork {
         }
         var graph=Graph()
         var segments=[Lane]()
-        for s in available {
+        for s in network.lanes {
+            if unavailable(s) { closedLanes.append(s); continue }
             let a=graph.node(s.a),b=graph.node(s.b)
             graph.connect(a,b,oneWay:s.oneWay)
             if graph.edges.count>segments.count { segments.append(s) }
@@ -177,7 +193,7 @@ struct AirportNetwork {
             else if alignment>0.99 {
                 for lane in lanes {
                     let vector:Point
-                    if simd_distance_squared(lane.a,start)<0.01 { vector=start-lane.b }
+                    if simd_distance_squared(lane.a,start)<0.01 && lane.permitsExit(at:lane.a) { vector=start-lane.b }
                     else if simd_distance_squared(lane.b,start)<0.01 { vector=start-lane.a }
                     else { continue }
                     let u=simd_normalize(vector)
@@ -188,6 +204,8 @@ struct AirportNetwork {
                 let cosine=simd_dot(lead,-tangent)
                 let cut=radius*sqrt((1-cosine)/(1+cosine))
                 guard cut+1<simd_distance(start,stop) else { continue }
+                if lanes.contains(where:{ $0.oneWay && $0.blocksRelease(to:start,along:tangent,distance:cut+9,closed:false) }) ||
+                    closedLanes.contains(where:{ $0.blocksRelease(to:start,along:tangent,distance:cut+9,closed:true) }) { continue }
                 let end=start-tangent*(cut+9)
                 return Tow(path:[stop,start,end],taxi:[end]+route[i...])
             }
@@ -402,6 +420,16 @@ private extension AirportNetwork {
                     // A lead-in has to work in both directions. Prefer a perpendicular
                     // branch to a shorter route that doubles back through the stand.
                     let alignment = abs(simd_dot(stands[index].outward,edges[i].unit))
+                    // At the transition from a reversible lane to a one-way
+                    // run, the cheaper exit can require a wrong-way start
+                    // after pushback. Choose the through direction instead.
+                    if !arriving && stands[index].isContact && alignment <= 0.5 {
+                        let exit = edges[i].a == stop ? edges[i].unit : -edges[i].unit
+                        if incident[stop].contains(where:{ j in
+                            let rear = edges[j]
+                            return rear.oneWay && rear.a == stop && simd_dot(exit,rear.unit) < -0.96
+                        }) { continue }
+                    }
                     let penalty = stands[index].isContact && alignment > 0.5 ? 100_000*alignment : 0
                     if cost[edge]+penalty < distance { best = edge; distance = cost[edge]+penalty }
                 }

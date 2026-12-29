@@ -26,6 +26,25 @@ final class AirportTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(extent,abs(1010-draw.x)+1375)
     }
 
+    func testCompactPerimeterRoadClearsTheOuterRunway() throws {
+        for family in AirportPlan.Family.allCases where !family.largeSite {
+            let plan = AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:family)
+            let field = Airfield(plan)
+            let parts = field.assemble().model.parts
+            let edge = try XCTUnwrap(plan.runways.map { $0.z - $0.width/2 }.min())
+            let road = parts.filter {
+                $0.mesh == "surface" && $0.color == field.asphalt && $0.depth == 8 && $0.extent.x > 1000
+            }
+            XCTAssertEqual(road.count,2,"\(family)")
+            let fence = try XCTUnwrap(parts.filter { $0.color == 0x606862 }.map { $0.position.y }.min())
+            XCTAssertEqual(fence,-plan.halfSize.y+30,accuracy:0.01)
+            for lane in road {
+                XCTAssertGreaterThanOrEqual(edge-lane.position.y-lane.extent.y,75,"\(family)")
+                XCTAssertGreaterThan(lane.position.y-lane.extent.y,fence)
+            }
+        }
+    }
+
     func testLayoutsAndTraffic() throws {
         let original = try kit()
         var layouts = Set<Data>()

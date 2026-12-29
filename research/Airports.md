@@ -8,11 +8,11 @@ From a few kilometres up, the most legible details are relationships. A long str
 
 ## Airfield operations
 
-The [Window Seat operating guide](WindowSeatAirportOperations.md) covers the shared traffic clock, the 14 real aircraft models, widebody aprons, marshalling, closures and the fleet audit. The Estuary viewer uses the same schedule with a lightweight airliner mesh.
+The [Window Seat operating guide](WindowSeatAirportOperations.md) covers the shared traffic clock, 15 aircraft variants, widebody aprons, marshalling, closures and the fleet audit. The Estuary viewer uses the same schedule with a lightweight airliner mesh.
 
 Open **Window → Model Reference → Sites** and select an airport. **Jump to → Pushback** follows a jet from its stand. Try **Departure queue** on Starfish with seed 1847 to see one jet wait while another turns onto 27L. Use **Short final** to approach the other runway. Pause, orbit or zoom in to inspect the boards, and choose **Dusk** or **Night** in the lighting picker. **Flow** switches the active direction. **Variation** changes magnetic north without moving the pavement.
 
-After building the Mac app, these commands create an offline, interactive map of the 15 airport families for a chosen seed. It includes the native plans, flight samples, named routes and close-ups. Click a stand or choose one from the list. Select the runway by its landing or takeoff designator. **Taxiways** reveals the other lanes. **Watch departure queue** appears when the schedule has a longer wait at the second position.
+After building the Mac app, these commands create an offline, interactive map of the 15 airport families for a chosen seed. It includes the native plans, flight samples, named routes and close-ups. Select a passenger gate on the map or in the list. Gray squares mark service parking. Select the runway by its landing or takeoff designator. **Taxiways** toggles the lane names and one-way arrows. **Watch departure queue** appears when the schedule has a longer wait at the second position.
 
 ```sh
 ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --airport-ops .native/airfields
@@ -24,9 +24,9 @@ open .native/Airport-operations.html
 
 [AirportNetwork](../Native/EstuaryKit/AirportNetwork.swift) records the stand lead-ins and taxiway centrelines in local metres. It retains the path across a runway even where the paint stops. The builder splits the lines at junctions and names continuous runs. A one-way segment runs from `a` to `b`, including after a closure. The planner searches arrivals and departures separately at each runway end and rejects hairpin turns.
 
-On the large fields, traffic runs east along the central apron collector and west on the parallel beside the inner runway. Crossovers let aircraft switch routes before reaching the next runway feeder. Widebody traffic enters the gate row beside maintenance and leaves by the western feeder. The long Delta and Orchard piers have a separate passing lane 108 m from the pushback line. On compact fields, the pier courts have paired lanes 100 m apart, the crescent has five exits across the apron, and the satellites have paired passages. The regional and crescent layouts retain two-way operation throughout.
+On the large fields, traffic runs east along the central apron collector and west on the parallel beside the inner runway. Crossovers let aircraft switch routes before reaching the next runway feeder. Traffic for the widebody satellite enters the gate row beside maintenance and leaves by the western feeder. The long Delta and Orchard piers have a separate passing lane 108 m from the pushback line. On compact fields, the pier courts have paired lanes 100 m apart, the crescent has five exits across the apron, and the satellites have paired passages. The regional and crescent layouts use one-way lanes past the main widebody gates and keep the outer connections reversible.
 
-Turn on **Taxiways** and zoom in to see yellow one-way arrows. On the four-pier field, compare **Arrival** and **Departure** at an inner gate. The teal route follows the U at the back of the court on one leg. Both legs use the same direction past the gate.
+Zoom in with **Taxiways** enabled to see yellow one-way arrows. On the four-pier field, compare **Arrival** and **Departure** at an inner gate. The teal route follows the U at the back of the court on one leg. Both legs use the same direction past the gate.
 
 Call `route(stand:runway:reverse:arriving:)` on the assembled network for the ordered points between the stand entrance and runway. Use `routeNames` with the same arguments for the signs in travel order. The aircraft parks nose-in and pushes back onto that path. An arrival rolls out to the far exit and follows its path back to the stand. The map shows the planned path and the scheduled flights separately. Selecting a route never changes another aircraft's clearance.
 

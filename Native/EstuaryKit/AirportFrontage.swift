@@ -57,8 +57,8 @@ extension Airfield {
         let roofWidth = cap ? 51.0:55.0
         part("barrel",p,14.7,length+3,5.8,roofWidth,white,.pi/2)
         box(p,20.35,12,0.5,length-15,0x4e7885)
-        for i in 1...pier.sideGates {
-            let q = Point(p.x,pier.tip+Double(i)*61-26)
+        for i in 0..<pier.sideGates {
+            let q = Point(p.x,pier.sideGate(i)+1)
             box(q,20.85,13,0.3,1.25,metal)
         }
         let lounge = Point(p.x,pier.tip+32)

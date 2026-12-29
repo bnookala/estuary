@@ -132,16 +132,17 @@ final class AirportOperationsTests: XCTestCase {
 
     func testObstacleInUnfoldingEnvelopePreventsLineUp() throws {
         let plan=AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.regional)
-        var network=Airfield(plan).assemble().network
+        let network=Airfield(plan).assemble().network
         let aircraft=try XCTUnwrap(AirportAircraft.types["b779"])
         let bank=try XCTUnwrap(EstuaryAirport(plan:plan,origin:.zero,site:network,types:[aircraft]))
         let hold=try XCTUnwrap(bank.flights[0].motion.frames.first { $0.phase == .holdShort })
         // An obstruction below the folded tip, in the deployed tip's path.
         let tip=hold.point-hold.forward*13+Point(hold.forward.y,-hold.forward.x)*35
-        var model=SiteModel(width:1,depth:1,seed:0)
-        model.box(tip.x,tip.y,0,1,9,1,0)
-        network.obstacles.append(contentsOf:model.parts)
-        XCTAssertNil(EstuaryAirport(plan:plan,origin:.zero,site:network,types:[aircraft]))
+        let obstructed=Airfield(plan)
+        obstructed.box(tip,0,1,9,1,0)
+        let site=obstructed.assemble()
+        XCTAssertTrue(site.network.obstacles.contains { $0.position == tip })
+        XCTAssertNil(EstuaryAirport(plan:plan,origin:.zero,site:site.network,types:[aircraft]))
     }
 
     func testShortRunwayDoesNotCompressTheRoll() throws {

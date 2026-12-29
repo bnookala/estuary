@@ -551,7 +551,7 @@ final class Airfield {
                     let neighbor = i + (s < 0 ? -1 : 1)
                     let inner = layout.piers.indices.contains(neighbor)
                     let lane = inner ? (x + layout.piers[neighbor].x)/2 - s*inset : s*(small ? 331 : 722)
-                    let end = inner ? 309.0 : 302.0
+                    let end = inner ? 309.0 : AirportPlan.Pier.outerEnd
                     pavement([Point(lane,junction),Point(lane,cross)])
                     let south = Point(lane,end), north = Point(lane,cross)
                     let directed = inner
@@ -586,7 +586,7 @@ final class Airfield {
                     }
                     for k in 0..<pier.sideGates {
                         gate(
-                            Point(x + s * 24, z + 34 + Double(k) * 61), Point(s, 0),
+                            Point(x + s * 24, pier.sideGate(k)), Point(s, 0),
                             k == 0 && !small ? 1.41 : 0.96, abs(lane-x)-24)
                     }
                 }
@@ -814,11 +814,15 @@ final class Airfield {
             ringBoundary(fence)
             return
         }
-        fence(Point(-2330, -1160), Point(2330, -1160))
+        // The satellite field extends north to clear the third parallel.
+        // Keep the patrol road and fence at their original edge setbacks.
+        let north = -plan.halfSize.y + 30
+        let patrol = north + 50
+        fence(Point(-2330, north), Point(2330, north))
         let edge = layout.frontage / 2
         for s in [-1.0, 1] {
             func q(_ x: Double, _ z: Double) -> Point { Point(s * x, z) }
-            fence(q(2330, -1160), q(2330, 670))
+            fence(q(2330, north), q(2330, 670))
             let outerGate = s > 0 ? 1599.0 : 1590
             fence(q(2330, 670), q(s > 0 ? 1949 : outerGate, 670))
             if s > 0 { fence(q(1920, 670), q(outerGate, 670)) }
@@ -827,7 +831,7 @@ final class Airfield {
             fence(q(1140, 411), q(985, 411))
             fence(q(985, 411), q(985, 450))
             fence(q(985, 450), q(edge, 450))
-            let path = [q(0, -1110), q(2220, -1110), q(2298, -1032),
+            let path = [q(0, patrol), q(2220, patrol), q(2298, patrol+78),
                         q(2298, 563), q(2242, 619), q(1930, 619)]
             for (a, b) in zip(path, path.dropFirst()) {
                 let v = simd_normalize(b - a) * 2
@@ -1029,9 +1033,9 @@ final class Airfield {
         network.addLinks(to:self)
         taxiJunctions(network)
         network.pavement=AirportPavement(model)
+        // A narrow mast can obstruct an unfolding tip even with a tiny footprint.
         network.obstacles=model.parts.filter {
             !$0.apronActor && ($0.mesh=="block" || $0.mesh=="drum") && $0.y<19 && $0.y+$0.height>2
-                && ($0.width*$0.depth>16 || $0.height>=20)
         }
         airportSigns(&network)
         airportLights(network)

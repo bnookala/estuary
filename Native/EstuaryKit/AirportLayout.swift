@@ -14,6 +14,15 @@ extension AirportPlan {
     struct Pier {
         let x, tip: Double
         let sideGates: Int
+        static let outerEnd = 302.0
+
+        // A right-angle narrowbody push needs 26 m to turn and 9 m
+        // to straighten. Fit the row before the shortest lane ends.
+        func sideGate(_ index:Int) -> Double {
+            let first = tip + 34
+            let pitch = min(61,(Self.outerEnd - 35 - first)/Double(max(1,sideGates-1)))
+            return first + Double(index)*pitch
+        }
     }
 
     struct Layout {
