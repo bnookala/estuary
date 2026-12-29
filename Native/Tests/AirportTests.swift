@@ -49,13 +49,28 @@ final class AirportTests: XCTestCase {
                     let v = data.baseAddress!.advanced(by: offset).assumingMemoryBound(to: Float.self)
                     return Point(Double(v[0]), Double(v[2]))
                 }
+                var lamps = [Point]()
                 for b in d.draws {
                     XCTAssertNotNil(d.meshes[b.mesh])
                     XCTAssertEqual(b.offset % 256, 0)
                     for i in 0..<b.count {
-                        XCTAssertTrue(plan.contains(location(b.offset + 64 * i)))
+                        let offset = b.offset + 64 * i
+                        XCTAssertTrue(plan.contains(location(offset)))
+                        if data.loadUnaligned(fromByteOffset:offset+28,as:Float.self) == 71 {
+                            lamps.append(plan.local(location(offset)))
+                        }
                     }
                 }
+                for runway in plan.runways {
+                    XCTAssertGreaterThan(lamps.filter { abs($0.y-runway.z)<0.01 }.count,70)
+                    XCTAssertGreaterThan(lamps.filter { abs($0.y-runway.taxi)<0.01 }.count,70)
+                    for end in [runway.start,runway.end] {
+                        XCTAssertEqual(lamps.filter { abs(abs($0.x-end)-3)<0.01 &&
+                            abs($0.y-runway.z)<runway.width }.count,9)
+                    }
+                }
+                XCTAssertGreaterThan(lamps.filter { $0.y>0 }.count,12)
+                XCTAssertLessThan(lamps.count,1200)
                 for t in d.tracks {
                     XCTAssertNotNil(d.meshes[t.mesh])
                     XCTAssertEqual(t.offset % 256, 0)

@@ -150,6 +150,7 @@ struct CruiseColumn {
         d.side = 513
         d.step = 64
         d.tracks = []
+        d.traffic = nil
         d.publicSpaces = []
         d.facilities = []
         d.turbines = []

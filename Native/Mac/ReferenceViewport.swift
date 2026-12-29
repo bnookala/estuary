@@ -91,6 +91,7 @@ final class ReferenceStudio {
 struct ReferenceViewport: NSViewRepresentable {
     let design: ReferenceDesign
     let base: Bool
+    let lighting: EstuaryLighting
     @Binding var yaw: Double
     @Binding var pitch: Double
     @Binding var zoom: Double
@@ -173,6 +174,7 @@ struct ReferenceViewport: NSViewRepresentable {
                   let command = studio.queue.makeCommandBuffer() else { throw WorldError.renderFailed }
             let aspect = Double(color.width)/Double(color.height)
             let camera = plot.camera(aspect:aspect,yaw:angles.x,pitch:angles.y,zoom:angles.z)
+            studio.renderer.lighting = state?.lighting ?? .daylight
             try studio.renderer.encode(plot.exhibit,command:command,target:pass,camera:camera)
             return command
         }

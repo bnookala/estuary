@@ -20,6 +20,8 @@ The original port and its 6 minute 4 second circuit are available under **Destin
 | Mac control | Action |
 | --- | --- |
 | ⌘N | Generate a new procedural world |
+| Lighting → Day, Dusk, Night | Switch the current view with ⌘⌥1, ⌘⌥2 or ⌘⌥3 |
+| ⌘T | Hold above a nearby signalised crossing in a loaded metropolis. Press 5 to fly on |
 | ⌘B | Open the [model reference viewer](#model-reference-viewer) |
 | 1 | Load the reference flight from the selected town |
 | 2 | Fly the 102-second port approach |
@@ -65,7 +67,7 @@ The original port and twelve additional settlements coexist on a single 55.3 km 
 
 ## Growing over generations
 
-Each town starts with a few local destinations. The older market, railway settlement or ferry landing draws narrow plots and short frontages. Later subdivisions follow different bearings and larger plots occasionally replace a pair of older lots. Detached homes, gardens, workshops, mature trees and fragments of older streets survive between the busier centres. The engine computes this history when it builds the scenery. It does not run a population or traffic simulation.
+Each town starts with a few local destinations. The older market, railway settlement or ferry landing draws narrow plots and short frontages. Later subdivisions follow different bearings and larger plots occasionally replace a pair of older lots. Detached homes, gardens, workshops, mature trees and fragments of older streets survive between the busier centres. The engine computes this history when it builds the scenery. Population determines development. The metropolitan traffic timetable runs separately.
 
 Reedbank informed the lot fitting and street hierarchy. The resulting towns keep their local forms, including Northglass’s rail line, Azhar’s courtyards, Cape Meridian’s podiums and the lanes that follow the bends at Col du Lys. The original port has six centres on the two banks. Its bridges, waterfront, landmark tower and rail corridor remain recognisable. The port’s authoring rules live in `src/plan.mjs` and the compiled asset is bundled with the native engine.
 
@@ -248,6 +250,22 @@ A short triangular route into a bridge can force a right turn immediately follow
 
 The review app supplies camera poses and records preferences. World generation reads neither the feedback database nor the comparison images. To check a change, replay the reported location, then run a fresh batch with no batch seed. Keep the printed batch seed so the same set of worlds can be compared after the next change.
 
+### Street traffic and crossings
+
+In a metropolis, choose **Destinations → Watch a nearby crossing** once the streets have loaded. The clock keeps running while the camera holds above the road. Use Space to freeze a signal phase, scroll to change height, or drag to look across the junction. Choose a different light in the Lighting menu. The Model Reference window has its own lighting selector.
+
+[TrafficJunctions](Native/EstuaryKit/TrafficJunctions.swift) uses the final surveyed arms and curb setbacks. Wide intersections get signals. Smaller ones use priority streets with side-road stops or an all-way stop. Footpaths, short approaches and overlapping roads without a shared node do not receive signals. The 60 s signal cycle gives each direction 24 s of green, 3 s of amber and 3 s of clearance. Pedestrians on selected zebra crossings walk during the perpendicular green.
+
+[RoadTraffic](Native/EstuaryKit/RoadTraffic.swift) schedules left-hand through traffic on straight metropolitan road runs. Vehicles brake, dwell at stop signs, wait for protected gaps, and clear both walks before conflicting traffic enters. Their height follows the graded road strips. Each lane has a repeatable schedule, so pause, seeking and changing the camera do not advance a separate simulation. The eight models use detailed wheels, glass and lamps up close and simplified silhouettes at medium range. Individual vehicles are culled at 1.25–4.3 km slant distance depending on resolution and zoom.
+
+The schedules reserve time instead of sensing live queues. Routes end before dead ends, bends and tile seams. Turning, lane changes, interacting with other road networks and continuous trips between regions remain open. Reference port and airport vehicles keep their authored paths. At cruising altitude the aerial renderer combines street and building illumination over the pixel footprint.
+
+For a repeatable set of close and overhead views, run the following after building the Mac app.
+
+```sh
+ESTUARY_SEED=93180043 ESTUARY_LIGHTING=night .native/Estuary.app/Contents/MacOS/Estuary --streets .native/crossings
+```
+
 ### Capture an intercity flight
 
 ```sh
@@ -423,6 +441,23 @@ let northFork = variant.creekCamera(seconds: 8)
 
 Use a single-sample colour attachment matching the chosen format and a depth32Float attachment cleared to 1. The renderer draws its own sky and scenery. The host submits the buffer and may composite a cabin or wing in another pass. Supply a custom `WorldCamera(eye:azimuth:tilt:fov:)` for window-seat views. Eye coordinates are metres east, up and south. Azimuth starts at north and increases clockwise in radians. Positive tilt looks down in radians. Vertical field of view is in degrees.
 
+### Live lighting
+
+Set [EstuaryLighting](Native/EstuaryKit/Lighting.swift) on the render thread before each frame. Both renderers start in `.daylight`. The Mac viewer also accepts `ESTUARY_LIGHTING=day`, `dusk` or `night`. Lighting changes reuse the meshes, tile cache and traffic clock.
+
+```swift
+var sky = EstuaryLighting.dusk.blended(with: .night, fraction: 0.4)
+sky.direction = SIMD3(0.45, 0.21, -0.87) // east, up, south, toward the light
+sky.windows = 0.75
+sky.streetlights = 1
+renderer.lighting = sky
+renderer.trafficDensity = 0.8
+```
+
+The renderer normalises the direction. Light below the horizon contributes no direct illumination. Set RGB `direct`, `ambient`, `horizon` and `zenith` for custom skies. The independent gains are `windows`, `buildings` (entrances and floodlights), `streetlights`, `vehicles`, `brakeLights`, `signals` and `airfields`. Zero disables a channel and one gives nominal output. Signal and brake lights stay enabled in daylight. Emission uses the actual window, lens and pavement masks. Local spill is approximate, with at most twelve headlight pairs illuminating nearby road surfaces. `trafficDensity` selects a stable fraction of scheduled metropolitan lanes from 0 to 1. The frame's `seconds` drives road users and signals.
+
+For a host with its own atmosphere, set `renderer.rendersAtmosphere = false` to get lit RGB including emissions, a transparent sky and the same detailed depth. For high-altitude scenes use `EstuaryFlight(scene: scene, output: .litSurface)` and set `flight.lighting` identically. It includes emission in RGB and preserves the unscaled night mask in alpha. The older `.surface` keeps that mask separate from RGB. Apply the host's haze once. Window Seat's standalone Cruise uses this approach and converts its east, up, north light direction by negating the last component. Scheduled flights keep their own geographic scenery.
+
 ### City level of detail
 
 Both renderers accept [`EstuaryCityDetail`](Native/EstuaryKit/CityDetail.swift) at initialization and through their `cityDetail` property. Change it on the render thread between requests. Each camera can use its own setting. Existing clients default to `.automatic`.
@@ -585,4 +620,4 @@ The second command reads the existing FootprintPack decoder from the supplied ch
 
 ## Current scope
 
-The fixed route loads at startup and remains in memory. Cruise streams additional terrain in any direction. Large regions have a regular planning cadence and the 13.8 km atmospheric horizon limits long-distance visibility. Geometry is culled by distance and tile. Clusters of repeating buildings, stylised vegetation and abrupt detail transitions are visible at low altitude. Traffic follows illustrative routes and can overlap. The large ships remain at their berths. Free flight follows terrain but can enter structures. The native renderer uses daylight, with additional lighting modes and finer street animation available in the web preview.
+The fixed route loads at startup and remains in memory. Cruise streams additional terrain in any direction. Large regions have a regular planning cadence and the 13.8 km atmospheric horizon limits long-distance visibility. Geometry is culled by distance and tile. Clusters of repeating buildings, stylised vegetation and abrupt detail transitions are visible at low altitude. Metropolitan traffic uses timed through routes. Illustrative traffic in the original reference scene can overlap. The large ships remain at their berths. Free flight follows terrain but can enter structures. The optional web preview has a separate renderer and clock.

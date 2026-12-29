@@ -11,6 +11,9 @@ public final class EstuaryFlight {
         case daylight
         /// Lit RGB before haze, with approximate nocturnal emission in alpha.
         case surface
+        /// Lit RGB including current emissions, without atmospheric haze.
+        /// Alpha still contains the unscaled night light estimate.
+        case litSurface
     }
 
     public struct Frame {
@@ -34,11 +37,16 @@ public final class EstuaryFlight {
     /// the aerial lot map. Automatic restores the initializer's foregroundLots
     /// preference. The next request updates the city cache without a terrain reset.
     public var cityDetail: EstuaryCityDetail
+    /// Set before encoding on the render thread. The legacy surface output
+    /// keeps its separate unscaled emission mask for host-side compositing.
+    public var lighting: EstuaryLighting = .daylight
     private let automaticLots: Bool
 
     private struct Uniforms {
         var right, up, forward, tile, lod, pattern, fade, cityAxis: SIMD4<Float>
         var cityLOD: SIMD2<Float>
+        var lighting: EstuaryLighting.Uniforms
+        var airfield = FlightCity.Airfield()
     }
     private struct Grid {
         let indices: MTLBuffer
@@ -174,16 +182,16 @@ public final class EstuaryFlight {
         // Round once before forming Float deltas to match projected edges.
         let centre = (eye*64).rounded(.toNearestOrEven)/64
         var u = Uniforms(right:SIMD4(right,height),up:SIMD4(up,range),
-                         forward:SIMD4(forward,output == .daylight ? 1:0),tile:.zero,
+                         forward:SIMD4(forward,output == .daylight ? 1 : output == .litSurface ? 2 : 0),tile:.zero,
                          lod:SIMD4(fine,middle,pixels,data.survey),pattern:.zero,
-                         fade:SIMD4(start,0,0,0),cityAxis:.zero,cityLOD:cityDetail.distances)
+                         fade:SIMD4(start,0,0,0),cityAxis:.zero,cityLOD:cityDetail.distances,lighting:lighting.uniforms)
         // Do not leak the reversed depth clear into another renderer.
         guard let pass = target.copy() as? MTLRenderPassDescriptor else { throw WorldError.renderFailed }
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.clearDepth = 0
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].clearColor = output == .daylight
-            ? MTLClearColorMake(0.82,0.88,0.95,1) : MTLClearColorMake(0,0,0,0)
+            ? MTLClearColorMake(Double(u.lighting.horizon.x),Double(u.lighting.horizon.y),Double(u.lighting.horizon.z),1) : MTLClearColorMake(0,0,0,0)
         guard let enc = command.makeRenderCommandEncoder(descriptor:pass) else { throw WorldError.renderFailed }
         enc.setDepthStencilState(depth)
         var draws = 0, triangles = 0, towers = 0
@@ -205,6 +213,7 @@ public final class EstuaryFlight {
             u.fade.y = city.map { Float(fade(0,0.65,now-$0.ready)) } ?? 0
             let axis = city?.axis ?? SIMD2(1,0)
             u.cityAxis = SIMD4(axis.x,axis.y,-axis.y,axis.x)
+            u.airfield = city?.airfield ?? FlightCity.Airfield()
             // In the fragment stage tile.w weights the optional lot buffer.
             // The vertex stage sets its own copy to the pitch below.
             if let city, city.lots != nil, let ready = city.lotsReady {

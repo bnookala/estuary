@@ -77,6 +77,7 @@ struct Directory: Decodable {
     var farCity: FarCity? = nil
     var regionalRail: RegionalRail? = nil
     var metroRail: MetroRail? = nil
+    var traffic: RoadTraffic? = nil
     var streetNetwork: StreetNetworkMap? = nil
     var waterfront: Waterfront.Summary? = nil
     var inlandWater: InlandWater? = nil
@@ -152,6 +153,9 @@ extension Directory {
         AirportPlan.installMeshes(to:&bytes,directory:&dir)
         RegionalRail.installMeshes(to:&bytes,directory:&dir)
         UrbanFabric.installMeshes(to:&bytes,directory:&dir)
+        StreetLighting.installMeshes(to:&bytes,directory:&dir)
+        TrafficJunctions.installMeshes(to:&bytes,directory:&dir)
+        TrafficVehicle.installMeshes(to:&bytes,directory:&dir)
         SiteModel.installRoofMeshes(to:&bytes,directory:&dir)
         SiteModel.installFacadeMeshes(to:&bytes,directory:&dir)
         SiteModel.installWindMeshes(to:&bytes,directory:&dir)
@@ -224,6 +228,9 @@ public final class EstuaryScene {
         AirportPlan.installMeshes(to:&bytes,directory:&dir)
         RegionalRail.installMeshes(to:&bytes,directory:&dir)
         UrbanFabric.installMeshes(to:&bytes,directory:&dir)
+        StreetLighting.installMeshes(to:&bytes,directory:&dir)
+        TrafficJunctions.installMeshes(to:&bytes,directory:&dir)
+        TrafficVehicle.installMeshes(to:&bytes,directory:&dir)
         SiteModel.installRoofMeshes(to:&bytes,directory:&dir)
         SiteModel.installFacadeMeshes(to:&bytes,directory:&dir)
         SiteModel.installWindMeshes(to:&bytes,directory:&dir)

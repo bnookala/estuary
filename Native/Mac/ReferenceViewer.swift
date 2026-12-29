@@ -258,6 +258,7 @@ private struct SeedControl: View {
 private struct ReferenceStage: View {
     let design: ReferenceDesign
     @Binding var mode: ReferenceMode
+    @ViewState private var light = LightPreset.initial
     @ViewState private var yaw = 0.43
     @ViewState private var pitch: Double
     @ViewState private var zoom = 1.0
@@ -315,7 +316,7 @@ private struct ReferenceStage: View {
         } else {
             badge = base ? "Base · 1847":"Composed · \(design.seed)"
         }
-        return ReferenceViewport(design:design,base:base,yaw:$yaw,pitch:$pitch,zoom:$zoom)
+        return ReferenceViewport(design:design,base:base,lighting:light.lighting,yaw:$yaw,pitch:$pitch,zoom:$zoom)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .clipped()
             .accessibilityLabel("\(title), \(badge)")
@@ -339,6 +340,10 @@ private struct ReferenceStage: View {
             }
             .font(.callout).foregroundStyle(.secondary)
             Spacer(minLength:0)
+            Picker("Lighting",selection:$light) {
+                ForEach(LightPreset.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+            }
+            .labelsHidden().frame(width:84).help("Scene lighting")
             Button("Front") { yaw = 0; pitch = 0.05 }
             Button("Top") { yaw = 0; pitch = 1.35 }
             Divider().frame(height:18)

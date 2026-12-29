@@ -159,6 +159,7 @@ private final class Airfield {
     }
     private var groups = [Batch: [Float]]()
     private var order = [Batch]()
+    private let airfieldLight = 71
     private let white = 0xf2f1e3, yellow = 0xffc548, asphalt = 0x44494a, slab = 0x999993
     private let glass = 0x417887, metal = 0xbfc7c9, roof = 0xe0e2dc
     private let liveries = [0x164458, 0xa13736, 0x2864ae, 0xcf6724, 0x2e9692, 0x723774, 0x326183]
@@ -259,14 +260,36 @@ private final class Airfield {
                 for j in stride(from: strip.start + 22, to: strip.end - 16, by: 60) {
                     if side > 0 && exits.contains(where: { abs(j - $0) < 34 }) { continue }
                     if strip.suffix == "R" && abs(abs(j) - 1225) < 24 { continue }
-                    box(Point(j, z + side * (width / 2 + 2)), 0.33, 1.6, 0.48, 1.6, white, 0, 0, 1)
+                    box(Point(j, z + side * (width / 2 + 2)), 0.21, 0.96, 0.48, 0.96, white, 0, airfieldLight)
+                }
+                // Inset blue edge lights leave the taxiway unobstructed
+                // even where a high-speed exit joins the parallel lane.
+                for j in stride(from: start + 30, to: end, by: 60) {
+                    pad(Point(j, taxi + side * 13.6), 0.88, 0.88, 0x477fff, 0.42, 0, airfieldLight)
                 }
             }
             for j in stride(from: strip.start + 175, to: strip.end - 175, by: 60) {
                 pad(Point(j, z), 29, 1.72, white, 0.57)
             }
+            for j in stride(from: start, through: end, by: 30) {
+                pad(Point(j, taxi), 0.72, 0.72, 0x48f397, 0.43, 0, airfieldLight)
+                pad(Point(j, z), 0.92, 0.92, white, 0.59, 0, airfieldLight)
+            }
             for s in [-1.0, 1] {
                 let threshold = x - s * length / 2
+                // Light the threshold and end wings separately. Keep
+                // the shortened approach bars inside the graded field.
+                for i in -4...4 {
+                    let wing = abs(i) == 4
+                    let p = Point(threshold - s * 3, z + Double(i) * width / 7)
+                    box(p, 0.21, 1.1, 0.41, 1.1, wing ? 0xff3725 : 0x35fb8d, 0, airfieldLight)
+                }
+                for i in 1...3 {
+                    let p = Point(threshold - s * Double(i) * 30, z)
+                    for j in -1...1 {
+                        box(p + Point(0, Double(j)*3.8), 0.13, 1.25, 0.68, 1.25, white, 0, airfieldLight)
+                    }
+                }
                 for side in [-1.0, 1] {
                     for i in 0..<6 {
                         pad(
@@ -288,7 +311,7 @@ private final class Airfield {
                 for i in 0..<6 {
                     let u = threshold - s * Double(130 + i * 28)
                     let length = i == 3 ? 33.0 : 7
-                    box(Point(u, z), 0.1, 1.3, 1.25, length, white, 0, 0, 1)
+                    box(Point(u, z), 0.1, 1.3, 1.25, length, white, 0, airfieldLight)
                 }
                 let heading = plan.yaw + (s < 0 ? Double.pi : 0)
                 let n = Int((heading * 18 / Double.pi + 9).rounded())
@@ -360,6 +383,7 @@ private final class Airfield {
         box((foot + dock) / 2, 3.4 * scale, simd_length(delta), 3.25, 3.45, metal, atan2(delta.y, delta.x))
         part("drum", dock, 0.28, 4.6, 6.6 * scale, 4.6, 0x9caaaf)
         box(foot, 0.28, 5.4, 7.25, 5.4, white)
+        box(foot + direction*2.68, 6.8, 0.44, 0.53, 3.85, 0xffedce, angle, airfieldLight, 1)
         line(nose, wall + direction * laneDistance, 1.3, yellow, 0.31)
         line(nose - tangent * 4, nose + tangent * 4, 1.2, white, 0.32)
         for s in [-1.0, 1] {
@@ -528,7 +552,7 @@ private final class Airfield {
             for j in 0..<6 {
                 let p = Point(side * (1227 + Double(j) * 145), 119)
                 box(p, 0, 1.8, 23, 1.8, metal, 0, 0, 1)
-                box(p, 23, 8, 1.5, 2, white, 0, 0, 1)
+                box(p, 23, 8, 1.5, 2, white, 0, airfieldLight, 1)
             }
             for j in 0..<bays {
                 let u = side * (1315 + Double(j) * 174)
@@ -607,7 +631,7 @@ private final class Airfield {
             (h + 3, 29, 2, roof), (h + 5, 28, 7, 0x1f4859), (h + 12, 32, 2.2, white),
             (h + 14.2, 14, 3, metal), (h + 17.2, 1.2, 10, white), (h + 27, 1.7, 1, 0xe03e28),
         ] {
-            part("drum", p, y, w, t, w, c)
+            part("drum", p, y, w, t, w, c, 0, y == h+27 ? airfieldLight : 0)
         }
         box(p + Point(0, 6), 9, 3, h - 12, 3, 0x346475)
         let radar = Point(2128, 330)
@@ -739,6 +763,7 @@ private final class Airfield {
                 if j % 3 == 0 {
                     box(Point(24 * s, v), 0, 0.8, 10, 0.8, metal, 0, 0, 1)
                     box(Point(21 * s, v), 9.8, 7, 0.6, 0.8, metal, 0, 0, 1)
+                    box(Point(18 * s, v), 9.5, 1.8, 0.32, 0.85, 0xffca85, 0, airfieldLight, 1)
                 }
             }
             // Overhead entrance boards.

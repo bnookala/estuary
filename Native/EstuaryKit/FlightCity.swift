@@ -14,6 +14,27 @@ struct FlightCity {
         let color: SIMD4<Float>   // RGB and window intensity
     }
 
+    /// Keep the surveyed runway transform beside the RGB atlas. A zero
+    /// half-width disables the slot. AirportPlan has one or two parallels.
+    struct Airfield {
+        var transform, primary, parallel: SIMD4<Float>
+        init(_ plan: AirportPlan? = nil) {
+            transform = .zero
+            primary = .zero
+            parallel = .zero
+            guard let plan else { return }
+            transform = SIMD4(Float(plan.center.x),Float(plan.center.y),
+                              Float(cos(plan.yaw)),Float(sin(plan.yaw)))
+            let runways = plan.runways
+            func strip(_ r: AirportPlan.Runway) -> SIMD4<Float> {
+                SIMD4(Float(r.x),Float(r.z),Float(r.length/2),Float(r.width/2))
+            }
+            if let first = runways.first { primary = strip(first) }
+            if let second = runways.dropFirst().first { parallel = strip(second) }
+        }
+    }
+
+    let airfield: Airfield
     private(set) var pixels: [SIMD4<UInt8>]
     let towers: [Tower]
     let lots: FlightLots?
@@ -54,6 +75,7 @@ struct FlightCity {
         var atlas = Atlas(lots:foregroundLots ? FlightLots() : nil)
         let nearest = simd_max(.zero,simd_abs(metro.center-origin)-CruiseColumn.width/2)
         let urban = metro.urbanWeight > 0 && simd_length(nearest) < 76_000
+        airfield = Airfield(tile.airport)
         if urban || !tile.towns.isEmpty {
             let survey = Survey(seed:seed, origin:origin, basins:basins)
             if urban {
