@@ -142,9 +142,11 @@ extension Airfield {
     private func freightTransfer() {
         // The feeder reaches both sides of the cargo campus without sending
         // a semitrailer through the hotel district or over the runway fence.
-        let (_,junction,freightEnd) = approachLayout
+        let (_,junction,_,freightEnd) = approachLayout
         let start = Point(freightEnd+75,junction)
-        let link = [start,Point(1250,start.y),Point(1500,1452),Point(2300,1452),Point(2300,1310)]
+        // Turn inland before reaching the angled east seawall.
+        let bend = plan.family.branchExtension > 0 ? 970.0 : 1250
+        let link = [start,Point(bend,start.y),Point(1500,1452),Point(2300,1452),Point(2300,1310)]
         for (a,b) in zip(link,link.dropFirst()) {
             let v = simd_normalize(b-a)
             line(a-v,b+v,17,asphalt,0.26)

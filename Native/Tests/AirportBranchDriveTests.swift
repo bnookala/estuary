@@ -11,7 +11,7 @@ final class AirportBranchDriveTests: XCTestCase {
             let roads = site.model.parts.filter {
                 $0.mesh == "surface" && $0.color == field.asphalt && $0.depth == 20
             }
-            let walls = site.model.parts.filter { $0.kind == 40 && $0.position.y < 466 }
+            let walls = site.model.parts.filter { $0.kind == 40 && $0.position.y < 466+family.branchExtension }
             let bridges = site.model.parts.filter { $0.kind == 2 && $0.depth == 148 }
             XCTAssertEqual(bridges.count,family == .regional ? 1:2)
             for bridge in bridges {
@@ -39,7 +39,7 @@ final class AirportBranchDriveTests: XCTestCase {
                 // Include samples between the end points on the long kerbs.
                 for step in 0...10 {
                     let p = a+(b-a)*(Double(step)/10)
-                    XCTAssertGreaterThan(p.y,490)
+                    XCTAssertGreaterThan(p.y,490+family.branchExtension)
                     XCTAssertTrue(roads.contains { road in
                         let local = p-road.position, u = road.axis
                         return abs(simd_dot(local,u)) < road.width/2 &&
@@ -63,7 +63,7 @@ final class AirportBranchDriveTests: XCTestCase {
             abs($0.position.x-span.position.x)<$0.extent.x && abs($0.position.y-span.position.y)<80
         })
         let gates = parts.filter {
-            $0.mesh == "drum" && $0.width == 4.6 && $0.position.x > 445 && abs($0.position.y-46) < 72
+            $0.mesh == "drum" && $0.width == 4.6 && $0.position.x > 445 && abs($0.position.y-46-plan.family.branchExtension) < 72
         }
         XCTAssertEqual(gates.count,9)
         for part in parts where part.mesh != "surface" && part.y < span.y {

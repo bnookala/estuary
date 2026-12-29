@@ -108,6 +108,9 @@ extension Airfield {
                 pavement(arc(Point(x+sign*53,-650),Point(x,-650),Point(x,-703)))
             }
         }
+        if plan.family.branchExtension > 0 && plan.crossingLayout == .parallel {
+            bypassTaxiway(strips[0])
+        }
         // Each transverse parallel ties into the collector, even when both
         // long runways end before it. Offset the joining lane across the
         // inner strip and mark both holding positions.
@@ -139,6 +142,36 @@ extension Airfield {
         }
     }
 
+    /// On land aircraft can continue around the inner threshold, past the
+    /// approach lights. On the detached runway island the south quay sets
+    /// the limit. Keep the passing lane wholly on that side of the channel.
+    private func bypassTaxiway(_ outer:AirportPlan.Runway) {
+        let offshore = plan.reclamation != nil
+        let near = outer.taxi, far = near+118
+        let west = offshore ? -1070.0 : -1980
+        let east = offshore ? 1340.0 : 1770
+        pavement([Point(west+68,far),Point(east-68,far)])
+        for x in [west,east] {
+            let sign = x < 0 ? 1.0 : -1
+            let center = (near+far)/2
+            let mid = Point(x,center)
+            let a = arc(Point(x+sign*68,near),Point(x,near),mid)
+            let b = arc(mid,Point(x,far),Point(x+sign*68,far))
+            pavement(a+b.dropFirst())
+        }
+        for x in AirportShoreline.taxiways {
+            for side in [-1.0,1] {
+                pavement(arc(Point(x+side*62,far),Point(x,far),Point(x,far+62),6))
+            }
+        }
+        if !offshore {
+            let tip = 2220.0
+            let entry = arc(Point(east-68,far),Point(tip,far),Point(tip,far+285),14)
+            let exit = arc(Point(tip,-820),Point(tip,-650),Point(2060,-650),12)
+            pavement(entry+exit)
+        }
+    }
+
     func ringBoundary(_ fence:(Point,Point)->Void) {
         // Keep the graded shoulders and approach lights clear. The patrol
         // lane follows the outer fence before turning in behind cargo.
@@ -162,17 +195,39 @@ extension Airfield {
         } else {
             edge = plan.family.hasCore ? 205 : layout.frontage/2
         }
-        let boundary = plan.family.hasCore ? 650.0 : 452
+        let extra = plan.family.branchExtension
+        let boundary = plan.family.hasCore ? 650.0 : 452 + extra
         fence(Point(-1080,plan.reclamation == nil ? 2040 : 1970),Point(-1080,785))
-        fence(Point(-1080,755),Point(-1080,boundary))
-        line(Point(-905,770),Point(-1130,770),17,asphalt,0.24)
+        if extra > 0 {
+            // Fold the fence around the extended apron, leaving a street
+            // between it and the west gate, and the tower on the public side.
+            fence(Point(-1080,755),Point(-995,755))
+            fence(Point(1150,670),Point(1150,410))
+            fence(Point(1150,410),Point(995,410))
+            for side in [-1.0,1] {
+                func p(_ x:Double,_ z:Double) -> Point { Point(side*x,z) }
+                fence(p(995,side < 0 ? 755 : 410),p(995,boundary))
+                fence(p(995,boundary),p(edge,boundary))
+                let street = 770 + extra
+                let top = arc(p(1050,770),p(1025,770),p(1025,795))
+                let turn = arc(p(1025,street-75),p(1025,street),p(950,street))
+                let route = [p(side < 0 ? 1141 : 1930,770)] + top + turn
+                for (a,b) in zip(route,route.dropFirst()) {
+                    let v = simd_normalize(b-a)
+                    line(a-v,b+v,18,asphalt,0.24)
+                }
+            }
+        } else {
+            fence(Point(-1080,755),Point(-1080,boundary))
+            line(Point(-905,770),Point(-1130,770),17,asphalt,0.24)
+            fence(Point(-1080,boundary),Point(-edge,boundary))
+            fence(Point(edge,boundary),Point(1150,boundary))
+            fence(Point(1150,boundary),Point(1150,670))
+        }
         box(Point(-1080,781),0,11,5,6,glass,0,2)
         box(Point(-1080,770),5.2,16,0.9,30,roof)
         box(Point(-1080,759),0.25,1,5,1,metal)
         if plan.reclamation == nil || plan.crossingLayout == .parallel { westAnnex() }
-        fence(Point(-1080,boundary),Point(-edge,boundary))
-        fence(Point(edge,boundary),Point(1150,boundary))
-        fence(Point(1150,boundary),Point(1150,670))
         for (a,b) in [(1150.0,1566.0),(1595.0,1916.0),(1945.0,2476.0),(2504.0,plan.reclamation == nil ? 2680.0 : 2530.0)] {
             fence(Point(a,670),Point(b,670))
         }

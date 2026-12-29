@@ -20,6 +20,22 @@ private struct BoardingRow {
 }
 
 extension AirportPlan.Family {
+    // Insert whole stand bays between the fixed airside fork and the
+    // check-in precinct. Everything attached to the latter moves together.
+    private var addedBays: Int { 8 }
+    private var spinePitch: Double {
+        switch self {
+        case .delta: return 66
+        case .orchard: return 65
+        default: return 0
+        }
+    }
+    var branchExtension: Double { Double(addedBays)*spinePitch }
+
+    fileprivate func frontagePoint(_ x: Double,_ z: Double) -> Point {
+        Point(x,z+branchExtension)
+    }
+
     fileprivate var boardingRows: [BoardingRow] {
         let north = Point(0,-1), south = Point(0,1)
         var rows = [BoardingRow]()
@@ -30,21 +46,21 @@ extension AirportPlan.Family {
             // Nine more wrap the north satellite. Leave the bridge tower
             // clear on the south face and pass under it on the taxiway.
             let outer = branchArm(1).outerLaneEnd
-            rows.append(.init(Point(492,10),Point(68,0),north,5,10-outer.y))
-            rows.append(.init(Point(612,82),Point(68,0),south,3,101))
-            rows.append(.init(Point(804,46),.zero,Point(1,0),1,110,wide:true))
+            rows.append(.init(frontagePoint(492,10),Point(68,0),north,5,10-outer.y))
+            rows.append(.init(frontagePoint(612,82),Point(68,0),south,3,101))
+            rows.append(.init(frontagePoint(804,46),.zero,Point(1,0),1,110,wide:true))
         }
         for sign in [-1.0,1] {
             let east = Point(sign,0)
             switch self {
             case .delta:
-                rows.append(.init(Point(sign*270,314),east*67,north,sign > 0 ? 4:5,131))
-                rows.append(.init(Point(sign*29,149),south*66,east,2,129))
+                rows.append(.init(frontagePoint(sign*270,314),east*67,north,sign > 0 ? 4:5,131))
+                rows.append(.init(Point(sign*29,149),south*spinePitch,east,2+addedBays,129))
             case .orchard:
-                rows.append(.init(Point(sign*32,34),south*65,east,4,134,wide:true))
-                rows.append(.init(Point(sign*455,82),east*66,north,6,128))
-                rows.append(.init(Point(sign*455,142),east*66,south,6,119))
-                rows.append(.init(Point(sign*812,112),.zero,east,1,158,wide:true))
+                rows.append(.init(Point(sign*32,34),south*spinePitch,east,4+addedBays,134,wide:true))
+                rows.append(.init(frontagePoint(sign*455,82),east*66,north,6,128))
+                rows.append(.init(frontagePoint(sign*455,142),east*66,south,6,119))
+                rows.append(.init(frontagePoint(sign*812,112),.zero,east,1,158,wide:true))
             default: return []
             }
             let arm = branchArm(sign)
@@ -74,23 +90,24 @@ extension AirportPlan.Family {
     /// Keep the same pier bearings in the distant city atlas.
     func traceBranches(_ stroke:(Point,Point,Double)->Void) {
         let fork = branchArm(1).base
-        stroke(Point(0,352),fork,68)
+        let foot = frontagePoint
+        stroke(foot(0,348),fork,self == .delta ? 58:64)
         if self == .delta {
             stroke(Point(-486,-478),Point(486,-478),62)
-            stroke(Point(454,46),Point(804,46),72)
-            stroke(Point(534,75),Point(534,315),22)
-            stroke(Point(-590,348),Point(590,348),68)
-            stroke(Point(-308,390),Point(308,390),152)
+            stroke(foot(454,46),foot(804,46),72)
+            stroke(foot(534,75),foot(534,315),22)
+            stroke(foot(-590,348),foot(590,348),68)
+            stroke(foot(-308,390),foot(308,390),152)
         } else {
-            stroke(Point(-360,380),Point(360,380),172)
+            stroke(foot(-360,380),foot(360,380),172)
         }
         for sign in [-1.0,1] {
             let arm = branchArm(sign)
             stroke(fork,arm.tip,arm.half*2)
             if self == .orchard {
                 stroke(arm.tip,Point(sign*622,-465),62)
-                stroke(Point(sign*266,344),Point(sign*396,112),54)
-                stroke(Point(sign*396,112),Point(sign*812,112),60)
+                stroke(foot(sign*266,344),foot(sign*396,112),54)
+                stroke(foot(sign*396,112),foot(sign*812,112),60)
             }
         }
     }
@@ -195,24 +212,29 @@ extension AirportPlan {
 
         // Each pier has a sculpted broad eave. Three uninterrupted ribbons
         // taper towards an uplifted outer tip without changing gate spacing.
-        for wing in [false,true] {
-            let name = wing ? "wingShell":"latticeShell"
+        // Repeat the ribs at their original spacing along the longer
+        // concourses, with one continuous skin from hall to fork.
+        for (name,wing,cycles) in [("wingShell",true,1),("latticeShell",false,1),
+                                   ("wingSpine",true,3),("latticeSpine",false,3)] {
+            let columns = 48*cycles
             guard d.meshes[name] == nil else { continue }
             func sweep(_ i: Int,_ j: Int) -> V {
-                let x = Double(i)/48, z = Double(j)/12-0.5
+                let x = Double(i)/Double(columns), z = Double(j)/12-0.5
+                let t = Double(i)/48
                 let crown = 1-4*z*z
                 let h: Double, width: Double
                 if wing {
                     let tip = pow(x,5)
-                    width = 0.81 + 0.17 * pow(2*x-1,2)
-                    h = 0.08 + 0.56*crown + 0.31*tip + 0.17*pow(sin(x*2.5*Double.pi),2)*(1-x)
+                    let bay = cycles == 1 ? pow(2*x-1,2):pow(cos(t*Double.pi),2)
+                    width = 0.81 + 0.17 * bay
+                    h = 0.08 + 0.56*crown + 0.31*tip + 0.17*pow(sin(t*2.5*Double.pi),2)*(1-x)
                 } else {
-                    width = 0.92 + 0.08 * cos(x*Double.pi*2)
-                    h = 0.10 + 0.62*crown + 0.22*abs(sin(x*8*Double.pi))
+                    width = 0.92 + 0.08 * cos(t*Double.pi*2)
+                    h = 0.10 + 0.62*crown + 0.22*abs(sin(t*8*Double.pi))
                 }
                 return V(Float(x-0.5),Float(h),Float(z*width))
             }
-            for i in 0..<48 {
+            for i in 0..<columns {
                 for j in 0..<12 {
                     let a = sweep(i,j), b = sweep(i,j+1), c = sweep(i+1,j+1), e = sweep(i+1,j)
                     let glass = wing ? (j == 2 || j == 9) : (j == 5 || j == 6)
@@ -225,7 +247,7 @@ extension AirportPlan {
                     if j == 0 { quad(e,V(e.x,0,e.z),V(a.x,0,a.z),a,wing ? 4:2) }
                     if j == 11 { quad(b,V(b.x,0,b.z),V(c.x,0,c.z),c,wing ? 4:2) }
                     if i == 0 { quad(a,V(a.x,0,a.z),V(b.x,0,b.z),b,2) }
-                    if i == 47 { quad(c,V(c.x,0,c.z),V(e.x,0,e.z),e,2) }
+                    if i == columns-1 { quad(c,V(c.x,0,c.z),V(e.x,0,e.z),e,2) }
                 }
             }
             store(name)
@@ -320,10 +342,13 @@ extension Airfield {
         let delta = plan.family == .delta
         branchApron()
         if plan.family == .starfish { starTerminal(); return }
+        let foot = plan.family.frontagePoint
+        let start = model.parts.count
         branchHeadHouse(delta)
+        model.translate(from:start,by:foot(0,0))
         let fork = plan.family.branchArm(1).base
         // Keep the spine and piers flush with their glass stand walls.
-        func pier(_ a: Point,_ b: Point,_ width: Double,_ height: Double) {
+        func pier(_ a: Point,_ b: Point,_ width: Double,_ height: Double, spine: Bool = false) {
             let v = b-a, theta = atan2(v.y,v.x), length = simd_length(v)
             let center = (a+b)/2
             box(center,0.2,length,height,width,glass,theta,2)
@@ -332,29 +357,32 @@ extension Airfield {
             }
             box(center,height+1.45,length+2,0.8,width+4,white,theta)
             let span = delta ? width*1.18 : width*1.31
-            part(delta ? "latticeShell":"wingShell",center,height+2.2,length+4,
+            let mesh = delta ? (spine ? "latticeSpine":"latticeShell"):(spine ? "wingSpine":"wingShell")
+            part(mesh,center,height+2.2,length+4,
                  delta ? 8:15,span,delta ? white:0xebe2cc,theta)
         }
-        pier(Point(0,348),fork+Point(0,delta ? 0:84),delta ? 58:64,17)
+        pier(foot(0,348),fork+Point(0,delta ? 0:84),delta ? 58:64,17,spine:true)
         if delta {
             for sign in [-1.0,1] {
-                pier(Point(sign*298,348),Point(sign*590,348),68,15)
+                pier(foot(sign*298,348),foot(sign*590,348),68,15)
                 // The flared collar between the check-in vaults and the Y
                 // narrows before the first gate on the trunk.
-                pier(Point(0,251),Point(sign*171,333),34,17)
+                pier(foot(0,251),foot(sign*171,333),34,17)
             }
             // Shorten the vaults towards the back of the triangular
             // transfer hall so the roof meets both sloping outer walls.
             for i in -6...6 {
                 let x = Double(i)*18
                 let start = 251+abs(x)*82/171
-                let p = Point(x,(321+start)/2)
+                let p = foot(x,(321+start)/2)
                 box(p,0.21,18,17,321-start,glass,0,2)
                 part("barrel",p,17,321-start,4,18,white,.pi/2)
             }
             pier(Point(-486,-478),Point(486,-478),62,17)
-            pier(Point(454,46),Point(804,46),72,16)
+            pier(foot(454,46),foot(804,46),72,16)
+            let bridgeStart = model.parts.count
             skyBridge()
+            model.translate(from:bridgeStart,by:foot(0,0))
             box(Point(0,-478),19,128,6.3,60,glass,0,2)
             for i in -2...2 {
                 let p = Point(Double(i)*26,-478)
@@ -374,14 +402,15 @@ extension Airfield {
             pier(fork + arm.axis*(delta ? 0:84),arm.tip,arm.half*2,17)
             if !delta {
                 pier(arm.tip-Point(sign*14,0),Point(sign*622,-465),62,17)
-                pier(Point(sign*266,344),Point(sign*396,112),49,15)
-                pier(Point(sign*382,112),Point(sign*812,112),60,17)
-                part("drum",Point(sign*398,112),0.2,83,19,83,glass,0,2)
-                part("drum",Point(sign*398,112),19,86,8,86,white)
-                part("drum",Point(sign*398,112),27,54,2,54,0x437785)
+                pier(foot(sign*266,344),foot(sign*396,112),49,15)
+                pier(foot(sign*382,112),foot(sign*812,112),60,17)
+                part("drum",foot(sign*398,112),0.2,83,19,83,glass,0,2)
+                part("drum",foot(sign*398,112),19,86,8,86,white)
+                part("drum",foot(sign*398,112),27,54,2,54,0x437785)
             }
             branchLanes(arm,sign)
         }
+        westRamp()
         for (rowID,row) in plan.family.boardingRows.enumerated() {
             for j in 0..<row.count {
                 let heavy = (j+rowID+Int(plan.seed%5)) % 3 == 0
@@ -475,16 +504,17 @@ extension Airfield {
     }
 
     private func branchApron() {
-        pad(Point(0,-90),1940,1068,slab,0.18)
+        let extra = plan.family.branchExtension
+        pad(Point(0,-90+extra/2),1940,1068+extra,slab,0.18)
         for i in -23...23 {
             let x = Double(i)*42
-            line(Point(x,-624),Point(x,444),0.39,0x777d7a,0.21,1)
+            line(Point(x,-624),Point(x,444+extra),0.39,0x777d7a,0.21,1)
             if i < 23 {
                 let j = (i*i + Int(plan.seed%23)) % 24
                 pad(Point(x+21,Double(j)*42-567),42,42,i%2 == 0 ? 0xa1a19b:0x939691,0.19)
             }
         }
-        for i in -14...10 {
+        for i in -14...Int((444+extra)/42) {
             let y = Double(i)*42
             line(Point(-970,y),Point(970,y),0.39,0x777d7a,0.21,1)
         }
@@ -505,6 +535,7 @@ extension Airfield {
             }
             return
         }
+        let serviceStart = model.parts.count
         for s in [-1.0,1] {
             let p = Point(s*786,365)
             pad(p,260,128,0x85888b,0.23)
@@ -541,6 +572,7 @@ extension Airfield {
                 box(Point(x,421),22.3,9,1,1.4,white)
             }
         }
+        model.translate(from:serviceStart,by:Point(0,extra))
     }
 
     private func branchLane(_ path: [Point]) {
@@ -565,15 +597,191 @@ extension Airfield {
         let x = delta ? 158.0:166
         let bottom = low+arm.axis*((x*side-low.x)/arm.axis.x)
         let reach = arm.outerLaneEnd
-        branchLane([q(x,delta ? 250:274),bottom,reach,q(970,reach.y)])
+        let extra = plan.family.branchExtension
+        let south = (delta ? 183.0:112)+extra
+        let cross = (delta ? reach.y:-46)+extra
+        branchLane([q(x,(delta ? 250:274)+extra),bottom,reach,q(970,reach.y)])
+        taxiRoute([q(x,cross),q(970,cross)])
+        branchLane([q(970,207),q(970,south)])
         if delta {
-            branchLane([q(x,183),q(970,183)])
-            let shoulder = side > 0 ? 914.0:738
-            branchLane([q(shoulder,183),q(shoulder,-650)])
+            branchLane([q(x,south),q(970,south)])
         } else {
-            branchLane([q(x,-46),q(970,-46)])
-            branchLane([q(417,261),q(914,261),q(914,112),q(970,112)])
-            branchLane([q(914,112),q(914,-650)])
+            branchLane([q(417,261+extra),q(914,261+extra),q(914,south),q(970,south)])
+        }
+
+        // A bypass 92 m outboard of the pushback lane lets traffic pass a
+        // reversing wide-body. Its northern end meets the diagonal taxilane.
+        let bypass = x+92
+        let join = bottom+arm.axis*((bypass-x)*side/arm.axis.x)
+        let middle = (reach.y+cross)/2
+        let feed = side < 0 ? 810.0:820
+        taxiRoute([join,q(bypass,cross)])
+        taxiRoute([q(x,middle),q(970,middle)])
+        // Continue the two through routes from the runway collector. Fan
+        // out around the end stands before reaching the satellite and wings.
+        let turn = delta && side < 0 ? feed:914
+        var path = [q(feed,-650)]
+        if feed != turn {
+            let bend = q(feed,cross-163), exit = q(turn,cross-27)
+            let v = simd_normalize(exit-bend)
+            path += arc(bend-Point(0,48),bend,bend+v*48,5)
+            path += arc(exit-v*44,exit,exit+Point(0,44),5)
+        }
+        path.append(q(turn,south))
+        taxiRoute(path)
+        for z in [middle,cross] {
+            for d in [-1.0,1] {
+                if z == middle || d < 0 {
+                    taxiTurn(q(bypass,z+d*68),q(bypass,z),q(bypass+68,z))
+                }
+                taxiTurn(q(x,z+d*57),q(x,z),q(x+57,z))
+            }
+        }
+        if delta {
+            for d in [-1.0,1] {
+                taxiTurn(q(feed+d*70,-330),q(feed,-330),q(feed,-400))
+                taxiTurn(q(feed+d*70,-330),q(feed,-330),q(feed,-260))
+            }
+        }
+        for z in [reach.y,middle] {
+            for d in [-1.0,1] {
+                taxiTurn(q(feed-73,z),q(feed,z),q(feed,z+d*73))
+            }
+        }
+        taxiTurn(q(feed,-568),q(feed,-650),q(feed-82,-650))
+        taxiTurn(q(feed,-568),q(feed,-650),q(feed+74,-650))
+        taxiTurn(q(turn-62,cross),q(turn,cross),q(turn,cross+62))
+        // Leave a verge inside the fork. Offset its sloping end from the
+        // actual diagonal line, so the concrete follows the wing tips.
+        let margin = 52.0
+        let inner = bypass+margin, outer = feed-margin
+        let knee = abs(reach.x)+margin*(1-arm.normal.y)/abs(arm.normal.x)
+        let topEdge = join.y + margin*(1-abs(arm.normal.x))/arm.normal.y
+        let north = reach.y+margin, edge = middle-margin
+        taxiIsland([q(inner,topEdge),q(knee,north),q(outer,north),q(outer,edge),q(inner,edge)])
+
+        // Opposite the Sky Bridge, or between the two eastern concourses,
+        // create a bus-served ramp with independent pushback on each face.
+        if delta && side < 0 {
+            transferRamp(from:cross,to:south,first:-690,count:6)
+        } else if !delta && side > 0 {
+            transferRamp(from:middle,to:cross,first:365,count:6)
+        }
+        if delta || side < 0 {
+            // Sweeping diagonal departure route. Carry the line tangentially
+            // into both cross aisles, leaving the rectangular apron intact.
+            let a = q(bypass,cross), b = q(feed,middle)
+            let entry = q(347,cross), exit = q(feed-112,middle)
+            let v = simd_normalize(exit-entry)
+            let curve = arc(a,entry,entry+v*94) + arc(exit-v*104,exit,b)
+            taxiRoute(curve)
+            let depth = cross-middle
+            taxiIsland([q(inner,middle+54),q(feed-296,middle+54),
+                        q(inner,middle+depth*0.58)])
+        }
+    }
+
+    // Through routes have dark asphalt, concrete shoulders and yellow
+    // centrelines above the apron joints. Short chords avoid square corners.
+    private func taxiRoute(_ path: [Point]) {
+        for (a,b) in zip(path,path.dropFirst()) {
+            let u = simd_normalize(b-a)
+            line(a-u*1.5,b+u*1.5,41,0x858985,0.235)
+            line(a-u*1.5,b+u*1.5,27,0x696e6d,0.255)
+            line(a-u*0.2,b+u*0.2,1.57,yellow,0.40)
+        }
+    }
+
+    private func taxiTurn(_ a:Point,_ b:Point,_ c:Point) {
+        taxiRoute(arc(a,b,c,6))
+    }
+
+    private func taxiIsland(_ corners:[Point]) {
+        var outline = [Point]()
+        for i in corners.indices {
+            let p = corners[i]
+            func tangent(_ j:Int) -> Point {
+                let v = corners[(i+j+corners.count)%corners.count]-p
+                return p+v*min(0.4,45/simd_length(v))
+            }
+            outline += arc(tangent(-1),p,tangent(1),4)
+        }
+        model.turf(outline,color:plan.family == .delta ? 0x7d914f:0xa49b73)
+    }
+
+    // A stand without a jet bridge. The nose stop, wing clearance box and
+    // vehicle equipment area follow the same axis at both types of ramp.
+    private func hardstand(_ lane:Point,_ stop:Point,_ scale:Double) {
+        let u = simd_normalize(stop-lane), v = Point(-u.y,u.x)
+        let yaw = atan2(u.y,u.x), w = 20.5*scale
+        line(lane,stop,1.4,yellow,0.42)
+        line(stop-v*7,stop+v*7,1.2,white,0.43)
+        for sign in [-1.0,1] {
+            let edge = stop+v*(sign*w)
+            line(edge+u*4,edge-u*(40*scale),0.9,0xb75946,0.35)
+            line(edge+u*4,edge+u*4-v*(sign*11),0.9,0xb75946,0.35)
+        }
+        let equipment = stop+v*(w+4)-u*11
+        pad(equipment,25,7,0x818584,0.27,yaw)
+        part("van",equipment,0.29,2.7,3.1,6.4,white,yaw + .pi/2)
+        for j in 1...3 {
+            box(equipment-u*Double(j*3+2),0.28,2.5,1.4,1.6,0xd9bb84,yaw,0,1)
+        }
+        if bits(100) < 68 { plane(stop-u*(18.85*scale),yaw,scale) }
+    }
+
+    private func transferRamp(from north:Double,to south:Double,first:Double,count:Int) {
+        let pitch = 76.0, mid = (north+south)/2
+        let span = Double(count)*pitch
+        let center = Point(first+(span-pitch)/2,mid)
+        pad(center,span+8,south-north-86,0xa1a29e,0.22)
+        line(center-Point(span/2,0),center+Point(span/2,0),14,asphalt,0.27)
+        // Only ramp vehicles cross here. Break the road surface and use
+        // dashed boundaries through the aircraft lanes, with a yield bar
+        // at each end of the crossing.
+        let side = first < 0 ? -1.0:1
+        let outer = side < 0 ? 1135.0:1206
+        let inside = abs(center.x)+span/2
+        let limit = side < 0 ? 765.0:791
+        func at(_ x:Double,_ z:Double = 0) -> Point { Point(side*x,mid+z) }
+        if side > 0 { pad(Point(1075,mid),210,78,slab,0.18) }
+        else { pad(Point(-1063,mid),186,76,slab,0.18) }
+        line(at(inside),at(limit),14,asphalt,0.28)
+        line(at(1012),at(outer),14,asphalt,0.28)
+        for x in [limit,1012] { line(at(x,-7),at(x,7),1.1,white,0.45) }
+        for x in stride(from:limit,to:1007,by:12) {
+            for d in [-7.0,7] { line(at(x,d),at(x+6,d),0.75,white,0.45) }
+        }
+        for i in 0..<count {
+            let x = first+Double(i)*pitch
+            if i%3 == 1 {
+                part("coach",Point(x,mid+(i == 1 ? 3.5:-3.5)),0.32,2.7,3.3,12,white,.pi/2)
+            }
+            for side in [-1.0,1] {
+                let p = Point(x,mid+side*24)
+                hardstand(Point(x,side < 0 ? north:south),p,i%3 == 1 ? 1.42:1.15)
+                line(Point(x-pitch/2,mid+side*8),Point(x+pitch/2,mid+side*8),0.8,white,0.32)
+            }
+            for j in -3...3 {
+                pad(Point(x+Double(j)*10,mid),5,0.48,white,0.32,0,6,1)
+            }
+        }
+    }
+
+    private func westRamp() {
+        // The outboard edge stays inside the closest transverse taxiway.
+        pad(Point(-1063,0),186,1100,slab,0.18)
+        line(Point(-1135,-541),Point(-1135,770),13,asphalt,0.265)
+        for z in stride(from:-535.0,through:765,by:14) {
+            pad(Point(-1135,z),0.55,7,white,0.29,0,6,1)
+        }
+        for i in -5...5 {
+            let z = Double(i)*100
+            pad(Point(-1065,z),113,98,i%2 == 0 ? 0x999c9b:0xa3a49d,0.22)
+            hardstand(Point(-970,z),Point(-1106,z),i%3 == 0 ? 1.52:1.8)
+            let mast = Point(-1149,z+37)
+            box(mast,0,0.9,25,0.9,metal)
+            box(mast,25,2,1.6,8,white)
         }
     }
 }

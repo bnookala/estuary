@@ -332,7 +332,7 @@ private extension FlightCity {
         /// Project the built site once, on the city worker. Only the atlas
         /// survives. A runway, hotel or parking court keeps its actual yaw,
         /// and new service districts need no second set of coordinates here.
-        mutating func islandFacilities(_ field: AirportPlan) {
+        mutating func airfieldFacilities(_ field: AirportPlan) {
             for part in field.model().parts where part.level == 0 && part.y >= 0 {
                 let p = field.world(part.position)
                 let angle = field.yaw+part.yaw
@@ -398,8 +398,9 @@ private extension FlightCity {
                 paint(field.center,axis:u,length:field.halfSize.x*2,width:field.halfSize.y*2,
                       ink:grass,opacity:0.83)
             }
-            if shoreline != nil {
-                islandFacilities(field)
+            let detailed = shoreline != nil || field.family.branchExtension > 0
+            if detailed {
+                airfieldFacilities(field)
             } else {
                 let strips = field.runways
                 for r in strips {
@@ -418,7 +419,7 @@ private extension FlightCity {
             }
             if field.family.largeSite {
                 let core = field.family.hasCore
-                if shoreline == nil {
+                if !detailed {
                     let v = Point(-u.y,u.x)
                     paint(field.world(Point(0,core ? 0:-90)),axis:u,length:1940,width:core ? 1240:1068,ink:Ink(145,146,143))
                     paint(field.world(Point(445,-650)),axis:u,length:3250,width:31,ink:Ink(119,122,119))

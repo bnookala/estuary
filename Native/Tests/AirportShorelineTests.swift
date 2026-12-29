@@ -57,7 +57,9 @@ final class AirportShorelineTests: XCTestCase {
     }
 
     func testApronsAndTerminalsStayOnLand() throws {
-        for (family,bias) in [(AirportPlan.Family.terraces,0.0),(.starfish,1),(.boulevard,0.3),(.fanCore,-1)] {
+        for (family,bias) in [(AirportPlan.Family.terraces,0.0),(.starfish,1),(.boulevard,0.3),(.fanCore,-1),
+                              (.delta,-1),(.delta,0),(.delta,0.3),(.delta,1),
+                              (.orchard,-1),(.orchard,0),(.orchard,0.3),(.orchard,1)] {
             let project = AirportReclamation(bridgeLength:4200,coastBias:bias)
             let field = AirportPlan(center:.zero,elevation:9,yaw:0,seed:1847,family:family,reclamation:project)
             let shore = try XCTUnwrap(field.shoreline)

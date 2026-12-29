@@ -798,7 +798,12 @@ final class Airfield {
                 box(Point(s * 13, 1105.6), 8.8 + Double(k) * 0.9, 8 - Double(k), 0.32, 0.2, white, 0, 0, 1)
             }
         }
-        line(Point(plan.family.largeSite ? -905 : -1730, 770), Point(1930, 770), 18, asphalt, 0.24)
+        if plan.family.branchExtension > 0 {
+            // The outer bends back to the freight gates are in site coordinates.
+            line(Point(-950, 770), Point(950, 770), 18, asphalt, 0.24)
+        } else {
+            line(Point(plan.family.largeSite ? -905 : -1730, 770), Point(1930, 770), 18, asphalt, 0.24)
+        }
         // Offset the vehicle loop four metres into the inner lane.
         if star { return starDrive(inset:4) }
         if plan.family.isBranch { return branchDrive() }
@@ -899,8 +904,9 @@ final class Airfield {
         serviceAreas()
         tower()
         airsideBoundary()
-        let loop = circulation ?? publicRoads()
         let service = serviceRoads()
+        let publicStart = model.parts.count
+        var loop = circulation ?? publicRoads()
         if !plan.family.hasCore { model.append(AirportInterchange.model(plan:plan),at:0,0,y:0.24) }
         let rental = SiteModel.rentalCentre(seed:plan.seed,large:layout.hallCount>1)
         let offset = layout.hallCount>1 ? 565.0 : 390.0
@@ -916,6 +922,13 @@ final class Airfield {
                 let size = Double(bits(7)+12)
                 part("crown",Point(x,z),0,size,size*0.9,size,0x52743c,0,9)
             }
+        }
+        // Keep the station, skybridges, curb lanes and moving traffic in
+        // the same local frame as the check-in hall, independent of cargo.
+        if plan.family.branchExtension > 0 {
+            let shift = Point(0,plan.family.branchExtension)
+            model.translate(from:publicStart,by:shift)
+            loop = loop.map { $0 + shift }
         }
         if plan.family.largeSite { airportApproach() }
         return (model,loop,service.aprons,service.trucks)

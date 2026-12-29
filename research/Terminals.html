@@ -50,6 +50,7 @@ dt[id]{scroll-margin-top:70px}#fields .photo img{aspect-ratio:1.32;object-fit:co
 @media(min-width:890px) and (max-width:1020px){#fields .triple,#rings .triple{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:889px){#fields .triple,#rings .triple{grid-template-columns:1fr}}
 #cores .scale,#branches .scale{width:39.83%}
+#branches [data-view=plan]:is([data-site=airportDelta],[data-site=airportOrchard]) .scale{width:28.94%}
 #cores [data-view=field] .scale,#branches [data-view=field] .scale{width:12.79%}
 #offshore [data-view=field] img{aspect-ratio:1.53;object-fit:cover}
 #offshore [data-view=field] .scale{width:12.02%}
@@ -61,7 +62,7 @@ dt[id]{scroll-margin-top:70px}#fields .photo img{aspect-ratio:1.32;object-fit:co
 <h1>Transport terminals</h1>
 <p>Fifteen airports, three rail termini, three container terminals and two cruise terminals. Open an image to inspect the model and use the arrow keys to compare designs.</p>
 </header>
-<nav><div><a href="#offshore">Coastlines</a><a href="#cores">Road loops</a><a href="#branches">Branching halls</a><a href="#rings">Rings</a><a href="#fields">Runways</a><a href="#air">Other airports</a><a href="#rail">Railways</a><a href="#cargo">Container ports</a><a href="#cruise">Cruise ports</a><a href="#parts">Inventory</a><a href="#maps">Map study</a></div></nav>
+<nav><div><a href="#offshore">Coastlines</a><a href="#cores">Road loops</a><a href="#branches">Branching halls</a><a href="#aprons">Aprons</a><a href="#rings">Rings</a><a href="#fields">Runways</a><a href="#air">Other airports</a><a href="#rail">Railways</a><a href="#cargo">Container ports</a><a href="#cruise">Cruise ports</a><a href="#parts">Inventory</a><a href="#maps">Map study</a></div></nav>
 <main>
 <section id="offshore">
 <div class="row"><h2>Runways over water</h2><div class="tools" role="group" aria-label="Procedural island view"></div></div>
@@ -86,6 +87,11 @@ dt[id]{scroll-margin-top:70px}#fields .photo img{aspect-ratio:1.32;object-fit:co
 <section id="branches">
 <div class="row"><h2>Forks, wings and courtyards</h2><div class="tools" role="group" aria-label="Branching hall view"></div></div>
 <p>Each roof follows a different passenger route. The long Y splits at a transfer hall, a glass garden joins two wings, a copper star gathers five piers and two different halls connect stepped parallel concourses.</p>
+<div class="layout"></div>
+</section>
+<section id="aprons">
+<div class="row"><h2>Long piers and remote stands</h2><div class="tools" role="group" aria-label="Apron view"></div></div>
+<p>Follow the pushback lane along each pier. A parallel taxiway 92 m farther out lets other aircraft pass. On the bus apron, service vehicles use the dashed crossings to reach two rows of six stands. Eleven larger aircraft can park on the west apron.</p>
 <div class="layout"></div>
 </section>
 <section id="rings">
@@ -248,10 +254,17 @@ const collections = {
  branches:{
   views:airportViews,
   sites:[
-   ["airportDelta","Delta · HKG","1 hall · 72 gates","A 200 m elevated bridge leads from the striped check-in hall to a nine-gate satellite. Beyond the Y, a separate 972 m concourse has 13 gates on each side."],
-   ["airportOrchard","Orchard · DOH","2 halls · 62 gates","Dogleg piers frame the garden at the fork. At the foot of the spine, the wave roof opens towards two pools and a domed prayer hall inside the road loop."],
+   ["airportDelta","Delta · HKG","1 hall · 88 gates","Ten gates line each side of the 884 m pier. A 200 m bridge leads to a nine-gate satellite. Beyond the Y, a separate 972 m concourse has 13 gates on each side."],
+   ["airportOrchard","Orchard · DOH","2 halls · 78 gates","Twelve gates line each side of the 912 m pier between the wave roof and the garden. The road loop encloses two pools and a domed prayer hall."],
    ["airportStar","Starfish · PKX","1 hall · 79 gates","A 264 m glazed stem brings passengers to the new drop-off. Fenced gardens separate the public road from the two outer piers. All 79 gates remain."],
    ["airportTerrace","Terraces · TPE + PDX","2 halls · 34 gates","Two parallel concourses step sideways by 44 m. One hall has 15 roof vaults and the other has 27 oval skylights. Separate road loops meet in the centre."]
+  ]
+ },
+ aprons:{
+  views:{spine:"Central pier",ramp:"Bus apron",remote:"West apron"},
+  sites:[
+   ["airportDelta","Delta · HKG","66 m gate spacing","The fork leads into a 58 m wide concourse. The bus apron sits opposite the satellite. At the west edge, a service road runs behind the noses of the parked jets."],
+   ["airportOrchard","Orchard · DOH","65 m gate spacing","The 64 m wide pier joins the circular garden at the fork. Two rows of remote stands fill the space between the eastern wings. The west apron accepts wider aircraft."]
   ]
  },
  offshore:{
@@ -412,6 +425,7 @@ for(const [id,data] of Object.entries(collections)){
    }
    const figure=document.createElement("figure");
    figure.dataset.view=key;
+   figure.dataset.site=slug;
    const label=name+" · "+data.views[view];
    figure.innerHTML='<button class="photo" aria-label="Enlarge '+label+'"><img loading="lazy" width="1920" height="1080" alt="'+label+'" src="../previews/Terminals/'+slug+'-'+view+'.jpg">'+((key==="plan"&&id!=="offshore")||id==="fields"||key==="field"?'<span class="scale">1 km</span>':'')+'</button><figcaption><div class="label"><h3>'+name+'</h3><small>'+stat+'</small></div><p>'+text+'</p></figcaption>';
    figure.querySelector("button").onclick=()=>{photos=grid.querySelectorAll("img");inspect(i)};

@@ -71,6 +71,11 @@ struct SiteModel {
         for i in parts.indices { parts[i].platform = 0 }
     }
 
+    /// Reposition one assembled group without changing its platform indices.
+    mutating func translate(from start:Int, by offset:Point) {
+        for i in start..<parts.count { parts[i].position += offset }
+    }
+
     mutating func append(_ child:SiteModel, at x:Double,_ z:Double, y:Double = 0, yaw:Double = 0) {
         let u = Point(cos(yaw),sin(yaw)), v = Point(-u.y,u.x)
         let start = parts.count
@@ -134,6 +139,12 @@ struct SiteModel {
 }
 
 extension SiteModel {
+    mutating func turf(_ outline:[Point],color:Int) {
+        let surface = Part(mesh:"surface",position:.zero,y:0.30,width:1,height:1,depth:1,
+                           color:color,kind:4,level:0,yaw:0,rise:0)
+        surface.fillConvex(outline,into:&parts)
+    }
+
     /// Group the pavement with its paint, lights, taxiways and turnoffs.
     /// Rotation uses a separate basis from the overall airport orientation.
     mutating func placeRunway(_ r:AirportPlan.Runway, from:Int, taxiways:Int,

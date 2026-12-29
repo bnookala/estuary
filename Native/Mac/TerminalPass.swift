@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 /// Reproducible comparison plates. Each subject owns one GPU assembly,
-/// shared by its views. Within each plot size all plans share one scale.
+/// shared by its views. Match the two long piers at a common plan scale.
 struct TerminalPass {
     var shots = [(String,WorldCamera,Float)]()
     var exhibits = [String:EstuaryRenderer.Exhibit]()
@@ -72,10 +72,13 @@ struct TerminalPass {
                     .airportOrchard: (Point(0,-128),Point(-295,-336),Point(0,377))
                 ]
                 let view = settings[site]!
-                frame("plan",Point(0,35),0,1940,0,.pi/2)
-                frame("gates",Point(0,35),15,site == .airportWest ? 2080:1890,0.19,0.96)
+                let family = site.airport(seed:seed)?.family
+                let shift = family?.branchExtension ?? 0
+                let center = Point(0,35+shift/2)
+                frame("plan",center,0,shift > 0 ? 2670:1940,0,.pi/2)
+                frame("gates",center,15,shift > 0 ? 2620:site == .airportWest ? 2080:1890,0.19,0.96)
                 frame("field",.zero,0,6040,0,.pi/2)
-                let station = site.airport(seed:seed)?.family.hasCore == true ? Point(0,811):Point(site == .airportOrchard ? 312:242,663)
+                let station = family?.hasCore == true ? Point(0,811):Point(site == .airportOrchard ? 312:242,663+shift)
                 frame("transfer",station,14,646,-0.56,0.59)
                 var offshore = design
                 offshore.island = true
@@ -88,8 +91,14 @@ struct TerminalPass {
                 frame("island",Point(0,-90),0,7300,0.05,1.22)
                 exhibits[name+"-island"] = try ReferencePlot(offshore,base:false,renderer:renderer).exhibit
                 frame("court",view.center,13,site == .airportOrchard ? 636:site == .airportStar ? 715:1010,-0.40,site == .airportStar ? 1.02:0.83)
-                frame("apron",view.pier,9,480,.pi+0.73,0.50)
-                frame("entrance",view.front,17,710,0.32,0.55)
+                frame("apron",view.pier+Point(0,site == .airportDelta ? shift:0),9,480,.pi+0.73,0.50)
+                frame("entrance",view.front+Point(0,shift),17,710,0.32,0.55)
+                if shift > 0 {
+                    let delta = site == .airportDelta
+                    frame("spine",Point(0,380),14,1000,1.13,0.80)
+                    frame("ramp",delta ? Point(-500,574):Point(555,289),3,645,-0.52,0.84)
+                    frame("remote",Point(-1063,0),6,1030,1.08,0.63)
+                }
             case .railLocal,.railCity,.railGrand:
                 shot("overview",plot.camera(aspect:16.0/9,yaw:site == .railGrand ? -1.12:1.12,pitch:0.71,zoom:1.04))
                 let z = -plot.depth/2

@@ -51,33 +51,37 @@ extension SiteModel.Part {
             pieces = outside
         }
         if pieces.isEmpty { result.append(self); return }
-        for polygon in pieces {
-            let levels = polygon.map { $0.y }.sorted()
-            for (low, high) in zip(levels, levels.dropFirst()) where high-low > 0.001 {
-                // A convex slice has one left and one right edge. The
-                // surface mesh accepts independent offsets at the far edge.
-                var left = Point(repeating:Double.infinity), right = -left
-                var a = polygon.last!
-                for b in polygon {
-                    if (a.y >= high) != (b.y >= high) {
-                        let x = a.x+(Point(low,high)-a.y)*((b.x-a.x)/(b.y-a.y))
-                        left = simd_min(left,x)
-                        right = simd_max(right,x)
-                    }
-                    a = b
+        for polygon in pieces { fillConvex(polygon,into:&result) }
+    }
+
+    /// Cut a convex outline into horizontal strips sharing exact vertices.
+    func fillConvex(_ polygon:[Point],into result:inout [Self]) {
+        let u = axis, v = Point(-u.y,u.x)
+        let levels = polygon.map { $0.y }.sorted()
+        for (low, high) in zip(levels, levels.dropFirst()) where high-low > 0.001 {
+            // A convex slice has one left and one right edge. The
+            // surface mesh accepts independent offsets at the far edge.
+            var left = Point(repeating:Double.infinity), right = -left
+            var a = polygon.last!
+            for b in polygon {
+                if (a.y >= high) != (b.y >= high) {
+                    let x = a.x+(Point(low,high)-a.y)*((b.x-a.x)/(b.y-a.y))
+                    left = simd_min(left,x)
+                    right = simd_max(right,x)
                 }
-                let span = right-left
-                guard max(span.x,span.y) > 0.001 else { continue }
-                // Face a triangular remnant from its wide end.
-                let flip = span.x < 0.001
-                let x = flip ? (left.y+right.y)/2 : (left.x+right.x)/2
-                let offset = Point(left.y-left.x,right.y-right.x)
-                var part = Self(mesh:mesh,position:position+u*x+v*((low+high)/2),y:y,
-                                width:flip ? span.y:span.x,height:height,depth:high-low,
-                                color:color,kind:kind,level:level,yaw:yaw+(flip ? .pi:0),rise:0)
-                part.wall = SIMD2<Float>(flip ? Point(offset.y,offset.x):offset)
-                result.append(part)
+                a = b
             }
+            let span = right-left
+            guard max(span.x,span.y) > 0.001 else { continue }
+            // Face a triangular remnant from its wide end.
+            let flip = span.x < 0.001
+            let x = flip ? (left.y+right.y)/2 : (left.x+right.x)/2
+            let offset = Point(left.y-left.x,right.y-right.x)
+            var part = Self(mesh:mesh,position:position+u*x+v*((low+high)/2),y:y,
+                            width:flip ? span.y:span.x,height:height,depth:high-low,
+                            color:color,kind:kind,level:level,yaw:yaw+(flip ? .pi:0),rise:0)
+            part.wall = SIMD2<Float>(flip ? Point(offset.y,offset.x):offset)
+            result.append(part)
         }
     }
 }

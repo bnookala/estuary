@@ -4,30 +4,36 @@ import simd
 extension Airfield {
     /// Up to four transfer lots, allowing for shared use at hubs. The same
     /// junction sets the end of the truck road and the bypass connection.
-    var approachLayout: (lots:Int, junction:Double, freightEnd:Double) {
+    var approachLayout: (lots:Int, junction:Double, firstDepot:Double, freightEnd:Double) {
         let count = min(4,layout.hallCount + 1)
-        return (count, 1390 + Double(count)*76, 245 + Double(count-1)*214)
+        // Place the freight courts east of the rail portal, leaving the
+        // roundabout just beyond the translated terminal boulevard.
+        let extended = plan.family.branchExtension > 0
+        let junction = extended ? 1870.0 : 1390 + Double(count)*76
+        let first = extended ? 450.0 : 245
+        return (count, junction, first, first + Double(count-1)*214)
     }
 
     /// The airport boulevard stays on the centre line at both ends. A
     /// distributor branches to the coach stops and hotels on the west,
     /// and the truck courts and a stormwater basin on the east.
     func airportApproach() {
-        let (count,z,freightEnd) = approachLayout
+        let (count,z,firstDepot,freightEnd) = approachLayout
+        let extra = plan.family.branchExtension
         let hub = Point(0, z)
         let parkingEnd = 220.0 + Double(count - 1) * 162
         let parkway = 0x484f53, grass = 0x7e934f
         // A pair of gently flared carriageways either side of the planted
         // median. The four splitter islands keep truck turns off the kerbs.
         for sign in [-1.0, 1] {
-            let edge = sign < 0 ? 1189.0 : plan.halfSize.y - 1
+            let edge = sign < 0 ? 1189 + extra : plan.halfSize.y - 1
             let bend = z + sign * 133
             let span = abs(edge - bend)
             for side in [-1.0, 1] {
                 let a = Point(side * 6, edge)
                 let b = Point(side * 15, bend)
                 line(a, b, 16, parkway, 0.24)
-                let steps = Int(span / 14)
+                let steps = max(1,Int(span / 14))
                 let step = (b-a) / Double(steps)
                 for i in 0..<steps {
                     let p = a + step * Double(i)
@@ -48,7 +54,8 @@ extension Airfield {
                     }
                 }
             }
-            for at in [99.0,128,157] {
+            // At the short north tie the two inner lanes already merge.
+            for at in [99.0,128,157] where at < abs(edge-z)-12 {
                 part("fanpalm", Point(0,z + sign * at), 0.1, 8, 12, 8, 0x4d783e, 0, 9)
             }
         }
@@ -109,7 +116,7 @@ extension Airfield {
             for j in 0..<6 {
                 part("crown",Point(x-65+Double(j)*10,z-38),0,8,10,8,0x657f47,0,9)
             }
-            expressDepot(at:Point(245 + Double(i)*214,z),index:i)
+            expressDepot(at:Point(firstDepot + Double(i)*214,z),index:i)
         }
         let hotels = count == 4 ? 2 : 1
         let style = FacadeStyle.make(use:.hotel,neighborhood:.downtown,seed:plan.seed,
@@ -136,17 +143,22 @@ extension Airfield {
         }
         // A single walk serves the passenger buildings and every shuttle crossing.
         pad(Point(-(parkingEnd+220)/2,z+17),parkingEnd-85,7,0xc0bca9,0.19,0,52)
-        let basin = Point((freightEnd+245)/2,z+133)
-        let length = freightEnd-110
-        part("drum",basin,0.01,length+29,0.17,155,0x819558)
-        part("drum",basin,0.18,length,0.14,130,0x628f92)
+        // The southern seawall has its own patrol lane. Use a shallower
+        // basin and a tighter bank here when the boulevard extends south.
+        let bankEnd = extra > 0 ? min(freightEnd,820) : freightEnd
+        let basin = Point((bankEnd+245)/2,z+(extra > 0 ? 60 : 133))
+        let length = bankEnd-110
+        let depth = extra > 0 ? 52.0 : 155
+        part("drum",basin,0.01,length+29,0.17,depth,0x819558)
+        part("drum",basin,0.18,length,0.14,depth-25,0x628f92)
         // Use irregular shelterbelts on the service boundary and pond bank.
+        let beltWidth = freightEnd - firstDepot + 237
         for i in 0..<(count*17) {
             let t = Double(i) / Double(count*17)
             let crown = Double(11 + bits(8))
             let points = [Point(-144-(parkingEnd-37)*t,z-207-Double(bits(26))),
-                          Point(154+(freightEnd-8)*t,z-232-Double(bits(34))),
-                          basin+Point((length+56)*0.5*cos(2 * .pi * t),88*sin(2 * .pi * t))]
+                          Point(firstDepot-91+beltWidth*t,z-232-Double(bits(34))),
+                          basin+Point((length+56)*0.5*cos(2 * .pi * t),(depth/2+10.5)*sin(2 * .pi * t))]
             for p in points {
                 part("crown",p,0,crown,crown+3,crown,i%2 == 0 ? 0x526c3a:0x698647,0,9)
             }

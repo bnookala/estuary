@@ -176,6 +176,10 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     }
     float3 rel=o.p-cam.eye.xyz;
     float z=dot(cam.forward.xyz,rel),nearPlane=clamp(cam.eye.y*.016,.55,5.);
+    // At whole-airport distances the old near plane quantizes the
+    // reclaimed ground, concrete and paint to the same depth. Only the
+    // model viewer has a clear foreground above the tallest exhibits.
+    if(cam.up.w>0.) nearPlane=max(nearPlane,clamp((cam.eye.y-500.)*.1,0.,1500.));
     o.clip=float4(dot(cam.right.xyz,rel),dot(cam.up.xyz,rel),(z-nearPlane)*26000./(26000.-nearPlane),z);
     return o;
 }

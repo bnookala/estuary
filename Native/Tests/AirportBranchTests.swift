@@ -3,7 +3,7 @@ import simd
 @testable import EstuaryKit
 
 final class AirportBranchTests: XCTestCase {
-    private let examples: [(AirportPlan.Family,Int)] = [(.delta,72),(.orchard,62),(.starfish,79)]
+    private let examples: [(AirportPlan.Family,Int)] = [(.delta,88),(.orchard,78),(.starfish,79)]
 
     func testBranchApronsReachEveryStand() {
         for (family,count) in examples {
@@ -33,6 +33,97 @@ final class AirportBranchTests: XCTestCase {
                     let clamped = max(-lane.width/2,min(lane.width/2,t))
                     return simd_distance(entry,lane.position+lane.axis*clamped)<0.02
                 },"Missing taxilane at \(entry) for \(family)")
+            }
+        }
+    }
+
+    func testLongPiersKeepGatePitchAndFullWidth() throws {
+        for family in [AirportPlan.Family.delta,.orchard] {
+            let delta = family == .delta
+            let plan = AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:family)
+            let field = Airfield(plan)
+            field.branchTerminals()
+            let parts = field.model.parts
+            let width = delta ? 58.0:64
+            let length = delta ? 884.0:912
+            let pitch = delta ? 66.0:65
+            let wall = try XCTUnwrap(parts.first {
+                $0.kind == 2 && $0.mesh == "block" && $0.position.x == 0 &&
+                    $0.depth == width && abs($0.axis.y) > 0.999
+            })
+            XCTAssertEqual(wall.width,length,accuracy:0.01)
+            XCTAssertEqual(wall.position.y-wall.extent.y,delta ? -8:-44,accuracy:0.01)
+            let far = wall.position.y+wall.extent.y
+            XCTAssertTrue(parts.contains { $0.kind == 40 && abs($0.position.y-far)<$0.extent.y })
+            var traced = false
+            family.traceTerminalRoofs { a,b,w in
+                if a.x == 0 && b.x == 0 && w == width {
+                    traced = true
+                    XCTAssertEqual(a.y,far,accuracy:0.01)
+                    XCTAssertEqual(b.y,delta ? -8:-128)
+                }
+            }
+            XCTAssertTrue(traced)
+            let paint = parts.filter { $0.mesh == "surface" && $0.color == field.yellow }
+            for sign in [-1.0,1] {
+                let gates = paint.filter {
+                    $0.depth == 1.3 && $0.axis.x*sign > 0.999 && $0.position.x*sign < 120
+                }.sorted { $0.position.y < $1.position.y }
+                XCTAssertEqual(gates.count,delta ? 10:12)
+                for (i,gate) in gates.enumerated() {
+                    XCTAssertEqual(gate.position.y,(delta ? 149:34)+Double(i)*pitch,accuracy:0.01)
+                    let nose = gate.position-gate.axis*((gate.width-0.1)/2)
+                    XCTAssertEqual(nose.x*sign,width/2+16,accuracy:0.01)
+                }
+                // A separate lane lets traffic pass behind a pushback.
+                let bypass = delta ? 250.0:258
+                XCTAssertTrue(paint.contains {
+                    $0.depth == 1.57 && abs($0.axis.y)>0.999 && $0.width>400 &&
+                        abs($0.position.x-sign*bypass)<0.01
+                })
+            }
+        }
+    }
+
+    func testRemoteRampFeedsAndTaxiwayPavement() {
+        for family in [AirportPlan.Family.delta,.orchard] {
+            let plan = AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:family)
+            let field = Airfield(plan)
+            let parts = field.assemble().model.parts
+            let markings = parts.filter { $0.mesh == "surface" && $0.color == field.yellow }
+            let through = markings.filter { $0.depth == 1.57 }
+            let leads = markings.filter { $0.depth == 1.4 && abs($0.axis.y) > 0.999 && abs($0.position.x)<800 }
+            XCTAssertEqual(leads.count,12)
+            for lead in leads {
+                let entry = lead.position - lead.axis*((lead.width-0.1)/2)
+                XCTAssertTrue(through.contains {
+                    abs($0.position.y-entry.y)<0.01 && abs($0.position.x-entry.x)<$0.extent.x
+                })
+            }
+            // Inspect the actual tapered patches, including both edges of
+            // the 27 m through taxiway at bends and under the diagonal arms.
+            let grass = parts.filter { $0.mesh == "surface" && $0.kind == 4 && $0.y == 0.30 }
+            XCTAssertFalse(grass.isEmpty)
+            for lane in through {
+                let u = lane.axis, v = Point(-u.y,u.x)
+                for patch in grass {
+                    let offset = patch.position-lane.position
+                    let w = patch.width/2, d = patch.depth/2
+                    let vertices = [Point(-w,-d),Point(w,-d),Point(w+Double(patch.wall.y),d),
+                                    Point(-w+Double(patch.wall.x),d)].map { $0+offset }
+                    let half = lane.width/2
+                    let corners = [u*half+v*14,u*half-v*14,-u*half+v*14,-u*half-v*14]
+                    let axes = [u,v] + vertices.indices.map { i in
+                        let edge = vertices[(i+1)%4]-vertices[i]
+                        return Point(-edge.y,edge.x)
+                    }
+                    let separate = axes.contains { axis in
+                        let a = corners.map { simd_dot($0,axis) }
+                        let b = vertices.map { simd_dot($0,axis) }
+                        return a.max()! < b.min()! || b.max()! < a.min()!
+                    }
+                    XCTAssertTrue(separate,"Taxi lane at \(lane.position) crosses infield at \(patch.position)")
+                }
             }
         }
     }
@@ -123,7 +214,7 @@ final class AirportBranchTests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("Assets/Port.esk")
         let (d,bytes) = try Directory.cruiseAssets(url:asset,seed:1847)
         for name in ["vaultGrid","tidalRoof","latticeShell","wingShell","palmCourt","starRoof","starWalls","starTransfer",
-                     "deltaFork","orchardFork","prayerDome","crescentWing"] {
+                     "deltaFork","orchardFork","latticeSpine","wingSpine","prayerDome","crescentWing"] {
             let mesh = try XCTUnwrap(d.meshes[name])
             XCTAssertEqual(mesh.count%3,0)
             XCTAssertGreaterThan(mesh.count,0)
