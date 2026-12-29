@@ -7,7 +7,7 @@ final class AirportOperationsTests: XCTestCase {
         let plan=AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.rotunda)
         let net=Airfield(plan).assemble().network
         let field=try XCTUnwrap(EstuaryAirport(plan:plan,origin:.zero,site:net))
-        let gate=try XCTUnwrap(field.stands.first(where:{ $0.heavy }))
+        let gate=try XCTUnwrap(field.stands.first(where:{ $0.heavy && !$0.mainTerminal }))
         // Close the new junction opposite the first hangar. The original
         // entrance at the far end of maintenance must still reach the gate.
         let near=try XCTUnwrap(net.lanes.first {

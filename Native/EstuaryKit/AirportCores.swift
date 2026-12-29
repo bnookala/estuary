@@ -212,6 +212,8 @@ extension AirportPlan {
 }
 
 extension Airfield {
+    private var coreSide:Double { plan.family == .midfieldCore ? 862:894 }
+
     func coreTerminals() -> [Point] {
         let c = plan.family.core
         let extensionZ = plan.family == .midfieldCore ? 24.0 : 0
@@ -227,14 +229,26 @@ extension Airfield {
         // The perimeter lane runs up both sides of the apron, with
         // independent exits to the field taxiways.
         for side in [-1.0,1] {
-            let x = side*894
-            for z in [-420.0,-42,205] { pavement([Point(x,z),Point(side*970,z)]) }
+            let x = side*coreSide
+            for z in [-420.0,-42,207] { pavement([Point(x,z),Point(side*970,z)]) }
             let turn = arc(Point(x,535),Point(x,601),Point(side*828,601))
-            coreLane([Point(x,-650)] + turn + [Point(side*296,601)])
+            var start = -650.0
+            if plan.family == .midfieldCore {
+                start = 207
+                line(Point(x,start),Point(x,-650),1.54,yellow,0.35,oneWay:true)
+            } else if plan.family == .radialCore && side < 0 {
+                start = -589
+                line(Point(x,-650),Point(x,start),1.54,yellow,0.35,oneWay:true)
+            } else if plan.family == .fanCore && side > 0 {
+                start = 505
+                line(Point(x,-650),Point(x,start),1.54,yellow,0.35,oneWay:true)
+                pavement([Point(x,start),Point(970,start),Point(970,207)])
+            }
+            coreLane([Point(x,start)] + turn + [Point(side*296,601)])
         }
         // The straight midfield row can circulate westbound. Oblique
         // piers need both approach angles at their tangent junctions.
-        line(Point(894,-589),Point(-894,-589),1.54,yellow,0.35,oneWay:plan.family == .midfieldCore)
+        line(Point(coreSide,-589),Point(-coreSide,-589),1.54,yellow,0.35,oneWay:plan.family == .midfieldCore)
         for x in [-410.0,0,410] {
             pavement([Point(x,-589),Point(x,-650)])
         }
@@ -308,14 +322,24 @@ extension Airfield {
                     let v = Point(cos(angle),sin(angle))
                     // Widen the east approach over the existing slab only.
                     // The back semicircle and the gaps between halls stay put.
-                    let radius = wide != nil && v.x > 0 ? 1/hypot(v.x/231,v.y/157):157
+                    let radius = wide != nil && v.x > 0 ? 1/hypot(v.x/252,v.y/157):157
                     lane.append(p+v*radius)
                     if index%4 == 0 {
                         gate(p+v*67,v,1.08,radius-67,heavy:index == wide)
                     }
                 }
-                coreLane(lane)
-                coreLane([lane[14],Point(894,lane[14].y)])
+                // Arrivals use the southbound bypass, then turn north
+                // along the east face between the two crossovers.
+                if let wide {
+                    let north = lane[wide]-Point(0,79)
+                    let south = lane[wide]+Point(0,79)
+                    coreLane(Array(lane[...(wide-3)])+[north,Point(coreSide,north.y)])
+                    coreLane([Point(coreSide,south.y),south]+lane[(wide+3)...])
+                    line(south,north,1.54,yellow,0.35,oneWay:true)
+                } else {
+                    coreLane(lane)
+                    coreLane([lane[14],Point(coreSide,lane[14].y)])
+                }
             }
             hall(Point(0,-407),72,43,17)
         } else {
@@ -327,7 +351,7 @@ extension Airfield {
             // lane across open apron, clear of the narrow side stands.
             let bar = c.piers[0]
             for end in [bar.a,bar.b] {
-                gate(end,Point(end.x < 0 ? -1:1,0),1,894-abs(end.x),heavy:true)
+                gate(end,Point(end.x < 0 ? -1:1,0),1,coreSide-abs(end.x),heavy:true)
             }
         }
         return coreCirculation(c)
@@ -344,7 +368,7 @@ extension Airfield {
         let h = pier.height
         let p = (pier.a+pier.b)/2
         corePierRoof(pier,at:p,yaw:angle)
-        let approach = pier.wideTip ? 160.0:96
+        let approach = pier.wideTip ? 172.0:96
         let tip = pier.b+v*approach
         for side in [-1.0,1] {
             let gates = side < 0 ? pier.left:pier.right
@@ -362,7 +386,7 @@ extension Airfield {
                 clearance = abs(start.y-z)
                 if side > 0 {
                     // Stop before the transfer building on the inner row.
-                    coreLane([Point(-894,z),Point(outer ? 894:-334,z)])
+                    coreLane([Point(-coreSide,z),Point(outer ? coreSide:-334,z)])
                 }
             } else {
                 clearance = 91
@@ -384,13 +408,21 @@ extension Airfield {
                 let lane = normal*clearance
                 let corner = end+lane+v*approach
                 if pier.wideTip {
-                    // Preserve both through links. The straight segment on
-                    // each side of the entry lets a tug release in either
-                    // direction without backing into the adjacent bend.
+                    // Leave a straight tangent to release the tug on the
+                    // stand side and turn back on the outer bypass.
                     let run = 56.0
                     let cut = clearance+pier.width/2-run
                     let turn = arc(corner-v*cut,corner,tip+normal*run)
-                    coreLane([end+lane]+turn+[tip])
+                    coreLane([end+lane]+turn)
+                    let across = tip+normal*run
+                    let center = tip+v*100
+                    let extent = tip.x < 0 ? (-589-center.y)/n.y:run
+                    let outer = side > 0 ? center+n*extent:center-n*run
+                    coreLane([across,outer])
+                    if side > 0 {
+                        line(tip-n*run,across,1.54,yellow,0.35,oneWay:true)
+                        line(outer,center-n*run,1.54,yellow,0.35,oneWay:true)
+                    }
                 } else {
                     coreLane(arc(end+lane,corner,tip))
                 }
@@ -401,13 +433,13 @@ extension Airfield {
             let end = tip
             // Continue the pier axis to the perimeter. Both arcs then
             // reach the through lane with a symmetric turn at the tip.
-            let dx = abs((end.x < 0 ? -894:894)-end.x)
+            let dx = abs((end.x < 0 ? -coreSide:coreSide)-end.x)
             let dz = abs((end.y < 0 ? -589:601)-end.y)
             let reach = min(dx/abs(v.x),dz/abs(v.y))
             if pier.wideTip && end.x < 0 {
                 // Keep the NW join clear of the two closely spaced
                 // perimeter corners, with a straight pull off the tug.
-                coreLane([end,end+v*60,Point(-788,-589)])
+                coreLane([end,end+v*100,Point(-806,-589)])
             } else {
                 coreLane([end,end+reach*v])
             }

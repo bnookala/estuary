@@ -295,36 +295,46 @@ extension Airfield {
                     starLane(arc(a,b,Point(side*58,-650)))
                 }
             } else {
-                gate(door,arm.axis,1.32,radius+12,heavy:abs(index)==2)
+                let extra = abs(index) == 2 ? 34.0:0
+                gate(door,arm.axis,1.32,radius+extra+12,heavy:extra>0)
                 let curve = (0...24).map { i -> Point in
                     let a = Double(i)*Double.pi/24
-                    return tip+(arm.axis*sin(a)-arm.lateral*cos(a))*radius
+                    return tip+arm.axis*((radius+extra)*sin(a))-arm.lateral*(radius*cos(a))
                 }
-                starLane(curve)
                 let sign = index < 0 ? -1.0:1
-                let outlet = tip+Point(sign*radius,0)
                 let bend = Point(sign*970,tip.y)
                 if abs(index)==1 {
+                    starLane(curve)
+                    let outlet = tip+Point(sign*radius,0)
                     starLane([tip-Point(0,radius),Point(tip.x,-650)])
                     starLane([outlet,bend])
                     // A second path beside the tip avoids the gate loop.
                     let x = sign<0 ? -810.0:820
                     pavement([Point(x,-650),Point(x,tip.y)])
                 } else {
-                    // The outer loop reaches beyond the last freight
-                    // junction. Swing north into the end of the trunk.
-                    let fillet = arc(bend-Point(sign*64,0),bend,Point(sign*970,207))
-                    starLane([outlet]+fillet)
+                    // Keep opposing traffic off the gate arc. Join the
+                    // parallel bypass to the trunk at the outside shoulder.
+                    let front = tip+arm.axis*(radius+extra)
+                    let north = front-arm.lateral*(sign*64)
+                    let south = front+arm.lateral*(sign*64)
+                    let shift = Point(sign*115,0)
+                    starLane(Array(curve[...6])+[index>0 ? north:south])
+                    starLane([index>0 ? south:north]+curve[18...])
+                    starLane([south,north],oneWay:true)
+                    starLane([north+shift,south+shift],oneWay:true)
+                    starLane([north,north+shift])
+                    starLane([south,south+shift])
+                    starLane(arc(north+shift,bend,Point(sign*970,207)))
                 }
             }
         }
     }
 
-    private func starLane(_ path:[Point]) {
+    private func starLane(_ path:[Point],oneWay:Bool = false) {
         for (a,b) in zip(path,path.dropFirst()) {
             let u = simd_normalize(b-a)
             line(a-u*1.5,b+u*1.5,30,0x868984,0.225)
-            line(a,b,1.57,yellow,0.39)
+            line(a,b,1.57,yellow,0.39,oneWay:oneWay)
         }
     }
 }

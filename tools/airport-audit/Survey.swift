@@ -47,6 +47,8 @@ struct AirportAuditRow: Encodable {
     let segments: [[Point]]
     let buildings,aprons: [[Point]]
     let laneIDs: [String]
+    let laneOneWay:[Bool]
+    let laneWidths:[Double]
     let arrows, stopBars: [Board]
     let nextSteps: [[Point]]
     let gatePaths: [[[Point]]]
@@ -114,6 +116,8 @@ struct AirportAuditRow: Encodable {
              net.route(stand:i,runway:outbound,reverse:ops.reverse,arriving:false)!]
         } : []
         laneIDs = sample ? net.lanes.map(\.name) : []
+        laneOneWay = sample ? net.lanes.map(\.oneWay) : []
+        laneWidths = sample ? net.lanes.map(\.width) : []
         segments = net.lanes.map { [$0.a,$0.b] }
         func footprint(_ part:SiteModel.Part) -> [Point] {
             let u = part.axis*(part.width/2)

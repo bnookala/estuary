@@ -94,7 +94,7 @@ extension Airfield {
         pavement([west,east],oneWay:true)
         pavement([east,Point(1160,-650)])
         // The heavy apron has a separate return lane behind its gates.
-        pavement([Point(1160,-650),Point(1610,-650)],36)
+        pavement([Point(1160,-650),Point(1610,-650)],36,oneWay:true)
         pavement([Point(1610,-650),Point(2070,-650)])
         // Switch between the opposing collectors without crossing a strip
         // or having to taxi all the way to the next runway feeder.
@@ -102,7 +102,8 @@ extension Airfield {
             pavement([Point(x,-650),Point(x,strips[1].taxi)])
         }
         for x in [-970.0,970] {
-            pavement([Point(x,-650),Point(x,207)])
+            let paired = plan.family == .boulevard || plan.family == .terraces || plan.family == .midfieldCore
+            pavement([Point(x,-650),Point(x,207)],oneWay:paired)
             for side in [-1.0,1] {
                 pavement(arc(Point(x+side*79,-650),Point(x,-650),Point(x,-565)))
             }

@@ -81,6 +81,27 @@ check(heavy.filter(s=>s.mainTerminal).length===coverage.length*2 &&
 check(!m.unmatchedHolds && !m.reversals.length && m.bends===m.withArrow && m.backwards>0,'route guidance')
 check(m.fleet.every(p=>p.count>0 && !p.overruns) && Object.values(margins).every(hits=>!hits.length),'runway protection')
 check(timed.samples>0 && timed.hits.length===0,'paired wings')
+// The 5.4 m bridge foot may meet a curved wall or sit inside it.
+// Accumulate winding across both outer walls and courtyard cutouts.
+function atTerminal([x,z],buildings) {
+    let winding=0
+    for(const ring of buildings) for(let i=0;i<ring.length;i++){
+        const [a,b]=ring[i],[u,v]=ring[(i+1)%ring.length],dx=u-a,dz=v-b
+        const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)))
+        if(Math.hypot(x-a-t*dx,z-b-t*dz)<=2.7) return true
+        if((z<b)!==(z<v) && x<a+(z-b)*dx/dz) winding+=v>b?1:-1
+    }
+    return winding!==0
+}
+function connected777(s,f,p,gate) {
+    const frame=f.frames[f.changes.parked+65]
+    if(!gate.bridge || !frame || frame[4]!==1 || !atTerminal(f.bridgeRoot,s.buildings)) return false
+    const [x,z,yaw]=frame,c=Math.cos(yaw),d=Math.sin(yaw)
+    const [aft,,port]=p.door,nx=x+c*p.reference,nz=z+d*p.reference
+    return Math.hypot(nx-gate.nose[0],nz-gate.nose[1])<.001 &&
+        Math.hypot(nx-c*aft+d*port-f.bridgeDoor[0],nz-d*aft-c*port-f.bridgeDoor[1])<.001 &&
+        Math.hypot(f.bridgeDoor[0]-gate.bridge[0],f.bridgeDoor[1]-gate.bridge[1])<.1
+}
 for(const s of survey) {
     const key=s.family+' '+s.seed
     check(!s.missing && !s.unnamed && !s.holdsWithoutSigns && !s.namesWithoutSigns.length &&
@@ -88,7 +109,8 @@ for(const s of survey) {
     check(s.active===(s.family==='regional'?3:s.layout==='compact'?4:6),key,'schedule')
     for(const f of s.turns) {
         const p=stats.profiles.find(p=>p.id===f.aircraft),gate=s.stands[f.stand]
-        if(p.id==='b779') check(gate.gate!=null,key,'777-9 contact gate')
+        check(gate.gate!=null && gate.bridge!=null,key,p.id,'passenger gate')
+        if(p.id==='b779' || p.id==='b77w') check(connected777(s,f,p,gate),key,p.id,'terminal bridge')
         check(gate.heavy===(p.span>40) && gate.scale*40.6>=p.clearanceSpan+8,key,p.id,'bay')
     }
 }
@@ -124,8 +146,10 @@ const samples=fields.map(s=>{
             return p
         })
     }))
-    return {name,family:s.family,seed:s.seed,gates,turns,west:s.west,strips:s.strips,
-        lanes:s.segments,buildings:s.buildings,aprons:s.aprons,holds:s.stopBars.map(h=>h.center)}
+    const service=s.stands.filter(g=>g.gate==null).map(g=>g.nose)
+    const lanes=s.segments.map(([a,b],i)=>[a,b,s.laneIDs[i],s.laneOneWay[i],s.laneWidths[i]])
+    return {name,family:s.family,seed:s.seed,gates,service,turns,west:s.west,strips:s.strips,
+        lanes,buildings:s.buildings,aprons:s.aprons,holds:s.stopBars.map(h=>h.center)}
 })
 const report={summary,samples,fleet,crew}
 const json=JSON.stringify(report).replaceAll('<','\\u003c')

@@ -110,7 +110,7 @@ extension Airfield {
             // The regional link clears the whole hardstand row. On the
             // other aprons it fits between the two remote nose stops.
             let bypass = plan.family == .regional ? 680.0:1075
-            pavement([Point(bypass,junction),Point(bypass,207)],36)
+            pavement([Point(bypass,junction),Point(bypass,207)],36,oneWay:true)
             // Connect the service apron via the perimeter, behind the
             // satellite. The mast row starts beyond this access road.
             line(rear,Point(2298,rear.y),12,asphalt,0.26)

@@ -41,7 +41,7 @@ struct AirportPass {
                     }
                     return result
                 }
-                stands.append(["p":point(s.nose),"gate":s.isContact,"heavy":s.isHeavy,
+                stands.append(["p":point(s.nose),"gate":s.isContact,"heavy":s.isHeavy,"satellite":s.isSatellite,
                                "routes":try routes(arriving:false),"arrivals":try routes(arriving:true)])
             }
             let ends = strips.flatMap { r in [plan.designator(r,reverse:false),plan.designator(r,reverse:true)] }
@@ -64,7 +64,7 @@ struct AirportPass {
             fields.append(["name":name,"id":id,"height":height,"width":plan.halfSize.x*2,
                            "ends":ends,"stands":stands,"traffic":flights,"period":traffic.period,
                            "time":traffic.epoch,"reverse":traffic.reverse,"seed":Int(seed),
-                           "lanes":net.lanes.map { l in [point(l.a),point(l.b),l.name,l.oneWay] as [Any] }])
+                           "lanes":net.lanes.map { l in [point(l.a),point(l.b),l.name,l.oneWay,l.width] as [Any] }])
             print(id,stands.count,"stands",flights.count,"turns",traffic.period/2,"seconds")
             if site == .airportHub || site == .airportDelta || site == .airportStar {
                 let plot = try ReferencePlot(design,base:false,renderer:renderer)

@@ -41,8 +41,8 @@ extension AirportPlan.Family {
         var rows = [BoardingRow]()
         if self == .delta {
             // Thirteen stands on each face of the midfield building.
-            rows.append(.init(Point(-444,-509),Point(74,0),north,13,141,wide:true))
-            rows.append(.init(Point(-444,-447),Point(74,0),south,13,117))
+            rows.append(.init(Point(-444,-477),Point(74,0),north,13,173,wide:true))
+            rows.append(.init(Point(-444,-423),Point(74,0),south,13,93))
             // Nine more wrap the north satellite. Leave the bridge tower
             // clear on the south face and pass under it on the taxiway.
             let outer = branchArm(1).outerLaneEnd
@@ -66,8 +66,8 @@ extension AirportPlan.Family {
             let arm = branchArm(sign)
             if self == .orchard {
                 // The last pair of lounges turns parallel to the taxiway.
-                rows.append(.init(Point(sign*569,-496),.zero,north,1,154,wide:true))
-                rows.append(.init(Point(sign*569,-434),.zero,south,1,arm.outerLaneEnd.y+434))
+                rows.append(.init(Point(sign*569,-476),.zero,north,1,174,wide:true))
+                rows.append(.init(Point(sign*569,-414),.zero,south,1,arm.outerLaneEnd.y+414))
             }
             for side in [-1.0,1] {
                 let normal = arm.normal * side
@@ -83,7 +83,7 @@ extension AirportPlan.Family {
             return .init(base:Point(0,-8),tip:Point(side*412,-225),half:27,
                          first:111,pitch:62,count:6,lane:133)
         }
-        return .init(base:Point(0,-128),tip:Point(side*471,-465),half:31,
+        return .init(base:Point(0,-128),tip:Point(side*471,-445),half:31,
                      first:153,pitch:65,count:6,lane:145)
     }
 
@@ -93,7 +93,7 @@ extension AirportPlan.Family {
         let foot = frontagePoint
         stroke(foot(0,348),fork,self == .delta ? 58:64)
         if self == .delta {
-            stroke(Point(-486,-478),Point(486,-478),62)
+            stroke(Point(-486,-450),Point(486,-450),54)
             stroke(foot(454,46),foot(804,46),72)
             stroke(foot(534,75),foot(534,315),22)
             stroke(foot(-590,348),foot(590,348),68)
@@ -105,7 +105,7 @@ extension AirportPlan.Family {
             let arm = branchArm(sign)
             stroke(fork,arm.tip,arm.half*2)
             if self == .orchard {
-                stroke(arm.tip,Point(sign*622,-465),62)
+                stroke(arm.tip,Point(sign*622,-445),62)
                 stroke(foot(sign*266,344),foot(sign*396,112),54)
                 stroke(foot(sign*396,112),foot(sign*812,112),60)
             }
@@ -381,15 +381,15 @@ extension Airfield {
                 box(p,0.21,18,17,321-start,glass,0,2)
                 part("barrel",p,17,321-start,4,18,white,.pi/2)
             }
-            pier(Point(-486,-478),Point(486,-478),62,17)
+            pier(Point(-486,-450),Point(486,-450),54,17)
             pier(foot(454,46),foot(804,46),72,16)
             let bridgeStart = model.parts.count
             skyBridge()
             model.translate(from:bridgeStart,by:foot(0,0))
-            box(Point(0,-478),19,128,6.3,60,glass,0,2)
+            box(Point(0,-450),19,128,6.3,52,glass,0,2)
             for i in -2...2 {
-                let p = Point(Double(i)*26,-478)
-                part("barrel",p,25,26,6,64,white)
+                let p = Point(Double(i)*26,-450)
+                part("barrel",p,25,26,6,56,white)
                 box(p,30.6,16,0.74,28,0x558699)
             }
             part("deltaFork",fork,0.22,300,35,300,white)
@@ -403,7 +403,7 @@ extension Airfield {
             let arm = plan.family.branchArm(sign)
             pier(fork + arm.axis*(delta ? 0:84),arm.tip,arm.half*2,17)
             if !delta {
-                pier(arm.tip-Point(sign*14,0),Point(sign*622,-465),62,17)
+                pier(arm.tip-Point(sign*14,0),Point(sign*622,-445),62,17)
                 pier(foot(sign*266,344),foot(sign*396,112),49,15)
                 pier(foot(sign*382,112),foot(sign*812,112),60,17)
                 part("drum",foot(sign*398,112),0.2,83,19,83,glass,0,2)
@@ -418,7 +418,7 @@ extension Airfield {
                 let heavy = (j+rowID+Int(plan.seed%5)) % 3 == 0
                 let scale = heavy ? (row.wide ? 1.47:1.20) : 1.04
                 let wall=row.first+row.step*Double(j)
-                let wide=delta ? rowID==0 && abs(j-6)==3 : wall.y < -490
+                let wide=delta ? rowID==0 && abs(j-6)==3 : row.count == 1 && wall.y < -470
                 gate(wall,row.outward,scale,row.distance,heavy:wide)
             }
         }

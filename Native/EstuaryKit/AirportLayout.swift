@@ -43,8 +43,8 @@ extension AirportPlan {
                 let x = (Double(index) - Double(n-1)/2) * spacing
                 // Leave room for a widebody tail and passing traffic at the inner tips.
                 let z=tip + Double((key >> 12) % 4) * step
-                let cross = n == 2 ? 3.0 : -150
-                let stop = abs(x) < spacing ? max(z,cross+144) : z
+                let cross = n == 2 ? -43.0 : -150
+                let stop = abs(x) < spacing ? max(z,cross+180) : z
                 return Pier(x:x,tip:stop,sideGates:Int((317-z)/61))
             }
         }
@@ -118,9 +118,9 @@ extension AirportPlan {
             return [Runway(x:shift,z:-850,length:length,width:60,suffix:"L",exits:6),
                     Runway(x:-shift*2,z:-429,length:3020,width:45,suffix:"R",exits:6)]
         case .satellites:
-            return [Runway(x:shift,z:-1000,length:length,width:60,suffix:"L",exits:8),
-                    Runway(x:-shift,z:-667,length:3020,width:45,suffix:"C",exits:6),
-                    Runway(x:-shift*2,z:-334,length:3350,width:45,suffix:"R",exits:6)]
+            return [Runway(x:shift,z:-1086,length:length,width:60,suffix:"L",exits:8),
+                    Runway(x:-shift,z:-753,length:3020,width:45,suffix:"C",exits:6),
+                    Runway(x:-shift*2,z:-420,length:3350,width:45,suffix:"R",exits:6)]
         }
     }
 }
