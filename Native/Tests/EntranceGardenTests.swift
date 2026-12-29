@@ -44,4 +44,27 @@ final class EntranceGardenTests:XCTestCase {
         XCTAssertEqual(plant(paved:{ _ in true }),0)
         XCTAssertEqual(plant(blocked:{ $0.x<0 },paved:{ $0.x>=0 }),0)
     }
+
+    func testLowCrownsStayWithinSurveyedSquareOnRotatedLots() {
+        var shoulders = Set<Int>()
+        for seed in UInt32(0)..<64 {
+            let yaw = Double(seed)*0.87
+            let u = Point(cos(yaw),sin(yaw)), v = Point(-u.y,u.x)
+            let shrubs = EntranceGarden.fit(seed:seed,front:Point(1271,-2608),axis:u,
+                halfWidth:7,depth:5,landing:3.2,ground:{ _ in 12 },
+                blocked:{ _ in false },paved:{ _ in false })
+            for s in shrubs {
+                let leaf = s.companion(yaw:yaw)
+                XCTAssertEqual(leaf,s.companion(yaw:yaw))
+                let delta = leaf.point-s.point
+                let x = simd_dot(delta,u), z = simd_dot(delta,v)
+                shoulders.insert((x>0 ? 1:0)+(z>0 ? 2:0))
+                XCTAssertLessThan(max(abs(x),abs(z))+0.51*leaf.spread,s.spread/1.76)
+                XCTAssertLessThan(simd_length(delta),0.5*(s.spread+leaf.spread))
+                XCTAssertEqual(leaf.base+0.21*leaf.height,12,accuracy:0.0001)
+                XCTAssertLessThan(leaf.base+leaf.height,s.base+s.height)
+            }
+        }
+        XCTAssertEqual(shoulders.count,4)
+    }
 }

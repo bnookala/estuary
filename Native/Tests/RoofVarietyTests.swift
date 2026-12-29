@@ -22,6 +22,28 @@ final class RoofVarietyTests: XCTestCase {
         }
     }
 
+    func testTraditionalRowsTemperBlueMetalWithoutLosingOtherFinishes() {
+        for area in [Neighborhood.oldTown, .garden] {
+            var muted = Set<Int>(), warm = Set<Int>(), patina = Set<Int>()
+            for street:UInt32 in 0..<16 {
+                for parcel:UInt32 in 0..<128 {
+                    let rgb = paint(SteppedRoof(street:street,parcel:parcel,neighborhood:area),.roof)
+                    let r = rgb>>16, g = (rgb>>8)&255, b = rgb&255
+                    if g>r && g>b { patina.insert(rgb) }
+                    else if r>b+12 { warm.insert(rgb) }
+                    else {
+                        XCTAssertLessThanOrEqual(b-r,10)
+                        muted.insert(rgb)
+                    }
+                }
+            }
+            // Light and dark finishes remain distinct on both street palettes.
+            XCTAssertGreaterThanOrEqual(muted.count,4)
+            XCTAssertGreaterThanOrEqual(warm.count,2)
+            XCTAssertGreaterThanOrEqual(patina.count,2)
+        }
+    }
+
     func testCityRoofsRetainMutedPatinaAlongsideWarmAndCoolFinishes() {
         var warm = 0, cool = 0, patina = 0
         for area in [Neighborhood.downtown, .residential] {

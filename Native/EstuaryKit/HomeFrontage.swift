@@ -83,11 +83,15 @@ struct EntryWalk {
     let color, level:Int
     let yaw:Double
     var shrubs = [EntranceGarden.Shrub]()
+    var planting = [EntrancePlot]()
 
     func emit(to batch:inout CivicBatch, planted:Bool = true) {
         batch.add("block",center,start-0.36,yaw,width,0.36,depth,color,52,level,rise:rise)
         if planted {
+            for plot in planting { plot.emit(yaw:yaw,level:level,to:&batch) }
             for s in shrubs {
+                let leaf = s.companion(yaw:yaw)
+                batch.add("crown",leaf.point,leaf.base,yaw+1.1,leaf.spread,leaf.height,leaf.spread,leaf.color,9,level)
                 batch.add("crown",s.point,s.base,yaw,s.spread,s.height,s.spread,s.color,9,level)
             }
         }
@@ -102,11 +106,43 @@ struct EntryWalk {
         guard landing.kind==52, landing.position.x==0, projection>0,
               abs(offset)+width/2<=span/2,
               let gap = distance(width), gap<=12 else { return nil }
+        let top = datum+landing.y+landing.height-landing.rise/2
+        guard var walk = connect(front:front,axis:axis,width:width,gap:gap,projection:projection,
+                                  top:top,color:landing.color,level:landing.level,
+                                  ground:ground,blocked:blocked,paved:paved) else { return nil }
+        if let gardenSeed {
+            let half = min(facadeWidth/2,span/2-abs(offset))
+            walk.shrubs = EntranceGarden.fit(seed:gardenSeed,front:front,axis:axis,
+                halfWidth:half,depth:gap,landing:landing.width,ground:ground,blocked:blocked,paved:paved)
+            if !walk.shrubs.isEmpty {
+                walk.planting = EntrancePlot.fit(shrubs:walk.shrubs,front:front,axis:axis,
+                    halfWidth:half,gap:gap,landing:landing.width,seed:gardenSeed,
+                    ground:ground,blocked:blocked,paved:paved)
+            }
+        }
+        return walk
+    }
+
+    /// A door painted on the wall has no porch. Run directly to its sill,
+    /// without adding a second slab or a stack of projecting facade parts.
+    static func fitPainted(style:FacadeStyle, front:Point, axis:Point, offset:Double, span:Double,
+                           distance:(Double)->Double?, ground:(Point)->Double,
+                           blocked:(Point)->Bool, paved:(Point)->Bool) -> EntryWalk? {
+        let width = style.entrance == .plain || style.entrance == .porch ? 1.5 : 2.0
+        guard style.entrance != .shopfront, abs(offset)+width/2<=span/2,
+              let gap = distance(width), gap>=1.2, gap<=10 else { return nil }
+        return connect(front:front,axis:axis,width:width,gap:gap,projection:0,
+                       top:ground(front)+0.15,color:style.darkTrim ? 0xb1a797:0xc6bcaa,
+                       level:2,ground:ground,blocked:blocked,paved:paved)
+    }
+
+    private static func connect(front:Point, axis:Point, width:Double, gap:Double, projection:Double,
+                                top:Double, color:Int, level:Int, ground:(Point)->Double,
+                                blocked:(Point)->Bool, paved:(Point)->Bool) -> EntryWalk? {
         let run = gap-projection
         guard run>0.5 else { return nil }
         let inward = Point(-axis.y,axis.x)
         let curb = front-inward*gap, start = ground(curb)+0.18
-        let top = datum+landing.y+landing.height-landing.rise/2
         let rise = top-start
         guard abs(rise)<=run*0.07 else { return nil }
 
@@ -122,14 +158,7 @@ struct EntryWalk {
                       run*t<0.85 || !paved(q) else { return nil }
             }
         }
-        var walk = EntryWalk(center:curb+inward*(run/2),start:start,rise:rise,
-                             width:width,depth:run,color:landing.color,level:landing.level,
-                             yaw:atan2(axis.y,axis.x))
-        if let gardenSeed {
-            walk.shrubs = EntranceGarden.fit(seed:gardenSeed,front:front,axis:axis,
-                halfWidth:min(facadeWidth/2,span/2-abs(offset)),depth:gap,landing:landing.width,
-                ground:ground,blocked:blocked,paved:paved)
-        }
-        return walk
+        return EntryWalk(center:curb+inward*(run/2),start:start,rise:rise,
+                         width:width,depth:run,color:color,level:level,yaw:atan2(axis.y,axis.x))
     }
 }

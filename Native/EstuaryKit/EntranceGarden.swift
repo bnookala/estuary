@@ -7,6 +7,23 @@ enum EntranceGarden {
         let point:Point
         let spread, height, base:Double
         let color:Int
+
+        /// A shorter crown breaks up the outline on one shoulder. Size it
+        /// from the same square sampled by fit, including the irregular
+        /// crown mesh's 0.51 radial scale. No second planting site is needed.
+        func companion(yaw:Double) -> Shrub {
+            let key = planKey(point,0x3de612bb)
+            let axis = Point(cos(yaw),sin(yaw)), inward = Point(-axis.y,axis.x)
+            let diameter = spread*(0.46+0.014*Double(key & 7))
+            let reach = spread/1.76-0.51*diameter-0.025
+            let x = key & 8 == 0 ? -reach:reach
+            // Favour the side facing the street, varying depth along the row.
+            let depth = reach*(0.76+0.03*Double((key >> 4) & 7))
+            let z = (key >> 7) & 3 == 0 ? depth : -depth
+            let h = height*(0.44+0.025*Double((key >> 9) & 7))
+            return Shrub(point:point+axis*x+inward*z,spread:diameter,height:h,
+                         base:base+0.21*(height-h),color:color==0x536f3e ? 0x72874e:0x59713d)
+        }
     }
 
     static func fit(seed:UInt32,front:Point,axis:Point,halfWidth:Double,depth:Double,

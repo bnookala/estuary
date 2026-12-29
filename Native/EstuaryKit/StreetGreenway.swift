@@ -1,6 +1,40 @@
 import simd
 
 extension ApproachIndex {
+    /// The narrow land between two roads can be empty while the other
+    /// side of the local street serves a full row. Houses and civic sites
+    /// are planned later, so use buildable titles to estimate demand.
+    static func servesRow(_ block:CitySurvey.Block,side:Int,from a:Point,to b:Point,
+                          roads:[CitySurvey.Road]) -> Bool {
+        let poly = block.outline, v = poly[side]
+        let start = poly[(side+poly.count-1)%poly.count].p
+        let span = simd_distance(start,v.p)
+        guard span>0.01 else { return false }
+        let axis = (v.p-start)/span, normal = Point(-axis.y,axis.x)
+        let x = simd_dot(a-start,axis), y = simd_dot(b-start,axis)
+        var lo = max(0,min(x,y)), hi = min(span,max(x,y))
+        // A single loading bay needs its street, even on a short side.
+        if block.industry { return hi-lo>0.001 }
+        let row = 3.0*24 // three standard residential grants
+        guard !block.park, hi-lo>=row, abs(simd_dot(axis,block.direction))>0.999999 else { return false }
+
+        // Clip frontage from the survey line to the back of an 8 m
+        // building, using the 2 m margin and minimum 1.35 m front yard.
+        let depth = roads[v.incoming].width/2+2+1.35+8
+        for j in poly.indices where j != side {
+            let p = poly[(j+poly.count-1)%poly.count].p
+            let edge = simd_normalize(poly[j].p-p), inward = Point(-edge.y,edge.x)
+            let setback = roads[poly[j].incoming].width/2+2
+            let room = simd_dot(start-p,inward)-setback + depth*min(0,simd_dot(normal,inward))
+            let k = simd_dot(axis,inward)
+            if k>0.000001 { lo = max(lo,-room/k) }
+            else if k < -0.000001 { hi = min(hi,-room/k) }
+            else if room<0 { return false }
+            if hi-lo<row { return false }
+        }
+        return true
+    }
+
     /// A local and a collector can enclose a sliver with no usable frontage
     /// between them. Keep the through route and give the short local leg to
     /// pedestrians only when cars can already get around the same block.

@@ -108,18 +108,18 @@ extension CitySurvey.Graph {
                 walks[e.road,default:[]].append(i)
             }
         }
-        // Protect loading access. A survey road can extend well beyond
-        // the wedge, so check only frontages sharing this precise span.
+        // Protect frontage on either side of the proposed walk. Match
+        // just this segment, as a survey road can span several blocks.
         if !walks.isEmpty {
-            for id in occupied where survey.blocks[id].industry {
-                let poly = survey.blocks[id].outline
-                for j in poly.indices {
-                    let v = poly[j]
+            for id in occupied {
+                let block = survey.blocks[id]
+                for (j,v) in block.outline.enumerated() {
                     guard let candidates = walks[v.incoming] else { continue }
-                    let start = poly[(j+poly.count-1)%poly.count].p
                     for i in candidates {
-                        let e = segments[i], centre = (e.a+e.b)/2
-                        if simd_dot(start-centre,v.p-centre)<0 { paths.remove(i) }
+                        let e = segments[i]
+                        if ApproachIndex.servesRow(block,side:j,from:e.a,to:e.b,roads:survey.roads) {
+                            paths.remove(i)
+                        }
                     }
                 }
             }

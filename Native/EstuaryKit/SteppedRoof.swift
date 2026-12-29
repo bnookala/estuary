@@ -14,10 +14,11 @@ struct SteppedRoof:Equatable {
         // Sharing bits would bias all renovations toward a single finish.
         let refitted = (local >> 12) % 8 < 3
         let light = local & 0x100 != 0
+        let slateRow = common%3==0
         let inherited:Int
         switch neighborhood {
         case .oldTown, .garden:
-            inherited = common%3==0 ? 0x77716a:(light ? 0xa69886:0x887d70)
+            inherited = slateRow ? 0x77716a:(light ? 0xa69886:0x887d70)
             stone = light ? 0xc4b599:0xafa089
         case .waterfront:
             inherited = common%3==0 ? 0x617b74:(light ? 0x85929b:0x667684)
@@ -39,7 +40,12 @@ struct SteppedRoof:Equatable {
             let variants:[Int]
             switch neighborhood {
             case .waterfront: variants = [patina,zinc,patina,bronze]
-            case .oldTown, .garden: variants = [patina,bronze,bronze,zinc]
+            case .oldTown, .garden:
+                // On streets with traditional roofs, weather the zinc toward
+                // the block's slate or warm stone. Keep the parcel's age.
+                let weathered = slateRow ? (light ? 0x7d8184:0x6f7376)
+                                         : (light ? 0x9b9891:0x7b7b78)
+                variants = [patina,bronze,bronze,weathered]
             default: variants = [patina,zinc,bronze,patina]
             }
             cover = variants[Int((local >> 16)%4)]
