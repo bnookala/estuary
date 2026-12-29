@@ -28,8 +28,12 @@ extension ApproachIndex {
                 guard span>=run*0.85, simd_dot(delta/span,axis)>0.98 else { continue }
                 let normal = Point(-delta.y,delta.x)/span
                 let first = simd_dot(a-link.point,normal), last = simd_dot(b-link.point,normal)
-                // Test the wider end of the taper, allowing at least a
-                // 1.65 m sidewalk on either street. Never cross the trunk.
+                // Both ends of a straight walk must clear the collector,
+                // even after a possible arterial upgrade. Reserve its outer
+                // sidewalk, half the 2.7 m path and a 30 cm verge.
+                let clear = max(12.6,trunk.width)/2 + 2.3 + 1.35 + 0.30
+                guard min(abs(first),abs(last))>=clear else { continue }
+                // Leave buildable land on the wider end alone.
                 let occupied = (local.width+trunk.width)/2+3.3
                 guard first*last>0, max(abs(first),abs(last))-occupied<14 else { continue }
 

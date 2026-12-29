@@ -7,6 +7,24 @@ final class RoadsideTreesTests: XCTestCase {
         [x,0,z,0,diameter,12,diameter,9,0,0,0,0,0,0,0,0]
     }
 
+    func testSmallEntranceShrubsSurviveOnlyWithTheirWholeFootprint() {
+        var bytes = Data()
+        let road:[Float] = [0,0,0,0,8,1,80,29,0,0,0,0,0,0,0,0]
+        func shrub(_ x:Float)->[Float] {
+            var plant = part(x,0,1.1)
+            plant[5] = 1.2
+            return plant
+        }
+        let plants = shrub(0)+shrub(4.4)+shrub(5)+part(8,0,1.1)
+        let bed = Directory.Batch(x:0,z:0,mesh:"crown",level:2,offset:bytes.store(plants),
+                                  count:4,global:false)
+        var draws = [bed,Directory.Batch(x:0,z:0,mesh:"surface",level:0,offset:bytes.store(road),
+                                         count:1,global:false)]
+        XCTAssertEqual(RoadsideTrees.fit(&draws,cityStart:0,bytes:&bytes),0)
+        XCTAssertEqual(draws.map(\.count),[1,1])
+        XCTAssertEqual(bytes.withUnsafeBytes { $0.load(fromByteOffset:bed.offset,as:Float.self) },5)
+    }
+
     func testRotatedStreetLeavesSpaceForStreetTreesAndPreservesBatchBoundaries() {
         var bytes = Data()
         let road:[Float] = [0,0,0,.pi/2,11.3,1,100,43,0,0,0,0,0,0,0,0]

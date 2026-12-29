@@ -3,7 +3,7 @@ import XCTest
 
 final class StreetGreenwayTests:XCTestCase {
     private func loop(shoulder:Double = 33, length:Double = 155, width:Double = 7.5,
-                      offset:Double = 4, missing:Int? = nil, mirror:Double = 1) -> [Int]? {
+                      offset:Double = 4, clearance:Double = 18, missing:Int? = nil, mirror:Double = 1) -> [Int]? {
         typealias Arm = ApproachIndex.Arm
         var graph = [Point:[Arm]]()
         func street(_ id:Int,_ a:Point,_ b:Point,_ w:Double = 7.5) {
@@ -12,7 +12,7 @@ final class StreetGreenwayTests:XCTestCase {
             graph[b,default:[]].append(Arm(point:a,index:id,width:w))
         }
         let a = Point.zero, b = Point(80,0)
-        let near = Point(0,-offset*mirror), neck = Point(0,18*mirror)
+        let near = Point(0,-offset*mirror), neck = Point(0,clearance*mirror)
         let far = Point(length,shoulder*mirror), side = Point(length,0)
         street(0,a,b,width)
         street(1,a,neck)
@@ -38,6 +38,14 @@ final class StreetGreenwayTests:XCTestCase {
         XCTAssertEqual(loop(offset:22),[1,2,3,4])
         XCTAssertNil(loop(shoulder:43))
         XCTAssertNil(loop(length:179))
+    }
+
+    func testWalkMustFitBesideAnUpgradedCollectorAtBothEnds() {
+        for mirror in [-1.0,1.0] {
+            XCTAssertNil(loop(shoulder:18,clearance:6,mirror:mirror))
+            XCTAssertNil(loop(shoulder:2,clearance:16,mirror:mirror))
+            XCTAssertEqual(loop(shoulder:22,clearance:14,mirror:mirror),[1,2,3,4])
+        }
     }
 
     func testDirectReturnMustMeetTheSameCollector() {

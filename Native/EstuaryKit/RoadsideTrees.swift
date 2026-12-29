@@ -98,7 +98,14 @@ enum RoadsideTrees {
                     index += 1
                     let src = data.advanced(by:Int(tree.offset))
                     let radius = max(src[4],src[6])*scale
-                    guard tree.room>=max(0.75,radius*0.5) else { continue }
+                    // Low ornamental shrubs are already smaller than the
+                    // minimum pruned tree. Keep their full footprint or
+                    // drop them if a road or building clips any of it.
+                    if radius<0.75 && g.level==2 && g.mesh=="crown" && src[5]<=1.5 {
+                        guard radius>0, tree.room>=radius else { continue }
+                    } else {
+                        guard tree.room>=max(0.75,radius*0.5) else { continue }
+                    }
                     let dst = data.advanced(by:g.offset/4+count*16)
                     if dst != src { dst.update(from:src,count:16) }
                     if tree.room<radius {
