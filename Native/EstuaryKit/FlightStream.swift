@@ -88,6 +88,7 @@ final class FlightStream {
         var shoreTransform: SIMD4<Float> = .zero
         var deckBounds: SIMD4<Float> = .zero
         var decks: MTLBuffer?
+        var airfield = FlightCity.Airfield()
         var ready: TimeInterval
         var bytes: Int {
             let terrain = (nodes?.allocatedSize ?? 0) + (water?.allocatedSize ?? 0)
@@ -190,7 +191,8 @@ final class FlightStream {
         }
         return try Product(pitch:0,nodes:upload(city.towers),water:nil,atlas:atlas,
                            lots:upload(city.lots?.words ?? []),towerCount:city.towers.count,
-                           axis:SIMD2(Float(cos(metro.angle)),Float(sin(metro.angle))),ready:0)
+                           axis:SIMD2(Float(cos(metro.angle)),Float(sin(metro.angle))),
+                           airfield:city.airfield,ready:0)
     }
 
     /// Calling prepare waits only for this exact request. A seek supersedes it.

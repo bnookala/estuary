@@ -66,7 +66,7 @@ extension SiteModel {
 
     private mutating func floodlight(_ x:Double,_ z:Double,height:Double) {
         box(x,z,0,0.38,height,0.38,0x69716e,0,1)
-        box(x,z,height,2.5,1.2,0.48,0xe9ece0,0,1)
+        box(x,z,height,2.5,1.2,0.48,0xe9ece0,72,1)
     }
 
     static func baseball(width:Double,depth:Double,seed:UInt32) -> Self {

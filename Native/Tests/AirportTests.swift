@@ -64,13 +64,24 @@ final class AirportTests: XCTestCase {
                     let v = data.baseAddress!.advanced(by: offset).assumingMemoryBound(to: Float.self)
                     return Point(Double(v[0]), Double(v[2]))
                 }
+                var lights = [Int:Set<String>]()
                 for b in d.draws {
                     XCTAssertNotNil(d.meshes[b.mesh])
                     XCTAssertEqual(b.offset % 256, 0)
                     for i in 0..<b.count {
-                        XCTAssertTrue(plan.contains(location(b.offset + 64 * i)))
+                        let offset = b.offset + 64 * i
+                        XCTAssertTrue(plan.contains(location(offset)))
+                        let kind = Int(data.loadUnaligned(fromByteOffset:offset+28,as:Float.self))
+                        if kind == 67 || kind == 68 || kind == 71 {
+                            lights[kind,default:[]].insert(b.mesh)
+                        }
                     }
                 }
+                // Keep optical quads, illuminated signs and physical fixtures
+                // distinct from the animated street meshes in the same scene.
+                XCTAssertEqual(lights[67],["surface"])
+                XCTAssertEqual(lights[68],["block","signStroke"])
+                XCTAssertEqual(lights[71],["block","drum"])
                 for t in d.tracks {
                     XCTAssertNotNil(d.meshes[t.mesh])
                     XCTAssertEqual(t.offset % 256, 0)

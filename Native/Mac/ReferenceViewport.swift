@@ -194,7 +194,7 @@ struct ReferenceViewport: NSViewRepresentable {
     let airfieldView: AirfieldView
     let cue: FlightCue
     let speed: Double
-    let dusk: Bool
+    let lighting: EstuaryLighting
     @Binding var yaw: Double
     @Binding var pitch: Double
     @Binding var zoom: Double
@@ -304,8 +304,8 @@ struct ReferenceViewport: NSViewRepresentable {
             }
             let camera = plot.camera(aspect:aspect,yaw:angles.x,pitch:angles.y,zoom:angles.z,
                                      view:state?.airfieldView ?? .whole,seconds:seconds)
-            try studio.renderer.encode(plot.exhibit,command:command,target:pass,camera:camera,
-                                       seconds:seconds,dusk:state?.dusk ?? false)
+            studio.renderer.lighting = state?.lighting ?? .daylight
+            try studio.renderer.encode(plot.exhibit,command:command,target:pass,camera:camera,seconds:seconds)
             return command
         }
     }

@@ -14,6 +14,31 @@ struct FlightCity {
         let color: SIMD4<Float>   // RGB and window intensity
     }
 
+    /// One lane of each vector per strip, in tile coordinates. Store the
+    /// actual heading of crosswind runways as well as the parallel pairs.
+    /// Unused lanes have zero width. Matches Flight.metal's Airfield.
+    struct Airfield {
+        var x = SIMD4<Float>.zero, z = SIMD4<Float>.zero
+        var axisX = SIMD4<Float>.zero, axisZ = SIMD4<Float>.zero
+        var halfLength = SIMD4<Float>.zero, halfWidth = SIMD4<Float>.zero
+
+        init(_ plan: AirportPlan? = nil) {
+            guard let plan else { return }
+            let strips = plan.runways
+            precondition(strips.count <= 4)
+            for (i,r) in strips.enumerated() {
+                let p = plan.world(Point(r.x,r.z))
+                x[i] = Float(p.x)
+                z[i] = Float(p.y)
+                axisX[i] = Float(cos(plan.yaw+r.angle))
+                axisZ[i] = Float(sin(plan.yaw+r.angle))
+                halfLength[i] = Float(r.length/2)
+                halfWidth[i] = Float(r.width/2)
+            }
+        }
+    }
+
+    let airfield: Airfield
     private(set) var pixels: [SIMD4<UInt8>]
     let towers: [Tower]
     let lots: FlightLots?
@@ -54,6 +79,7 @@ struct FlightCity {
         var atlas = Atlas(lots:foregroundLots ? FlightLots() : nil)
         let nearest = simd_max(.zero,simd_abs(metro.center-origin)-CruiseColumn.width/2)
         let urban = metro.urbanWeight > 0 && simd_length(nearest) < 76_000
+        airfield = Airfield(tile.airport)
         if urban || !tile.towns.isEmpty {
             let survey = Survey(seed:seed, origin:origin, basins:basins, airport:tile.airport)
             if urban {
