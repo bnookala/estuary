@@ -297,12 +297,12 @@ private struct ReferenceStage: View {
     let design: ReferenceDesign
     @Binding var mode: ReferenceMode
     @ViewState private var airfieldView = AirfieldView.whole
+    @ViewState private var light = LightPreset.initial
     @ViewState private var yaw = 0.43
     @ViewState private var pitch: Double
     @ViewState private var zoom = 1.0
     @ViewState private var cue = FlightCue()
     @ViewState private var speed = 1.0
-    @ViewState private var dusk = false
 
     init(design:ReferenceDesign,mode:Binding<ReferenceMode>) {
         self.design = design
@@ -374,7 +374,6 @@ private struct ReferenceStage: View {
                         cueButton("Takeoff",.takeoff)
                         cueButton("Climb",.climb)
                     }.fixedSize()
-                    Toggle("Dusk",isOn:$dusk).toggleStyle(.switch).controlSize(.small)
                     Divider().frame(height:17)
                     Picker("Traffic speed",selection:$speed) {
                         Text("Pause").tag(0.0)
@@ -411,7 +410,8 @@ private struct ReferenceStage: View {
             badge += " · " + plan.crossingLayout.rawValue.capitalized
             if plan.reclamation != nil { badge += " · Island" }
         }
-        return ReferenceViewport(design:design,base:base,airfieldView:airport == nil ? .whole:airfieldView,cue:cue,speed:speed,dusk:airport != nil && dusk,yaw:$yaw,pitch:$pitch,zoom:$zoom)
+        return ReferenceViewport(design:design,base:base,airfieldView:airport == nil ? .whole:airfieldView,
+                                 cue:cue,speed:speed,lighting:light.lighting,yaw:$yaw,pitch:$pitch,zoom:$zoom)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .clipped()
             .accessibilityLabel("\(title), \(badge)")
@@ -450,6 +450,10 @@ private struct ReferenceStage: View {
                 }
                 .labelsHidden().pickerStyle(.menu).frame(width:114)
             }
+            Picker("Lighting",selection:$light) {
+                ForEach(LightPreset.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+            }
+            .labelsHidden().frame(width:84).help("Scene lighting")
             Button("Front") { yaw = 0; pitch = 0.05 }
             Button("Top") { yaw = 0; pitch = airport == nil ? 1.35:.pi/2 }
             Divider().frame(height:18)

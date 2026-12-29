@@ -395,6 +395,11 @@ enum UrbanFabric {
                                        bridgeWidths[i] ?? 0,survey.roads[e.road].width)
         }
         let mouths = StreetMouths(graph,widths:widths,network:d.streetNetwork)
+        let junctions = TrafficJunctions(graph:graph,widths:widths,mouths:mouths,origin:origin)
+        var grades = RoadTraffic.Grades(graph)
+        var traffic = RoadTraffic(graph:graph,widths:widths,junctions:junctions,origin:origin) {
+            grades.request($0,$1)
+        }
         mouths.corners(graph) { arc in
             let p = arc.point, u = arc.outward, r = arc.radius
             guard owns(p) else { return }
@@ -459,14 +464,28 @@ enum UrbanFabric {
                         // Carry the two-lane marking across the last collector
                         // block to the bridge, even at exactly ten metres.
                         let marked = width>=10
+                        let strip = StreetLighting.Strip(center:c,axis:step/length,
+                            level:h+lift+rise/2,rise:rise,bank:bank,length:length+overlap,width:width+curb)
+                        grades.fit(strip,segment:i,to:&traffic)
+                        var cuts = profile.cuts(from:length*Double(k-1),to:k==n ? run:length*Double(k))
+                        // Both approaches can belong to the same short strip.
+                        if k==1, let arm = junctions.approach(i,atEnd:false) {
+                            cuts.x = StreetLighting.paint(cuts.x,for:arm)
+                            strip.install(arm,in:&civic)
+                        }
+                        if k==n, let arm = junctions.approach(i,atEnd:true) {
+                            cuts.y = StreetLighting.paint(cuts.y,for:arm)
+                            strip.install(arm,in:&civic)
+                        }
+                        strip.light(index:k,marked:marked,cuts:&cuts,in:&civic)
                         add(.surface,c,h+lift,angle,width+curb,1,length+overlap,
-                            marked ? 43:42,marked ? 0x424648:0x535758,rise,bank,
-                            trim:profile.cuts(from:length*Double(k-1),to:k==n ? run:length*Double(k)))
+                            marked ? 43:42,marked ? 0x424648:0x535758,rise,bank,trim:cuts)
                     }
                 }
                 h = y
             }
         }
+        d.traffic = traffic
         let roofs = [0x546777,0x795e52,0x425665,0x97745d,0x4d776b,0x9c4938,0x827566,0xb46546]
         let metal = [0x537280,0x647f79,0x9a6954,0x848988,0xb8ae94]
         let walls = [0xc4b9a5,0xa49a8d,0xe2ddd0,0x9f9d93,0xa48975,0x887c71,0xb4afa5,0xdbd4c3]

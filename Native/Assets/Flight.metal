@@ -3,6 +3,10 @@ using namespace metal;
 
 // The unrolled projection is the same as World.metal. The output depth is
 // reverse infinite Z, valid ground has depth 5 / forwardMetres, sky clears to 0.
+// Matches EstuaryLighting.Uniforms. Emission channels are windows, street
+// lamps, vehicle lights, signals, then architectural and airfield fixtures.
+struct Lighting { float4 direction, direct, ambient, horizon, zenith, emit, accent; };
+struct Airfield { float4 x, z, axisX, axisZ, halfLength, halfWidth; };
 struct Camera {
     float4 right, up, forward;
     float4 tile;        // tile centre relative to eye, stored pitch, vertex pitch / fragment lot flag
@@ -14,6 +18,8 @@ struct Camera {
     float4 island;      // reclaimed airport centre and vector to the mainland
     float4 shore;       // first distance sample, inverse pitch and number of bridge spans
     float4 deckBounds;  // bridge rectangle in airport space
+    Lighting lighting;
+    Airfield airfield;
 };
 struct Node { float height; uchar4 land, city; };
 struct Fields { float h; float4 land, city; };
@@ -129,10 +135,14 @@ float wetness(device const uchar* bits,float2 uv,int side,int stride) {
     return mix(mix(sampleMask(bits,i),sampleMask(bits,i+stride),f.x),
                mix(sampleMask(bits,j),sampleMask(bits,j+stride),f.x),f.y);
 }
-float4 atmosphere(float3 color,float lights,float3 rel,constant Camera& cam) {
+float4 atmosphere(float3 color,float lights,float3 emission,float3 rel,constant Camera& cam) {
+    // Hosts compositing the legacy surface apply the mask themselves.
+    // Keep it independent of gains, even for a fully illuminated frame.
     if(cam.forward.w==0.) return float4(color,lights);
+    color+=emission;
+    if(cam.forward.w==2.) return float4(color,lights);
     float a=exp(-.000012*length(rel))*(1.-smoothstep(cam.fade.x,cam.up.w,length(rel.xz)));
-    return float4(mix(float3(.82,.88,.95),color,a),1.);
+    return float4(mix(cam.lighting.horizon.rgb,color,a),1.);
 }
 
 // Explicit near ranges guarantee the finest available representation
@@ -158,6 +168,35 @@ float3 filteredLots(device const uint* lots,float2 local) {
     float2 f=fract(uv);
     return mix(mix(lotSample(lots,a),lotSample(lots,uint2(b.x,a.y)),f.x),
                mix(lotSample(lots,uint2(a.x,b.y)),lotSample(lots,b),f.x),f.y);
+}
+
+// Analytic rows on the same axes and spacings as AirportPlan, without
+// uploading the hundreds of individual lamps of the close-up model.
+float rowLight(float along,float spacing,float footprint) {
+    float d=abs(fract(along/spacing+.5)-.5)*spacing;
+    float bulb=1.-smoothstep(0.,max(3.,footprint),d);
+    return mix(bulb,.32,smoothstep(.25,.68,footprint/spacing));
+}
+float3 runwayLights(float2 q,float halfLength,float halfWidth,float2 pixel) {
+    float end=halfLength-abs(q.x);
+    if(end< -65. || abs(q.y)>255.) return 0.;
+    float along=q.x+halfLength;
+    float spread=clamp(pixel.y,4.,65.);
+    float axis=1.-smoothstep(0.,spread,abs(q.y));
+    float edge=1.-smoothstep(0.,spread,abs(abs(q.y)-halfWidth-1.8));
+    // AirportLights fits whole centre and edge intervals to each strip.
+    float len=2.*halfLength;
+    float center=rowLight(along,len/round(len/15.24),pixel.x)*axis*smoothstep(0.,14.,end);
+    float side=rowLight(along,len/ceil(len/60.),pixel.x)*edge*smoothstep(0.,55.,end);
+    float3 glow=float3(1.,.965,.85)*(side+.65*center);
+    float taxi=abs(q.y-173.);
+    float blue=rowLight(along-80.,45.,pixel.x)*(1.-smoothstep(0.,spread,abs(taxi-14.5)));
+    float green=rowLight(along-80.,15.,pixel.x)*(1.-smoothstep(0.,spread,taxi));
+    glow+=(float3(.18,.42,.96)*blue+float3(.16,.76,.45)*green)*smoothstep(60.,80.,end);
+    float threshold=1.-smoothstep(0.,clamp(pixel.x,4.,55.),abs(end));
+    glow+=mix(float3(.16,.92,.44),float3(1.,.16,.07),step(halfWidth,abs(q.y)))*threshold*
+          (1.-smoothstep(halfWidth,halfWidth*1.4,abs(q.y)));
+    return glow*min(1.,11./spread);
 }
 
 fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buffer(1)]],
@@ -207,6 +246,7 @@ fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buff
     paving+=.25*grain+.15*detail*(block-.5)+.09*v.city.y;
     c=mix(c,mix(paving,float3(.335,.346,.35),street*.71+avenue*.23),density);
     float4 city=0.;
+    float3 lotsInView=0.;
     float weight=cam.fade.y*(1.-smoothstep(10400.,15400.,r));
     float2 local=v.rel.xz-cam.tile.xy;
     // Projected ground area catches grazing angles as well as resolution,
@@ -229,6 +269,7 @@ fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buff
         float nearLots=cam.tile.w*(cam.cityLOD.y==0. ? automatic : cityDetail(slant,cam));
         if (nearLots>0.) {
             float3 cover=filteredLots(lots,local);
+            lotsInView=cover*(weight*nearLots);
             // Preserve the district's tint as lots merge into the 32 m survey.
             float3 tint=city.rgb/max(city.a,.01);
             float variation=hash(floor(local/28.));
@@ -258,9 +299,12 @@ fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buff
         }
     }
     c*=1.+.21*coarse;
-    float3 sun=float3(.5683,.6820,-.4603);
-    c*=1.+clamp(dot(n.xz,normalize(sun.xz))*2.9,-.26,.21)*smoothstep(.008,.055,slope);
-    c*=float3(.465,.535,.649)*(.85+.15*n.y)+float3(.86,.801,.689)*max(0.,dot(n,sun));
+    constant Lighting& light=cam.lighting;
+    float3 sun=light.direction.xyz;
+    float2 bearing=sun.xz/max(.001,length(sun.xz));
+    float raking=saturate(1.25*light.direct.g);
+    c*=1.+raking*clamp(dot(n.xz,bearing)*2.9,-.26,.21)*smoothstep(.008,.055,slope);
+    c*=light.ambient.rgb*(.85+.15*n.y)+light.direct.rgb*max(0.,dot(n,sun));
     float hydro=1.-smoothstep(.66,1.,r/max(1.,cam.lod.w));
     float wet=v.coast;
     if (cam.tile.z<512. && hydro>0.) {
@@ -274,7 +318,10 @@ fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buff
         wet=mix(wet,w,hydro);
     }
     float water=mix(smoothstep(.19,.69,wet+.11*coarse),wet,smoothstep(32.,152.,px));
-    float3 sea=mix(float3(.106,.315,.375),float3(.65,.78,.88),.076+.48*pow(1.-saturate(-ray.y),3.));
+    float3 waterLight=light.ambient.rgb+light.direct.rgb*max(0.,sun.y);
+    float3 sky=mix(light.horizon.rgb,light.zenith.rgb,.30);
+    float3 sea=mix(float3(.101,.292,.335)*waterLight,sky,.076+.48*pow(1.-saturate(-ray.y),3.));
+    sea+=light.direct.rgb*.21*pow(saturate(dot(reflect(ray,float3(0,1,0)),sun)),180.);
     if (!is_null_texture(seaWall)) {
         // All terrain pitches use the parent's distance field. Address it
         // in airport coordinates, independently of the city atlas fade.
@@ -288,7 +335,7 @@ fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buff
             float edge=seaWall.sample(wall,texel,level(0.)).r*256.;
             water=mix(smoothstep(-aa,aa,edge),water,smoothstep(160.,250.,edge));
             float rim=1.-smoothstep(4.,9.+aa,abs(edge));
-            c=mix(c,float3(.54,.56,.51),rim*min(1.,10./aa));
+            c=mix(c,float3(.54,.56,.51)*waterLight,rim*min(1.,10./aa));
         }
         c=mix(c,sea,water);
         // A road deck plus, on detached strips, the few taxiway and
@@ -307,7 +354,7 @@ fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buff
                     float strip=saturate(.5+(15.5-offset)/(2.*ax));
                     paving=mix(float3(.61,.63,.60),float3(.38,.40,.39),strip);
                 }
-                c=mix(c,paving,cover);
+                c=mix(c,paving*waterLight,cover);
                 water*=1.-cover;
             }
         }
@@ -321,11 +368,51 @@ fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buff
     float lights=density*density*(1.-water)*(.013+.032*v.city.z+.068*v.city.y+
         .04*line+.19*bulbsAvg*(.25+.75*block)+.48*line*bulbsAvg);
     lights+=city.a*(.028+.21*bulbsAvg)*(1.-water);
-    return atmosphere(c,lights,v.rel,cam);
+    if(cam.forward.w==0. || (light.emit.x+light.emit.y+light.accent.x+light.accent.y)==0.)
+        return atmosphere(c,lights,0.,v.rel,cam);
+    // At altitude lights are integrated over the pixel footprint. Resolve
+    // the surveyed 8 m lots into their own channels as they become available.
+    // Elsewhere the corridor and employment fields control the balance.
+    float urban=density*density;
+    float streetGlow=urban*(.032*v.city.z+line*(.04+.48*bulbsAvg));
+    float windows=urban*.19*bulbsAvg*(.25+.75*mix(block,.5,1.-detail));
+    float buildings=urban*(.013+.068*v.city.y);
+    float survey=city.a*(.028+.21*bulbsAvg);
+    float uncovered=1.-saturate(dot(lotsInView,float3(1.)));
+    streetGlow=(streetGlow+survey*.40)*uncovered+lotsInView.z*(.073+.38*bulbsAvg);
+    windows=(windows+survey*.46)*uncovered+lotsInView.y*(.037+.23*bulbsAvg);
+    buildings=(buildings+survey*.14)*uncovered+lotsInView.y*(.021+.055*v.city.y);
+    float3 emission=float3(1.,.681,.344)*streetGlow*light.emit.y+
+                    float3(1.,.842,.594)*windows*light.emit.x+
+                    float3(.76,.842,1.)*buildings*light.accent.x;
+    if(cam.airfield.halfWidth.x>0. && weight>0.) {
+        // Apply the reserve in each strip's own frame. Crosswind lamps
+        // cannot erase another runway's lights at a shared intersection.
+        float reserve=0.;
+        float3 lamps=0.;
+        for(int i=0;i<4;++i) {
+            if(cam.airfield.halfWidth[i]<=0.) break;
+            float2 delta=local-float2(cam.airfield.x[i],cam.airfield.z[i]);
+            float2 u=float2(cam.airfield.axisX[i],cam.airfield.axisZ[i]);
+            float2 across=float2(-u.y,u.x);
+            float2 strip=float2(dot(delta,u),dot(delta,across));
+            float halfLength=cam.airfield.halfLength[i];
+            float2 edge=abs(strip-float2(0.,85.))-float2(halfLength+95.,175.);
+            float gap=max(edge.x,edge.y);
+            if(gap>=84.) continue;
+            reserve=max(reserve,1.-smoothstep(0.,84.,gap));
+            if(light.accent.y>0.) {
+                float2 pixel=abs(float2(dot(dx,u),dot(dx,across)))+abs(float2(dot(dy,u),dot(dy,across)));
+                lamps=max(lamps,runwayLights(strip,halfLength,cam.airfield.halfWidth[i],pixel));
+            }
+        }
+        emission=emission*(1.-weight*reserve)+lamps*light.accent.y*weight;
+    }
+    return atmosphere(c,lights,emission*(1.-water),v.rel,cam);
 }
 
 struct Tower { float4 origin,size,color; };
-struct TowerOut { float4 clip [[position]]; float3 rel; float4 color; };
+struct TowerOut { float4 clip [[position]]; float3 rel; float4 color; float3 wall; };
 // Only the roof and four sides of each skyline volume. No façade geometry.
 vertex TowerOut towerVertex(uint id [[vertex_id]],uint inst [[instance_id]],
                             device const Tower* towers [[buffer(0)]],constant Camera& cam [[buffer(1)]]) {
@@ -337,16 +424,39 @@ vertex TowerOut towerVertex(uint id [[vertex_id]],uint inst [[instance_id]],
     float pixels=tower.size.y*cam.lod.z/slant;
     float keep=cam.fade.y*max(smoothstep(.7,1.5,pixels),cityDetail(slant,cam))
         *(1.-smoothstep(12200.,15400.,length(center)));
-    if(keep<=0.) return {float4(0,0,2,1),float3(0),float4(0)};
+    if(keep<=0.) return {float4(0,0,2,1),float3(0),float4(0),float3(0)};
     int face=id/6, i=corners[id%6];
     float2 q=face==4 ? float2(i&1,i>>1)-.5:ring[(face+(i&1))&3];
     float2 xz=center+turn(q*tower.size.xz,tower.origin.w);
     float h=tower.origin.y+(face==4||i>=2 ? tower.size.y*keep:-8.);
     float3 rel=float3(xz.x,h-cam.right.w-dot(xz,xz)/12742000.,xz.y);
     float4 clip=float4(dot(cam.right.xyz,rel),dot(cam.up.xyz,rel),5.,dot(cam.forward.xyz,rel));
-    float shade=face==4 ? 1.04 : .58+.23*float(face&1);
-    return {clip,rel,float4(tower.color.rgb*shade,tower.color.a*keep*.34)};
+    constant Lighting& light=cam.lighting;
+    float3 sun=light.direction.xyz;
+    float3 shade=light.ambient.rgb+light.direct.rgb*max(0.,sun.y);
+    float3 wall=0.;
+    if(face!=4) {
+        float2 normal=turn(ring[face]+ring[(face+1)&3],tower.origin.w);
+        shade=.9*light.ambient.rgb+light.direct.rgb*(.17*max(0.,sun.y)+.65*max(0.,dot(normal,sun.xz)));
+        float span=(face&1) ? tower.size.z:tower.size.x;
+        // A stable offset decorrelates occupancy across towers and faces.
+        float seed=floor(tower.color.a*317.)+float(face)*79.;
+        wall=float3(float(i&1)*span+2.6*seed,h-tower.origin.y,1.);
+    }
+    return {clip,rel,float4(tower.color.rgb*shade,tower.color.a*keep*.34),wall};
 }
 fragment float4 towerSurface(TowerOut v [[stage_in]],constant Camera& cam [[buffer(1)]]) {
-    return atmosphere(v.color.rgb,v.color.a,v.rel,cam);
+    if(cam.forward.w==0. || (cam.lighting.emit.x+cam.lighting.accent.x)==0.)
+        return atmosphere(v.color.rgb,v.color.a,0.,v.rel,cam);
+    // The same seeded office windows reduce to a coverage value once
+    // glazing and spandrels fall below pixel size. Keep the roof separate.
+    float2 q=v.wall.xy/float2(2.6,3.55);
+    float2 size=fwidth(q);
+    float2 frame=float2(.35,.33)-abs(fract(q)-.5);
+    float2 opening=smoothstep(-.5*size-.001,.5*size+.001,frame);
+    float occupied=step(.42,hash(floor(q)));
+    float glazed=mix(opening.x*opening.y*occupied,.27,smoothstep(.28,.91,max(size.x,size.y)));
+    float3 windows=float3(1.,.838,.567)*glazed*v.wall.z*3.1*cam.lighting.emit.x;
+    float3 facade=float3(.72,.837,1.)*mix(.44,.085,v.wall.z)*cam.lighting.accent.x;
+    return atmosphere(v.color.rgb,v.color.a,(windows+facade)*v.color.a,v.rel,cam);
 }

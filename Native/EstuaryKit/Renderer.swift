@@ -5,6 +5,7 @@ import Foundation
 private typealias Vector = SIMD4<Float>
 private struct Uniforms {
     var eye, right, up, forward, shadow, pattern: Vector
+    var lighting: EstuaryLighting.Uniforms
     var atlas: Vector = .zero
     var cityLOD: Vector = .zero   // mapped geometry ramp, optional mesh tier ramp
 }
@@ -16,6 +17,12 @@ private struct Instance {
 /// owns the drawable, clock and camera so the renderer can run without AppKit.
 public final class EstuaryRenderer {
     public let scene: EstuaryScene
+    /// Change on the render thread. Atmosphere can be supplied by a host
+    /// compositing the lit RGB surface with its own sky, weather and haze.
+    public var lighting: EstuaryLighting = .daylight
+    public var rendersAtmosphere = true
+    /// Fraction of scheduled metropolitan street traffic to display (0...1).
+    public var trafficDensity: Float = 1
     /// Change between frames on the render thread. Full detail can be expensive
     /// in dense cities. It does not change which tiles the stream retains.
     public var cityDetail: EstuaryCityDetail
@@ -33,6 +40,7 @@ public final class EstuaryRenderer {
         }
         var colour = Count(), shadows = Count(), ordinary = Count(), skyline = Count()
         var forest = Count(), residences = Count(), level0 = Count(), detail = Count(), global = Count()
+        var roadVehicles = 0
         var shadowBytes = 0
         var shadowStrength: Float = 1
 
@@ -168,15 +176,16 @@ public final class EstuaryRenderer {
     }
 
     func encode(_ exhibit:Exhibit, command:MTLCommandBuffer,target:MTLRenderPassDescriptor,
-                camera:WorldCamera,seconds:Float = 11,dusk:Bool = false) throws {
-        try render(command,target,camera,seconds,[],.zero,exhibit:exhibit,dusk:dusk)
+                camera:WorldCamera,seconds:Float = 11) throws {
+        try render(command,target,camera,seconds,[],.zero,exhibit:exhibit)
     }
 
     private func render(_ command: MTLCommandBuffer,_ target: MTLRenderPassDescriptor,
                         _ camera: WorldCamera,_ seconds: Float,_ tiles: [CruiseTile],_ origin: Point,
-                        exhibit:Exhibit? = nil, shadowStrength:Float = 1,dusk:Bool = false) throws {
+                        exhibit:Exhibit? = nil, shadowStrength:Float = 1) throws {
         guard let color = target.colorAttachments[0].texture else { throw WorldError.renderFailed }
-        let shadowMap = try shadowTexture(needed:shadowStrength > 0)
+        let lights = lighting.uniforms
+        let shadowMap = try shadowTexture(needed:shadowStrength > 0 && lights.direct != .zero)
         var stats = collectDrawStatistics ? DrawStatistics(shadowBytes:shadowMap?.allocatedSize ?? 0,
                                                           shadowStrength:shadowStrength) : nil
         let d = scene.directory, source = scene.buffer
@@ -189,8 +198,9 @@ public final class EstuaryRenderer {
         // Positive up.w selects the exhibit backdrop. Negative values
         // attenuate local shadows without changing the camera layout.
         var u = Uniforms(eye: Vector(eye, seconds), right: Vector(camera.right * scale / aspect, 0),
-                         up: Vector(simd_cross(camera.right,look) * scale,exhibit == nil ? shadowStrength-1:dusk ? 2:1),
-                         forward: Vector(look,0),shadow: Vector(center, radius),pattern: Vector(0,0,1,0))
+                         up: Vector(simd_cross(camera.right,look) * scale,exhibit == nil ? shadowStrength-1:1),
+                         forward: Vector(look,0),shadow: Vector(center, radius),pattern: Vector(0,0,1,0),lighting:lights)
+        u.lighting.accent.z = rendersAtmosphere ? 1 : 0
         // Keep silhouettes at the horizon. Budget small fixtures by
         // projected size, accounting for zoom, resolution and altitude.
         let pixels = Float(color.height)*scale*0.5
@@ -239,14 +249,22 @@ public final class EstuaryRenderer {
             let p = Vector(x-localEye.x,1180-localEye.y,z-localEye.z,1)
             return planes.allSatisfy { simd_dot($0,p) + extra*(abs($0.x)+abs($0.z)) >= 0 }
         }
-        var actors: [(Directory.Slice,Instance)] = []
+        // Keep a single snapshot for colour and shadow passes. Group
+        // repeated models so traffic does not cost one draw per vehicle.
+        var actors = [String:[Instance]]()
+        struct Beam {
+            let origin, axis: Vector
+        }
+        var beams = [Beam]()
+        let palette = [0xe7e8e2,0x737d83,0x30465b,0xe1dfd9,0xbac1c6,0x393d40,0x8c3026,
+                       0xe4d6bf,0x40494e,0x34656c,0x242736,0x887c6d,0x526d91,0xe3b03f]
         func collectTracks(_ directory: Directory,_ buffer: MTLBuffer,_ delta: Point) {
             for t in directory.tracks {
                 guard let clock = t.playback(seconds) else { continue }
                 let s = scene.sample(offset:t.offset,count:t.count,time:clock.time,period:clock.period,
                                      stride:4,source:buffer)
                 let x = s[0]+Float(delta.x), z = s[2]+Float(delta.y)
-                guard exhibit != nil || near(x,z,t.mesh=="airliner" ? 9100:4300), let mesh = d.meshes[t.mesh] else { continue }
+                guard exhibit != nil || near(x,z,t.mesh=="airliner" ? 9100:4300) else { continue }
                 let rgb = Vector(Float(t.tint >> 16),Float(t.tint >> 8 & 255),Float(t.tint & 255),0) / 255
                 var pitch:Float = 0
                 if t.flightStart != nil {
@@ -257,14 +275,54 @@ public final class EstuaryRenderer {
                     let v = positions[min(i+2,t.count-1)]-positions[max(i-2,0)]
                     pitch = atan2(abs(v.y),max(1,hypot(v.x,v.z)))
                 }
-                actors.append((mesh,Instance(origin: Vector(x,s[1],z,s[3]),
-                               size: Vector(t.w,t.h,t.d,t.flightStart == nil ? 0:69),
-                               color: rgb,skew:Vector(0,0,pitch,0))))
+                // Legacy ships use slot 8 for hull paint, road and rail
+                // vehicles use it for the rear lamp cluster.
+                let roadOrRail = ["saloon","van","coach","railcar","express"].contains(t.mesh)
+                actors[t.mesh,default:[]].append(Instance(origin: Vector(x,s[1],z,s[3]),
+                               size: Vector(t.w,t.h,t.d,t.flightStart == nil ? (roadOrRail ? 73:74):69),
+                               color: rgb,skew:Vector(0,0,pitch,0)))
+            }
+            let reach = min(4300,max(1250,3.2*pixels))
+            guard trafficDensity > 0, eye.y < reach+EstuaryCityDetail.elevationLimit,
+                  let traffic = directory.traffic else { return }
+            let shift = SIMD3(Float(delta.x),0,Float(delta.y))
+            traffic.sample(seconds:Double(seconds),eye:eye-shift,range:Double(reach),
+                           density:Double(min(1,trafficDensity))) { pose in
+                let model = pose.vehicle
+                let center = SIMD3(Float(pose.point.x),Float(pose.level),Float(pose.point.y))+shift
+                let relative = center-eye
+                // A nearby car can cast light into view from off screen.
+                // Keep beams in camera space so adjoining tiles agree.
+                if lights.emit.z > 0 && simd_length_squared(relative) < 190*190 {
+                    let yaw = Float(pose.yaw)
+                    let forward = SIMD3(-sin(yaw),Float(pose.rise/model.length),cos(yaw))
+                    let nose = relative+forward*Float(model.length/2)
+                    beams.append(Beam(origin:Vector(nose,simd_length_squared(relative)),axis:Vector(forward,0)))
+                }
+                guard axes.allSatisfy({ simd_dot(relative,$0) >= -10*simd_length($0) }) else { return }
+                let mesh = simd_length(relative) < max(125,pixels*0.41) ? model.mesh : model.mediumMesh
+                let paint = model == .bus ? 0xd78b32 : palette[Int(pose.seed>>8)%palette.count]
+                let rgb = Vector(Float(paint>>16),Float(paint>>8 & 255),Float(paint & 255),
+                                 pose.braking ? 255:0)/255
+                let base = center-SIMD3(0,Float(pose.rise/2),0)
+                let part = Instance(origin:Vector(base,Float(pose.yaw)),
+                    size:Vector(Float(model.width),Float(model.height),Float(model.length),76),
+                    color:rgb,skew:Vector(0,0,Float(pose.rise),0))
+                actors[mesh,default:[]].append(part)
+                stats?.roadVehicles += 1
             }
         }
         if let exhibit { collectTracks(exhibit.directory,exhibit.instances,.zero) }
         else if tiles.isEmpty { collectTracks(d,source,.zero) }
         for tile in tiles { collectTracks(tile.directory,tile.buffer,tile.column.origin-origin) }
+        // Bound the fragment cost in dense intersections and keep the
+        // buffer argument valid even on a day frame without any beams.
+        if beams.count > 12 {
+            beams.sort { $0.origin.w < $1.origin.w }
+            beams.removeLast(beams.count-12)
+        }
+        u.lighting.direct.w = Float(beams.count)
+        if beams.isEmpty { beams.append(Beam(origin:.zero,axis:.zero)) }
         func draw(_ encoder: MTLRenderCommandEncoder, sun: Bool) {
             encoder.setVertexBytes(&u,length:MemoryLayout<Uniforms>.stride,index:2)
             if !sun {
@@ -272,6 +330,9 @@ public final class EstuaryRenderer {
                 encoder.setRenderPipelineState(sky)
                 encoder.drawPrimitives(type:.triangle, vertexStart:0, vertexCount:3)
                 encoder.setFragmentTexture(shadowMap,index:0)
+                beams.withUnsafeBytes { bytes in
+                    encoder.setFragmentBytes(bytes.baseAddress!,length:bytes.count,index:4)
+                }
             }
             encoder.setRenderPipelineState(sun ? shadow : material)
             encoder.setDepthStencilState(depth)
@@ -361,11 +422,21 @@ public final class EstuaryRenderer {
                 encoder.setVertexBytes(&u,length:MemoryLayout<Uniforms>.stride,index:2)
                 if !sun { encoder.setFragmentBytes(&u,length:MemoryLayout<Uniforms>.stride,index:2) }
             }
-            for (mesh,actor) in actors {
-                var v = actor
+            for name in actors.keys.sorted() {
+                guard let mesh = d.meshes[name], let instances = actors[name] else { continue }
                 encoder.setVertexBuffer(source,offset:mesh.offset,index:0)
-                encoder.setVertexBytes(&v,length:MemoryLayout<Instance>.stride,index:1)
-                encoder.drawPrimitives(type:.triangle, vertexStart:0, vertexCount:mesh.count)
+                // Stay below Metal's 4 KiB inline argument limit.
+                let stride = MemoryLayout<Instance>.stride
+                let batch = 4095/stride
+                instances.withUnsafeBytes { bytes in
+                    var i = 0
+                    while i < instances.count {
+                        let count = min(batch,instances.count-i)
+                        encoder.setVertexBytes(bytes.baseAddress!.advanced(by:i*stride),length:count*stride,index:1)
+                        encoder.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:mesh.count,instanceCount:count)
+                        i += count
+                    }
+                }
             }
             encoder.endEncoding()
         }

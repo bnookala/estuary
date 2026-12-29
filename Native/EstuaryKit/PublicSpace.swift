@@ -16,10 +16,11 @@ struct CivicBatch {
     mutating func add(_ mesh:String, _ p:Point, _ y:Double, _ yaw:Double,
                       _ w:Double, _ h:Double, _ depth:Double, _ color:Int,
                       _ kind:Int = 0, _ level:Int = 0, rise:Double = 0, bank:Double = 0,
-                      trim:SIMD2<Float> = .zero) {
+                      trim:SIMD2<Float> = .zero, phase:Float = 0) {
         let key = Key(mesh:mesh,x:Int(floor(p.x/1024)),z:Int(floor(p.y/1024)),level:level)
         if bins[key]==nil { order.append(key) }
-        let rgb = SIMD4<Float>(Float(color>>16),Float(color>>8 & 255),Float(color & 255),0)/255
+        var rgb = SIMD4<Float>(Float(color>>16),Float(color>>8 & 255),Float(color & 255),0)/255
+        rgb.w = phase
         bins[key,default:[]].append(Instance(
             origin:.init(Float(p.x),Float(y),Float(p.y),Float(yaw)),
             size:.init(Float(w),Float(h),Float(depth),Float(kind)),color:rgb,

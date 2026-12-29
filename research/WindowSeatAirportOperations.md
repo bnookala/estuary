@@ -1,8 +1,16 @@
 # Flying a generated airport with Window Seat
 
-Use the paired transport and airport-operations checkouts. The Window Seat workspace resolves the local EstuaryKit package at `../engine`. In the Mac app, choose **Flight settings → Cruise → Airport turnaround → Nose gear**. The replay begins on final approach and continues through touchdown, a turn at the gate, pushback, the departure queue and climb. Scheduled geographic flights keep their mapped airports.
+Build Window Seat using its pinned EstuaryKit revision. The integrated audit also needs an Estuary checkout at that same revision. In the Mac app, choose **Flight settings → Cruise → Airport turnaround → Nose gear**. The replay begins on final approach and continues through touchdown, a turn at the gate, pushback, the departure queue and climb. Scheduled geographic flights keep their mapped airports.
 
-## Acceptance result
+## Dispatch limits
+
+The 777-9 remains the design aircraft for all airport families. Both tips stay horizontal on the runway. The host starts a 20-second fold at `runwayVacated`, once the reference passes 42 m beyond the runway edge. At `extendTips`, the aircraft has 20 seconds of stationary hold remaining before `lineUp`. The scheduler checks the entire swept disc for the route, including the horizontal tips, and reserves the space even during a folded taxi.
+
+Use `EstuaryAirport.nearest(seed:east:north:for:)` to filter the search by aircraft. A stand passes `accepts(_:)` only when its class matches and the painted limits allow at least 4 m per side. The A380 needs 87.75 m and uses the two 90 m bays on a large site. The scheduler checks both routes with its own wheelbase, all 11 axle centres and a 46 m protected radius. A blocked route or a compact field can reject a request. The host keeps the chosen aircraft.
+
+The port bridge targets the main-deck L1 sill. The A380 loader uses a modelled 3.30 m bulk sill. The native handrail needs extra space next to the closed fuselage, so the belt sits farther outboard than the browser’s open-hatch rig. Both follow the same service sequence.
+
+## Prior 14-aircraft baseline
 
 **168 of 168 layouts passed** the fleet audit with Estuary `02c0e36` and Window Seat `051b49d`. The additional seed sweep dispatched all 10,368 default turns across 1,920 banks. The release airport and Cruise tests passed 72 of 72 cases.
 
@@ -19,7 +27,7 @@ Use the paired transport and airport-operations checkouts. The Window Seat works
 
 ## What changed since the first audit
 
-- Each field has two widebody positions on a separate apron. Their painted width is 81.2 m and their gate pitch is 110 m on compact fields or 120 m at hubs. The narrowbody bays are 44.66 m wide. The widebody feeder is 36 m wide and connects to shared routes. Wingtip clearance uses the extended 777-9.
+- Each field has two widebody positions on a separate apron. The compact apron has 81.2 m bays on a 110 m pitch. Hubs have 90 m bays on a 120 m pitch. The narrowbody bays are 44.66 m wide. The widebody feeder is 36 m wide and connects to shared routes. Wingtip clearance uses the extended 777-9.
 - [Aircraft profiles](../Native/EstuaryKit/AirportAircraft.swift) use the host catalogue, reference offsets, wheel pair positions and measured L1 targets. [Motion](../Native/EstuaryKit/AirportMotion.swift) follows the main axle through curved junctions. When a direct tow would face the wrong way, dispatch looks for a side exit or tries another gate.
 - [Pavement](../Native/EstuaryKit/AirportSurfaceMap.swift) follows real clipped surfaces, shoulders and flared junctions. Each proposed track is sampled at intervals of at most two metres between recorded positions. The wheels must remain on paving, and reclaimed sites require land or a taxi bridge under each wheel. The aircraft uses the highest wheel contact with a 2 cm allowance and blends small changes in level. The renderer includes the overhang of long surfaces when checking the camera frustum.
 - [Traffic](../Native/EstuaryKit/AirportTraffic.swift) reserves a complete turn on a shared half-second clock. The normal ground separation is 96 m between aircraft references. A runway reservation also protects low traffic within 122 m of its centreline and 56 m beyond each end. A crossing locks that runway. Queue and hold times are explicit on the shared clock. Each aircraft uses its own braking and acceleration profile.
@@ -64,8 +72,9 @@ The test populations answer different questions.
 | Population | Evaluation |
 |---|---|
 | 168 generated layouts | All compact stagger and runway length combinations, plus 11 hub families with four runway patterns on land and offshore. Check every surveyed stand and runway-end path in both directions, hold boards, named taxiways, contact markings and mixed-class apron separation. |
-| 5 mixed banks per layout | Schedule two heavies and two smaller aircraft per bank. Cover every one of the 14 fleet variants on every layout. Test 3,360 complete timed turns, including the browser equipment solver and native clock. Measure the closest point over each overlapping ground interval. |
-| 30 reference banks | Show all 15 families in both traffic directions. Test 196 ordered substitutions at 10 Hz for simultaneous wing clearance. This additional test does not grant a widebody permission to occupy a narrowbody bay. |
+| 5 mixed banks per layout | Test the 14 broadly supported variants on all 168 layouts. Each of the 3,360 turns checks the browser equipment solver and native clock. Measure the closest point over each overlapping ground interval. |
+| A380 and 777-9 | Add two mixed banks on each of the 88 large layouts, for 704 more turns. Exercise the A380 at both gates and in both traffic directions. Require rejection on all 80 compact layouts in either direction. Check 344 complete 777-9 tip cycles over the combined set. |
+| 30 reference banks | Show all 15 families in both traffic directions. Test fleet substitutions at 10 Hz for simultaneous wing clearance, excluding the A380 at compact airports. This additional test does not grant a widebody permission to occupy a narrowbody bay. |
 | 960 additional seeded fields | Vary rotation, geometry and assignment choices. Require a full default bank in each direction. |
 | Native integration | Exercise the Window Seat app with its renderer, crew, real materials and aircraft rigs. Check pause and reload, blocked resources, the go-around and a queue where the renderer previously culled the taxiway. |
 

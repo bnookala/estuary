@@ -166,6 +166,9 @@ final class Airfield {
     private var state: UInt32
     var model: SiteModel
     let layout: AirportPlan.Layout
+    // Solid fixtures use their own mesh. Directional runway and taxiway
+    // lenses retain the separate optical modes in AirportLights.swift.
+    private let airfieldLight = 71
     let white = 0xf2f1e3, yellow = 0xffc548, asphalt = 0x44494a, slab = 0x999993
     let glass = 0x417887, metal = 0xbfc7c9, roof = 0xe0e2dc
     let liveries = [0x164458, 0xa13736, 0x2864ae, 0xcf6724, 0x2e9692, 0x723774, 0x326183]
@@ -417,6 +420,7 @@ final class Airfield {
         part("drum", dock, 0.28, 4.6, heavy ? 8.3:7.26, 4.6, 0x9caaaf)
         model.apronActors(from:arm)
         box(foot, 0.28, 5.4, heavy ? 8.5:7.25, 5.4, white)
+        box(foot + direction*2.68, heavy ? 8.05:6.8, 0.44, 0.53, 3.85, 0xffedce, angle, airfieldLight, 1)
         line(nose, wall + direction * laneDistance, heavy ? 1.31:1.3, yellow, 0.31)
         let bar = tangent * (heavy ? 7.0:4)
         line(nose - bar, nose + bar, 1.2, white, 0.32)
@@ -607,7 +611,7 @@ final class Airfield {
                 if j == 0 || (side > 0 && !plan.family.largeSite && j <= 2) { continue }
                 let p = Point(side * (1227 + Double(j) * 145), 119)
                 box(p, 0, 1.8, 23, 1.8, metal, 0, 0, 1)
-                box(p, 23, 8, 1.5, 2, white, 0, 0, 1)
+                box(p, 23, 8, 1.5, 2, white, 0, airfieldLight, 1)
             }
             for j in 0..<bays {
                 let u = side * (1315 + Double(j) * 174)
@@ -692,10 +696,11 @@ final class Airfield {
         for (y, w, t, c) in [
             (9.0, 14.0, h - 9, metal), (h - 5, 18, 4, white), (h - 1, 21, 4, metal),
             (h + 3, 29, 2, roof), (h + 5, 28, 7, 0x1f4859), (h + 12, 32, 2.2, white),
-            (h + 14.2, 14, 3, metal), (h + 17.2, 1.2, 10, white), (h + 27, 1.7, 1, 0xe03e28),
+            (h + 14.2, 14, 3, metal), (h + 17.2, 1.2, 10, white),
         ] {
             part("drum", p, y, w, t, w, c)
         }
+        part("drum", p, h + 27, 1.7, 1, 1.7, 0xe03e28, 0, airfieldLight)
         box(p + Point(0, 6), 9, 3, h - 12, 3, 0x346475)
         let radar = Point(2128, 330)
         part("drum", radar, 0, 19, 30, 19, white)
@@ -808,6 +813,7 @@ final class Airfield {
                 if j % 3 == 0 {
                     box(Point(24 * s, v), 0, 0.8, 10, 0.8, metal, 0, 0, 1)
                     box(Point(21 * s, v), 9.8, 7, 0.6, 0.8, metal, 0, 0, 1)
+                    box(Point(18 * s, v), 9.5, 1.8, 0.32, 0.85, 0xffca85, 0, airfieldLight, 1)
                 }
             }
             // Overhead entrance boards.

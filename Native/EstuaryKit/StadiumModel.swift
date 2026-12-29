@@ -84,7 +84,7 @@ extension SiteModel {
                 let x = k*(w/2+7.5), z = sign*(d/2+7)
                 let h = 19+0.65*side
                 site.box(x,z,0,1.04,h,1.04,steel)
-                site.box(x,z,h,6.5,2.65,0.7,stone,0,0,-sign*k * .pi/4)
+                site.box(x,z,h,6.5,2.65,0.7,stone,72,0,-sign*k * .pi/4)
             }
             site.box(w/2+end+5.6,sign*6.6,0,0.76,18.7,0.76,steel)
         }
