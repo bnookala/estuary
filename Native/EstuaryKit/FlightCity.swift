@@ -428,7 +428,11 @@ private extension FlightCity {
                         paint(field.world(Point(1660,z)),axis:u,length:775,width:104,ink:Ink(199,201,198))
                     }
                 }
-                if !core && field.family != .starfish { paint(field.world(Point(0,418)),axis:u,length:1180,width:103,ink:Ink(196,201,200)) }
+                if field.family.isRing {
+                    for hall in field.layout.terminals {
+                        paint(field.world(Point(hall.x,418)),axis:u,length:hall.width,width:97,ink:Ink(196,201,200))
+                    }
+                }
                 field.family.traceTerminalRoofs { a,b,width in
                     let first = field.world(a), last = field.world(b)
                     paint((first+last)/2,axis:simd_normalize(last-first),length:simd_distance(first,last)+8,
@@ -450,8 +454,13 @@ private extension FlightCity {
                 }
                 return
             }
-            paint(field.world(Point(0,280)),axis:u,length:2210,width:460,ink:Ink(132,132,127))
-            paint(field.world(Point(0,480)),axis:u,length:1630,width:95,ink:Ink(174,172,167))
+            let span = field.family == .regional ? 900.0 : 1940
+            paint(field.world(Point(0,151)),axis:u,length:span,width:590,ink:Ink(145,146,143))
+            field.traceCompactTerminal { a,b,width in
+                let p = field.world(a), q = field.world(b)
+                paint((p+q)/2,axis:simd_normalize(q-p),length:simd_distance(p,q)+4,
+                      width:width,ink:Ink(217,224,219))
+            }
         }
     }
 }

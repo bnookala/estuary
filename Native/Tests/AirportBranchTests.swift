@@ -59,15 +59,19 @@ final class AirportBranchTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(front.map(\.y).max()),235)
         XCTAssertFalse(points.contains { $0.y>325 })
         XCTAssertLessThan(centre.width,centre.depth)
-        XCTAssertGreaterThan(centre.position.y-centre.extent.y,285)
+        // The glazed spine reaches from under the central shell to the
+        // city side of the concrete apron. No drop-off traffic cuts across it.
+        XCTAssertLessThan(centre.position.y-centre.extent.y,215)
+        XCTAssertGreaterThan(centre.position.y+centre.extent.y,465)
+        XCTAssertGreaterThan(centre.depth,255)
         XCTAssertEqual(site.loop.first,site.loop.last)
         for point in site.loop {
-            XCTAssertLessThan(abs(point.x),300)
-            XCTAssertGreaterThan(point.y,235)
+            XCTAssertLessThan(abs(point.x),350)
+            XCTAssertGreaterThan(point.y,495)
             XCTAssertFalse(abs(point.x)<centre.extent.x+10 && abs(point.y-centre.position.y)<centre.extent.y+5)
         }
         for side in [-1.0,1] {
-            XCTAssertTrue(site.loop.contains { $0.x*side>245 && $0.y<450 })
+            XCTAssertTrue(site.loop.contains { $0.x*side>315 && $0.y<545 })
             XCTAssertTrue(points.contains { $0.x*side>570 && $0.y>200 })
             XCTAssertTrue(points.contains { $0.x*side>500 && $0.y < -280 })
         }
@@ -78,11 +82,48 @@ final class AirportBranchTests: XCTestCase {
         }
     }
 
+    func testStarfishRoadAndKerbsClearTheEntireApron() throws {
+        for offshore in [false,true] {
+            let plan = AirportPlan(center:Point(380,120),elevation:3,yaw:1.2,seed:1847,
+                                   family:.starfish,reclamation:offshore ? AirportReclamation(bridgeLength:4800):nil)
+            let field = Airfield(plan)
+            let parts = field.assemble().model.parts
+            let slab = try XCTUnwrap(parts.first {
+                $0.mesh=="surface" && $0.color==field.slab && $0.width==1940
+            })
+            let edge = slab.position.y+slab.extent.y
+            // Include every corner of the drawn road and both pavements.
+            // This also guards empty stands where no aircraft was spawned.
+            let roads = parts.filter { $0.mesh=="surface" && $0.color==field.asphalt && $0.depth==20 && $0.y==0.34 }
+            let kerbs = parts.filter { $0.mesh=="surface" && $0.color==0xbfb9ac && $0.depth==26 }
+            let path = field.starDrive(inset:0)
+            XCTAssertEqual(roads.count,path.count-1)
+            XCTAssertEqual(kerbs.count,roads.count)
+            let roadEdge = try XCTUnwrap(roads.map { $0.position.y-$0.extent.y }.min())
+            XCTAssertGreaterThan(roadEdge-edge,40)
+            for kerb in kerbs { XCTAssertGreaterThan(kerb.position.y-kerb.extent.y,edge+36) }
+            let lanes = parts.filter { $0.mesh=="surface" && $0.color==0x868984 && $0.depth==30 }
+            XCTAssertFalse(lanes.isEmpty)
+            for lane in lanes {
+                XCTAssertGreaterThan(roadEdge-lane.position.y-lane.extent.y,75)
+            }
+            var fence = [(Point,Point)]()
+            let end = field.starBoundary { fence.append(($0,$1)) }
+            for sign in [-1.0,1] {
+                let run = fence.filter { $0.0.x*sign>0 }
+                for (a,b) in zip(run,run.dropFirst()) { XCTAssertEqual(a.1,b.0) }
+                XCTAssertLessThan(try XCTUnwrap(run.first?.0.y),225)
+                XCTAssertEqual(run.last?.1,Point(sign*end,452))
+            }
+        }
+    }
+
     func testBranchShellGeometry() throws {
         let asset = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Assets/Port.esk")
         let (d,bytes) = try Directory.cruiseAssets(url:asset,seed:1847)
-        for name in ["vaultGrid","tidalRoof","latticeShell","wingShell","palmCourt","starRoof","starWalls","starTransfer"] {
+        for name in ["vaultGrid","tidalRoof","latticeShell","wingShell","palmCourt","starRoof","starWalls","starTransfer",
+                     "deltaFork","orchardFork","prayerDome","crescentWing"] {
             let mesh = try XCTUnwrap(d.meshes[name])
             XCTAssertEqual(mesh.count%3,0)
             XCTAssertGreaterThan(mesh.count,0)

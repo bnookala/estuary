@@ -153,7 +153,15 @@ extension Airfield {
             }
             fence(Point(-2680,2040),Point(-1080,2040))
         }
-        let edge = plan.family == .starfish ? 310 : plan.family.hasCore ? 205 : layout.frontage/2
+        let edge: Double
+        if plan.family == .starfish {
+            edge = starBoundary(fence)
+        } else if plan.family.isBranch {
+            // The apron wings continue beyond the narrower check-in halls.
+            edge = 590
+        } else {
+            edge = plan.family.hasCore ? 205 : layout.frontage/2
+        }
         let boundary = plan.family.hasCore ? 650.0 : 452
         fence(Point(-1080,plan.reclamation == nil ? 2040 : 1970),Point(-1080,785))
         fence(Point(-1080,755),Point(-1080,boundary))

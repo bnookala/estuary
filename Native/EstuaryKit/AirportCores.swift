@@ -4,7 +4,7 @@ import simd
 /// Each curb has an inner garden and garage, a series of curved departure
 /// halls and an independent arrangement of boarding piers. Angles start
 /// at the airside (−Z) end of the loop and increase towards the east.
-private struct TerminalCore {
+struct TerminalCore {
     struct Hall {
         let key: String
         let start, end, height: Double
@@ -52,8 +52,13 @@ private struct TerminalCore {
         if faceted {
             // Straight sections around a clipped, eight-sided inner court.
             let a = simd_abs(dir)
-            let support = max(max(a.x,a.y),(a.x+a.y)/1.49)
-            dir /= support
+            // Round only the chamfers, leaving the long sides parallel
+            // to B and C.
+            let side = max(a.x,a.y), chamfer = (a.x+a.y)/1.49
+            dir *= 2/(side+chamfer+hypot(side-chamfer,0.055))
+        } else if international {
+            // A slightly squared loop inside the horseshoe.
+            dir /= pow(pow(abs(dir.x),2.48)+pow(abs(dir.y),2.48),1/2.48)
         }
         return center + (radius+offset)*dir
     }
@@ -67,8 +72,9 @@ private struct TerminalCore {
         piers:[
             Pier(Point(-320,258),Point(-771,410),57,17,[102,166,230,294,358,422]),
             Pier(Point(-273,-52),Point(-608,-367),65,19,[104,174,244,314,384]),
-            Pier(Point(0,-138),Point(0,-464),46,15,[112,176],nose:false),
-            Pier(Point(-162,-462),Point(162,-462),64,20,[36,98,162,226,288],[35,289],nose:false),
+            Pier(Point(0,-138),Point(0,-395),46,15,[112,176],nose:false),
+            Pier(Point(0,-395),Point(-179,-454),59,20,[154],[44,106,168],nose:false),
+            Pier(Point(0,-395),Point(179,-454),59,20,[66,143],[154],nose:false),
             Pier(Point(252,-76),Point(596,-334),52,17,[113,183,253,323,393]),
             Pier(Point(354,201),Point(774,280),70,20,[104,169,234,299,364])
         ],international:true)
@@ -80,8 +86,9 @@ private struct TerminalCore {
             Pier(Point(-205,-194),Point(-600,-431),57,20,[114,185,256,327,398]),
             Pier(Point(-249,41),Point(-788,42),69,22,[115,187,259,331,403,475]),
             Pier(Point(-221,238),Point(-634,420),49,16,[109,173,237,301,365]),
-            Pier(Point(-191,-443),Point(191,-443),58,19,[31,95,159,223,287,351],[],nose:false)
-        ],satellites:[Point(491,-286),Point(585,32),Point(512,350)])
+            Pier(Point(0,-406),Point(-209,-464),58,19,[],[48,112,176],nose:false),
+            Pier(Point(0,-406),Point(209,-464),58,19,[48,112,176],[],nose:false)
+        ],satellites:[Point(486,-270),Point(585,32),Point(528,342)])
 
     static let lake = TerminalCore(center:Point(0,206),radius:Point(256,189),
         halls:[Hall("lakeWest",-145,-71,30,8),Hall("lakeNorth",-67,44,28,12),
@@ -93,9 +100,9 @@ private struct TerminalCore {
                  (0..<12).map { 45+Double($0)*65 },[47,115,183,251],nose:false),
             Pier(Point(-279,160),Point(-753,158),52,16,[163,229,295,361,427],[126,193,260,327,394]),
             Pier(Point(-262,349),Point(-589,501),48,18,[157,222,287]),
-            Pier(Point(239,16),Point(583,-130),52,18,[148,218,288,358]),
-            Pier(Point(318,194),Point(775,281),57,19,[152,220,288,356,424]),
-            Pier(Point(231,370),Point(531,506),48,16,[154,222,290])
+            Pier(Point(239,16),Point(631,-157),52,18,[167,240,313,386]),
+            Pier(Point(318,194),Point(751,241),57,19,[141,204,268,332,396]),
+            Pier(Point(231,370),Point(579,513),48,16,[183,254,325])
         ],faceted:true)
 
     static let all = [bay,fan,lake]
@@ -126,22 +133,56 @@ extension AirportPlan {
     /// wells and the clerestory follow that crown all the way to the ends.
     static func installCoreMeshes(to bytes:inout Data,directory d:inout Directory) {
         typealias V = SIMD3<Float>
+        installGarage(to:&bytes,directory:&d)
+        installConcourseFlare(to:&bytes,directory:&d)
         for c in TerminalCore.all {
             for hall in c.halls where d.meshes[hall.key] == nil {
                 var vertices = [Float]()
                 let count = hall.bays*8
-                let profile: [(Double,Double,Float)] = [
-                    (122,0,3),(122,0.12,0),(122,0.33,2),(122,0.37,0),(122,0.60,10),
-                    (129,0.62,2),(129,0.67,2),(109,0.80,13),(101,0.84,2),
-                    (84,0.90,2),(75,0.89,13),(64,0.85,2),(48,0.75,2),
-                    (24,0.66,2),(24,0.61,10),(38,0.58,0),(38,0.33,2),(38,0.29,0),
-                    (38,0.09,3),(38,0,0)
-                ]
+                let profile: [(Double,Double,Float)]
+                if c.faceted {
+                    // Steel and glass ridges meet at a continuous roof monitor.
+                    profile = [
+                        (122,0,3),(122,0.12,0),(122,0.33,2),(122,0.37,0),(122,0.60,10),
+                        (127,0.63,2),(127,0.69,19),(103,0.72,2),(96,0.85,3),
+                        (80,0.95,13),(63,0.85,2),(56,0.72,10),(39,0.72,2),
+                        (24,0.70,2),(24,0.63,10),(38,0.58,0),(38,0.33,2),(38,0.29,0),
+                        (38,0.09,3),(38,0,0)
+                    ]
+                } else if !c.satellites.isEmpty {
+                    // Broad, low crescent on a dark ribbon of glazing.
+                    profile = [
+                        (122,0,3),(122,0.12,0),(122,0.33,19),(122,0.37,0),(122,0.60,10),
+                        (128,0.63,2),(128,0.68,19),(108,0.69,3),(108,0.81,2),
+                        (94,0.87,19),(68,0.89,2),(55,0.81,3),(55,0.70,19),
+                        (22,0.66,2),(22,0.59,10),(38,0.58,0),(38,0.33,19),(38,0.29,0),
+                        (38,0.09,3),(38,0,0)
+                    ]
+                } else {
+                    profile = [
+                        (122,0,3),(122,0.12,0),(122,0.33,2),(122,0.37,0),(122,0.60,10),
+                        (129,0.62,2),(129,0.67,2),(109,0.80,13),(101,0.84,2),
+                        (84,0.90,2),(75,0.89,13),(64,0.85,2),(48,0.75,2),
+                        (24,0.66,2),(24,0.61,10),(38,0.58,0),(38,0.33,2),(38,0.29,0),
+                        (38,0.09,3),(38,0,0)
+                    ]
+                }
                 func vertex(_ i:Int,_ j:Int) -> V {
                     let t = Double(i)/Double(count)
                     let (offset,h,_) = profile[j]
-                    let p = c.at(hall.start+(hall.end-hall.start)*t,offset)-c.center
-                    let wave = 0.065*sin(.pi*Double(i%8)/8) + 0.05*sin(.pi*t)
+                    let bay = sin(.pi*Double(i%8)/8)
+                    let wave: Double, edge: Double
+                    if c.international {
+                        wave = 0.046*bay + 0.04*sin(.pi*t)
+                        edge = offset
+                    } else if c.faceted {
+                        wave = 0.033*bay
+                        edge = offset
+                    } else {
+                        wave = 0.078*sin(.pi*t)
+                        edge = offset-max(0,offset-44)*0.38*pow(2*t-1,4)
+                    }
+                    let p = c.at(hall.start+(hall.end-hall.start)*t,edge)-c.center
                     let y = h + (j >= 5 && j <= 14 ? wave:0)
                     return V(Float(p.x/900),Float(y),Float(p.y/1000))
                 }
@@ -151,12 +192,13 @@ extension AirportPlan {
                 }
                 for i in 0..<count {
                     for j in 0..<(profile.count-1) {
-                        let slot = i%8 == 0 && (6...12).contains(j) ? 2 : profile[j].2
+                        let seam = i%(c.faceted ? 4:8) == 0 && (6...12).contains(j)
+                        let slot = seam ? 2 : profile[j].2
                         quad(vertex(i,j),vertex(i,j+1),vertex(i+1,j+1),vertex(i+1,j),slot)
                     }
                 }
                 for i in [0,count] {
-                    for j in 6...12 {
+                    for j in 6...12 where profile[j].0 != profile[j+1].0 {
                         let a = vertex(i,j), b = vertex(i,j+1)
                         let e = V(a.x,0,a.z), f = V(b.x,0,b.z)
                         if i == 0 { quad(a,b,f,e,3) } else { quad(b,a,e,f,3) }
@@ -190,6 +232,7 @@ extension Airfield {
         }
         coreLane([Point(-894,-589),Point(894,-589)])
         for p in c.piers { boardingPier(p) }
+        coreJunctions(c)
         for (i,h) in c.halls.enumerated() {
             part(h.key,c.center,0.2,900,h.height,1000,[0x326e7d,0x377995,0x2b6571][i])
             let a = (h.start+h.end)/2
@@ -223,18 +266,20 @@ extension Airfield {
             }
             box(p,8.2,102,16,106,glass,0,40)
             box(p,23.8,544,2.3,113,white)
-            for j in -6...6 {
-                let q = p + Point(Double(j)*41,0)
-                let y = 7 + 7*cos(Double(j)*0.63)
-                part("barrel",q,26,41.2,y+5,119,roof)
-                box(q,30.5+y,31,0.94,45,glass)
-            }
+            internationalVault(p)
+            arrivalCourts()
         } else if !c.satellites.isEmpty {
             for (i,p) in c.satellites.enumerated() {
                 let a = [0.91,Double.pi/2,2.22][i]
                 let origin = c.at(a,99)
                 let d = p-origin
-                hall((p+origin)/2,simd_length(d),24,13,atan2(d.y,d.x))
+                let direction = simd_normalize(d)
+                let neck = simd_length(d)-48
+                let bridge = origin + direction*(neck/2)
+                let bearing = atan2(d.y,d.x)
+                box(bridge,0.25,neck,11,17,glass,bearing,40)
+                box(bridge,11.25,neck,1.4,20,white,bearing)
+                box(bridge,12.65,neck,0.5,6,0x55828f,bearing)
                 for (width,y,h,tint) in [(135.0,0.25,13.0,glass),(140,6,1,metal),(144,13,2,white),
                                          (118,15,3,metal),(98,18,2,roof),(72,20,2,glass),(42,22,2,white)] {
                     part("drum",p,y,width,h,width,tint)
@@ -250,7 +295,7 @@ extension Airfield {
                 coreLane(lane)
                 coreLane([lane[14],Point(894,lane[14].y)])
             }
-            hall(Point(0,-411),85,86,17)
+            hall(Point(0,-407),72,43,17)
         } else {
             // A double-sided midfield bar is reached below the apron.
             // The transfer pavilions mark both ends of the tunnel.
@@ -270,7 +315,7 @@ extension Airfield {
         let angle = atan2(v.y,v.x)
         let h = pier.height
         let p = (pier.a+pier.b)/2
-        hall(p,pier.length,pier.width,h,angle)
+        corePierRoof(pier,at:p,yaw:angle)
         for side in [-1.0,1] {
             let gates = side < 0 ? pier.left:pier.right
             if gates.isEmpty { continue }
@@ -316,9 +361,10 @@ extension Airfield {
     private func coreCirculation(_ c:TerminalCore) -> [Point] {
         let bay = c.international, fan = !c.satellites.isEmpty
         let x = c.radius.x, z = c.radius.y
-        part("drum",c.center,0.21,x*2,0.04,z*2,0x83965e)
-        if c.faceted { pad(c.center,x*1.68,z*1.30,0x83965e,0.252,0,4) }
+        part("drum",c.center,0.182,x*2,0.045,z*2,0x83965e)
+        if c.faceted { pad(c.center,x*1.68,z*1.30,0x83965e,0.224,0,4) }
         if fan {
+            hotelLoop(c)
             for end in [-1.0,1] {
                 let garden = c.center+Point(0,end*232)
                 part("drum",garden,0.26,99,0.38,62,0xc4b498)
@@ -330,45 +376,26 @@ extension Airfield {
                 }
             }
         }
-        let path = (0..<96).map { c.at(Double($0)*Double.pi/48) } + [c.at(0)]
-        for (i,pair) in zip(path,path.dropFirst()).enumerated() {
-            let (p,q) = pair
-            let v = simd_normalize(q-p)
-            let n = Point(v.y,-v.x)
-            line(p-v*2,q+v*2,41,0xc3bfb3,0.251)
-            line(p-v,q+v,32,asphalt,0.26)
-            line(p,q,0.52,white,0.31,1)
-            for sign in [-1.0,1] {
-                line(p+n*sign*8,(p+q)/2+n*sign*8,0.5,white,0.31,1)
-            }
-            if i%2 == 0 {
-                let pos = p-n*31
-                part("elm",pos,0.25,11,13,11,0x4a733e,0,9)
-            }
-        }
+        let path = coreRoads(c)
         let south = c.center.y+z
-        for side in [-1.0,1] {
-            let path = arc(Point(12*side,south+110),Point(12*side,south),c.at(.pi-0.24*side))
-            for (a,b) in zip([Point(12*side,770)]+path,path) {
-                let v = simd_normalize(b-a)
-                line(a-v,b+v,18,asphalt,0.26)
-                line(a,b,0.45,white,0.31,1)
-            }
-        }
         coreBridge(Point(0,south-96),Point(0,720))
         for i in 0..<Int((720-south)/53) {
             let pos = Point(0,685-Double(i)*53)
             if bay && abs(pos.y-470)<55 { continue }
             box(pos,0.25,3.6,10.95,3.8,metal)
         }
-        for i in [-1.0,1] {
-            for j in [-1.0,1] {
-                let w = fan ? 86.0 : bay ? 154 : 138
-                let d = fan ? 167.0 : bay ? 113 : 84
-                let p = c.center+Point(i*(w/2+23),j*(d/2+22))
-                parkingDeck(p,w,d)
-                let exit = c.at(atan2(i*w/x,-j*d/z))
-                line(p,exit,12,asphalt,0.266)
+        if bay {
+            domesticGarage(c.center)
+        } else {
+            for i in [-1.0,1] {
+                for j in [-1.0,1] {
+                    let w = fan ? 86.0 : 138
+                    let d = fan ? 167.0 : 84
+                    let p = c.center+Point(i*(w/2+23),j*(d/2+22))
+                    parkingDeck(p,w,d)
+                    let end = fan ? 126.0:245
+                    line(p+Point(i*(w/2+1.05),0),Point(i*end,p.y),12,asphalt,0.30)
+                }
             }
         }
         if bay {
@@ -385,7 +412,7 @@ extension Airfield {
                     let q = p+Point(-u.y,u.x)*offset
                     box(q,20.1,length+0.45,0.33,1.7,0x596666,angle)
                 }
-                if i%2 == 0 { box(a,0.25,2.6,18.55,2.6,metal) }
+                if i%2 == 0 && i%16 != 0 { box(a,0.25,2.6,18.55,2.6,metal) }
                 if i%16 == 0 {
                     box(a,16.4,43,3,16,metal,angle)
                     box(a,19.4,43,5,15,glass,angle,2)
@@ -399,7 +426,8 @@ extension Airfield {
         coreBridge(a,b)
         coreBridge(c.center-Point(0,z-84),c.center+Point(0,z-84))
         if bay {
-            for (w,y,h,tint) in [(98.0,0.25,18.0,glass),(104,18,2,white),(85,20,2,glass),(61,22,1,metal)] {
+            // Circular daylit light well. Bridges meet at a low glazed rotunda.
+            for (w,y,h,tint) in [(73.0,0.25,15.0,glass),(78,15.25,1,white),(62,16.25,1.8,0x51818a),(39,18.05,0.8,metal)] {
                 part("drum",c.center,y,w,h,w,tint)
             }
         } else {
@@ -466,35 +494,18 @@ extension AirportPlan.Family {
                 }
             }
             for (i,p) in c.satellites.enumerated() {
-                stroke(c.at([0.91,Double.pi/2,2.22][i],99),p,32)
+                stroke(c.at([0.91,Double.pi/2,2.22][i],99),p,20)
                 stroke(p-Point(61,0),p+Point(61,0),122)
             }
             if c.international { stroke(Point(-270,470),Point(270,470),113) }
         case .boulevard:
-            stroke(Point(-425,-267),Point(425,-267),90)
-            for side in [-1.0,1] {
-                for j in 0..<3 {
-                    let z = (side<0 ? -14.0:-58)+240*Double(j)
-                    stroke(Point(250*side,z-88),Point(250*side,z+88),90)
-                    stroke(Point(250*side,z),Point(662*side,z),56)
-                }
-            }
+            Airfield.traceBoulevard(stroke)
         case .terraces:
-            for x in [-490.0,490] { stroke(Point(x,-470),Point(x,520),62) }
-            for z in [-218.0,237] { stroke(Point(-490,z),Point(490,z),105) }
+            Airfield.traceTerraces(stroke)
         case .starfish:
             AirportPlan.traceStar(stroke)
         case .delta,.orchard:
-            let p = Point(0,self == .delta ? 27:-128)
-            stroke(Point(0,390),p,68)
-            if self == .delta { stroke(Point(-580,-478),Point(580,-478),62) }
-            for s in [-1.0,1] {
-                stroke(p,self == .delta ? Point(s*378,-210):Point(s*471,-465),58)
-                if self == .orchard {
-                    stroke(Point(s*266,344),Point(s*396,112),54)
-                    stroke(Point(s*396,112),Point(s*812,112),60)
-                }
-            }
+            traceBranches(stroke)
         default: break
         }
     }

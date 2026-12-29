@@ -58,6 +58,13 @@ struct SiteModel {
         part("surface",x,z,y,w,1,d,color,kind,0,yaw)
     }
 
+    /// Join two measured half-widths of a symmetric landscaped court.
+    mutating func forecourtPanel(_ a:Point, _ b:Point, _ tint:Int) {
+        plate(0,(a.y+b.y)/2,2*a.x,b.y-a.y,tint,4,0.26)
+        let flare = Float(b.x-a.x)
+        parts[parts.count-1].wall = SIMD2(-flare,flare)
+    }
+
     /// The first part is the solid deck. Its coping, water and equipment
     /// must all travel with its level top when the parent lot is graded.
     mutating func levelOnFirstPart() {

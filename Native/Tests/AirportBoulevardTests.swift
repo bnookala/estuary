@@ -37,6 +37,44 @@ final class AirportBoulevardTests: XCTestCase {
         }
     }
 
+    func testRoundSatellitesAndDeparturesDeck() {
+        let airport = field(1847)
+        _ = airport.boulevardTerminals()
+        let parts = airport.model.parts
+        let heads = parts.filter { $0.mesh == "drum" && $0.width == 100 }
+        XCTAssertEqual(heads.count,2)
+        let radial = parts.filter {
+            $0.mesh == "surface" && $0.depth == 1.3 && $0.color == airport.yellow &&
+                abs($0.axis.x)>0.1 && abs($0.axis.y)>0.1
+        }
+        XCTAssertEqual(radial.count,4)
+        for lead in radial {
+            let reach = (lead.width-0.1)/2
+            let end = lead.position+lead.axis*reach
+            let centre = lead.position-lead.axis*(reach+66)
+            XCTAssertEqual(abs(end.x),883,accuracy:1e-5)
+            XCTAssertTrue(heads.contains { simd_distance($0.position,centre)<0.01 })
+        }
+        let upper = parts.filter { $0.mesh == "surface" && $0.color == airport.asphalt && $0.width == 16.6 }
+        XCTAssertFalse(upper.isEmpty)
+        for side in [-1.0,1] {
+            let slopes = upper.filter { $0.rise>0 && $0.position.x*side>0 }
+            XCTAssertGreaterThan(slopes.count,10)
+            var last = 0.3
+            for p in slopes {
+                XCTAssertEqual(p.y-p.rise/2,last,accuracy:0.001)
+                XCTAssertLessThan(p.rise/p.depth,0.06)
+                last = p.y+p.rise/2
+            }
+            XCTAssertEqual(last,7,accuracy:0.001)
+            let straight = upper.filter { $0.position.x*side == 186 && $0.depth>500 }
+            XCTAssertEqual(straight.count,1)
+            for link in parts where link.kind==2 && link.width==199 {
+                XCTAssertGreaterThan(link.y-0.68-last,4)
+            }
+        }
+    }
+
     func testCarLoopAndFeederStayOnPavementBelowCoveredWalks() throws {
         let airport = field(1847)
         let loop = airport.boulevardTerminals()

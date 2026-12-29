@@ -111,7 +111,9 @@ extension AirportPlan {
                 stroke(arm.point(a,(right-left)/2),arm.point(b,(right-left)/2),left+right)
             }
         }
-        stroke(Point(0,255),Point(0,471),94)
+        stroke(Point(0,207),Point(0,405),91)
+        stroke(Point(0,405),Point(0,468),134)
+        stroke(Point(-242,467),Point(242,467),12)
     }
 
     static func installStarMeshes(to bytes: inout Data,directory d: inout Directory) {
@@ -210,15 +212,15 @@ extension AirportPlan {
         d.meshes["starWalls"] = .init(offset:bytes.store(walls),count:walls.count/7)
         // The transfer pavilion has an hourglass footprint. Share each
         // transverse section between the glass roof, eaves and curtain wall.
-        let extent = V(160,32,220)
+        let extent = V(160,32,270)
         var transfer = [Float]()
         func panel(_ a:V,_ b:V,_ c:V,_ e:V,_ tint:Float) {
             let n = simd_normalize(simd_cross((b-a)/extent,(e-a)/extent))
             for p in [a,b,c,a,c,e] { emit(p/extent,n,tint,&transfer) }
         }
         func crossSection(_ i:Int) -> [V] {
-            let t = Float(i)/48, z = (t-0.5)*210
-            let width = 38+35*t*t+19*pow(1-t,7)
+            let t = Float(i)/48, z = (t-0.5)*264
+            let width = 36+41*t*t*t+32*pow(1-t,6)
             let skylight = 5+13*sin(.pi*t)
             let h = 22+4*sin(.pi*t)
             let wing = [V(0,h+2,z),V(skylight,h+1,z),V(skylight+1,h+1.6,z),
@@ -306,49 +308,64 @@ extension Airfield {
 }
 
 extension Airfield {
-    /// Sweep the kerb past both lobes of the terminal before turning
-    /// out around the transport centre. The inner lane carries traffic.
+    /// The street is on the *far* side of the check-in spine. Even at
+    /// the shoulders the full-width kerb stays beyond the apron at Z 444.
     func starDrive(inset: Double) -> [Point] {
         func half(_ sign: Double) -> [Point] {
             func p(_ x:Double,_ z:Double) -> Point { Point(sign*x,z) }
-            var path = arc(p(0,279+inset),p(52,279+inset),p(125,254+inset))
-            path += arc(p(125,254+inset),p(194-inset,230+inset),p(220-inset,305)).dropFirst()
-            path += arc(p(220-inset,305),p(286-inset,493),p(286-inset,532),18).dropFirst()
-            path += arc(p(286-inset,532),p(286-inset,598-inset),p(218,598-inset)).dropFirst()
+            var path = arc(p(0,503+inset),p(140,503+inset),p(225,497+inset))
+            path += arc(p(225,497+inset),p(344-inset,488+inset),p(344-inset,547),16).dropFirst()
+            path += arc(p(344-inset,547),p(344-inset,598-inset),p(267,598-inset)).dropFirst()
             return path
         }
         let right = half(1)
         return right + half(-1).reversed().dropLast() + [right[0]]
     }
 
+    /// Follow both shoulders of the planted forecourt back to the two
+    /// glass walls. These same stations define the verge and the fence.
+    func starBoundary(_ fence:(Point,Point)->Void) -> Double {
+        let stations = [Point(116,218),Point(149,310),Point(202,380),Point(285,431),Point(359,452)]
+        for (a,b) in zip(stations,stations.dropFirst()) {
+            model.forecourtPanel(a,b,0x788e52)
+            for side in [-1.0,1] {
+                let u = Point(side*a.x,a.y), v = Point(side*b.x,b.y)
+                let angle = atan2(v.y-u.y,v.x-u.x)
+                fence(u,v)
+                box((u+v)/2,0.18,simd_distance(u,v)+1,1.1,1.2,0xa9aeaa,angle)
+                box((u+v)/2,2.2,simd_distance(u,v)+1,0.32,0.45,0x50595c,angle)
+                line(u-Point(side*11,0),v-Point(side*11,0),4,0x506642,0.32)
+            }
+        }
+        return stations.last!.x
+    }
+
     private func starEntrance() {
-        // A separate, slender transport building has a glass canyon
-        // and twin roofs that narrow into a neck facing the terminal.
         let stone = 0xbfb9ac, copper = 0xdda974
+        // A continuous glazed stem penetrates the lobes and opens out
+        // again at the public entrance. No cars pass under this roof.
+        part("starTransfer",Point(0,336),0.24,160,32,270,copper)
+        pad(Point(0,467),570,47,stone,0.28,0,52)
         let road = starDrive(inset:0)
         for (a,b) in zip(road,road.dropFirst()) {
             let u = simd_normalize(b-a)
-            line(a-u*2,b+u*2,26,stone,0.27)
-            line(a-u*2,b+u*2,20,asphalt,0.32)
+            line(a-u*2,b+u*2,26,stone,0.30)
+            line(a-u*2,b+u*2,20,asphalt,0.34)
             line(a,b,0.55,white,0.37,1)
         }
-        // One glazed connection passes over the drop-off lanes.
-        box(Point(0,258),10,65,0.9,124,metal)
-        box(Point(0,258),10.9,64,8,124,glass,0,2)
-        box(Point(0,258),18.9,66,0.9,124,copper)
         for i in -4...4 {
-            box(Point(0,255+Double(i)*12),19.8,45,0.3,10,0x416276)
+            let x = Double(i)*16
+            box(Point(x,467),0.30,13,8.5,4,0x3a626e,0,2)
+            box(Point(x,475),8.8,15.9,1.2,24,copper)
+            box(Point(x,478),10.0,12,0.35,11,0x537682)
+            box(Point(x+7,484),0.28,0.9,8.6,0.9,metal)
         }
-        part("starTransfer",Point(0,405),0.24,160,32,220,copper)
-        pad(Point(0,484),490,85,stone,0.25,0,52)
-        pad(Point(0,546),158,60,stone,0.26,0,52)
-        for i in -4...4 {
-            box(Point(Double(i)*14,510),0.28,10,8.5,3,0x3a626e,0,2)
-            box(Point(Double(i)*14,517),8.78,14,1.2,17,copper)
-        }
-        pad(Point(0,544),92,14,0x838f72,0.28)
-        for j in -3...3 {
-            part("fanpalm",Point(Double(j)*13,544),0.28,9,12,9,0x456b36,0,9)
+        pad(Point(0,547),527,70,stone,0.26,0,52)
+        pad(Point(0,547),518,58,0x737b7b,0.28)
+        pad(Point(0,546),511,16,stone,0.29)
+        pad(Point(0,546),141,13,0x7c9552,0.31)
+        for j in -4...4 {
+            part("fanpalm",Point(Double(j)*15,546),0.32,9,12,9,0x456b36,0,9)
         }
         for side in [-1.0,1] {
             // Arcades connect the hotel and station bridges at ±242 m.
@@ -360,43 +377,28 @@ extension Airfield {
             box((a+b)/2,14.6,run,0.6,11,white,yaw)
             for j in 1...5 {
                 let q = a+(b-a)*(Double(j)/6)
-                box(q,0.23,2,10,5,metal,yaw)
+                box(q,0.28,2,10,5,metal,yaw)
                 box(q,15.2,25,0.32,6,0x618094,yaw)
             }
-            // Follow the curve of the glass with individual boarding bays.
-            let edge = StarPier(index:3)
-            for i in 0..<14 {
-                func front(_ j:Int) -> Point {
-                    let p = edge.section(StarPier.root,Double(j)*side/14)
-                    return StarPier.center+Point(p.x,p.z)
-                }
-                let p = front(i), q = front(i+1)
-                let angle = atan2(q.y-p.y,q.x-p.x)
-                let center = (p+q)/2, width = simd_distance(p,q)
-                let n = Point(-sin(angle),cos(angle)) * -side
-                box(center+n*6,8,width+3,1.2,15,copper,angle)
-                box(center+n*11,0.21,0.72,8,0.72,metal,angle)
-                box(center,0.2,width*0.72,7.8,2.6,0x36566a,angle,2)
-            }
-            // Fan the paths and hedges around both sides of the pavilion.
-            for i in 0..<5 {
-                let start = Point(side*(69+Double(i)*19),301-Double(i)*4)
-                let end = Point(side*(83+Double(i)*34),443)
+            // Radiating paths lie inside the perimeter. The courts get
+            // wider towards the entrance and leave the piers unobstructed.
+            for i in 0..<7 {
+                let start = Point(side*(57+Double(i)*10),266+Double(i)*6)
+                let end = Point(side*(84+Double(i)*25),444)
                 let along = simd_normalize(end-start)
-                let cross = Point(-along.y,along.x)
-                line(start,end,17,0x70864e,0.27)
-                line(start+cross*8,end+cross*8,3.3,stone,0.31)
+                let cross = Point(-along.y,along.x)*side
+                line(start,end,8.5,i%2==0 ? 0x556f46 : 0x94a45f,0.30)
+                line(start+cross*5,end+cross*8,2.8,stone,0.33)
                 for j in 0..<11 {
                     let p = start+(end-start)*(Double(j)+0.5)/11
-                    part("crown",p,0.29,10,9+Double((i+j)%4),10,0x486e40,0,9)
+                    part("crown",p,0.32,9,8+Double((i+j)%4),9,0x486e40,0,9)
                 }
             }
             for i in 0...3 {
                 let x = side*(96+Double(i)*39)
                 let p = Point(x,546)
-                pad(p,39,62,0x737b7b,0.27)
-                box(p,0.28,5,4.6,5,glass)
-                part("barrel",p,4.88,39,2.8,15,white)
+                box(p,0.30,5,4.6,5,glass)
+                part("barrel",p,4.9,39,2.8,15,white)
                 for j in [-1.0,1] {
                     line(p+Point(-17,j*9),p+Point(-12,j*28),0.68,white,0.32)
                     if (i==0) != (j>0) {
@@ -404,7 +406,9 @@ extension Airfield {
                     }
                 }
             }
-            line(Point(side*95,546),Point(side*242,546),12,stone,0.29)
+            for i in -3...3 {
+                pad(Point(side*59+Double(i)*1.9,511),1.05,39,white,0.39,0,6,1)
+            }
         }
     }
 }

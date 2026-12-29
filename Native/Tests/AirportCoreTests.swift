@@ -28,6 +28,55 @@ final class AirportCoreTests: XCTestCase {
         }
     }
 
+    func testPublicRoadsAndTerminalClearances() throws {
+        for family in [AirportPlan.Family.radialCore,.fanCore,.midfieldCore] {
+            let field = Airfield(AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:family))
+            let loop = field.coreTerminals()
+            let parts = field.model.parts
+            let roads = parts.filter { $0.mesh=="surface" && $0.color==field.asphalt }
+            let leads = parts.filter { $0.mesh=="surface" && $0.depth==1.3 && $0.color==field.yellow }
+            let noses = leads.map { $0.position-$0.axis*(($0.width-0.1)/2) }
+            func clearance(_ p:Point,_ road:SiteModel.Part) -> Double {
+                let d = p-road.position
+                let u = road.axis, v = Point(-u.y,u.x)
+                let offset = Point(abs(simd_dot(d,u))-road.width/2,abs(simd_dot(d,v))-road.depth/2)
+                return simd_length(simd_max(offset,.zero))
+            }
+            // Count all stands, including unoccupied gates, and measure to
+            // the road shoulders. This includes garage exits and slip roads.
+            for road in roads {
+                XCTAssertTrue(noses.allSatisfy { clearance($0,road)>70 })
+            }
+            for p in loop {
+                XCTAssertTrue(roads.contains { clearance(p,$0)<0.01 })
+            }
+            let planting = parts.filter { ["elm","crown","fanpalm"].contains($0.mesh) && $0.y<5 }
+            for p in planting {
+                XCTAssertFalse(roads.contains { clearance(p.position,$0)<p.width/2 })
+            }
+            if family == .radialCore {
+                XCTAssertTrue(parts.contains { $0.mesh=="garageSectors" })
+                let portal = try XCTUnwrap(parts.first { $0.kind==40 && $0.position==Point(0,470) })
+                XCTAssertGreaterThan(portal.y,7)
+                // Through lanes are centered on either side of the median.
+                for z in stride(from:418.0,through:521,by:2) {
+                    for sign in [-1.0,1] {
+                        let p = Point(sign*12,z)
+                        XCTAssertTrue(roads.contains { clearance(p,$0)<0.01 })
+                    }
+                }
+            } else if family == .midfieldCore {
+                let vaults = parts.filter { $0.mesh=="barrel" && $0.depth>700 }
+                XCTAssertEqual(vaults.count,2)
+                XCTAssertTrue(vaults.allSatisfy { $0.extent.y<20 && $0.extent.x>400 })
+            } else {
+                for x in [-187.0,-126,126,187] {
+                    XCTAssertTrue(roads.contains { clearance(Point(x,32),$0)<0.01 })
+                }
+            }
+        }
+    }
+
     func testBridgeApproachesAndRailSeams() throws {
         for length in [1750.0,3800,4200,4800,5400] {
             let project = AirportReclamation(bridgeLength:length)

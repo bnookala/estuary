@@ -68,7 +68,7 @@ struct TerminalPass {
                     .airportFan: (Point(0,35),Point(557,43),Point(230,85)),
                     .airportLake: (Point(0,175),Point(-456,-231),Point(0,62)),
                     .airportWest: (Point(0,195),Point(495,185),Point(0,-311)),
-                    .airportDelta: (Point(0,15),Point(-240,-126),Point(0,368)),
+                    .airportDelta: (Point(0,-8),Point(534,176),Point(0,392)),
                     .airportOrchard: (Point(0,-128),Point(-295,-336),Point(0,377))
                 ]
                 let view = settings[site]!

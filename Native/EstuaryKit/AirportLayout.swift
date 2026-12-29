@@ -53,23 +53,25 @@ extension AirportPlan {
             return Layout(terminals:[],piers:[],satelliteBays:0,crescentBays:0,
                           hangars:4,cargoSheds:4,warehouses:5,customGates:core.gates,customHalls:core.halls)
         case .orchard:
-            return Layout(terminals:[Terminal(x:-295,width:590,height:24,accent:blue),
-                                     Terminal(x:295,width:590,height:24,accent:teal)],
+            return Layout(terminals:[Terminal(x:-180,width:360,height:24,accent:blue),
+                                     Terminal(x:180,width:360,height:24,accent:teal)],
                           piers:[],satelliteBays:0,crescentBays:0,hangars:4,cargoSheds:3,warehouses:4,
                           customGates:family.branchGateCount)
         case .rotunda,.crescent,.delta,.starfish:
-            return Layout(terminals:[Terminal(x:0,width:family == .starfish ? 530:1180,height:22,accent:copper)],
+            let span = family == .starfish ? 530.0 : family == .delta ? 616 : family == .crescent ? 580 : 632
+            return Layout(terminals:[Terminal(x:0,width:span,height:22,accent:copper)],
                           piers:[],satelliteBays:0,crescentBays:family.largeSite ? 0 : 11,
                           hangars:3,cargoSheds:3,warehouses:3,customGates:family.isBranch ? family.branchGateCount : family.ringGateCount)
         case .courtyard,.piers:
-            return Layout(terminals:[Terminal(x:-312,width:556,height:24,accent:blue),
-                                     Terminal(x:312,width:556,height:20,accent:teal)],
+            let span = family.isRing ? 404.0 : 556
+            return Layout(terminals:[Terminal(x:-312,width:span,height:24,accent:blue),
+                                     Terminal(x:312,width:span,height:20,accent:teal)],
                           piers:family.isRing ? [] : fingers(4,spacing:361,tip:-18,step:40),
                           satelliteBays:0,crescentBays:0,hangars:4,cargoSheds:3,warehouses:4,customGates:family.ringGateCount)
         case .necklace,.satellites:
-            return Layout(terminals:[Terminal(x:-419,width:342,height:20,accent:teal),
+            return Layout(terminals:[Terminal(x:-419,width:316,height:20,accent:teal),
                                      Terminal(x:0,width:380,height:29,accent:blue),
-                                     Terminal(x:419,width:342,height:23,accent:copper)],
+                                     Terminal(x:419,width:316,height:23,accent:copper)],
                           piers:[],satelliteBays:family.isRing ? 0 : seed & 1 == 0 ? 7 : 9,crescentBays:0,
                           hangars:4,cargoSheds:4,warehouses:5,customGates:family.ringGateCount)
         }

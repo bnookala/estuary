@@ -82,6 +82,12 @@ At [Kansai](https://www.google.com/maps/@34.435,135.24,15z/data=!3m1!1e3), a thi
 
 [AirportCrossings.swift](../Native/EstuaryKit/AirportCrossings.swift) defines the four large-field runway patterns in metres. The pavement, numbers, threshold markings, exits and taxiways rotate together. At each intersection [the pavement builder](../Native/EstuaryKit/AirportPavement.swift) cuts the secondary surface to the actual outline of the primary runway, including at oblique angles. The two headings share a level deck. Both sets of markings and tyre streaks stop 6 m before the crossing. Taxiway holds flank the crossings. Only the two long parallel runways have moving aircraft in these configurations. This is a visual model without wind changes, runway clearance or air traffic control.
 
+## Road and apron separation
+
+Each [frontage](../Native/EstuaryKit/AirportFrontage.swift) sets the length of its passenger loop. The station and hotel lifts set the gaps in the coach bays. The [Crescent wing](../Native/EstuaryKit/AirportCrescent.swift) uses the same angles for the glass wall, the 33 boarding bridges and their entry points on the taxi lane.
+
+The [three central loops](../Native/EstuaryKit/AirportCoreRoads.swift) have different approach splits, parking ramps and internal roads. The two [forked terminals](../Native/EstuaryKit/AirportBranchDrive.swift) place the transport building or garden inside the turning ends. [Starfish](TerminalArchitecture.md#starfish-at-the-kerb) extends the hall to the city side of the apron before admitting road traffic.
+
 ## Generator
 
 On land, the host grades and rotates a **4,700 × 2,380 m** rectangle for compact sites or **5,400 × 4,200 m** for the 11 large designs. The local X axis follows the main runway pair. The entrance lies at the midpoint of the +Z edge. The city road, terminal loop and bridges share that axis. [AirportLayout.swift](../Native/EstuaryKit/AirportLayout.swift) schedules the halls, fingers, gate positions, runway lengths, exits, hangars and freight buildings. [Airports.swift](../Native/EstuaryKit/Airports.swift) assembles the plan once for the viewer or instantiates it in a flight, where it adds moving vehicles. [AirportInterchange.swift](../Native/EstuaryKit/AirportInterchange.swift) builds the street and station side from the same seed.
@@ -91,8 +97,8 @@ The following compact-site counts apply to seed **1847**. A terminal has its own
 | Family | Passenger terminals | Runway dimensions in metres | Parallel taxiways / exits | Contact / remote stands | Concourse design |
 | --- | ---: | --- | --- | --- | --- |
 | [Regional](../previews/Terminals/airportLocal-gates.jpg) | 1 | 2,450 × 45 | 1 / 4 | 14 / 8 | Two short fingers, a 518 m frontage |
-| [Crescent](../previews/Terminals/airportArc-gates.jpg) | 1 | 3,900 × 60 | 1 / 8 | 33 / 4 | Eleven adjoining angled bays reached by three corridors |
-| [Piers](../previews/Terminals/airportPiers-gates.jpg) | 2 | 3,900 × 60 and 3,020 × 45 | 2 / 16 | 36 / 12 | Two piers per hall, each with an end stand |
+| [Crescent](../previews/Terminals/airportArc-gates.jpg) | 1 | 3,900 × 60 | 1 / 8 | 33 / 4 | One tapered vault with 33 radial stands, three links and a 580 m check-in hall |
+| [Piers](../previews/Terminals/airportPiers-gates.jpg) | 2 | 3,900 × 60 and 3,020 × 45 | 2 / 16 | 36 / 12 | Two piers per hall, with round outer lounges and broader inner end bays |
 | [Satellites](../previews/Terminals/airportHub-gates.jpg) | 3 | 3,900 × 60, 3,020 × 45 and 3,350 × 45 | 3 / 26 | 41 / 4 | Two separate concourses and five gates on the centre hall |
 
 On compact sites the longer primary strips vary from 3,600 to 3,900 m. The taxiway pavement is 25 m wide with a 3 m shoulder on each side, comparable to the widths illustrated in the [FAA’s historical design table](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_150_5300_13_CHG17_consolidated.pdf#page=57). The runway number uses world heading rounded to tens of degrees. Left and right swap at the opposite threshold, and centre stays centre. The three-runway example fits a compact 333 m centre spacing. The kit makes no claim of independent simultaneous runway operations or compliance with flight standards.

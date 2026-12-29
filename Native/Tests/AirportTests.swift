@@ -188,19 +188,14 @@ final class AirportTests: XCTestCase {
                                     minClearance = min(minClearance, gap)
                                 }
                             } else {
-                                // The Starfish road curves between the two outer
-                                // piers. Check the actual gap to each aircraft there,
-                                // as we do for the other internal passenger loops.
                                 if family.hasCore || family == .starfish {
-                                    if family == .starfish {
-                                        XCTAssertGreaterThan(p.y - radius, 235)
-                                        XCTAssertLessThan(abs(p.x) + radius, 300)
-                                    }
+                                    let clearance = family == .starfish ? 100.0 : 35
                                     for plane in parked {
                                         let gap = simd_distance(plane.point, p) - radius - plane.radius
-                                        XCTAssertGreaterThan(gap, 35)
+                                        XCTAssertGreaterThan(gap, clearance)
                                     }
-                                } else {
+                                }
+                                if !family.hasCore {
                                     XCTAssertGreaterThan(p.y - radius, 482)
                                 }
                                 XCTAssertLessThan(abs(p.x), 600)

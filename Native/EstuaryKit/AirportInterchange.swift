@@ -57,6 +57,8 @@ struct AirportInterchange {
         }
     }
 
+    static func bridgeOffset(_ plan: AirportPlan) -> Double { Self(plan).stationX }
+
     static func model(plan: AirportPlan) -> SiteModel {
         let interchange = Self(plan)
         var site = SiteModel(width: plan.halfSize.x * 2, depth: plan.halfSize.y * 2, seed: plan.seed)

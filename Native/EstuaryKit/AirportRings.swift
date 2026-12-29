@@ -225,7 +225,7 @@ extension Airfield {
             if plan.family == .necklace { island(Point(side*310,-530),155,72,side*0.58) }
             func p(_ x: Double,_ z: Double) -> Point { Point(x*side,z) }
             pad(p(802,355),230,129,0x83898a,0.22)
-            line(p(575,377),p(884,377),10,asphalt,0.24)
+            line(p(layout.frontage/2-5,377),p(884,377),10,asphalt,0.24)
             line(p(884,377),p(884,320),10,asphalt,0.24)
             line(p(884,320),p(710,320),10,asphalt,0.24)
             line(p(710,320),p(710,377),10,asphalt,0.24)

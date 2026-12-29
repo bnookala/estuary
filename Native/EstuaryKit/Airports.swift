@@ -56,6 +56,7 @@ struct AirportPlan {
     static func installMeshes(to bytes: inout Data, directory d: inout Directory) {
         installShoreMeshes(to:&bytes,directory:&d)
         installRingMeshes(to:&bytes,directory:&d)
+        installCrescent(to:&bytes,directory:&d)
         installCoreMeshes(to:&bytes,directory:&d)
         installTerraceMeshes(to:&bytes,directory:&d)
         installBranchMeshes(to:&bytes,directory:&d)
@@ -447,29 +448,9 @@ final class Airfield {
                 part("elm",Point(x+Double(i)*14,404),0.3,10,11,10,0x55703b)
             }
         }
-        for (i,t) in layout.terminals.enumerated() {
-            let center = Point(t.x,418)
+        for (index,t) in layout.terminals.enumerated() {
             let span = t.width
-            let h = t.height
-            // A taller vaulted check-in nave between the baggage wings.
-            // At the crescent, three lower lanterns align with the radial links.
-            hall(center,span,97,h)
-            let entries = plan.family == .crescent ? [-327.0,0,327] : [t.x]
-            for x in entries {
-                let w = min(164,span * 0.35)
-                let p = Point(x,418)
-                box(p,h,w,7,99,glass,0,40)
-                box(p,h+6.9,w+5,1.4,105,roof)
-                for k in -1...1 {
-                    let q = p + Point(Double(k) * w / 3,0)
-                    part("barrel",q,h+8,w/3-0.6,7.5,107,white)
-                    box(q,h+14.4,w*0.19,1.3,15,0x568598)
-                    for side in [-1.0,1] {
-                        box(q+Point(0,side*41),h+10,w/3-1.6,1.5,2.2,t.accent)
-                    }
-                }
-                box(Point(x,468),h+1,w,4.8,1.2,t.accent)
-            }
+            checkInRoof(t,number:index+1)
             // Separated canopies identify the door groups from the kerb.
             let bays = max(2,Int(span / 85))
             let pitch = span / Double(bays)
@@ -485,12 +466,6 @@ final class Airfield {
                 for side in [-1.0,1] {
                     box(Point(x+side*(pitch/2-6-inset/2),481),0,1.4,7.1,1.4,metal,0,0,1)
                 }
-            }
-            // Number plates on the two outer roof bays face the access road.
-            for side in [-1.0,1] {
-                let p = center + Point(side*(span/2-31),0)
-                box(p,h+5.7,43,0.85,48,t.accent)
-                mark(String(i+1),at:p,angle:0,level:h+6.75)
             }
         }
     }
@@ -524,7 +499,7 @@ final class Airfield {
         case .piers, .regional:
             for pier in layout.piers {
                 let x = pier.x, z = pier.tip
-                hall(Point(x, (z + 377) / 2), 377 - z, 48, 14, Double.pi / 2)
+                finger(pier,local:small)
                 for s in [-1.0, 1] {
                     for k in 0..<pier.sideGates {
                         gate(
@@ -557,19 +532,7 @@ final class Airfield {
                 gate(Point(Double(j) * 66, 369.5), Point(0,-1), 1.02, 162.5)
             }
         case .crescent:
-            let wings = layout.crescentBays
-            for j in 0..<wings {
-                let a = Double(j - wings / 2) * 0.161
-                let out = Point(sin(a), -cos(a))
-                let q = Point(0, 1096) + out * 1016
-                hall(q, 167, 65, 16, a)
-                let tang = Point(cos(a), sin(a))
-                for k in [-1.0, 0, 1] { gate(q + out * 32.5 + tang * (k * 53), out, 0.98, 112.5) }
-            }
-            for x in [-327.0, 0, 327] {
-                let z = 1096 - sqrt(1016 * 1016 - x * x)
-                hall(Point(x, (z + 405) / 2), 405 - z, 32, 10, Double.pi / 2)
-            }
+            crescentWing()
         }
         // Separate taxi lanes at the edge of the gate apron.
         for s in [-1.0, 1] {
@@ -610,15 +573,7 @@ final class Airfield {
             line(Point(0, z), Point(0, 207), 1.5, yellow, 0.39)
             line(Point(-922, 207), Point(922, 207), 1.5, yellow, 0.39)
         case .crescent:
-            let points = (-17...17).map { i in
-                Point(0, 1096) + Point(sin(Double(i) * 0.051), -cos(Double(i) * 0.051)) * 1161
-            }
-            for (a, b) in zip(points, points.dropFirst()) { line(a, b, 1.5, yellow, 0.39) }
             line(Point(0, z), Point(0, -65), 1.5, yellow, 0.39)
-            for s in [-1.0, 1] {
-                let p = points.last!
-                line(Point(p.x * s, p.y), Point(s * 922, 207), 1.5, yellow, 0.39)
-            }
         }
     }
 
@@ -806,33 +761,7 @@ final class Airfield {
     }
 
     private func publicRoads() -> [Point] {
-        let x = plan.family == .regional ? 293.0 : 576
         let star = plan.family == .starfish
-        if !star {
-            let path = circuit(-x, x, 494, 598, 38)
-            for (a, b) in zip(path, path.dropFirst()) {
-                let v = simd_normalize(b-a)
-                line(a-v, b+v, 20, asphalt, 0.24)
-                line(a, b, 0.48, white, 0.31, 1)
-            }
-            // A sheltered transfer island and crossings face the departure doors.
-            // The shorter regional terminal needs fewer coach positions.
-            let bays = Int((x - 95) / 43)
-            pad(Point(0, 545), 2 * x - 130, 80, 0x6b7275, 0.21)
-            pad(Point(0, 545), 2 * x - 162, 25, metal, 0.24)
-            for j in -bays...bays {
-                let u = Double(j) * 43
-                part("barrel", Point(u, 546), 4, 39, 2.5, 16, white)
-                box(Point(u, 546), 0, 4, 4, 5, glass)
-                for s in [-1.0, 1] {
-                    let p = Point(u + 19, 546 + s * 20)
-                    pad(p, 2, 18, white, 0.27, s * 0.54, 6, 1)
-                    if j % 3 == 0 && j != 0 {
-                        part("coach", p - Point(22, 0), 0.24, 2.6, 3.1, 11.6, liveries[abs(j) % 7], s * Double.pi / 2, 0, 1)
-                    }
-                }
-            }
-        }
         for s in [-1.0, 1] {
             let u = s * 12
             line(Point(u, 633), Point(u, 1145), 18, asphalt, 0.24)
@@ -851,8 +780,8 @@ final class Airfield {
                 line(a - v, b + v, 18, asphalt, 0.24)
                 line(a, b, 0.56, white, 0.29, 1)
             }
-            for i in -3...3 where !star {
-                pad(Point(s * x * 0.34 + Double(i) * 1.8, 508), 0.91, 45, white, 0.32, 0, 6, 1)
+            for i in -3...3 where plan.family.isBranch && !star {
+                pad(Point(s * 196 + Double(i) * 1.8, 508), 0.91, 45, white, 0.32, 0, 6, 1)
             }
             for j in 0..<10 {
                 let v = Double(j) * 34 + 834
@@ -872,7 +801,8 @@ final class Airfield {
         line(Point(plan.family.largeSite ? -905 : -1730, 770), Point(1930, 770), 18, asphalt, 0.24)
         // Offset the vehicle loop four metres into the inner lane.
         if star { return starDrive(inset:4) }
-        return circuit(-x + 4, x - 4, 498, 594, 34)
+        if plan.family.isBranch { return branchDrive() }
+        return passengerDrive()
     }
 
     // Freight vans stay behind the cargo warehouses. On the other side
