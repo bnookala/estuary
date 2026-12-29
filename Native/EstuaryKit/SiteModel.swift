@@ -16,6 +16,8 @@ struct SiteModel {
         var yaw: Double
         let rise: Double
         var platform: Int?
+        // The host animates these assets, including bridge arms and apron carts.
+        var apronActor = false
 
         var axis: Point { Point(cos(yaw),sin(yaw)) }
         var extent: Point {
@@ -147,24 +149,36 @@ extension SiteModel {
     /// preserving indices of graded platforms elsewhere on the site.
     mutating func vacate(_ centers: [Point]) {
         guard !centers.isEmpty else { return }
-        var removed = [Int]()
-        var dst = 0
+        removeApronParts { p in
+            p.mesh == "airliner" && centers.contains { simd_distance_squared($0,p.position)<49 }
+        }
+    }
+
+    mutating func apronActors(from start: Int) {
+        for i in start..<parts.count { parts[i].apronActor = true }
+    }
+
+    mutating func hostApron() {
+        removeApronParts { $0.apronActor || $0.mesh == "airliner" || $0.mesh == "van" }
+    }
+
+    // A deck always precedes the assets placed on it. Remap its index in
+    // the same linear pass as the taxi survey boundary and actor removal.
+    private mutating func removeApronParts(where omit:(Part)->Bool) {
+        var dst = 0, decks = [Int:Int]()
+        let boundary = surveyedEnd
         for src in parts.indices {
             let p = parts[src]
-            if p.mesh == "airliner" && centers.contains(where:{ simd_distance_squared($0,p.position)<49 }) {
-                removed.append(src)
+            if omit(p) {
+                if src < boundary { surveyedEnd -= 1 }
                 continue
             }
-            if src != dst {
-                parts[dst] = p
-                if let deck = p.platform {
-                    parts[dst].platform = deck - removed.prefix(while:{ $0 < deck }).count
-                }
-            }
+            if p.platform == src { decks[src] = dst }
+            if src != dst { parts[dst] = p }
+            if let deck = p.platform { parts[dst].platform = decks[deck] }
             dst += 1
         }
-        surveyedEnd -= removed.prefix(while:{ $0 < surveyedEnd }).count
-        parts.removeLast(removed.count)
+        parts.removeLast(parts.count-dst)
     }
 
     private mutating func preserveTaxiLines() {

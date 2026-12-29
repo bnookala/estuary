@@ -10,19 +10,20 @@ const code=bundle.replace('reset() { S = null; }, step,',
     'testOwn(state, dt) { S = state; stepOwn(dt) }, reset() { S = null; }, step,')
 const {OPS,TYPES,Terminal,ACT,OWN_ACT}=vm.compileFunction(code+'\nreturn {OPS,TYPES,Terminal,ACT,OWN_ACT}',[])()
 const read=name=>JSON.parse(fs.readFileSync(out+'/'+name+'.json'))
-const sites=read('sites').filter(s=>s.sample)
+const sites=read('tow')
 const assets=read('web')
 const results=[]
 for (const a of assets) {
     const type=TYPES[a.id]
     const record={id:a.id,count:0,marshalled:0,bridgeExtended:0,wallPassed:0,detach:0,barLimit:0,
         hitchLimit:0,reinitialized:0,maxBar:0,work:new Set()}
-    for(const field of sites) for(const f of field.turns) {
-        const gate=field.stands[f.stand]
+    for(const f of sites) {
+        if (f.aircraft!==a.id) continue
+        const gate=f
         const {nose:[x,z],entry:[ex,ez]}=gate
         const length=Math.hypot(x-ex,z-ez),east=(x-ex)/length,north=(ez-z)/length
         const pos=[x-type.ref*east,-z-type.ref*north],hdg=Math.atan2(east,north)*180/Math.PI
-        const face=type.ref+16,hub=[x+16*east-10*north,-z+16*north+10*east]
+        const setback=gate.heavy?20:16,face=type.ref+setback,hub=[x+setback*east-10*north,-z+setback*north+10*east]
         const ownSt={pos,hdg,term:true,hub,face}
         const state=isDep=>({isDep,ownAct:ACT[OWN_ACT[a.id]],own:{},ownSt,things:[],st:[ownSt],
             F:{type,x:pos[0],y:pos[1],hdg,steer:0,phase:isDep?'gate':'taxiIn'}})
@@ -35,7 +36,7 @@ for (const a of assets) {
         let crossed=false
         for(let i=1;i<=300;i++) {
             OPS.testOwn(inbound,.1)
-            if(!crossed && ahead(o.mar)>16+1e-6) {
+            if(!crossed && ahead(o.mar)>setback+1e-6) {
                 record.wallPassed++
                 record.wallTime=i/10
                 crossed=true
@@ -49,9 +50,9 @@ for (const a of assets) {
 
         // Feed the unmodified scheduled trajectory to the web equipment solver.
         // Preserve the real gear offset from the reference. Assume the final
-        // six stationary seconds of pushback serve as the web hold1 phase.
+        // eighteen stationary seconds of pushback serve as the web hold1 phase.
         const dep=state(true)
-        const {pushback,taxiOut}=f.changes
+        const pushback=0,taxiOut=f.frames.length
         const initial=f.frames[pushback]
         Object.assign(dep.F,{x:initial[0],y:-initial[1],hdg:90+initial[2]*180/Math.PI})
         OPS.testOwn(dep,0)
@@ -59,7 +60,7 @@ for (const a of assets) {
         for(let i=pushback;i<taxiOut;i++) {
             const [px,pz,yaw]=f.frames[i]
             const last=dep.own.tug.bar
-            Object.assign(dep.F,{x:px,y:-pz,hdg:90+yaw*180/Math.PI,phase:i<taxiOut-12?'pushback':'hold1'})
+            Object.assign(dep.F,{x:px,y:-pz,hdg:90+yaw*180/Math.PI,phase:i<taxiOut-36?'pushback':'hold1'})
             OPS.testOwn(dep,.5)
             const tug=dep.own.tug
             record.tug=tug.model

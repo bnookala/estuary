@@ -9,6 +9,7 @@ struct AirportAuditRow: Encodable {
         let bridge: Point?
         let scale: Double?
         let gate: Int?
+        let heavy:Bool
     }
     struct Strip: Encodable {
         let start,end: Point
@@ -21,6 +22,7 @@ struct AirportAuditRow: Encodable {
         let panels: [String]
     }
     struct Turn: Encodable {
+        let aircraft:String
         let paths: [[Point]]
         let names: [[String]]
         let stand,inbound,outbound,start: Int
@@ -56,6 +58,7 @@ struct AirportAuditRow: Encodable {
         let ops = AirportTraffic(plan:plan,network:net,model:site.model)
         west = ops.reverse
         active = ops.flights.count
+        let sides=site.model.parts.filter { $0.mesh == "surface" && $0.color == 0xb95035 && $0.depth == 0.68 }
         let bridges = site.model.parts.filter { $0.mesh == "drum" && $0.width == 4.6 }
         // Pair a designated arrival and departure stream with each contact
         // gate for the apron zoning study. Use the same flow as the schedule.
@@ -79,8 +82,15 @@ struct AirportAuditRow: Encodable {
             let candidates = bridges.filter { simd_distance($0.position,s.nose) < 8 }
             if s.isContact { contact += 1; precondition(candidates.count == 1) }
             let bridge = s.isContact ? candidates.first:nil
-            return Stand(nose:s.nose,entry:s.entry,bridge:bridge?.position,scale:bridge.map { $0.height/6.6 },
-                         gate:s.isContact ? contact:nil)
+            let half=s.isHeavy ? 40.6:22.33
+            if s.isContact {
+                for side in [1.0,-1.0] {
+                    let p=s.nose+s.port*(half*side)+s.outward*(s.isHeavy ? 40.5:24)
+                    precondition(sides.contains { simd_distance($0.position,p)<0.02 },"missing bay marking")
+                }
+            }
+            return Stand(nose:s.nose,entry:s.entry,bridge:bridge?.position,scale:s.isContact ? half/20.3:nil,
+                         gate:s.isContact ? contact:nil,heavy:s.isHeavy)
         }
         let jets = site.model.parts.filter { $0.mesh == "airliner" }
         airliners = jets.count
@@ -153,7 +163,7 @@ struct AirportAuditRow: Encodable {
             let routes = [(flight.inbound,true),(flight.outbound,false)]
             let paths = routes.map { net.route(stand:flight.stand,runway:$0.0,reverse:ops.reverse,arriving:$0.1)! }
             let names = routes.map { net.routeNames(stand:flight.stand,runway:$0.0,reverse:ops.reverse,arriving:$0.1) }
-            return Turn(paths:paths,names:names,stand:flight.stand,inbound:flight.inbound,outbound:flight.outbound,start:flight.start,
+            return Turn(aircraft:flight.plane.id,paths:paths,names:names,stand:flight.stand,inbound:flight.inbound,outbound:flight.outbound,start:flight.start,
                         changes:changes,frames:points)
         }: []
     }
@@ -162,11 +172,14 @@ struct AirportAuditRow: Encodable {
 @main struct WindowSeatSurvey {
     static func main() throws {
         var sites = [AirportAuditRow]()
+        var audit = Acceptance()
         for f in AirportPlan.Family.allCases {
             func add(_ seed:UInt32,_ layout:AirportPlan.CrossingLayout? = nil,_ offshore:Bool = false,_ sample:Bool = false) {
                 let land = offshore ? AirportReclamation(bridgeLength:4300):nil
                 let plan = AirportPlan(center:.zero,elevation:0,yaw:0,seed:seed,family:f,crossing:layout,reclamation:land)
-                sites.append(AirportAuditRow(plan,sample:sample))
+                let row=AirportAuditRow(plan,sample:sample)
+                sites.append(row)
+                if !sample { audit.check(plan,row) }
             }
             // The same 168 fixtures as AirportNetworkTests, plus the two
             // reference seeds for both default traffic directions.
@@ -180,6 +193,8 @@ struct AirportAuditRow: Encodable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         try encoder.encode(sites).write(to:URL(fileURLWithPath:CommandLine.arguments[1]))
+        audit.stress()
+        try audit.export(URL(fileURLWithPath:CommandLine.arguments[1]).deletingLastPathComponent())
         print("Exported",sites.count,"survey rows")
     }
 }

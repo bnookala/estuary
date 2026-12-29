@@ -23,7 +23,7 @@ final class AirportBranchDriveTests: XCTestCase {
             }
             // The elevated hold bars at runway crossings are also 1.3 m wide.
             let leads = site.model.parts.filter {
-                $0.mesh=="surface" && $0.depth==1.3 && $0.color==field.yellow && $0.y==0.31
+                $0.mesh=="surface" && ($0.depth==1.3 || $0.depth==1.31) && $0.color==field.yellow && $0.y==0.31
             }
             XCTAssertEqual(leads.count,plan.layout.contactStands)
             for lead in leads {

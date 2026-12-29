@@ -309,3 +309,38 @@ export function zones(fields,fleet) {
     return best??null
   })
 }
+
+// Unlike the unrestricted substitution study, use the class actually
+// permitted at each nose stop. Test both mixed neighbours and through lanes.
+export function apronClearance(sites,fleet) {
+  const models=fleet.map(m=>({model:m,p:profile(m),cache:[]}))
+  const results=[]
+  for(const site of sites) {
+    const paths=site.segments.map(segment)
+    const stands=site.stands.filter(s=>s.gate)
+    const shapes=stands.map(s=>{
+      const {x,z,fx,fz,initial}=contact(s,paths)
+      return models.filter(({model:m})=>(m.full.span>40)===s.heavy).map(({model:m,p})=>({
+        shape:place(p,x-p.reference*fx,z-p.reference*fz,fx,fz),initial,id:m.id
+      }))
+    })
+    for (const m of models) m.cache=[]
+    for (const [i,group] of shapes.entries()) {
+      const s=stands[i]
+      let adjacent=Infinity,passing=Infinity
+      for (const {shape:a,initial} of group) {
+        for (const [j,other] of shapes.entries()) {
+          if(i===j)continue
+          if(Math.hypot(stands[j].nose[0]-s.nose[0],stands[j].nose[1]-s.nose[1])>175)continue
+          for(const {shape:b} of other) adjacent=Math.min(adjacent,margin(a,b,adjacent))
+        }
+        for (const {model:m,p,cache} of models) {
+          if(!s.heavy && m.full.span>40)continue // Heavies use the dedicated feeders.
+          passing=Math.min(passing,lane(a,paths,p,cache,initial)[1])
+        }
+      }
+      results.push({family:site.family,seed:site.seed,gate:s.gate,heavy:s.heavy,adjacent,passing})
+    }
+  }
+  return results
+}

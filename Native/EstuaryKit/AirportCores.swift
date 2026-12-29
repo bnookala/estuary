@@ -70,13 +70,13 @@ struct TerminalCore {
         halls:[Hall("bayWest",-136,-46,32,11),Hall("bayNorth",-44,30,36,10),
                Hall("bayEast",32,137,30,12)],
         piers:[
-            Pier(Point(-320,258),Point(-771,410),57,17,[102,166,230,294,358,422]),
-            Pier(Point(-273,-52),Point(-608,-367),65,19,[104,174,244,314,384]),
-            Pier(Point(0,-138),Point(0,-395),46,15,[112,176],nose:false),
+            Pier(Point(-320,258),Point(-771,410),57,17,[136,194,252,310,368,426]),
+            Pier(Point(-273,-52),Point(-608,-367),65,19,[126,191,256,321,386]),
+            Pier(Point(0,-138),Point(0,-395),46,15,[132,194],nose:false),
             Pier(Point(0,-395),Point(-179,-454),59,20,[154],[44,106,168],nose:false),
-            Pier(Point(0,-395),Point(179,-454),59,20,[72,143],[154],nose:false),
-            Pier(Point(252,-76),Point(596,-334),52,17,[113,183,253,323,393]),
-            Pier(Point(354,201),Point(774,280),70,20,[104,169,234,299,364])
+            Pier(Point(0,-395),Point(179,-454),59,20,[86,153],[154],nose:false),
+            Pier(Point(252,-76),Point(596,-334),52,17,[146,209,272,335,398]),
+            Pier(Point(354,201),Point(774,280),70,20,[126,187,248,309,370])
         ],international:true)
 
     static let fan = TerminalCore(center:Point(0,32),radius:Point(187,331),
@@ -84,7 +84,7 @@ struct TerminalCore {
                Hall("fanEast",49,144,28,12)],
         piers:[
             Pier(Point(-205,-194),Point(-600,-431),57,20,[114,185,256,327,398]),
-            Pier(Point(-249,41),Point(-788,42),69,22,[115,187,259,331,403,475]),
+            Pier(Point(-249,41),Point(-788,42),69,22,[122,187,259,331,403,475]),
             Pier(Point(-221,238),Point(-634,420),49,16,[109,173,237,301,365]),
             Pier(Point(0,-406),Point(-209,-464),58,19,[],[48,112,176],nose:false),
             Pier(Point(0,-406),Point(209,-464),58,19,[48,112,176],[],nose:false)
@@ -98,7 +98,7 @@ struct TerminalCore {
                  (0..<17).map { 43+Double($0)*64 },nose:false),
             Pier(Point(-609,-175),Point(194,-175),56,22,
                  (0..<12).map { 45+Double($0)*65 },[47,115,183,251],nose:false),
-            Pier(Point(-279,160),Point(-753,158),52,16,[163,229,295,361,427],[126,193,260,327,394]),
+            Pier(Point(-279,160),Point(-753,158),52,16,[170,229,295,361,427],[158,218,278,338,398]),
             Pier(Point(-262,349),Point(-589,501),48,18,[157,222,287]),
             Pier(Point(239,16),Point(631,-157),52,18,[167,240,313,386]),
             Pier(Point(318,194),Point(751,241),57,19,[141,204,268,332,396]),
@@ -213,7 +213,8 @@ extension AirportPlan {
 extension Airfield {
     func coreTerminals() -> [Point] {
         let c = plan.family.core
-        pad(Point(0,-2),1910,1244,slab,0.18)
+        let extensionZ = plan.family == .midfieldCore ? 24.0 : 0
+        pad(Point(0,-2+extensionZ/2),1910,1244+extensionZ,slab,0.18)
         for i in -23...23 {
             let x = Double(i)*40
             line(Point(x,-624),Point(x,620),0.46,0x828682,0.21,1)
@@ -337,7 +338,11 @@ extension Airfield {
             } else {
                 clearance = 91
                 let lane = normal*clearance
-                coreLane([start+lane+v*(gates[0]-24),end+lane])
+                // The Y's stem has no tip exit. Leave room for a tug
+                // beyond its last stand, clear of the two fork galleries.
+                let stem = plan.family == .radialCore && !pier.nose && pier.a.x == pier.b.x
+                let last = stem ? start+v*(gates.last!+32) : end
+                coreLane([start+lane+v*(gates[0]-24),last+lane])
             }
             for (i,s) in gates.enumerated() {
                 let q = start+v*s

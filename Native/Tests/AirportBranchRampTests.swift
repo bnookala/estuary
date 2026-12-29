@@ -30,12 +30,12 @@ final class AirportBranchRampTests: XCTestCase {
             let parts = field.assemble().model.parts
             let outer = plan.runways[0], inner = plan.runways[1]
             let far = outer.taxi+118
-            let pavement = parts.filter { $0.mesh == "surface" && $0.color == 0x626564 && $0.depth == 25 }
+            let pavement = parts.filter { $0.mesh == "surface" && $0.color == 0x626564 && ($0.depth == 25 || $0.depth == 36) }
             let lane = try XCTUnwrap(pavement.first { abs($0.position.y-far)<0.001 && $0.width>2200 })
             for x in AirportShoreline.taxiways {
                 let feeder = Point(x,far)
                 XCTAssertLessThan(distance(feeder,to:lane),0.01)
-                XCTAssertTrue(pavement.contains { abs($0.axis.y)>0.99 && distance(feeder,to:$0)<0.01 })
+                XCTAssertTrue(pavement.contains { $0.depth == (x == 1160 ? 36:25) && abs($0.axis.y)>0.99 && distance(feeder,to:$0)<0.01 })
             }
             if offshore {
                 XCTAssertLessThan(far+lane.depth/2,AirportShoreline.northBank-40)

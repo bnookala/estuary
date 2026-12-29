@@ -28,8 +28,17 @@ struct CivicBatch {
     func write(to bytes:inout Data, directory d:inout Directory) {
         for key in order {
             let parts = bins[key]!
-            d.draws.append(.init(x:Float(key.x*1024+512),z:Float(key.z*1024+512),mesh:key.mesh,
-                                 level:key.level,offset:bytes.store(parts),count:parts.count,global:false))
+            let x=Float(key.x*1024+512),z=Float(key.z*1024+512)
+            var extra:Float=0
+            for p in parts {
+                let diagonal=simd_length_squared(SIMD2(p.size.x,p.size.z))
+                if diagonal>416*416 {
+                    let deviation=max(abs(p.origin.x-x),abs(p.origin.z-z))
+                    extra=max(extra,deviation+sqrt(diagonal)*0.5-720)
+                }
+            }
+            d.draws.append(.init(x:x,z:z,mesh:key.mesh,
+                                 level:key.level,offset:bytes.store(parts),count:parts.count,global:false,overhang:extra>0 ? extra:nil))
         }
     }
 }

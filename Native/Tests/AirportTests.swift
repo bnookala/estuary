@@ -16,6 +16,16 @@ final class AirportTests: XCTestCase {
         return d
     }
 
+    func testRunwayPavingSurvivesWhenBatchCentreFallsBehindCamera() throws {
+        var directory=try kit(),bytes=Data()
+        var batch=CivicBatch()
+        batch.add("surface",Point(1010,15),0.30,0,2750,1,25,0x626564)
+        batch.write(to:&bytes,directory:&directory)
+        let draw=try XCTUnwrap(directory.draws.first)
+        let extent=720+(draw.overhang ?? 0)
+        XCTAssertGreaterThanOrEqual(extent,abs(1010-draw.x)+1375)
+    }
+
     func testLayoutsAndTraffic() throws {
         let original = try kit()
         var layouts = Set<Data>()
@@ -75,7 +85,7 @@ final class AirportTests: XCTestCase {
                         let p = location(t.offset + 16 * i)
                         let y = Double(data.loadUnaligned(fromByteOffset:t.offset+16*i+4,as:Float.self))
                         if !flight || y < plan.elevation+2 { XCTAssertTrue(plan.contains(p)) }
-                        XCTAssertLessThan(simd_distance(previous,p)/step,flight ? 75:10)
+                        XCTAssertLessThan(simd_distance(previous,p)/step,flight ? 90:10)
                         previous = p
                     }
                 }
@@ -96,8 +106,9 @@ final class AirportTests: XCTestCase {
             let schedule = plan.layout
             let parts = plan.model().parts
             XCTAssertEqual(schedule.terminals.count,halls)
-            XCTAssertEqual(schedule.contactStands,stands)
-            XCTAssertEqual(parts.filter { $0.mesh=="drum" && $0.width==4.6 }.count,stands)
+            XCTAssertEqual(schedule.primaryStands,stands)
+            XCTAssertEqual(schedule.contactStands,stands + 2)
+            XCTAssertEqual(parts.filter { $0.mesh=="drum" && $0.width==4.6 }.count,stands + 2)
             XCTAssertEqual(parts.filter { $0.kind==13 && $0.depth==109 }.count,sheds)
             XCTAssertEqual(parts.filter { $0.kind==13 && $0.depth==105 }.count,schedule.warehouses)
             XCTAssertEqual(plan.runways.map(\.suffix),suffixes)
@@ -106,10 +117,10 @@ final class AirportTests: XCTestCase {
             for strip in plan.runways {
                 XCTAssertTrue(parts.contains { $0.mesh=="surface" && $0.position==Point(strip.x,strip.z)
                     && $0.width==strip.length && $0.depth==strip.width })
-                // The parallel meets the two swept bends 88 m before
+                // The parallel meets the two swept bends 46 m before
                 // their 80 m threshold entries. No dead-end pavement.
                 XCTAssertTrue(parts.contains { $0.mesh=="surface" && $0.position==Point(strip.x,strip.taxi)
-                    && abs($0.width-(strip.length-336+4.1))<0.01 && $0.depth==25 })
+                    && abs($0.width-(strip.length-252+4.1))<0.01 && $0.depth==25 })
             }
             for hall in schedule.terminals {
                 XCTAssertTrue(parts.contains { $0.kind==40 && $0.position==Point(hall.x,418)

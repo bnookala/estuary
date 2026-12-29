@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import {gates,simultaneous,heavyStudy,zones} from './gates.mjs'
+import {apronClearance,simultaneous} from './gates.mjs'
 import {movement,runwayMargins} from './movement.mjs'
 
 const out=process.argv[2]
@@ -9,86 +9,85 @@ const data=name=>JSON.parse(read(name+'.json'))
 const save=(name,item)=>fs.writeFileSync(out+'/'+name+'.json',JSON.stringify(item,null,2)+'\n')
 const fleet=data('fleet'), web=data('web'), ground=data('ground'), native=data('native'), mesh=data('mesh')
 const survey=data('sites'), fields=survey.filter(s=>s.sample), coverage=survey.filter(s=>!s.sample)
+const stats=data('acceptance'), crew=data('crew')
+const fail=stats.failures
+const check=(pass,...args)=>{if(!pass)fail.push(args.join(' '))}
 const count=(a,key)=>a.reduce((n,s)=>n+(s[key].length??s[key]),0)
-function aggregate(a) {
-    const keys=['routes','missing','unnamed','active','lanes','holds','holdsWithoutSigns','namesWithoutSigns',
-        'endsWithoutSigns','offWaterSupport','airliners','unmatched','stands','strips']
-    return {fields:a.length,offshore:a.filter(s=>s.island).length,contacts:a.flatMap(s=>s.stands.filter(t=>t.gate)).length,
-        ...Object.fromEntries(keys.map(k=>[k,count(a,k)]))}
-}
+const close=(a,b)=>Math.abs(a-b)<0.0001
 assert.equal(fields.length,30)
 assert.equal(coverage.length,168)
 assert.equal(fleet.length,14)
-for(const p of fleet) assert.equal(native[p.id].count,count(fields,'turns'))
-const heavy=heavyStudy(coverage,fleet)
-save('heavy',heavy)
-const zoning=zones(fields,fleet)
-save('zones',fields.map(({family,seed},i)=>({family,seed,zone:zoning[i]})))
-const capacity=[...new Set(coverage.map(s=>s.family))].map(family=>{
-    const plans=heavy.filter(s=>s.family===family)
-    const candidates=id=>plans.map(s=>s.rows.filter(r=>r[id].candidate).length)
-    const narrow=candidates('a20n'), wide=candidates('b779')
-    return {family,plans:plans.length,contacts:plans.flatMap(s=>s.rows).length,
-        narrow:narrow.filter(Boolean).length,wide:wide.filter(Boolean).length,
-        narrowGates:narrow.reduce((a,b)=>a+b),wideGates:wide.reduce((a,b)=>a+b)}
-})
-console.table(capacity)
-const check=movement(fields,fleet)
-const clearances=runwayMargins(fields,fleet)
-const timed=simultaneous(fields,fleet)
-const sites=gates(fields,fleet)
-const marks=sites.flat()
-const moving=check.summary
-const matrix=fleet.map(p=>{
-    const id=p.id, m=moving.fleet.find(r=>r.id===id)
-    const tests=marks.map(s=>s.byID[id])
-    const events=clearances[id]
-    const size=s=>s.spanLimit>=p.full.span
-    const flag=t=>t.lane[1]<0
-    assert(tests.every(t=>t.lane[0]!=null && Number.isFinite(t.lane[1])))
-    return {id,span:p.full.span,inside:marks.filter(size).length,
-        adjacent:tests.filter(t=>t.adjacent.length).length,lane:tests.filter(flag).length,
-        laneInside:marks.filter(t=>size(t) && flag(t.byID[id])).length,
-        bridge:tests.filter(t=>Math.abs(t.bridge)>2.3).length,
-        hold:m.nose[0],push:native[id].pushLimit,out:native[id].taxiOutLimit,in:native[id].inboundLimit,
-        runway:new Set(events.map(e=>[e.family,e.seed,e.i].join())).size,
-        rollConflict:events.filter(e=>['takeoff','landing'].includes(e.phase)).length,
-        pairs:timed.hits.filter(h=>h.a===id && h.b===id).length,
-        wing:mesh.find(c=>c.file==='aircraft/'+id+'.glb' && c.hits)?.seconds??null}
-})
-const summary={engine:read('engine-revision').trim(),host:read('host-revision').trim(),
-    capacity,coverage:aggregate(coverage),sample:aggregate(fields),matrix,moving,
-    pairIntervals:timed.intervals,times:timed.samples,minimum:timed.minimum,
-    pairFlags:timed.hits.length,orderedFlags:new Set(timed.hits.map(t=>t.a+'/'+t.b)).size,
-    spanRange:[Math.min(...marks.map(g=>g.spanLimit)),Math.max(...marks.map(g=>g.spanLimit))],
-    bundled:ground.filter(g=>g.native).map(g=>g.id)}
-save('movement',check)
-save('runway',clearances)
+assert.equal(crew.length,14)
+assert.equal(stats.fields.length,168)
+check(stats.turns===168*20 && stats.fields.every(f=>f.variants===14 && f.turns===20),'fleet coverage')
+check(stats.additionalBanks===1920 && stats.additionalFlights===10368,"seed sweep")
+check(stats.crossings>0 && stats.intervals>=168 && stats.shortestHold>=12,'mixed traffic coverage')
+check(ground.length===12 && ground.every(g=>g.native),'native equipment catalogue')
+check(mesh.some(v=>v.hits>0 && v.file==='aircraft/b779.glb'),'historical wing strike control')
+for(const plane of fleet) {
+    const {id}=plane, profile=stats.profiles.find(p=>p.id===id)
+    const w=web.find(p=>p.id===id), c=crew.find(p=>p.id===id), control=native[id]
+    assert.equal(control.count,count(fields,'turns'))
+    check(control.lostHolds>0 && control.lostQueues>0,id,'negative control')
+    check(['noseGear','mainGear','halfTrack','reference','rotate'].every(k=>close(profile[k],plane[k])) &&
+        profile.length>=plane.length-0.001 && profile.span>=plane.full.span-0.001 &&
+        profile.span>=plane.traffic.span-0.001 && profile.length>=plane.full.length-0.001,id,'dimensions')
+    check(plane.wheels.length===profile.wheels.length && plane.wheels.every(({center})=>
+        profile.wheels.some(([aft,port])=>close(aft,center[0]) && close(port,center[2]))),id,'wheel positions')
+    check(plane.portDoors[0].sill.every((x,i)=>close(x,profile.door[i]) && close(x,w.bridgeTarget[i])),id,'L1')
+    check(w.need>=w.unfoldedSemiSpan && plane.steerLimit>=stats.steering,id,'gate and steering limits')
+    check(close(profile.runway,control.rollDistance) && close(profile.seconds,control.rollDuration) &&
+          close(profile.speed,control.liftSpeed) && close(profile.touchdown,control.touchdown),id,'native performance')
+    check(c.count>=168 && c.marshalled===c.count && c.detach===c.count && c.bridgeExtended===c.count &&
+        !c.reinitialized && !c.wallPassed && !c.barLimit && !c.hitchLimit,id,'equipment')
+}
+check(count(crew,'count')===stats.turns,'crew coverage')
+const apron=apronClearance(coverage,fleet)
+const moving=movement(fields,fleet), m=moving.summary
+const margins=runwayMargins(fields,fleet), timed=simultaneous(fields,fleet)
+const heavy=apron.filter(s=>s.heavy)
+check(heavy.length===336 && apron.every(s=>s.adjacent>=4 && s.passing>=4),'stand clearance')
+check(!m.unmatchedHolds && !m.reversals.length && m.bends===m.withArrow && m.backwards>0,'route guidance')
+check(m.fleet.every(p=>!p.overruns) && Object.values(margins).every(hits=>!hits.length),'runway protection')
+check(timed.samples>0 && timed.hits.length===0,'paired wings')
+for(const s of survey) {
+    const key=s.family+' '+s.seed
+    check(!s.missing && !s.unnamed && !s.holdsWithoutSigns && !s.namesWithoutSigns.length &&
+        !s.endsWithoutSigns.length && !s.unmatched && !s.offWaterSupport,key,'network')
+    check(s.active===(s.family==='regional'?3:s.layout==='compact'?4:6),key,'schedule')
+    for(const f of s.turns) {
+        const p=stats.profiles.find(p=>p.id===f.aircraft),gate=s.stands[f.stand]
+        check(gate.heavy===(p.span>40) && gate.scale*40.6>=p.span+8,key,p.id,'bay')
+    }
+}
+const summary={engine:read('engine-revision').trim(),host:read('host-revision').trim(),...stats,
+    offshore:coverage.filter(s=>s.island).length,contacts:apron.length,heavy:heavy.length,
+    routes:count(coverage,'routes'),lanes:count(coverage,'lanes'),holds:count(coverage,'holds'),
+    adjacency:Math.min(...apron.map(s=>s.adjacent)),passing:Math.min(...apron.map(s=>s.passing)),
+    arrows:m.withArrow,reverseArrows:m.backwards,signs:m.bends,shots:timed.samples,
+    flags:timed.hits.length,intervalChecks:timed.intervals,maxTow:Math.max(...crew.map(c=>c.maxBar)),
+    status:fail.length?'FAIL':'PASS'}
+save('movement',moving)
+save('runway',margins)
 save('timed',timed)
-save('gates',sites)
+save('gates',apron)
 save('summary',summary)
-console.table(matrix)
-console.log('Full audit data in',out)
+console.log(summary.status,stats.fields.length,'layouts',stats.turns,'turnarounds',summary.routes,'routes')
+if(fail.length) { console.error(fail.length,'failures',fail.slice(0,22)); process.exitCode=1 }
 
-// Export a local, network-independent viewer. Include only geometry derived
-// from the survey and the aircraft measurements, never embed the GLBs.
+// Retain actual recorded poses and measured silhouettes, never bundle GLBs.
 const labels={courtyard:'Twin courts',necklace:'Three wheels',radialCore:'Bay arc',fanCore:'Fan',midfieldCore:'Midfield'}
-const samples=fields.map((s,i)=>{
+const samples=fields.map(s=>{
     const name=labels[s.family]??s.family[0].toUpperCase()+s.family.slice(1)
-    const stands=s.stands.filter(g=>g.gate)
-    const gates=sites[i].map((g,j)=>({...g,nose:stands[j].nose,entry:stands[j].entry}))
-    const needed=new Set(gates.flatMap(g=>Object.values(g.byID).map(v=>v.lane[0])))
-    const lanes=Object.fromEntries([...needed].map(k=>[k,[s.laneIDs[k],...s.segments[k]]]))
-    const poly=path=>'M'+path.map(([x,z])=>Math.round(x)+','+Math.round(z)).join('L')
-    return {name,family:s.family,seed:s.seed,gates,lanes,zone:zoning[i],strips:s.strips,
-        pavement:s.segments.map(poly).join(''),buildings:(s.buildings??[]).map(b=>poly(b)+'Z').join('')}
+    const gates=s.stands.filter(g=>g.gate)
+    const turns=s.turns.map(({aircraft,start,changes,stand,frames,names,inbound,outbound})=>({
+        aircraft,start,changes,names,inbound,outbound,gate:s.stands[stand].gate,
+        frames:frames.map(([x,z,t])=>[+x.toFixed(2),+z.toFixed(2),+t.toFixed(5)])
+    }))
+    return {name,family:s.family,seed:s.seed,gates,turns,west:s.west,strips:s.strips,
+        lanes:s.segments,buildings:s.buildings,holds:s.stopBars.map(h=>h.center)}
 })
-const demo=fields.find(s=>s.family==='midfieldCore' && s.seed===1848)
-const trace=[4,3].map(k=>{
-    const f=demo.turns[k]
-    return f.frames.slice(1545*2-f.start,1572*2-f.start+1).map(p=>p.slice(0,3))
-})
-const report={summary,samples,fleet,web,native,trace,mesh,crew:data('crew')}
-const json=JSON.stringify(report,(_,v)=>typeof v==='number'?+v.toFixed(6):v).replaceAll('<','\\u003c')
+const report={summary,samples,fleet,crew}
+const json=JSON.stringify(report).replaceAll('<','\\u003c')
 const page=fs.readFileSync(new URL('viewer.html',import.meta.url),'utf8')
 fs.writeFileSync(out+'/audit.html',page.replace('/*AUDIT_DATA*/null',()=>json))

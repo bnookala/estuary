@@ -341,7 +341,10 @@ extension Airfield {
     func branchTerminals() {
         let delta = plan.family == .delta
         branchApron()
-        if plan.family == .starfish { starTerminal(); return }
+        if plan.family == .starfish {
+            starTerminal()
+            return
+        }
         let foot = plan.family.frontagePoint
         let start = model.parts.count
         branchHeadHouse(delta)
@@ -391,7 +394,6 @@ extension Airfield {
             }
             part("deltaFork",fork,0.22,300,35,300,white)
             part("drum",fork,28,23,7,23,0x4c778e)
-            pad(Point(0,-630),1240,22,slab,0.18)
             branchLane([Point(-970,-330),Point(970,-330)])
         } else {
             part("orchardFork",fork,0.22,300,41,300,0xebe2cc)
@@ -505,6 +507,7 @@ extension Airfield {
 
     private func branchApron() {
         let extra = plan.family.branchExtension
+        pad(Point(0,-630),1240,22,slab,0.18)
         pad(Point(0,-90+extra/2),1940,1068+extra,slab,0.18)
         for i in -23...23 {
             let x = Double(i)*42
@@ -600,7 +603,7 @@ extension Airfield {
         let extra = plan.family.branchExtension
         let south = (delta ? 183.0:112)+extra
         let cross = (delta ? reach.y:-46)+extra
-        branchLane([q(x,(delta ? 250:274)+extra),bottom,reach,q(970,reach.y)])
+        branchLane([q(x,(delta ? 250:262)+extra),bottom,reach,q(970,reach.y)])
         taxiRoute([q(x,cross),q(970,cross)])
         branchLane([q(970,207),q(970,south)])
         if delta {

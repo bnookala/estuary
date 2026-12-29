@@ -75,18 +75,20 @@ extension Airfield {
         paint(String(id.prefix(2)),id.count>2 ? 119:84)
     }
 
-    func airportSigns(_ network: AirportNetwork) {
+    func airportSigns(_ network: inout AirportNetwork) {
         let holds = RunwayHold.positions(plan:plan,network:network)
         for hold in holds { hold.draw(in:self) }
-        for sign in AirportSign.layout(plan:plan,network:network,model:model,holds:holds) {
+        network.holds=holds
+        network.signs=AirportSign.layout(plan:plan,network:network,model:model,holds:holds)
+        for sign in network.signs {
             sign.draw(in:self)
         }
     }
 }
 
 /// Locate both the stop marking and the mandatory board by intersecting
-/// the actual taxi centreline with the protected strip. A departing plane
-/// waiting 98 m from the centreline has 23 m for the nose and clearance.
+/// the actual taxi centreline with the protected strip. This marks the
+/// boundary for the nose. The reference-point stop depends on the aircraft.
 struct RunwayHold {
     let center, forward:Point
     let taxiway, runway:String
@@ -141,6 +143,60 @@ struct RunwayHold {
                 field.pad(p,1.4,0.305,field.yellow,0.45,angle,6,1)
             }
         }
+    }
+}
+
+extension AirportNetwork {
+    /// One instruction per change of taxiway name. Both the controller and
+    /// the physical boards use the bearing of the incoming directed edge.
+    struct TaxiInstruction {
+        enum Direction: String { case left, right, straight }
+
+        let point, forward: Point
+        let from, to: String
+        let direction: Direction
+        let distance: Double
+
+        static func direction(_ u:Point,_ v:Point) -> Direction {
+            let side = simd_dot(Point(-u.y,u.x),v)
+            return side > 0.42 ? .right : side < -0.42 ? .left : .straight
+        }
+    }
+
+    /// Match route points before smoothing the turns. Entry points can
+    /// differ from a merged graph vertex by up to a metre on curved piers.
+    func instructions(along points:[Point]) -> [TaxiInstruction] {
+        guard points.count>2 else { return [] }
+        let wanted = Set(points)
+        var incident = [Point:[Int]]()
+        for (i,lane) in lanes.enumerated() {
+            if wanted.contains(lane.a) { incident[lane.a,default:[]].append(i) }
+            if wanted.contains(lane.b) { incident[lane.b,default:[]].append(i) }
+        }
+        var last: (name:String,u:Point)?
+        var result = [TaxiInstruction](), distance = 0.0
+        for i in 1..<points.count {
+            let a = points[i-1], b = points[i]
+            let end = i==1 ? b:a
+            let other = i==1 ? a:b
+            var closest = 1.0001, index: Int?
+            for j in incident[end] ?? [] {
+                let lane = lanes[j]
+                let d = simd_distance_squared(other,lane.a==end ? lane.b:lane.a)
+                if d < closest { index = j; closest = d }
+            }
+            guard let index else { return [] }
+            let lane = lanes[index]
+            let forward = i==1 ? lane.b==b : lane.a==a
+            let u = simd_normalize(forward ? lane.b-lane.a:lane.a-lane.b)
+            if let last, last.name != lane.name {
+                result.append(TaxiInstruction(point:a,forward:last.u,from:last.name,to:lane.name,
+                                              direction:TaxiInstruction.direction(last.u,u),distance:distance))
+            }
+            distance += simd_distance(a,b)
+            last = (lane.name,u)
+        }
+        return result
     }
 }
 
@@ -275,23 +331,57 @@ struct AirportSign {
             }
         }
 
-        // Direction boards are keyed to actual graph junctions. Place the
-        // arrow on the same side as the outgoing branch, before the turn.
+        // A graph edge can be entered in either direction. Numbered runs
+        // may also turn in both directions at a fork, so keep every exit.
         func directions(_ u:Point,at end:Point,on name:String) -> [Panel] {
-            let right = Point(-u.y,u.x)
-            var leftName:String?, rightName:String?
+            var left = [String](), right = [String]()
             for i in junctions[end] ?? [] {
                 let lane = lanes[i]
                 guard lane.name != name else { continue }
                 let v = simd_normalize((lane.a==end ? lane.b:lane.a)-end)
-                if simd_dot(v,right)>0.42 { rightName = lane.name }
-                if simd_dot(v,right) < -0.42 { leftName = lane.name }
+                guard simd_dot(u,v) >= -0.5001 else { continue }
+                switch AirportNetwork.TaxiInstruction.direction(u,v) {
+                case .left: if !left.contains(lane.name) { left.append(lane.name) }
+                case .right: if !right.contains(lane.name) { right.append(lane.name) }
+                case .straight: break
+                }
             }
-            var result:[Panel] = [.location(name)]
-            if let leftName { result.insert(.direction("<"+leftName),at:0) }
-            if let rightName { result.append(.direction(rightName+">")) }
-            return result
+            return left.map { Panel.direction("<"+$0) } + [.location(name)] + right.map { Panel.direction($0+">") }
         }
+
+        // Place the advance board before the junction, also when the last
+        // chord at a turn is short. Reserve roadside room before placing
+        // optional repeaters along straight stretches of the same taxiway.
+        let preferred = [68.0,52,83,36,99,114,28,21,13,7,119]
+        for lane in lanes {
+            for end in [lane.a,lane.b] {
+                let u = (end == lane.b ? lane.b-lane.a:lane.a-lane.b)/lane.length
+                let panels = directions(u,at:end,on:lane.name)
+                guard panels.count>1 else { continue }
+                let right = Point(-u.y,u.x)
+                func attempt(_ setback:Double) -> Bool {
+                    // The shorter offsets apply only to a chord whose
+                    // projected tangent diverges from the curved lane.
+                    for side in [-39.0,39,-32,32,-26,26,-20,20,-15,15] {
+                        let center = end-u*setback+right*side
+                        if place(center,u,panels) { return true }
+                    }
+                    return false
+                }
+                var placed = false
+                for setback in preferred {
+                    if attempt(setback) { placed = true; break }
+                }
+                if !placed {
+                    // Short fillets can have a narrow clear area between
+                    // parallel taxiways. Retry at metre intervals.
+                    for setback in stride(from:120.0,through:1,by:-1) {
+                        if attempt(setback) { break }
+                    }
+                }
+            }
+        }
+
         for name in runs.keys.sorted() {
             let candidates = runs[name]!.sorted { lanes[$0].length>lanes[$1].length }
             var installed = [Point]()
@@ -303,7 +393,6 @@ struct AirportSign {
                 for i in 0..<n {
                     let step = lane.length/Double(n)
                     let end = lane.a+u*(Double(i+1)*step)
-                    let direction = directions(u,at:end,on:name)
                     search: for setback in [min(step/2,77),step*0.75,step*0.25,step*0.9,step*0.1] {
                         let p = end-u*setback
                         if installed.contains(where:{ simd_distance_squared(p,$0)<350*350 }) { continue }
@@ -314,7 +403,7 @@ struct AirportSign {
                             if bars.contains(where:{ simd_distance_squared($0.center,paint)<17*17 }) { continue }
                             if strips.contains(where:{ $0.inMovementArea(paint,margin:5) &&
                                 abs(simd_dot(paint-Point($0.x,$0.z),$0.normal))<$0.width/2+5 }) { continue }
-                            let panels = setback>35 && setback<120 ? direction:[.location(name)]
+                            let panels:[Panel] = [.location(name)]
                             if place(center,u,panels,paint:paint) {
                                 installed.append(p)
                                 break search

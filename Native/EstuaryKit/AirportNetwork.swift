@@ -7,12 +7,20 @@ struct AirportNetwork {
     struct Stand {
         let nose, entry: Point
         let isContact: Bool
+        var isHeavy = false
+        var outward: Point { simd_normalize(entry-nose) }
+        var port: Point { Point(-outward.y,outward.x) }
     }
     struct Lane {
         let a,b: Point
         let name: String
+        var width=25.0
     }
 
+    var pavement:AirportPavement?
+    var signs=[AirportSign]()
+    var holds=[RunwayHold]()
+    var obstacles=[SiteModel.Part]()
     let stands: [Stand]
     let lanes: [Lane]
     private let routes: [Routes]
@@ -30,8 +38,8 @@ struct AirportNetwork {
             let cap = p.depth == 1.57 && p.y == 0.40 ? 0.5:0.1
             let h = p.axis*((p.width-cap)/2)
             let a = p.position-h, b = p.position+h
-            if p.depth == 1.3 {
-                positions.append(Stand(nose:a,entry:b,isContact:true))
+            if p.depth == 1.3 || p.depth == 1.31 {
+                positions.append(Stand(nose:a,entry:b,isContact:true,isHeavy:p.depth == 1.31))
             } else if p.depth == 1.4 || p.depth == 1.15 || p.depth == 1.25 ||
                         (p.depth == 1.5 && p.y == 0.41) || (p.depth == 1.6 && p.y == 0.39) {
                 positions.append(Stand(nose:b,entry:a,isContact:false))
@@ -55,9 +63,64 @@ struct AirportNetwork {
         let stops = positions.map { graph.node($0.entry) }
         graph.join(sections,stops:stops)
         stands = positions
-        lanes = graph.namedLanes()
-        routes = portals.map { graph.paths(to:$0,stops:stops) }
+        let wide=model.parts.filter { $0.mesh=="surface" && $0.color==0x626564 && $0.depth==36 }
+        lanes=graph.namedLanes().map { lane in
+            var segment=lane
+            let u=simd_normalize(lane.b-lane.a),mid=(lane.a+lane.b)*0.5
+            if wide.contains(where:{ surface in
+                let v=mid-surface.position
+                return abs(simd_dot(u,surface.axis))>0.995 && abs(simd_dot(v,surface.axis))<=surface.width/2
+                    && abs(simd_dot(v,Point(-surface.axis.y,surface.axis.x)))<1.0
+            }) { segment.width=36 }
+            return segment
+        }
+        routes = portals.map { graph.paths(to:$0,stops:stops,stands:positions) }
         links = connectors
+    }
+
+    /// Re-run the two-direction search over the open links. Preserve
+    /// their surveyed names, including the approach to a detour.
+    init(open network:Self,plan:AirportPlan,excluding names:Set<String>,strips:Set<Int>) {
+        pavement=network.pavement
+        signs=network.signs
+        holds=network.holds
+        obstacles=network.obstacles
+        stands=network.stands
+        links=network.links
+        let closed=strips.map { plan.runways[$0] }
+        let available=network.lanes.filter { s in
+            guard !names.contains(s.name) else { return false }
+            return !closed.contains { r in
+                // Segment against the runway protection rectangle. Include
+                // crossings where neither endpoint falls inside the strip.
+                let o=Point(r.x,r.z)
+                let d=simd_abs(s.b-s.a)
+                if simd_distance_squared((s.a+s.b)/2,o)>pow(r.length/2+200+simd_length(d),2) { return false }
+                var lo=0.0,hi=1.0
+                for (axis,bound) in [(r.axis,r.length/2+56),(r.normal,122.0)] {
+                    let x=simd_dot(s.a-o,axis), dx=simd_dot(s.b-s.a,axis)
+                    if abs(dx)<1e-7 {
+                        if abs(x)>bound { return false }
+                    } else {
+                        let t=(-bound-x)/dx, u=(bound-x)/dx
+                        lo=max(lo,min(t,u))
+                        hi=min(hi,max(t,u))
+                    }
+                }
+                return lo<=hi
+            }
+        }
+        var graph=Graph()
+        var segments=[Lane]()
+        for s in available {
+            let a=graph.node(s.a),b=graph.node(s.b)
+            graph.connect(a,b)
+            if graph.edges.count>segments.count { segments.append(s) }
+        }
+        lanes=segments
+        let stops=network.stands.map { graph.node($0.entry) }
+        let ends=plan.runways.flatMap { [$0.point($0.start+80),$0.point($0.end-80)] }.map { graph.node($0) }
+        routes=ends.map { graph.paths(to:$0,stops:stops,stands:network.stands) }
     }
 
     func addLinks(to field: Airfield) {
@@ -89,6 +152,41 @@ struct AirportNetwork {
         }
         guard found else { return nil }
         return arriving ? result.reversed():result
+    }
+
+    /// A centre stand sometimes feeds straight out to a T. Continue the
+    /// tow to that junction, then back onto a side lane. The forward taxi
+    /// starts along that same lane with the tug clear of the aircraft.
+    struct Tow {
+        let path, taxi:[Point]
+    }
+    func release(stop:Point,route:[Point],radius:Double) -> Tow? {
+        let lead=simd_normalize(route[0]-stop)
+        for i in 0..<(route.count-1) {
+            let start=route[i], exit=simd_normalize(route[i+1]-start)
+            let alignment=simd_dot(lead,exit)
+            var options=[Point]()
+            if abs(alignment)<=0.5 { options.append(exit) }
+            else if alignment>0.99 {
+                for lane in lanes {
+                    let vector:Point
+                    if simd_distance_squared(lane.a,start)<0.01 { vector=start-lane.b }
+                    else if simd_distance_squared(lane.b,start)<0.01 { vector=start-lane.a }
+                    else { continue }
+                    let u=simd_normalize(vector)
+                    if abs(simd_dot(u,lead))<=0.5 && simd_length(vector)>=radius+9 { options.append(u) }
+                }
+            }
+            for tangent in options {
+                let cosine=simd_dot(lead,-tangent)
+                let cut=radius*sqrt((1-cosine)/(1+cosine))
+                guard cut+1<simd_distance(start,stop) else { continue }
+                let end=start-tangent*(cut+9)
+                return Tow(path:[stop,start,end],taxi:[end]+route[i...])
+            }
+            if alignment<0.999 || simd_distance(route[i+1],stop)>240 { break }
+        }
+        return nil
     }
 
     /// Read signs in travel order without repeating the same name at
@@ -238,7 +336,7 @@ private extension AirportNetwork {
         /// Work backwards from the threshold, keeping independent costs
         /// for both directions of each segment. A position-only search can
         /// enter a fillet on one tangent and double back on the other.
-        func paths(to end:Int,stops:[Int]) -> Routes {
+        func paths(to end:Int,stops:[Int],stands:[Stand]) -> Routes {
             let count = edges.count*2
             var next = [Int](repeating:-1,count:count)
             var cost = [Double](repeating:.infinity,count:count)
@@ -270,11 +368,15 @@ private extension AirportNetwork {
                 waiting[j] = false
                 relax(j%2 == 0 ? e.a:e.b,via:j,direction:j%2 == 0 ? e.unit:-e.unit,distance:cost[j])
             }
-            let first = stops.map { stop in
+            let first = stops.enumerated().map { index,stop in
                 var best = -1, distance = Double.infinity
                 for i in incident[stop] {
                     let edge = 2*i+(edges[i].a == stop ? 0:1)
-                    if cost[edge] < distance { best = edge; distance = cost[edge] }
+                    // A lead-in has to work in both directions. Prefer a perpendicular
+                    // branch to a shorter route that doubles back through the stand.
+                    let alignment = abs(simd_dot(stands[index].outward,edges[i].unit))
+                    let penalty = stands[index].isContact && alignment > 0.5 ? 100_000*alignment : 0
+                    if cost[edge]+penalty < distance { best = edge; distance = cost[edge]+penalty }
                 }
                 return best
             }

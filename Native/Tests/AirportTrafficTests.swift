@@ -18,10 +18,10 @@ final class AirportTrafficTests: XCTestCase {
                 XCTAssertTrue(frames.contains { $0.phase == .holdShort })
                 XCTAssertTrue(frames.contains { $0.phase == .pushback })
                 let parked = try XCTUnwrap(frames.first { $0.phase == .parked })
-                let nose = parked.point+Point(cos(parked.yaw),sin(parked.yaw))*(18.85*flight.scale)
+                let nose = parked.point+Point(cos(parked.yaw),sin(parked.yaw))*(flight.plane.reference)
                 XCTAssertLessThan(simd_distance(nose,site.network.stands[flight.stand].nose),0.01)
                 let speed = zip(frames,frames.dropFirst()).map { simd_distance($0.point,$1.point)*2 }.max()!
-                XCTAssertLessThan(speed,75,"\(family) jump")
+                XCTAssertEqual(speed,AirportAircraft.rolls[flight.plane.id]!.speed,accuracy:0.001,"\(family) jump")
             }
         }
     }
@@ -45,7 +45,7 @@ final class AirportTrafficTests: XCTestCase {
                     let hold = try XCTUnwrap(f.frames.first { $0.phase == .holdShort })
                     let roll = try XCTUnwrap(f.frames.firstIndex { $0.phase == .lineUp })
                     let outbound = runways[f.outbound]
-                    XCTAssertEqual(hold.point.y-outbound.z,98,accuracy:0.01,label)
+                    XCTAssertEqual(hold.point.y-outbound.z,123,accuracy:0.01,label)
                     XCTAssertEqual(cos(f.frames[land].yaw),west ? -1:1,accuracy:0.001,label)
                     XCTAssertEqual(cos(f.frames[lift].yaw),west ? -1:1,accuracy:0.001,label)
                     XCTAssertGreaterThanOrEqual(f.start+land-previousLanding,232,label)
@@ -63,7 +63,7 @@ final class AirportTrafficTests: XCTestCase {
                             let i = tick-f.start
                             let p = f.frames[i], q = g.frames[tick-g.start]
                             if abs(p.height-q.height)<80 {
-                                let required = max(p.height,q.height)>5 ? 220.0:56
+                                let required = max(p.height,q.height)>5 ? 240.0:96
                                 smallest = min(smallest,simd_distance(p.point,q.point)-required)
                             }
                             if q.height<6 {
@@ -71,7 +71,7 @@ final class AirportTrafficTests: XCTestCase {
                                 let departing = i>=roll && i<lift+88
                                 if arriving || departing || p.phase == .landing {
                                     let r = departing ? outbound:runways[f.inbound]
-                                    if abs(q.point.x-r.x)<r.length/2+46 && abs(q.point.y-r.z)<76 {
+                                    if abs(q.point.x-r.x)<r.length/2+56 && abs(q.point.y-r.z)<122 {
                                         return XCTFail("\(label) runway incursion at tick \(tick)")
                                     }
                                 }

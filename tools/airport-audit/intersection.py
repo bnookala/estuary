@@ -8,16 +8,11 @@ from pathlib import Path
 models = Path(sys.argv[1])/'models'
 out = Path(sys.argv[2])
 fleet = json.loads((out/'fleet.json').read_text())
-field = next(f for f in json.loads((out/'sites.json').read_text())
-             if f['sample'] and f['family']=='midfieldCore' and f['seed']==1848)
-pair = [field['turns'][i] for i in (4,3)]
-
-def pose(f,t):
-    n = 2*t-f['start']
-    a,b=f['frames'][int(n):int(n)+2]
-    x,z,yaw,y=[q+(p-q)*(n-int(n)) for q,p in zip(a,b)]
-    assert 0 < y < 1 and abs(a[2]-b[2]) < math.pi
-    return dict(x=x,z=z,yaw=yaw)
+# Positive collision control from the original ee7c8bd survey. Confirm
+# that the same checker still catches the two legacy Midfield wing strikes.
+def witness(t):
+    return [dict(x=223.0,z=-589.0,yaw=math.pi),
+            dict(x=224.89808714622598-10.5*(t-1558.5),z=-650.0,yaw=-math.pi)]
 
 def section(path,ref,poses):
     raw = path.read_bytes()
@@ -75,7 +70,7 @@ for sub in ('traffic','aircraft'):
         path=models/sub/(m['id']+'.glb')
         assert path.exists()
         for t in (1558.5,1558.7):
-            poses=[pose(f,t) for f in pair]
+            poses=witness(t)
             lines=section(path,m['reference'],poses)
             hits=list(crossing(lines))
             cases.append(dict(file=str(path.relative_to(models)),reference=m['reference'],seconds=t,poses=poses,lines=list(map(len,lines)),hits=len(hits),example=hits[:1]))

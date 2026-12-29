@@ -48,6 +48,9 @@ struct Directory: Decodable {
         let level, offset, count: Int
         let global: Bool
         var skyline: Bool? = nil
+        // Extra horizontal extent beyond the standard 720 m culling prism.
+        // Airport paving can span multiple bins in either direction.
+        var overhang: Float? = nil
     }
     struct Track: Decodable {
         let mesh: String

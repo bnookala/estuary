@@ -17,7 +17,7 @@ final class AirportBranchTests: XCTestCase {
             let lanes = stripes.filter { $0.depth == 1.57 }
             XCTAssertEqual(heads.count,count)
             XCTAssertEqual(leads.count,count)
-            XCTAssertEqual(plan.layout.contactStands,count)
+            XCTAssertEqual(plan.layout.primaryStands,count)
             var stops = [Point]()
             for lead in leads {
                 let reach = lead.axis*((lead.width-0.1)/2)

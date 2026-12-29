@@ -61,7 +61,7 @@ extension AirportPlan {
             let half = Double(layout.satelliteBays)*34+5
             for x in [-443.0,443] { stroke(Point(x-half,38),Point(x+half,38),61) }
         } else if family == .crescent {
-            let n = layout.contactStands/2
+            let n = layout.primaryStands/2
             for i in -n...n {
                 let width = Crescent.depth(Double(i))
                 let r = Crescent.radius-width/2
@@ -109,7 +109,7 @@ extension Airfield {
     func crescentWing() {
         let size = Crescent.size
         part("crescentWing",Crescent.center,0.21,size.x,size.y,size.z,0xd9dcd7)
-        let end = layout.contactStands/2
+        let end = layout.primaryStands/2
         for i in -end...end {
             let v = Crescent.direction(Double(i))
             gate(Crescent.pivot+v*Crescent.radius,v,0.98,Crescent.taxi-Crescent.radius)

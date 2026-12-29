@@ -21,6 +21,28 @@ private struct LightGrid {
     }
 }
 
+// Keep the measured shoulder of the widebody links when the graph splits
+// the centreline into shorter segments. A light on an adjoining taxiway
+// must also stay off the full width of these links.
+private struct WideTaxiway {
+    let center, axis, normal: Point
+    let halfLength, halfWidth: Double
+
+    init?(_ part: SiteModel.Part) {
+        guard part.mesh == "surface", part.color == 0x626564, part.depth > 25 else { return nil }
+        center = part.position
+        axis = part.axis
+        normal = Point(-axis.y,axis.x)
+        halfLength = part.width/2
+        halfWidth = part.depth/2
+    }
+
+    func contains(_ p:Point) -> Bool {
+        let v = p-center
+        return abs(simd_dot(v,axis))<=halfLength && abs(simd_dot(v,normal))<=halfWidth
+    }
+}
+
 extension Airfield {
     // FAA AIM 2-1-4, 2-1-5 and 2-1-10. The same inset has two aspects
     // where the displayed colour depends on the observer's direction.
@@ -33,7 +55,11 @@ extension Airfield {
         let strips = plan.runways
         let ivory = 0xfff4d5, green = 0x24ff91, blue = 0x238aff, yellow = 0xffb622
         let large = plan.family.largeSite
-        let deck = large ? 0.76:0.64
+        // The billboard includes a halo and a minimum apparent size at
+        // distance. Size the emitting aperture for a wheel-level view and
+        // keep inset lenses close to the paint instead of above the gear.
+        let deck = large ? 0.71:0.59
+        let taxiLens = 0.085
         let bridges = plan.shoreline?.crossings ?? []
         func supported(_ p:Point) -> Bool {
             guard let shore = plan.shoreline else {
@@ -82,7 +108,7 @@ extension Airfield {
                 let distance = min(x-strip.start,strip.end-x)
                 let red = distance <= 304.8 || (distance <= 914.4 && min(i,count-i)%2 == 1)
                 let angle = strip.angle + (x<strip.x ? 0:Double.pi)
-                light(p,deck,0.33,ivory,angle,red ? .redBack:.fixed)
+                light(p,deck,0.095,ivory,angle,red ? .redBack:.fixed)
             }
             let pairs = Int(ceil(strip.length/60))
             for i in 1..<pairs {
@@ -92,7 +118,7 @@ extension Airfield {
                 for side in [-1.0,1] {
                     let p = strip.point(x,offset:side*(strip.width/2+1.8))
                     if clear(p) && !lanes.contains(p,within:13) {
-                        light(p,deck,0.56,ivory,angle,caution ? .amberBack:.fixed)
+                        light(p,deck,0.18,ivory,angle,caution ? .amberBack:.fixed)
                     }
                 }
             }
@@ -106,7 +132,7 @@ extension Airfield {
                 let n = Int(ceil(strip.width/3))
                 for j in 0...n {
                     let p = at(0,strip.width*(Double(j)/Double(n)-0.5))
-                    if clear(p) { light(p,deck,0.48,green,angle,.redBack) }
+                    if clear(p) { light(p,deck,0.14,green,angle,.redBack) }
                 }
                 // Paired touchdown barrettes. Keep the luminous band
                 // separate from the painted aiming and number markings.
@@ -116,7 +142,7 @@ extension Airfield {
                     for side in [-1.0,1] {
                         for j in 0...2 {
                             let p = at(d,side*(10.5+Double(j)*1.55))
-                            if clear(p) { light(p,deck,0.37,ivory,angle,.fixed,1) }
+                            if clear(p) { light(p,deck,0.10,ivory,angle,.fixed,1) }
                         }
                     }
                 }
@@ -131,10 +157,10 @@ extension Airfield {
                         lanes.contains(p,within:15) || others.contains { $0.inMovementArea(p,margin:10) }
                     }) { continue }
                     box(at(d),0.25,0.32,0.35,half*2,metal,angle,0,1)
-                    for k in -2...2 { light(at(d,Double(k)*1.2),0.72,0.41,ivory,angle) }
+                    for k in -2...2 { light(at(d,Double(k)*1.2),0.72,0.20,ivory,angle) }
                     if i == 10 {
                         for side in [-1.0,1] {
-                            for j in 4...10 { light(at(d,side*Double(j)*1.48),0.72,0.41,ivory,angle) }
+                            for j in 4...10 { light(at(d,side*Double(j)*1.48),0.72,0.20,ivory,angle) }
                         }
                     }
                 }
@@ -149,7 +175,7 @@ extension Airfield {
                     }) else { continue }
                     for (p,mode) in zip(row,modes) {
                         box(p,0.18,1.15,0.8,1.2,0xe9e5d0,angle,0,1)
-                        light(p-strip.axis*(sign*0.61),1.04,0.78,ivory,angle,mode)
+                        light(p-strip.axis*(sign*0.61),1.04,0.32,ivory,angle,mode)
                     }
                     break
                 }
@@ -159,6 +185,7 @@ extension Airfield {
         // All taxiway lights are flush with the pavement. The same lanes
         // that aircraft follow supply the straights and sampled curves.
         var centres = LightGrid(), edges = LightGrid()
+        let wide = model.parts.compactMap(WideTaxiway.init)
         for lane in network.lanes {
             let v = lane.b-lane.a, length = simd_length(v)
             guard length>0.1 else { continue }
@@ -176,17 +203,36 @@ extension Airfield {
                         return abs(simd_dot(d,strip.axis)) < strip.length/2 &&
                             across < 91 && Int(across/15)%2 == 1
                     }
-                    light(p,0.52,0.34,amber ? yellow:green)
+                    light(p,0.43,taxiLens,amber ? yellow:green)
                 }
                 if j%3 != 0 { continue }
+                var offset = 14.5
+                for link in wide where abs(simd_dot(normal,link.axis))<0.1 && link.contains(p) {
+                    offset = max(offset,link.halfWidth+2)
+                }
                 for side in [-1.0,1] {
-                    let edge = p+normal*(side*14.5)
+                    let edge = p+normal*(side*offset)
                     guard !edges.contains(edge,within:10), !lanes.contains(edge,within:12),
+                          !wide.contains(where:{ $0.contains(edge) }),
                           !strips.contains(where:{ onRunway(edge,$0,margin:6) }),
                           supported(edge) else { continue }
                     edges.insert(edge)
-                    light(edge,0.52,0.42,blue)
+                    light(edge,0.43,0.14,blue)
                 }
+            }
+        }
+
+        // Follow the painted lead-in all the way to the marshaller. On a
+        // deep heavy apron this last straight can be over 250 m long.
+        for stand in network.stands where stand.isContact {
+            let length = simd_distance(stand.nose,stand.entry)
+            let count = max(1,Int(ceil(length/15)))
+            for j in 1..<count {
+                let p = stand.nose+(stand.entry-stand.nose)*(Double(j)/Double(count))
+                guard supported(p), !centres.contains(p,within:6),
+                      !strips.contains(where:{ onRunway(p,$0,margin:3) }) else { continue }
+                centres.insert(p)
+                light(p,0.35,taxiLens,green,0,.fixed,1)
             }
         }
     }

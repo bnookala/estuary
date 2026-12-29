@@ -17,7 +17,7 @@ final class AirportTerracesTests: XCTestCase {
         XCTAssertEqual(loop.first,loop.last)
         let docks = parts.filter { $0.mesh == "drum" && $0.width == 4.6 }
         XCTAssertEqual(docks.count,34)
-        XCTAssertEqual(docks.count,plan.layout.contactStands)
+        XCTAssertEqual(docks.count,plan.layout.primaryStands)
         for side in [-1.0,1] {
             let wing = ribbons.filter { $0.position.x*side > 0 }.sorted { $0.position.y < $1.position.y }
             guard wing.count == 3 else { return XCTFail("Each concourse has two bars and a diagonal gallery") }

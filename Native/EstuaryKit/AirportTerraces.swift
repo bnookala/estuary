@@ -79,7 +79,7 @@ extension Airfield {
     // An oblique gallery steps the outer gate face away from the larger
     // hall. Use the same four survey points for gates and the flight atlas.
     private static func terraceSpine(_ side:Double) -> [Point] {
-        [Point(side*490,-472),Point(side*490,-73),Point(side*534,119),Point(side*534,518)]
+        [Point(side*490,-472),Point(side*490,-73),Point(side*534,119),Point(side*534,510)]
     }
 
     static func traceTerraces(_ stroke:(Point,Point,Double)->Void) {

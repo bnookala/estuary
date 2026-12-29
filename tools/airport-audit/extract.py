@@ -209,7 +209,7 @@ for id,c in json.loads((root/'models/ground.json').read_text())['ground'].items(
                        native=('models/ground/'+id+'.glb' in (root/'WindowSeatNative.xcodeproj/project.pbxproj').read_text())))
 save('ground.json',ground)
 
-# Compare the web simulation's legacy docking targets against the GLBs.
+# Compare the web simulation's docking targets against the GLBs.
 # This is metadata in aircraft axes, not a run of the web bridge animation.
 maps = root/'data/maps'
 types = (maps/'types.js').read_text()
@@ -218,10 +218,12 @@ sizes = {k:int(v) for k,v in re.findall(r'^  (\w+): \{.*?need: (\d+),',types,re.
 for alt,base in re.findall(r'FLY\.(\w+) = \{ \.\.\.FLY\.(\w+),',types):
     sizes[alt] = sizes[base]
 terminal = (maps/'terminal.js').read_text()
-targets = re.search(r'const frontDoor = \{([^}]+)\}',terminal).group(1)
-front = {k:float(v) for k,v in re.findall(r'(\w+):([0-9.]+)',targets)}
-assert set(web) == set(front) == set(sizes) == set(native)
-assert 'T.ref-frontDoor[T.key]' in terminal and 'T.R*.926' in terminal and 'T.model.axis-.895' in terminal
+def anchor(name):
+    match = re.search(r'const '+name+r' = \{([^}]+)\}', terminal)
+    return {k:float(v) for k,v in re.findall(r'(\w+):\s*([0-9.]+)',match.group(1))}
+front,sill,port = map(anchor, ['frontDoor','doorSill','doorPort'])
+assert set(web) == set(front) == set(sill) == set(port) == set(sizes) == set(native)
+assert 'T.ref-frontDoor[T.key]' in terminal and 'doorSill[T.key]' in terminal and 'doorPort[T.key]' in terminal
 assert 'ref = 0.46 * M.len' in types and 'tipX: ref - w.le1 - 2' in types
 mapping = []
 for m in models:
@@ -229,7 +231,7 @@ for m in models:
     d=web[k]
     assert [d['len'],d['axis'],2*d['R'],d['span']] == [m['length'],m['axis'],m['diameter'],m['span']]
     x,y,z=m['portDoors'][0]['sill']
-    target=rounded([front[k],d['axis']-.895,d['R']*.926])
+    target=rounded([front[k],sill[k],port[k]])
     mapping.append(dict(id=k,need=sizes[k],unfoldedSemiSpan=round(m['full']['span']/2,6),
                         bridgeTarget=target,paintedL1Sill=[x,y,z],
                         bridgeTargetMinusSill=rounded([target[0]-x,target[1]-y,target[2]-z]),

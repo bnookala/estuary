@@ -7,9 +7,9 @@ private struct StarPier {
     let index: Int
     static let center = Point(0,25)
     static let root = 194.0
-    static let lane = 130.0
+    static let lane = 132.0
     var street: Bool { index == 3 }
-    var length: Double { street ? Self.root : index == 0 ? 580 : 660 }
+    var length: Double { street ? Self.root : index == 0 ? 588 : 660 }
     var axis: Point {
         let a = (street ? 180.0 : Double(index)*(abs(index)==2 ? 55.5 : 57)) * .pi/180
         return Point(sin(a),-cos(a))
@@ -28,8 +28,9 @@ private struct StarPier {
     // Leave the shoulders flanking the check-in hall free of stands.
     func stations(_ side: Double) -> [Double] {
         let count = index == 0 ? 7 : facesStreet(side) ? 6 : 8
-        let first = index == 0 ? 246.0 : facesStreet(side) ? 364 : 266
-        return (0..<count).map { first+Double($0)*53 }
+        let first = index == 0 ? 258.0 : facesStreet(side) ? 364 : 266
+        let pitch = index == 0 ? (length-16-first)/Double(count-1) : 53
+        return (0..<count).map { first+Double($0)*pitch }
     }
 
     func halfWidth(_ s: Double, _ side: Double) -> Double {
@@ -38,7 +39,9 @@ private struct StarPier {
         let taper = facesStreet(side) ? 215.0:109
         let neck = pow(max(0,1-(s-root)/taper),3)
         let fork = pow(max(0,(s-length+225)/225),2)
-        return 36 + (shoulder-36)*neck + 26*fork
+        // A 96 m end lounge leaves room for a parked A321neo, a
+        // passing narrowbody and the forecourt beyond the outer loop.
+        return 36 + (shoulder-36)*neck + 12*fork
     }
 
     /// A shallow cleft above the front doors separates two curved brows.

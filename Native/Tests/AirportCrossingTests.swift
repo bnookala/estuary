@@ -39,7 +39,7 @@ final class AirportCrossingTests: XCTestCase {
                     let taxi = lanes.filter { abs(sin($0.yaw-r.angle))<1e-6 }
                     for x in stride(from:r.start+80,through:r.end-80,by:13) {
                         XCTAssertTrue(pavement.contains { covers($0,r.point(x)) })
-                        if x>=r.start+168 && x<=r.end-168 {
+                        if x>=r.start+126 && x<=r.end-126 {
                             let lane = r.point(x,offset:173)
                             XCTAssertTrue(taxi.contains { covers($0,lane) } || pavement.contains { covers($0,lane) })
                         }
@@ -48,10 +48,14 @@ final class AirportCrossingTests: XCTestCase {
                     // ends. Survey the curved path as well as the tangent.
                     for sign in [-1.0,1] {
                         let x = sign>0 ? r.start+80:r.end-80
-                        let a = r.point(x,offset:52)
                         let b = r.point(x,offset:173)
-                        let c = r.point(x+sign*88,offset:173)
-                        for p in field.arc(a,b,c,40) {
+                        for d in stride(from:0.0,through:127,by:1) {
+                            let p = r.point(x,offset:d)
+                            XCTAssertTrue(lanes.contains { covers($0,p) } || pavement.contains { covers($0,p) })
+                        }
+                        for degrees in 0...90 {
+                            let theta = Double(degrees)*Double.pi/180
+                            let p = r.point(x+sign*46*(1-cos(theta)),offset:127+46*sin(theta))
                             XCTAssertTrue(lanes.contains { covers($0,p) } || pavement.contains { covers($0,p) })
                         }
                         let feedsHangars = r.isCrosswind && layout == .diagonal && sign>0

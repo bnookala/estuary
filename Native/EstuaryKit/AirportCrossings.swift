@@ -98,11 +98,21 @@ extension Airfield {
         pavement([Point(970,-485),Point(1170,-485)])
         for x in AirportShoreline.taxiways {
             let start = strips[0].taxi
-            pavement([Point(x,start),Point(x,-650)])
+            let heavy = x == 1160
+            let width = heavy ? 36.0 : 25
+            let north = heavy ? 78.0 : 64
+            let south = heavy ? 78.0 : 53
+            pavement([Point(x,start),Point(x,-650)],width)
             for sign in [-1.0,1] {
-                pavement(arc(Point(x+sign*64,start),Point(x,start),Point(x,start+64)))
-                pavement(arc(Point(x+sign*53,-650),Point(x,-650),Point(x,-703)))
+                pavement(arc(Point(x+sign*north,start),Point(x,start),Point(x,start+north)),width)
+                pavement(arc(Point(x+sign*south,-650),Point(x,-650),Point(x,-650-south)),width)
             }
+        }
+        if plan.crossingLayout == .diagonal {
+            // The inner threshold is only 50 m east of the heavy feeder.
+            // A pair of tangent bends reaches its straight before the hold,
+            // avoiding the 4 m jog via the runway-side parallel.
+            heavyThresholdLink(Point(1160,-680),strips[1])
         }
         if plan.family.branchExtension > 0 && plan.crossingLayout == .parallel {
             bypassTaxiway(strips[0])
@@ -220,7 +230,7 @@ extension Airfield {
             let v = -77+Double(j)*76
             line(Point(970,v),Point(1127,v),1.4,yellow,0.41)
             line(Point(1127,v-8),Point(1127,v+8),1.4,white,0.42)
-            if j != 1 { plane(Point(1104,v),0,1.06) }
+            if j != 1 { plane(Point(1127-18.85*1.06,v),0,1.06) }
             part("van",Point(1143,v+17),0.27,2.7,2.9,6,white,0,0,1)
         }
         line(Point(1150,-103),Point(1150,180),8,asphalt,0.24)
@@ -265,7 +275,7 @@ extension Airfield {
             box(p-Point(0,33),11,97,1.7,6,i%2==0 ? 0x327677:0xb27344)
             line(Point(u,z-180),Point(u,z-39),1.25,yellow,0.4)
             line(Point(u-9,z-39),Point(u+9,z-39),1.25,white,0.42)
-            if i%3 != 0 { plane(Point(u,z-54),.pi/2,0.82) }
+            if i%3 != 0 { plane(Point(u,z-39-18.85*0.82),.pi/2,0.82) }
             for side in [-1.0,1] {
                 line(Point(u+side*49,z-108),Point(u+side*49,z+12),0.88,white,0.33,1)
                 part("van",Point(u+side*47,z+5),0.25,2.7,2.6,6,metal,0,0,1)

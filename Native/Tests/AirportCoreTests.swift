@@ -10,7 +10,7 @@ final class AirportCoreTests: XCTestCase {
             let field = Airfield(plan)
             let path = field.coreTerminals()
             XCTAssertEqual(path.first,path.last)
-            XCTAssertEqual(plan.layout.contactStands,stands)
+            XCTAssertEqual(plan.layout.primaryStands,stands)
             XCTAssertEqual(plan.layout.hallCount,halls)
             let parts = field.model.parts
             let stops = parts.filter { $0.mesh == "surface" && $0.depth == 1.3 && $0.color == field.yellow }

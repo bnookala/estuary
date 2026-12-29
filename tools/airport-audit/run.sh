@@ -12,12 +12,12 @@ git rev-parse HEAD > "$out/engine-revision"
 git -C "$ws" rev-parse HEAD > "$out/host-revision"
 python3 -B "$here/extract.py" "$ws" "$out"
 
-# Compile the survey in the same module without making any new public API.
+# Run the scheduled flights through the host player without app dependencies.
 swiftc -O -whole-module-optimization -num-threads 8 -swift-version 5 -parse-as-library \
-    -module-cache-path "$out/cache" Native/EstuaryKit/*.swift "$here/Survey.swift" -o "$out/survey"
+    -module-cache-path "$out/cache" Native/EstuaryKit/*.swift "$here/Survey.swift" "$here/Acceptance.swift" "$native/AirportReplay.swift" -o "$out/survey"
 "$out/survey" "$out/sites.json"
 
-# Extract the actual private path reader in a scratch file. Never patch the host.
+# Keep the original distance-only reader as a negative control in a scratch file. Never patch the host.
 {
     sed -n '/^private struct Motion {/,/^private struct Turn {/p; /^struct TakeoffRoll {/,/^struct FlightTrack {/p' \
         "$native/Simulation.swift" | grep -vE '^private struct Turn |^struct FlightTrack '

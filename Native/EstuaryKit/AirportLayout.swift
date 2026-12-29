@@ -26,7 +26,8 @@ extension AirportPlan {
         var customHalls: Int?
         var hallCount: Int { customHalls ?? terminals.count }
         var frontage: Double { (terminals.last?.right ?? 0) - (terminals.first?.left ?? 0) }
-        var contactStands: Int {
+        var contactStands: Int { primaryStands + HeavyApron.gateCount }
+        var primaryStands: Int {
             if customGates > 0 { return customGates }
             if satelliteBays > 0 { return 4 * satelliteBays + centralGates }
             return crescentBays * 3 + piers.reduce(0) { $0 + 2 * $1.sideGates + 1 }

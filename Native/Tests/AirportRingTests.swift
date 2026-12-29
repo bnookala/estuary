@@ -48,8 +48,8 @@ final class AirportRingTests: XCTestCase {
             let rings = parts.filter { shells.contains($0.mesh) }
             XCTAssertEqual(rings.count,count)
             let heads = parts.filter { $0.mesh == "drum" && $0.width == 4.6 }
-            XCTAssertEqual(heads.count,gates)
-            XCTAssertEqual(plan.layout.contactStands,gates)
+            XCTAssertEqual(heads.count,gates + 2)
+            XCTAssertEqual(plan.layout.contactStands,gates + 2)
             let lines = parts.filter { $0.mesh == "surface" && $0.color == 0xffc548 }
             let lanes = lines.filter { $0.depth == 1.55 }
             let stands = lines.filter { $0.depth == 1.3 && abs($0.width-110.1) < 0.001 }

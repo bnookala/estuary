@@ -235,9 +235,9 @@ public final class EstuaryRenderer {
         let planes = axes.map { n in
             Vector(n,720*(abs(n.x)+abs(n.z))+1350*abs(n.y))
         }
-        func inView(_ x:Float,_ z:Float) -> Bool {
+        func inView(_ x:Float,_ z:Float,_ extra:Float) -> Bool {
             let p = Vector(x-localEye.x,1180-localEye.y,z-localEye.z,1)
-            return planes.allSatisfy { simd_dot($0,p)>=0 }
+            return planes.allSatisfy { simd_dot($0,p) + extra*(abs($0.x)+abs($0.z)) >= 0 }
         }
         var actors: [(Directory.Slice,Instance)] = []
         func collectTracks(_ directory: Directory,_ buffer: MTLBuffer,_ delta: Point) {
@@ -305,9 +305,9 @@ public final class EstuaryRenderer {
                         } else { limit = detail == .automatic ? 14600 : visible }
                     }
                     if sun {
-                        if g.global || !near(g.x,g.z,min(limit,radius*2.4+920)) { continue }
-                    } else if !g.global && !near(g.x,g.z,limit) { continue }
-                    if !sun && !tiles.isEmpty && !g.global && !inView(g.x,g.z) { continue }
+                        if g.global || !near(g.x,g.z,min(limit,radius*2.4+920)+(g.overhang ?? 0)) { continue }
+                    } else if !g.global && !near(g.x,g.z,limit+(g.overhang ?? 0)) { continue }
+                    if !sun && !tiles.isEmpty && !g.global && !inView(g.x,g.z,g.overhang ?? 0) { continue }
                     let forest = g.mesh=="conifer"
                     if forest && !near(g.x,g.z,5100) { continue }
                     let detailed = forest && near(g.x,g.z,needles)

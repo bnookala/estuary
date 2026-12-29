@@ -7,7 +7,7 @@ extension Airfield {
     /// the hangars. Keep the two ends of that road off the aircraft taxi lanes.
     func eastMaintenance() {
         let count = layout.hangars
-        let pitch = 798.0 / Double(max(1,count-1))
+        let pitch = 564.0 / Double(max(1,count-1))
         pad(Point(1710,-170),1100,430,slab,0.18)
         for j in 0..<25 {
             let x = 1182 + Double(j)*44
@@ -17,17 +17,18 @@ extension Airfield {
             let z = -366.0 + Double(j)*44
             line(Point(1160,z),Point(2259,z),0.34,0x737979,0.23,1)
         }
-        pavement([Point(1170,-485),Point(2280,-485)])
-        pavement([Point(2070,-650),Point(2070,-485)])
+        pavement([Point(1170,-485),Point(2280,-485)],36)
+        pavement([Point(2070,-650),Point(2070,-485)],36)
+        pavement(arc(Point(1992,-650),Point(2070,-650),Point(2070,-572)),36)
         for side in [-1.0,1] {
-            pavement(arc(Point(2070,-559),Point(2070,-485),Point(2070+side*84,-485)))
+            pavement(arc(Point(2070,-559),Point(2070,-485),Point(2070+side*84,-485)),36)
         }
         for i in 0..<count {
-            let x = 1300.0 + Double(i)*pitch
+            let x = 1610.0 + Double(i)*pitch
             let broad = i == 0 || (i == count-1 && count == 4)
             maintenanceHangar(at:x,large:broad,accent:i%2==0 ? 0x426c7b:0xa26138)
-            // The first hangar's main lane has 130 m clear to the western
-            // taxiway junction. Yellow lead-ins continue on the concrete.
+            // Compact the workshops eastward, leaving the first 360 m
+            // for the dedicated passenger apron. Keep the two spurs separate.
             pavement([Point(x,-485),Point(x,-366)])
             for side in [-1.0,1] {
                 pavement(arc(Point(x+side*70,-485),Point(x,-485),Point(x,-413)))

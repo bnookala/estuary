@@ -25,7 +25,7 @@ final class AirportBoulevardTests: XCTestCase {
         XCTAssertEqual(Set(fingers.map(\.width)).count,3)
         let bridges = parts.filter { $0.mesh == "drum" && $0.width == 4.6 }
         XCTAssertEqual(bridges.count,85)
-        XCTAssertEqual(bridges.count,airport.plan.layout.contactStands)
+        XCTAssertEqual(bridges.count,airport.plan.layout.primaryStands)
         for finger in fingers {
             for side in [-1.0,1] {
                 let gates = bridges.filter { bridge in
