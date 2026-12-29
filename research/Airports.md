@@ -8,6 +8,8 @@ From a few kilometres up, the most legible details are relationships. A long str
 
 ## Airfield operations
 
+[Window Seat fleet and airport audit](WindowSeatAirportAudit.md) covers the native path reader, 777-9 apron sizing, mixed traffic, marshalling and integration tests. The current traffic schedule uses Estuary’s own aircraft.
+
 Open **Window → Model Reference → Sites** and select an airport. **Jump to → Pushback** follows a jet from its stand. Try **Departure queue** on Starfish with seed 1847 to see one jet wait while another turns onto 27L. Use **Short final** to approach the other runway. Pause, orbit or zoom in to inspect the boards, and switch on **Dusk** for the lighting. **Flow** switches the active direction. **Variation** changes magnetic north without moving the pavement.
 
 After building the Mac app, these commands create an offline, interactive map of the 15 airport families for a chosen seed. It includes the native plans, flight samples, named routes and close-ups. Click a stand or choose one from the list. Select the runway by its landing or takeoff designator. **Taxiways** reveals the other lanes. **Watch departure queue** appears when the schedule has a longer wait at the second position.

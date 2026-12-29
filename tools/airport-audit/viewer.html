@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Window Seat · Airfield fit study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eaece9;color:#112b33;font:15px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1280px;margin:0 auto;padding:30px 38px 70px}h1,h2,p{margin:0}h1{font-weight:650;letter-spacing:-1.6px;font-size:clamp(29px,4vw,46px);line-height:1.15;margin:9px 0}h2{font-size:23px;letter-spacing:-.6px}
+header,.row,nav,.clock,.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.tag,th,label,.small{font:600 11px/1.45 ui-monospace,monospace;letter-spacing:1.2px;text-transform:uppercase}
+small,.muted,footer{color:#566970}header{margin-bottom:25px}.tag{color:#15695c}.red{color:#aa392a}.badge{border-radius:4px;padding:7px 10px;background:#fee1d7}
+nav{background:#fff;border-radius:12px 12px 0 0;padding:14px 20px;border-bottom:1px solid #dbe2df}
+button,select{cursor:pointer;color:inherit;font:600 14px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:#eff2f0;border:1px solid #d3dcd9;padding:10px 13px;border-radius:7px}
+select{max-width:100%;margin:3px 0 0 8px}button:hover{background:#dcebe6}button[aria-pressed=true]{background:#153940;color:white;border-color:#153940}
+section{display:grid;grid-template-columns:1.75fr 1fr;background:white;border-radius:0 0 12px 12px;overflow:hidden}
+figure{background:#0d2934;color:white;margin:0;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.top,.clock{padding:14px 22px}.top{color:#a4c4c6}.top b{color:white}.clock{background:#143641;font-size:13px;min-height:58px}.clock input{flex:1;accent-color:#79e3ca;min-width:70px}.clock button{background:#2c515b;border-color:#59808a;padding:6px 10px;font-size:13px}
+svg{width:100%;display:block;max-height:495px}aside{padding:23px 25px;align-self:center}aside .tag{margin:8px 0}aside h2{line-height:1.18;margin:8px 0 12px}aside p{color:#486067;font-size:14px}
+dl{margin:20px 0}dl div{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #e0e7e6;font-size:14px}dd{font-weight:650;margin:0}
+#aircraft{max-width:280px}#detail label{display:block;margin-top:10px}#detail select{margin:4px 0 0;width:100%}
+article{margin-top:24px;padding:25px;background:white;border-radius:12px}.wrap{overflow:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap}th,td{padding:9px 13px;border-bottom:1px solid #e6ebea}td:first-child,th:first-child{text-align:left}th{color:#597278}td button{font-size:13px;background:none;border:none;padding:0 3px}
+tr.here{background:#e2f5ef}td.warn{color:#a72f22}article p{font-size:14px;margin-top:6px;max-width:950px;color:#486067}
+footer{margin-top:20px;font-size:13px}svg text{font:2.9px ui-monospace,monospace;fill:#c9dce2;letter-spacing:.12px}
+@media(max-width:880px){main{padding:20px 12px}section{grid-template-columns:1fr}.top,.clock{padding:12px}aside,article{padding:16px}select{margin-left:0}button{padding:8px}nav{padding:12px}}
+</style>
+<main>
+<header><div><div class="tag">Estuary &nbsp; / &nbsp; Window Seat &nbsp; · &nbsp; Compatibility audit</div>
+<h1>Airfield fit study</h1>
+<p class="muted" id="scope"></p></div><b class="tag red badge">Integration blocked</b></header>
+<nav>
+<div><button id="pair" aria-pressed="true">Passing aircraft</button> <button id="bay" aria-pressed="false">Gate &amp; crew</button> <button id="zone" aria-pressed="false">Heavy apron</button></div>
+<label>Aircraft <select id="aircraft"></select></label>
+</nav>
+<section>
+<figure><div class="top small" id="caption"></div>
+<svg id="chart" viewBox="0 0 228 146" role="img" aria-label="Measured aircraft plan projections"></svg>
+<div class="clock" id="controls"></div></figure>
+<aside><div id="detail"></div><div id="readout"></div></aside>
+</section>
+<article>
+<div class="row"><h2>Fleet results</h2><small>Choose an aircraft to inspect it above</small></div>
+<p id="denoms"></p>
+<div class="wrap"><table>
+<thead><tr><th>Variant</th><th>Span</th><th>Between stripes</th><th>Adjacent</th><th>Lane</th><th>Nose at hold</th><th>Push &gt;42°</th><th>Pairs</th></tr></thead>
+<tbody id="matrix"></tbody></table></div>
+<p>Adjacent and lane counts flag gates with overlapping convex outlines against another parked aircraft or a straight taxi sweep of the same type. A positive nose distance is beyond the painted line. Push counts are retimed paths that exceed the steering limit. Pairs count same-type overlaps on the original schedule at 10 Hz.</p>
+</article>
+<article>
+<div class="row"><h2>Where could a 777-9 gate go?</h2><small>Upper design target · tips extended</small></div>
+<p id="big"></p>
+<p>For each layout, try one 777-9 at a time at every contact gate. Keep 4 m between its outline and neighbouring aircraft or straight taxi sweeps. Both use the type shown at the top of each column. Counts show layouts with a candidate and total candidate stands. They exclude paint, buildings, service access and turns. A candidate still needs a complete route test.</p>
+<details><summary style="cursor:pointer;margin-top:12px;color:#12685e">Compare all 15 airport families</summary>
+<div class="wrap"><table><thead><tr><th>Family</th><th>Layouts</th><th>Gates</th><th>A320neo layouts</th><th>A320neo gates</th><th>777-9 layouts</th><th>777-9 gates</th></tr></thead><tbody id="capacity"></tbody></table></div></details>
+</article>
+<article><h2>What the routes preserve</h2><div id="notes"></div></article>
+<footer id="revision"></footer>
+</main>
+<script>
+const audit=/*AUDIT_DATA*/null
+const {summary:s,samples,fleet,trace,mesh,native,web,crew}=audit
+const $=id=>document.getElementById(id)
+const f=(x,d=2)=>x.toFixed(d),signed=x=>(x>0?'+':'')+f(x)+' m'
+const teal='#61e2cb',ice='#c0d4ff',amber='#f7c878',rose='#ff856c'
+let mode='pair',scene=samples.findIndex(s=>s.family==='midfieldCore'&&s.seed===1848),stand=12,time=1558.5
+const options=(a,sel)=>a.map(([value,title])=>'<option value="'+value+'" '+(value===sel?'selected':'')+'>'+title+'</option>').join('')
+$('aircraft').innerHTML=options(fleet.map(m=>[m.id,m.name+' · '+m.id.toUpperCase()]),'b779')
+$('scope').textContent=fleet.length+' aircraft variants across '+s.sample.fields+' layouts and '+s.sample.active+' scheduled turnarounds'
+$('denoms').textContent='Gate counts cover '+s.sample.contacts.toLocaleString('en-US')+' contact stands. Each variant was replayed through '+s.sample.active+' turnarounds.'
+$('revision').textContent='Estuary '+s.engine.slice(0,7)+'  /  Window Seat '+s.host.slice(0,7)+'   ·   Offline test with neutral, full-size meshes and extended wingtips. No application connection or live traffic.'
+const v=n=>n.toLocaleString('en-US')
+$('notes').innerHTML='<p>'+v(s.coverage.routes)+' stand and runway-end combinations had named outbound paths and matching return paths across '+s.coverage.fields+' test layouts. In the smaller traffic sample, '+s.moving.withArrow+' of '+s.moving.bends+' pronounced turns onto another taxiway had a matching arrow on the approach within 120 m.</p><p>When converted to positions, headings and speed limits, the native path reader dropped all '+s.sample.active+' runway holds and '+s.sample.active+' queue waits. The projected aircraft in the diagram follow Estuary’s original clock. Detailed clearance needs a shared clock, aircraft-specific routes and an explicit release for each stop.</p>'
+const total=key=>s.capacity.reduce((n,row)=>n+row[key],0)
+$('big').textContent='A 777-9 has a candidate in '+total('narrow')+' of '+s.coverage.fields+' layouts alongside A320neos. With other 777-9s, '+total('wide')+' layouts have a candidate. The 71.89 m mesh exceeds the painted width at all '+v(s.coverage.contacts)+' surveyed stands.'
+$('capacity').innerHTML=s.capacity.map(r=>'<tr><td>'+samples.find(p=>p.family===r.family).name+'</td>'+['plans','contacts','narrow','narrowGates','wide','wideGates'].map(k=>'<td>'+r[k]+'</td>').join('')+'</tr>').join('')
+const defs=m=>'<defs><pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" stroke="#28454f" fill="none" stroke-width=".26"/></pattern><mask id="jet" maskUnits="userSpaceOnUse" x="0" y="-40" width="80" height="80"><image href="'+m.mask+'" x="0" y="-40" width="80" height="80"/></mask></defs><rect width="228" height="146" fill="url(#grid)"/>'
+const line=(a,b,c,w=.34,d='')=>'<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+c+'" stroke-width="'+w+'" stroke-dasharray="'+d+'"/>'
+const dot=([x,y],r,color)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'"/>'
+const text=(x,y,label,anchor='start')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'">'+label+'</text>'
+const plane=(m,tr,color,alpha=1)=>'<g transform="'+tr+'" opacity="'+alpha+'"><polygon points="'+m.hull.join(' ')+'" fill="'+color+'" fill-opacity=".06" stroke="'+color+'" stroke-width=".27" stroke-dasharray="1.1 1.2"/><rect y="-40" width="80" height="80" mask="url(#jet)" fill="'+color+'"/>'+dot([m.reference,0],1,'#0f2a36')+'</g>'
+const rows=items=>'<dl>'+items.map(([l,r,w])=>'<div><dt>'+l+'</dt><dd class="'+(w?'red':'')+'">'+r+'</dd></div>').join('')+'</dl>'
+const tick=t=>f(t,1)+' s'
+function sample(path) {
+  const n=(time-1545)*2,i=Math.floor(n),a=path[i],b=path[i+1]||a
+  const d=b[2]-a[2]
+  return [a[0]+(b[0]-a[0])*(n-i),a[1]+(b[1]-a[1])*(n-i),a[2]+Math.atan2(Math.sin(d),Math.cos(d))*(n-i)]
+}
+function pair(m,row) {
+  const proof=mesh.find(c=>c.file==='aircraft/'+m.id+'.glb'&&c.hits)
+  const when=proof?.seconds??1558.7
+  const poses=trace.map(sample), z0=-619.5
+  const here=proof&&Math.abs(time-when)<.001
+  const origin=(poses[0][0]+poses[1][0])/2-114
+  let chart=defs(m)
+  for(const [i,[x,z,yaw]] of poses.entries()) {
+    const y=73+(i===0?30.5:-30.5),color=i===0?teal:ice
+    chart+='<rect y="'+(y-12.5)+'" width="228" height="25" fill="#25434e" opacity=".65"/>'+line([0,y],[228,y],amber,.36,'4 2')
+    chart+=text(4,y-8,i===0?(time<1563.5?'04  PUSHBACK':'04  TAXI OUT'):'03  TAXI OUT')
+    chart+=plane(m,'translate('+(x-origin)+' '+(73+z-z0)+') rotate('+(yaw*180/Math.PI+180)+') translate('+(-m.reference)+' 0)',color)
+  }
+  chart+=line([212,42.5],[212,103.5],'#aec7ce')+text(209,74,'61 m','end')
+  for(const y of [42.5,103.5]) chart+=line([210,y],[214,y],'#aec7ce')
+  if(here) {
+    const x=proof.example[0].point[0]-origin
+    chart+='<circle cx="'+x+'" cy="73" r="5" stroke="'+rose+'" fill="none" stroke-width=".75"/>'+dot([x,73],1.2,rose)+line([x+5,73],[x+14,73],rose)+text(x+16,74,'MESH CONTACT')
+  }
+  $('chart').innerHTML=chart
+  $('caption').innerHTML='<b>Midfield · 1848</b><span>Local plan &nbsp; / &nbsp; grid 10 m</span>'
+  $('time').textContent=tick(time)
+  $('event').textContent=proof?'Show contact':'Return to pass'
+  $('event').onclick=()=>{time=when;$('scrub').value=time;pair(m,row)}
+  const dx=poses[0][0]-poses[1][0],dz=poses[0][1]-poses[1][1]
+  $('readout').innerHTML='<div class="tag '+(here?'red':'')+'">'+(here?'Triangle intersection':'Schedule replay')+'</div><h2>'+m.name+' at Midfield</h2><p>Two aircraft of the selected type replace flights 04 and 03. Their reference points follow the original tracks at full scale.</p>'+
+      rows([['Reference separation',f(Math.hypot(dx,dz))+' m'],['Unfolded span',f(m.full.span)+' m'],['Cross-section test',proof?tick(when):'Outside sample',!!proof],['Overlapping pairs',row.pairs+' / '+s.pairIntervals,row.pairs>0]])+
+      '<p>'+(proof?'At '+tick(when)+' the two neutral aircraft meshes intersect on a slice halfway between the lanes. The same check also found contact in the lower-detail aircraft.':'This model spans less than the 61 m between lanes. The mesh slice was tested only on wider aircraft.')+' Dashed outlines show the broader 2D test.</p>'
+}
+function bay(m,row) {
+  const field=samples[scene],g=field.gates[stand],r=g.byID[m.id],w=web.find(x=>x.id===m.id)
+  const [id,a,b]=field.lanes[r.lane[0]], tug=crew.find(v=>v.id===m.id)
+  const k=Math.min(1.08,138/(g.depth+33)),x=114,y=23*k
+  const u=g.entry.map((v,i)=>(v-g.nose[i])/g.depth)
+  const local=([a,b])=>[(a-g.nose[0])*u[1]-(b-g.nose[1])*u[0],(a-g.nose[0])*u[0]+(b-g.nose[1])*u[1]]
+  let chart=defs(m)+'<g transform="translate('+x+' '+y+') scale('+k+')">'
+  chart+=line([-120,-16],[120,-16],'#617985',1.6)+text(-49,-18,'WALL')
+  chart+=line(local(a),local(b),'#395465',25)+line(local(a),local(b),amber,.55,'4 1')
+  chart+=line([0,0],[0,g.depth],amber,.48)+dot([0,g.depth],1,amber)+text(4,g.depth+1,'ENTRY')
+  for(const side of [-1,1]) {
+    const v=side*g.spanLimit/2
+    chart+=line([v,0],[v,g.scale*40],rose,.65)
+  }
+  for(const n of r.adjacent){
+    const other=field.gates[n-1], p=local(other.nose), q=local(other.entry)
+    chart+=plane(m,'translate('+p.join(' ')+') rotate('+(Math.atan2(q[1]-p[1],q[0]-p[0])*180/Math.PI)+')',rose,.34)
+  }
+  chart+=plane(m,'rotate(90)',teal)
+  const dock=[-2.1*g.scale,4.7*g.scale]
+  chart+=line([-10,-16],dock,ice,3.45)+dot(dock,2.3,ice)
+  const sill=m.portDoors[0].sill
+  chart+=dot([-sill[2],sill[0]],1.1,'#e54822')+line([-sill[2],sill[0]],[-13,sill[0]],'#eb6448',.48)+text(-14,sill[0]+.8,'L1','end')
+  for(const c of m.wheels)chart+=dot([-c.center[2],c.center[0]],.69,'#13414c')
+  for(const [a,b] of [w.arrivalMarshaller,...w.arrivalWalkers]) chart+=dot([-b,a],1.28,amber)
+  chart+=text(4,-10,'MARSHALLER')+text(43,w.arrivalWalkers[0][0]+1,'WALKER')+'</g>'
+  $('chart').innerHTML=chart
+  $('caption').innerHTML='<b>'+field.name+' · '+field.seed+' &nbsp; / &nbsp; Gate '+g.gate+'</b><span>Nose on stop · plan view</span>'
+  $('readout').innerHTML=rows([['Painted bay width',f(g.spanLimit)+' m',g.spanLimit<m.full.span],['Unfolded span',f(m.full.span)+' m'],['Lane '+id+' margin',signed(r.lane[1]),r.lane[1]<0],['Overlap with gates',r.adjacent.join(', ')||'None',r.adjacent.length],['L1 aft of bridge',signed(r.bridge),Math.abs(r.bridge)>2.3],['Towbar limit across all fields',tug.barLimit+' / '+tug.count,!!tug.barLimit]])+
+      '<p>Test with the nose aligned to the stop. Red stripes show the bay width. Gold dots place Window Seat’s web crew. The blue bridge is fixed. The towbar test replays the web tug on all original pushbacks. The lane margin uses the most restrictive straight sweep of the same aircraft type. A negative value flags a possible conflict.</p>'
+}
+let overview=false,convert=true
+function zone() {
+  const f=samples[scene],z=f.zone,wide=fleet.find(p=>p.id==='b779'),small=fleet.find(p=>p.id==='a20n')
+  const local=z&&!overview
+  const group=z?z.heavy.map(i=>f.gates[i-1]):[]
+  const x=local?group.reduce((u,g)=>u+g.nose[0]+g.entry[0],0)/4:0
+  const y=local?group.reduce((u,g)=>u+g.nose[1]+g.entry[1],0)/4:0
+  const k=local ? .33 : .037
+  const stroke=(path,color,width)=>'<path d="'+path+'" fill="none" stroke="'+color+'" stroke-linejoin="round" stroke-width="'+width+'"/>'
+  let graph=defs(wide)+'<mask id="small" maskUnits="userSpaceOnUse" x="0" y="-40" width="80" height="80"><image href="'+small.mask+'" x="0" y="-40" width="80" height="80"/></mask>'
+  graph+='<g transform="translate(114 73) scale('+k+') translate('+(-x)+' '+(-y)+')">'
+  for(const r of f.strips) graph+=line(r.start,r.end,'#62838b',r.width)+line(r.start,r.end,'#abb3ac',3,'24 18')
+  graph+=stroke(f.pavement,'#304e59',local?22:12)+stroke(f.pavement,'#688184',local?1:3)
+  graph+='<path fill="#77909a" fill-rule="nonzero" opacity=".55" d="'+f.buildings+'"/>'
+  if(z&&convert) {
+    for(const paths of z.paths) for(const [i,p] of paths.entries()) graph+=stroke('M'+p.join('L'),i?amber:teal,local?2.6:12)
+    for(const [a,b] of z.bottlenecks) graph+=line(a,b,rose,local?7:19)
+  }
+  for(const g of f.gates){
+    const [a,b]=g.nose,angle=Math.atan2(g.entry[1]-b,g.entry[0]-a)*180/Math.PI
+    const heavy=convert&&z?.heavy.includes(g.gate),closed=convert&&z&&(z.flex.includes(g.gate)||z.blocked.includes(g.gate))
+    const color=heavy?teal:closed?rose:ice
+    const tr='translate('+a+' '+b+') rotate('+angle+')'
+    if(!local) {
+      graph+=dot([a,b],heavy?68:closed?38:19,color)
+    } else {
+      graph+=line(g.nose,g.entry,color,1.2,'4 4')
+      if(closed) graph+=line([a-10,b-10],[a+10,b+10],rose,3)+line([a+10,b-10],[a-10,b+10],rose,3)
+      else if(heavy) graph+=plane(wide,tr,color)
+      else graph+=plane(small,tr,color,.78).replace('url(#jet)','url(#small)')
+      graph+='<g transform="translate('+a+' '+(b-7)+') scale(3.3)">'+text(0,0,g.gate,'middle')+'</g>'
+    }
+  }
+  $('chart').innerHTML=graph+'</g>'
+  $('caption').innerHTML='<b>'+f.name+' · '+f.seed+'</b><span>'+(local?'Apron detail':'Airfield overview')+'</span>'
+  $('detail').innerHTML='<label>Field and seed<select id="field">'+options(samples.map((q,i)=>[i,q.name+' · '+q.seed]),scene)+'</select></label>'
+  $('field').onchange=e=>{scene=Number(e.target.value);zone()}
+  $('controls').innerHTML=z?'<button id="expand">'+(overview?'Zoom to gates':'See routes')+'</button><span>777-9 in teal · A320neo in blue</span><button id="switch">'+(convert?'Show all small':'Try two heavies')+'</button>':'Blue dots show contact gates'
+  if(!z){
+    $('readout').innerHTML='<h2>Keep smaller stands</h2><p>No pair met the spacing and orientation screen on this apron. Consider a separate heavy satellite if this airport needs one.</p>'
+    return
+  }
+  $('expand').onclick=()=>{overview=!overview;zone()}
+  $('switch').onclick=()=>{convert=!convert;zone()}
+  const lanes=[...new Set(z.restricted.map(p=>p.lane))]
+  $('readout').innerHTML='<div class="tag">Layout proposal</div><h2>'+(convert?'Two heavy positions':'All smaller positions')+'</h2>'+
+    rows([['Heavy gates',convert?z.heavy.join(' + '):'None'],['Smaller positions',f.gates.length-(convert?2+z.flex.length+z.blocked.length:0)],['Flexible gate held empty',convert?z.flex.join(', ')||'None':'None'],['Also keep empty',convert?z.blocked.join(', ')||'None':'None'],['Arrive / depart',z.inbound+' / '+z.outbound],['Review taxi lanes',convert?lanes.join(', ')||'—':'—',convert&&lanes.length]])+
+    '<p>'+(convert?(z.bottlenecks.length?'Red route sections pass too close to the other parked 777-9. ':'')+(lanes.length?'The listed lanes also need restrictions for passing A320neos. ':'')+'Crosses show positions to keep clear. Routes use one moving 777-9 at a time.':'All contacts are shown for comparison. Some would need their own geometry checks.')+' This is a space study. Turns, paint, bridge fit and actual dispatch still need work.</p>'
+}
+
+function show() {
+  const m=fleet.find(p=>p.id===$('aircraft').value),row=s.matrix.find(p=>p.id===m.id)
+  $('pair').setAttribute('aria-pressed',mode==='pair')
+  $('bay').setAttribute('aria-pressed',mode==='bay')
+  $('zone').setAttribute('aria-pressed',mode==='zone')
+  $('aircraft').parentElement.hidden=mode==='zone'
+  if(mode==='zone') zone()
+  else if(mode==='pair'){
+    $('detail').innerHTML=''
+    $('controls').innerHTML='<b id="time"></b><input aria-label="Time in seconds" id="scrub" type="range" min="1545" max="1572" step=".1" value="'+time+'"><button id="event"></button>'
+    $('scrub').oninput=e=>{time=Number(e.target.value);pair(m,row)}
+    pair(m,row)
+  } else {
+    $('controls').innerHTML='Teal aircraft &nbsp; · &nbsp; Red neighbours &nbsp; · &nbsp; Dashed convex outline'
+    $('detail').innerHTML='<label>Field and seed<select id="field">'+options(samples.map((q,i)=>[i,q.name+' · '+q.seed]),scene)+'</select></label><label>Contact gate<select id="gate">'+options(samples[scene].gates.map((q,i)=>[i,'Gate '+q.gate+' · '+f(q.depth,1)+' m to entry']),stand)+'</select></label>'
+    $('field').onchange=e=>{scene=Number(e.target.value);stand=0;show()}
+    $('gate').onchange=e=>{stand=Number(e.target.value);bay(m,row)}
+    bay(m,row)
+  }
+  $('matrix').innerHTML=s.matrix.map(r=>'<tr class="'+(m.id===r.id?'here':'')+'"><td><button data-model="'+r.id+'">'+r.id.toUpperCase()+'</button></td><td>'+f(r.span)+' m</td><td>'+v(r.inside)+'</td><td>'+v(r.adjacent)+'</td><td>'+v(r.lane)+'</td><td class="'+(r.hold>0?'warn':'')+'">'+signed(r.hold)+'</td><td>'+r.push+'</td><td>'+r.pairs+'</td></tr>').join('')
+}
+$('matrix').onclick=e=>{const id=e.target.dataset.model;if(id){if(mode==='zone')mode='bay';$('aircraft').value=id;show();window.scrollTo(0,0)}}
+$('aircraft').onchange=show
+for(const id of ['pair','bay','zone']) $(id).onclick=()=>{mode=id;show()}
+show()
+</script>
+</html>
