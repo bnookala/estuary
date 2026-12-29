@@ -847,20 +847,36 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             }
         }
     } else if(k==78) {
-        // Low foundation planting. Round the ends, break the mulch into
-        // bark and leaf litter, and fade the fine stone edge in flight.
+        // Mulch with a broken fringe of low groundcover. Fade the fine
+        // bark texture before its individual chips become subpixel.
         float radius=min(.54,.34*min(v.size.x,v.size.z));
-        float2 d=abs(v.local.xz)-v.size.xz*.5+radius;
+        float2 run=v.size.xz*.5-radius;
+        float2 d=abs(v.local.xz)-run;
         float inside=radius-length(max(d,0.))-min(max(d.x,d.y),0.);
         float px=max(.006,length(fwidth(v.local.xz)));
-        float detail=1.-smoothstep(.05,.34,px);
-        float bark=noise2(p.xz*13.);
-        float moss=noise2(p.xz*3.2);
         if(inside<0.) discard_fragment();
-        c*=.83+.23*moss+.18*grain+detail*.35*(bark-.5);
-        c=mix(c,float3(.315,.376,.171),.68*smoothstep(.56,.84,moss+.15*grain));
-        float border=1.-smoothstep(.082-px*.5,.082+px*.5,inside);
-        c=mix(c,float3(.59,.546,.45)+.12*grain,border*detail);
+        float detail=1.-smoothstep(.06,.29,px);
+        float bark=(noise2(p.xz*13.)-.5)*(1.-smoothstep(.025,.105,px));
+        float moss=(noise2(p.xz*3.2)-.5)*detail;
+        float fringe=1.-smoothstep(.16,.49,inside);
+        float cover=smoothstep(.09,.34,moss+.14*bark+.15*grain+.15*fringe);
+        c*=.96+.21*moss+.18*grain+.39*bark;
+        c=mix(c,float3(.301,.388,.169)+.15*bark+.12*moss,.79*cover*detail);
+        // Lay a whole number of setts per quarter. Measuring the arc as
+        // well as the straight runs keeps the joints radial at the corners.
+        float border=(1.-smoothstep(.105-px*.5,.105+px*.5,inside))*detail;
+        if(border>0.) {
+            float quarter=run.x+run.y+1.5707963*radius;
+            float along=d.x<=0. ? abs(v.local.x) : d.y<=0. ? quarter-abs(v.local.z) :
+                        run.x+radius*atan2(d.x,d.y);
+            float pitch=quarter/max(1.,round(quarter/.29));
+            float cell=along/pitch;
+            float joint=(.5-abs(fract(cell)-.5))*pitch;
+            float gap=1.-smoothstep(.009-px*.5,.009+px*.5,joint);
+            float shade=random2(float2(floor(cell),dot(sign(v.local.xz),float2(1.,2.))));
+            float stone=(.107*(shade-.5)-.21*gap)*(1.-smoothstep(.042,.147,px));
+            c=mix(c,float3(.59,.546,.45)+.12*grain+stone,border);
+        }
     } else if(k==52 || k==53) {
         float2 q=v.local.xz;
         float footprint=length(fwidth(q));

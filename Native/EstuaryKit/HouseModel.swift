@@ -4,7 +4,8 @@ extension SiteModel {
     /// The surveyed envelope includes the stoop, roof overhang and any
     /// projecting garage. The rear edge stays available to a separate yard.
     static func house(width w:Double, depth d:Double, seed:UInt32,
-                      height h:Double, roof:Int, wall:Int, snow:Bool = false, style:FacadeStyle? = nil) -> SiteModel {
+                      height h:Double, roof:Int, wall:Int, snow:Bool = false, style:FacadeStyle? = nil,
+                      allowsGarage:Bool = true) -> SiteModel {
         var plan = SiteModel(width:w,depth:d,seed:seed)
         var rng = CitySurvey.Random(state:seed)
         let side = rng.draw()<0.5 ? -1.0:1.0
@@ -35,7 +36,9 @@ extension SiteModel {
                 plan.box(x-width*0.28,z+depth*0.28,h-pitch,0.78,pitch,0.82,0x934f3d,0,1)
             }
         }
-        if w>=10 && d>=9 && choice<0.39 {
+        // A pedestrian frontage can still have a cross wing or porch.
+        // The original site draw and roof key stay independent of access.
+        if allowsGarage && w>=10 && d>=9 && choice<0.39 {
             // A short single-storey garage steps forward beside a narrower
             // living wing. Its door faces the same curb as the front porch.
             let bay = w>=15 && rng.draw()<0.62 ? 6.4:3.9

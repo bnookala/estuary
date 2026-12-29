@@ -14,8 +14,9 @@ struct EntrancePlot:Equatable {
 
     static func fit(shrubs:[EntranceGarden.Shrub], front:Point, axis:Point, halfWidth:Double,
                     gap:Double, landing:Double, seed:UInt32, ground:(Point)->Double,
-                    blocked:(Point)->Bool, paved:(Point)->Bool) -> [Self] {
-        guard !shrubs.isEmpty, gap>=3, halfWidth>landing/2 else { return [] }
+                    blocked:(Point)->Bool, paved:(Point)->Bool, title:StreetCourt.Interval? = nil,
+                    row:UInt32? = nil) -> [Self] {
+        guard !shrubs.isEmpty || row != nil, gap>=3, halfWidth>landing/2 else { return [] }
         let inward = Point(-axis.y,axis.x)
         // A gap includes 35 cm of overlap under the footway. The beds
         // themselves must remain back from both the lot line and the curb.
@@ -47,8 +48,18 @@ struct EntrancePlot:Equatable {
             plots.append(.init(center:center,width:w,depth:d,start:base+lift-rise/2,
                                rise:rise,bank:bank,tint:tint,bed:bed))
         }
-        let grass = [0x788e52,0x738c53,0x7c9155,0x70894c][Int((seed>>3)&3)]
-        plot(-halfWidth,halfWidth,0,reach,grass,bed:false)
+        // The two titles can meet even when the buildings are different
+        // widths. Clip the wings independently at the original lot lines.
+        // Leave lengthy side alleys alone and retry just the wall width
+        // when a corner or a crossing prevents a full-width garden.
+        let grass = [0x788e52,0x738c53,0x7c9155,0x70894c][Int(((row ?? seed)>>3)&3)]
+        if let title, title.lo <= -halfWidth, title.hi>=halfWidth,
+           title.width>2*halfWidth+0.05 {
+            let left = title.lo >= -halfWidth-6 ? title.lo : -halfWidth
+            let right = title.hi<=halfWidth+6 ? title.hi : halfWidth
+            if right-left>2*halfWidth+0.05 { plot(left,right,0,reach,grass,bed:false) }
+        }
+        if plots.isEmpty { plot(-halfWidth,halfWidth,0,reach,grass,bed:false) }
         for side in [-1.0,1.0] {
             var lo = halfWidth, hi = 0.0, near = reach, far = 0.0, count = 0
             for shrub in shrubs {

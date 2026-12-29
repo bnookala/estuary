@@ -210,8 +210,10 @@ enum UrbanFabric {
         var altered = Set<Int>()
         var banks = StreetNetworkMap.BankSurvey()
         graph = boulevards.adopt(graph,ground:height,clear:validAdjustment,reserve:&avenue)
+        typealias Segment = CitySurvey.Graph.Segment
+        var greenways = [(path:Segment,collector:Segment)]()
         if tile.procedural {
-            graph = graph.retiringWedges(survey)
+            graph = graph.retiringWedges(survey,goods:regional.goods) { greenways.append(($0,$1)) }
             graph = graph.refiningBlocks(survey,clear:validAdjustment,reserve:&avenue,landing:{
                 banks.closeToWater(StreetNetworkMap.BankSurvey.cell($0),map:map)
             },changedFrontage:{ altered.insert($0) })
@@ -525,6 +527,23 @@ enum UrbanFabric {
         // land. Keep the other exclusions and use the actual road edge for turf.
         func lawnBlocked(_ p:Point) -> Bool {
             (avenue.contains(p) && paving.paved(p)) || reservedGround(p)
+        }
+        // Refinement and turning heads can renumber or replace segments.
+        // Landscape only an unchanged pair, using the actual trimmed path.
+        for link in greenways {
+            let a = link.path, b = link.collector
+            guard let i = graph.segments.firstIndex(where:{
+                !$0.footpath && $0.road==b.road && $0.a==b.a && $0.b==b.b
+            }), let path = walks[a.road]?.first(where:{
+                let u = simd_normalize(a.b-a.a), delta = $0.b-$0.a
+                return simd_dot(delta,u)>0.99999*simd_length(delta) &&
+                       simd_dot($0.a-a.a,u) >= -0.001 && simd_dot(a.b-$0.b,u) >= -0.001 &&
+                       abs(simd_dot($0.a-a.a,Point(-u.y,u.x)))<0.001
+            }) else { continue }
+            let margin = widths[i]/2+(widths[i]>10 ? 2.3:1.65)
+            let collector = PublicSpace.Edge(a:b.a,b:b.b,margin:margin)
+            GreenwayVerge.emit(path:path,collector:collector,localWidth:survey.roads[a.road].width,
+                ground:height,blocked:{ reservedGround($0) || paving.paved($0) },to:&civic)
         }
         func recreation(_ park:PublicSpace, _ block:CitySurvey.Block) {
             d.publicSpaces.append(park)
@@ -860,13 +879,24 @@ enum UrbanFabric {
                     pending = nil
                     var garageX: Double?
                     if detached && deep>=7 && h<=10.5 && high-low<1.1 {
+                        let green = service==nil ? HomeGarden.footway(walks[poly[side].incoming],
+                            from:foot-dz,inward:normal,width:wide):nil
                         let home = SiteModel.house(width:wide,depth:deep,seed:grant.id ^ 0x55ac719b,
-                                                   height:h,roof:paint,wall:style.color.rgb,style:style)
+                                                   height:h,roof:paint,wall:style.color.rgb,style:style,allowsGarage:green==nil)
                         garageX = home.garageX
                         let end = foot-dz+axis*(garageX ?? home.entryX)
                         let apron = garageX==nil ? 1.65:3.3
-                        if service==nil, remnant==nil,
-                           let gap = frontage.gap(poly[side].incoming,from:end,inward:normal,width:apron) {
+                        func approachGap() -> Double? {
+                            let road = poly[side].incoming
+                            if garageX != nil {
+                                return frontage.gap(road,from:end,inward:normal,width:apron,streetOnly:true)
+                            }
+                            // A path may cross one end of a house, while
+                            // the front door still faces the next local curb.
+                            return frontage.pedestrianGap(road,from:end,inward:normal,width:apron,
+                                                         walks:walks,existingAccess:true)
+                        }
+                        if service==nil, remnant==nil, let gap = approachGap() {
                             let start = end-normal*gap
                             let mid = (start+end)/2
                             let bank = height(mid+axis*apron/2)-height(mid-axis*apron/2)
@@ -884,10 +914,11 @@ enum UrbanFabric {
                                 }) {
                                 civic.add("surface",mid,height(start)+0.16,angle,apron,1,gap+0.12,
                                           0xbdb6a0,6,1,rise:rise,bank:bank)
-                                if infill {
+                                if infill || green != nil {
                                     HomeGarden.emit(front:foot-dz,axis:axis,width:wide,home:home,foundation:high,
                                         road:poly[side].incoming,frontage:frontage,paving:paving,
-                                        parcel:parcel,title:title,ground:height,blocked:blockedGround,to:&civic)
+                                        parcel:parcel,title:title,footway:green,frontWall:side,ground:height,
+                                        blocked:green==nil ? blockedGround:lawnBlocked,to:&civic)
                                 }
                             }
                         }
@@ -943,6 +974,10 @@ enum UrbanFabric {
                                     return j != side && simd_dot(q-wall.a,wall.inward)<wall.margin
                                 }
                             }
+                            // In urban infill the court and corner plans own
+                            // the ground beyond the wall. Paired private rows
+                            // can extend garden turf to their surveyed title.
+                            let gardenTitle = infill ? nil:title
                             var path:EntryWalk?
                             // Near geometry is reserved for clear, level frontages.
                             // The painted version keeps the remaining city cheap.
@@ -961,9 +996,11 @@ enum UrbanFabric {
                                     if tile.procedural, !industry, let slab = strip.parts.first {
                                         path = EntryWalk.fit(landing:slab,datum:low-0.23,front:front,axis:axis,
                                             offset:titleOffset,span:grant.span,distance:{ width in
-                                                frontage.gap(poly[side].incoming,from:front,inward:normal,width:width)
+                                                frontage.pedestrianGap(poly[side].incoming,from:front,
+                                                    inward:normal,width:width,walks:walks,existingAccess:true)
                                             },ground:height,blocked:blockedEntry,paved:paving.paved,
-                                            gardenSeed:detached || shop ? nil:grant.id,facadeWidth:wide)
+                                            gardenSeed:detached || shop ? nil:grant.id,facadeWidth:wide,
+                                            title:gardenTitle,row:block.style)
                                     }
                                     relief = true
                                 }
@@ -982,8 +1019,13 @@ enum UrbanFabric {
                                !shop, untrimmed, service==nil, remnant==nil, high-low<0.30 {
                                 path = EntryWalk.fitPainted(style:style,front:front,axis:axis,
                                     offset:titleOffset,span:grant.span,distance:{ width in
-                                        frontage.gap(poly[side].incoming,from:front,inward:normal,width:width,infill:true)
+                                        frontage.pedestrianGap(poly[side].incoming,from:front,
+                                                               inward:normal,width:width,walks:walks)
                                     },ground:height,blocked:blockedEntry,paved:paving.paved)
+                                path?.garden(front:front,axis:axis,
+                                    halfWidth:min(wide/2,grant.span/2-abs(titleOffset)),title:gardenTitle,
+                                    seed:grant.id,row:block.style,district:district,
+                                    ground:height,blocked:blockedEntry,paved:paving.paved)
                             }
                             if let path {
                                 if infill { sharedCourt.entries.append((foot,path)) }

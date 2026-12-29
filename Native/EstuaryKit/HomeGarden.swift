@@ -3,16 +3,48 @@ import simd
 /// A surviving detached house in a dense row keeps a planted setback.
 /// The original apron already leads to either the porch or the garage.
 enum HomeGarden {
+    /// Check the whole facade before choosing the floor plan. An end of
+    /// the house can face a pedestrian path even when its centre does not.
+    /// Only the trimmed, surviving edge of this road is relevant.
+    static func footway(_ edges:[PublicSpace.Edge]?, from front:Point,
+                        inward:Point, width:Double) -> PublicSpace.Edge? {
+        guard let edges else { return nil }
+        let axis = Point(inward.y,-inward.x)
+        var best:PublicSpace.Edge?, nearest = 38.0
+        for edge in edges {
+            let delta = edge.b-edge.a, length = simd_length(delta)
+            let run = simd_dot(delta,axis)
+            guard length>0.01, abs(run)>0.62*length else { continue }
+            // Project the near edge of the path into frontage coordinates.
+            let normal = Point(-delta.y,delta.x)/length
+            let sign = run>0 ? 1.0 : -1.0
+            let start = edge.a+normal*(sign*edge.margin)-front
+            let x = simd_dot(start,axis)
+            let left = (-width/2-x)/run, right = (width/2-x)/run
+            let lo = max(0,min(left,right)), hi = min(1,max(left,right))
+            guard hi>lo else { continue }
+            let gap = -simd_dot(start+delta*((lo+hi)/2),inward)
+            guard gap>0, gap<nearest else { continue }
+            best = edge
+            nearest = gap
+        }
+        return best
+    }
+
     static func emit(front:Point,axis:Point,width:Double,home:SiteModel,foundation:Double,
                      road:Int,frontage:HomeFrontage,paving:PavementSetbacks,
-                     parcel:[BlockFrontage.Wall],title:StreetCourt.Interval? = nil,ground:(Point)->Double,
+                     parcel:[BlockFrontage.Wall],title:StreetCourt.Interval? = nil,
+                     footway:PublicSpace.Edge? = nil,frontWall:Int? = nil,ground:(Point)->Double,
                      blocked:(Point)->Bool,to batch:inout CivicBatch) {
         let n = Point(-axis.y,axis.x), half = width/2
         guard width>=7, abs(home.entryX)+0.83<=half else { return }
         // A street rebuilt at an angle may meet one corner before the
         // other. Only fit a rectangular lawn to nearly parallel curbs.
         func reach(_ x:Double) -> Double? {
-            frontage.gap(road,from:front+axis*x,inward:n,width:0.35).map { $0-0.35 }
+            if let footway {
+                return HomeFrontage.pathGap(footway,from:front+axis*x,inward:n,width:0.35).map { $0-0.35 }
+            }
+            return frontage.gap(road,from:front+axis*x,inward:n,width:0.35).map { $0-0.35 }
         }
         guard let l = reach(-half), let r = reach(half), let m = reach(0),
               max(l,r,m)-min(l,r,m)<0.15 else { return }
@@ -33,7 +65,14 @@ enum HomeGarden {
             for b in [-0.5,0,0.5] {
                 let q = mid+axis*x+n*(depth*b), h = ground(q)
                 guard h>0.65, abs(h-level-bank*x/width-rise*b)<0.033, !blocked(q),
-                      !parcel.contains(where:{ simd_dot(q-$0.a,$0.inward)<$0.margin-0.45 }) else { return false }
+                      footway==nil || !paving.paved(q) else { return false }
+                // A retired street leaves a wider setback in the original
+                // parcel. Only this edge may use the verified path instead.
+                for j in parcel.indices {
+                    let wall = parcel[j]
+                    if footway != nil && j==frontWall { continue }
+                    if simd_dot(q-wall.a,wall.inward)<wall.margin-0.45 { return false }
+                }
             }
             return true
         }

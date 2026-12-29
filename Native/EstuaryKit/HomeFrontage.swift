@@ -45,11 +45,12 @@ struct HomeFrontage {
 
     /// Ray-cast outward from the entrance to the finished walk. Allow a
     /// small overlap under the curb, including the far edge on a skew lot.
-    func gap(_ road:Int, from door:Point, inward:Point, width:Double, infill:Bool = false) -> Double? {
+    func gap(_ road:Int, from door:Point, inward:Point, width:Double, infill:Bool = false,
+             streetOnly:Bool = false) -> Double? {
         var best = 38.0
         for i in arms[road] {
             let s = graph.segments[i], delta = s.b-s.a
-            if infill && (s.footpath || widths[i]>=12) { continue }
+            if (s.footpath && (streetOnly || infill)) || (infill && widths[i]>=12) { continue }
             let run = simd_length(delta)
             guard run>width else { continue }
             let axis = delta/run, cross = Point(-axis.y,axis.x)
@@ -72,6 +73,44 @@ struct HomeFrontage {
             if t>0.4 && t<best { best = t }
         }
         return best<38 ? best:nil
+    }
+
+    /// A door on an existing home can face a greenway. Only its rendered
+    /// span is usable, after removing redundant paths and trimming junctions.
+    /// This walk does not establish street frontage for new lots or shops.
+    func pedestrianGap(_ road:Int, from door:Point, inward:Point, width:Double,
+                       walks:[Int:[PublicSpace.Edge]], existingAccess:Bool = false) -> Double? {
+        let street = gap(road,from:door,inward:inward,width:width,
+                         infill:!existingAccess,streetOnly:true)
+        guard let paths = walks[road] else { return street }
+        var best = street
+        for path in paths {
+            if let reach = Self.pathGap(path,from:door,inward:inward,width:width) {
+                best = min(best ?? reach,reach)
+            }
+        }
+        return best
+    }
+
+    static func pathGap(_ path:PublicSpace.Edge, from door:Point, inward:Point, width:Double) -> Double? {
+        let delta = path.b-path.a, run = simd_length(delta)
+        guard run>width else { return nil }
+        let u = delta/run, v = Point(-u.y,u.x)
+        let cosine = simd_dot(inward,v), c = abs(cosine)
+        guard c>0.62 else { return nil }
+        let distance = simd_dot(door-path.a,v)/cosine - path.margin/c
+        guard distance>0 else { return nil }
+
+        // On skew lots the two sides of the approach reach the path
+        // at different distances. Keep both intersections and the
+        // entire overlapping end within the trimmed path.
+        let sine = simd_dot(inward,u), half = width/2
+        let head = simd_dot(door-path.a,u)-distance*sine
+        let lap = 0.35+half*abs(sine)/c
+        let end = head-lap*sine
+        guard min(head,run-head)>=half/c, min(end,run-end)>=half*c,
+              lap*c+half*abs(sine)<=2*path.margin else { return nil }
+        return distance+lap
     }
 }
 
@@ -100,7 +139,8 @@ struct EntryWalk {
     static func fit(landing:SiteModel.Part, datum:Double, front:Point, axis:Point,
                     offset:Double, span:Double, distance:(Double)->Double?,
                     ground:(Point)->Double, blocked:(Point)->Bool,
-                    paved:(Point)->Bool, gardenSeed:UInt32? = nil, facadeWidth:Double = 0) -> EntryWalk? {
+                    paved:(Point)->Bool, gardenSeed:UInt32? = nil, facadeWidth:Double = 0,
+                    title:StreetCourt.Interval? = nil, row:UInt32? = nil) -> EntryWalk? {
         let width = min(2,landing.width)
         let projection = landing.depth/2-landing.position.y
         guard landing.kind==52, landing.position.x==0, projection>0,
@@ -117,7 +157,7 @@ struct EntryWalk {
             if !walk.shrubs.isEmpty {
                 walk.planting = EntrancePlot.fit(shrubs:walk.shrubs,front:front,axis:axis,
                     halfWidth:half,gap:gap,landing:landing.width,seed:gardenSeed,
-                    ground:ground,blocked:blocked,paved:paved)
+                    ground:ground,blocked:blocked,paved:paved,title:title,row:row)
             }
         }
         return walk
@@ -134,6 +174,25 @@ struct EntryWalk {
         return connect(front:front,axis:axis,width:width,gap:gap,projection:0,
                        top:ground(front)+0.15,color:style.darkTrim ? 0xb1a797:0xc6bcaa,
                        level:2,ground:ground,blocked:blocked,paved:paved)
+    }
+
+    /// A deep residential approach can share the grass colour of its row
+    /// even when the neighbouring door has a modelled landing. Keep short
+    /// thresholds clear and vary the planting independently of the city RNG.
+    mutating func garden(front:Point, axis:Point, halfWidth:Double, title:StreetCourt.Interval?,
+                         seed:UInt32, row:UInt32, district:Neighborhood,
+                         ground:(Point)->Double, blocked:(Point)->Bool, paved:(Point)->Bool) {
+        guard depth>=3.6, halfWidth>=3 else { return }
+        let key = planKey(.zero,seed ^ 0x97bd32f1)
+        let lush = district == .garden || district == .residential
+        if (key&7) < (lush ? 3:2) {
+            shrubs = EntranceGarden.fit(seed:seed,front:front,axis:axis,
+                halfWidth:halfWidth,depth:depth,landing:width,
+                ground:ground,blocked:blocked,paved:paved)
+        }
+        planting = EntrancePlot.fit(shrubs:shrubs,front:front,axis:axis,halfWidth:halfWidth,
+            gap:depth,landing:width,seed:seed,ground:ground,blocked:blocked,paved:paved,
+            title:title,row:row)
     }
 
     private static func connect(front:Point, axis:Point, width:Double, gap:Double, projection:Double,

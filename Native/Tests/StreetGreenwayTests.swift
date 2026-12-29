@@ -25,31 +25,32 @@ final class StreetGreenwayTests:XCTestCase {
         return ApproachIndex.greenway(from:a,to:b,via:0) { graph[$0] ?? [] }
     }
 
-    private func protectsRow(from:Double = 0,to:Double = 96,depth:Double = 64,
-                             taper:Double = 0,across:Bool = false,park:Bool = false,
-                             industry:Bool = false) -> Bool {
-        let corners = [Point(0,0),Point(96,0),Point(96-taper,depth),Point(0,depth)]
+    private func loading(from:Double,to:Double,industry:Bool = false,rail:Bool = false) -> Bool {
+        let origin = Point(-42,13), axis = Point(0.6,-0.8), rear = Point(0.8,0.6)*64
+        let end = origin+axis*96, center = (origin+end+rear)/2
+        let corners = [origin,end,end+rear,origin+rear]
         let block = CitySurvey.Block(outline:corners.indices.map { .init(p:corners[$0],incoming:$0) },
-            seed:0,era:2,direction:across ? Point(0,1):Point(1,0),field:.rural,center:Point(48,depth/2),
-            style:0,park:park,industry:industry)
-        let roads = corners.indices.map { CitySurvey.Road(width:8,era:2,axis:$0%2==0 ? Point(0,1):Point(1,0)) }
-        return ApproachIndex.servesRow(block,side:1,from:Point(from,0),to:Point(to,0),roads:roads)
+            seed:0,era:2,direction:axis,field:.rural,center:center,
+            style:0,park:false,industry:industry)
+        return ApproachIndex.servesLoading(block,side:1,from:origin+axis*from,to:origin+axis*to,
+                                            goods:{ rail && $0==center })
     }
 
-    func testKeepVehicleAccessToBuildableRowsOnEitherStreetBearing() {
-        XCTAssertTrue(protectsRow())
-        XCTAssertTrue(protectsRow(from:96,to:0))
-        XCTAssertFalse(protectsRow(across:true))
-        XCTAssertFalse(protectsRow(park:true))
-        XCTAssertFalse(protectsRow(depth:19))
-        XCTAssertFalse(protectsRow(taper:60))
+    func testLongResidentialFrontageCanFaceAPathWithStreetAccessAtBothEnds() {
+        XCTAssertNotNil(loop())
+        XCTAssertFalse(loading(from:0,to:96))
+        XCTAssertFalse(loading(from:96,to:0))
+        XCTAssertNil(loop(missing:7))
     }
 
-    func testProtectOnlyTheFrontageOverlappingThisSegment() {
-        XCTAssertTrue(protectsRow(from:10,to:86))
-        XCTAssertFalse(protectsRow(from:40,to:120))
-        XCTAssertTrue(protectsRow(from:90,to:130,industry:true))
-        XCTAssertFalse(protectsRow(from:96,to:140,industry:true))
+    func testPreserveLoadingOnTheOverlappingSegmentOnly() {
+        for rail in [false,true] {
+            XCTAssertTrue(loading(from:90,to:130,industry:!rail,rail:rail))
+            XCTAssertTrue(loading(from:130,to:90,industry:!rail,rail:rail))
+            XCTAssertTrue(loading(from:-28,to:3,industry:!rail,rail:rail))
+            XCTAssertFalse(loading(from:96,to:140,industry:!rail,rail:rail))
+            XCTAssertFalse(loading(from:0,to:-80,industry:!rail,rail:rail))
+        }
     }
 
     func testShortWalkHasASurvivingRouteAroundTheSliver() {
