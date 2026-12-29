@@ -82,11 +82,14 @@ struct AirportAuditRow: Encodable {
             let candidates = bridges.filter { simd_distance($0.position,s.nose) < 8 }
             if s.isContact { contact += 1; precondition(candidates.count == 1) }
             let bridge = s.isContact ? candidates.first:nil
-            let half=s.isHeavy ? 40.6:22.33
+            let half=s.isHeavy ? (plan.family.largeSite ? 45.0 : 40.6) : 22.33
             if s.isContact {
                 for side in [1.0,-1.0] {
                     let p=s.nose+s.port*(half*side)+s.outward*(s.isHeavy ? 40.5:24)
-                    precondition(sides.contains { simd_distance($0.position,p)<0.02 },"missing bay marking")
+                    precondition(sides.contains {
+                        simd_distance($0.position,p)<0.02 && simd_dot($0.axis,s.outward)>0.999 &&
+                        abs($0.width-(s.isHeavy ? 81.1:48.1))<0.02
+                    },"missing bay marking for \(plan.family) at \(p)")
                 }
             }
             return Stand(nose:s.nose,entry:s.entry,bridge:bridge?.position,scale:s.isContact ? half/20.3:nil,

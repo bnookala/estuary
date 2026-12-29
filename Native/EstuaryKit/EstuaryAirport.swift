@@ -281,7 +281,7 @@ extension EstuaryAirport.Flight {
         if f.plane.id=="b779" {
             let strip=strips[f.inbound]
             changes["runwayVacated"]=f.frames.firstIndex {
-                $0.phase == .taxiIn && abs(simd_dot($0.point-Point(strip.x,strip.z),strip.normal)) >= strip.width/2+40
+                $0.phase == .taxiIn && abs(simd_dot($0.point-Point(strip.x,strip.z),strip.normal)) >= strip.width/2+42
             }
             changes["extendTips"]=changes["lineUp"]! - AirportAircraft.tipTicks
         }

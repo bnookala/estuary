@@ -7,7 +7,7 @@ import simd
 enum FlightError: Error { case invalid(String) }
 
 private struct Field: Decodable {
-    let family: String
+    let family, layout: String
     let seed: Int
     let turns: [Turnaround]
 }
@@ -92,7 +92,9 @@ private struct Check: Encodable {
         var results = [String:Check]()
         for p in catalogue.fleet {
             var check = Check(p)
-            for site in sites { for f in site.turns { check.test(f,p) } }
+            for site in sites where p.id != "a388" || site.layout != "compact" {
+                for f in site.turns { check.test(f,p) }
+            }
             results[p.id] = check
         }
         let encoder = JSONEncoder()

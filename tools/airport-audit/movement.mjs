@@ -75,7 +75,8 @@ export function movement(sites,fleet) {
         }
         for (const [index,f] of field.turns.entries()) {
             const {changes:c,frames:p}=f
-            const id={family:field.family,seed:field.seed,index,stand:f.stand,gate:field.stands[f.stand].gate}
+            const id={family:field.family,seed:field.seed,index,stand:f.stand,gate:field.stands[f.stand].gate,
+                bay:field.stands[f.stand].scale*40.6}
             const h=p[c.holdShort], u=dir(h), runway=runways[f.outbound]
             const d=dot(sub(h,runway.start),runway.n)
             const forward=(75*Math.sign(d)-d)/dot(u,runway.n)
@@ -120,8 +121,11 @@ export function movement(sites,fleet) {
         crossings:crossings.length,activeCrossings:crossings.filter(c=>c.active).length,
         changes:guidance.length,bends:bends.length,backwards:bends.filter(t=>!t.forward).length,
         withArrow:bends.filter(t=>t.found).length,
-        fleet:fleet.map(p=>({id:p.id,overruns:turns.filter(t=>p.reference>t.hold).length,
-            nose:range(turns.map(t=>p.reference-t.hold)),park:range(turns.map(t=>p.reference-t.park))}))
+        fleet:fleet.map(p=>{
+            const flights=p.id==='a388'?turns.filter(t=>t.bay>=p.full.span+8):turns
+            return {id:p.id,count:flights.length,overruns:flights.filter(t=>p.reference>t.hold).length,
+                nose:range(flights.map(t=>p.reference-t.hold)),park:range(flights.map(t=>p.reference-t.park))}
+        })
     }}
 }
 
@@ -131,7 +135,7 @@ export function movement(sites,fleet) {
 export function runwayMargins(sites,fleet) {
     const results=Object.fromEntries(fleet.map(p=>[p.id,new Map()]))
     const at=(f,key)=>f.start+f.changes[key]
-    for(const {family,seed,turns,strips,west} of sites) {
+    for(const {family,seed,turns,strips,west,stands} of sites) {
         for(const [i,p] of turns.entries()) for(const [j,q] of turns.entries()) {
             if(i===j) continue
             const start=Math.max(at(q,'landing')-148,at(p,'taxiIn'))
@@ -146,6 +150,7 @@ export function runwayMargins(sites,fleet) {
                 if(Math.abs(across)>125 || along<100 || along>norm(sub(r.end,r.start))-100) continue
                 const facing=dir(pose), ahead=dot(facing,n), port=-dot(normal(facing),n)
                 for(const m of fleet) {
+                    if(m.id==='a388' && stands[p.stand].scale*40.6<m.full.span+8) continue
                     const nearest=Math.min(...m.hull.map(([a,b])=>Math.abs(across)+
                         (ahead*(m.reference-a)+port*b)*Math.sign(across)))
                     if(nearest>=75) continue

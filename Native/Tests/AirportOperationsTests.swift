@@ -55,6 +55,7 @@ final class AirportOperationsTests: XCTestCase {
             let f=bank.flights[0]
             XCTAssertEqual(f.aircraft,"a388")
             XCTAssertEqual(f.motion.plane.wheels.count,11)
+            XCTAssertEqual(f.motion.plane.touchdown,66) // Window Seat approach minus 5 m/s
             let tow=try XCTUnwrap(f.sample(at:f.time("pushback")!+1))
             XCTAssertTrue(tow.crew.contains { $0.model=="heavy" })
             XCTAssertEqual(tow.mainSteering,0)

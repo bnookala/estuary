@@ -93,7 +93,7 @@ public struct AirportAircraft: Sendable {
         .init(id:"a343",reference:29.2974,length:63.69,span:60.392,noseGear:6.67,mainGear:32.05,halfTrack:5.34,
               door:.init(5.85,4.595,2.40868),touchdown:68,rotate:79,power:96),
         .init(id:"a388",reference:33.4558,length:72.73,span:79.75,noseGear:4.97,mainGear:33.575,halfTrack:6.228,
-              door:.init(6.32,5.18,2.72675),touchdown:71,rotate:76,power:96),
+              door:.init(6.32,5.18,2.72675),touchdown:66,rotate:76,power:96),
     ]
 
     /// Same independent engine spools, pitch threshold and 20 Hz integration
