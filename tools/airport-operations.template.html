@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estuary / Airfield operations</title>
+<style>
+:root{color-scheme:dark;--a:#74eed4;--edge:#344653;--soft:#abbdca;--ink:#112431;--sun:#ffcc59}
+*{box-sizing:border-box}body{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f5f7fa;background:#0d1923;margin:0}
+header,footer,section,.row{display:flex;align-items:center;gap:10px}
+header{padding:14px 22px;background:#11222e;border-bottom:1px solid var(--edge);flex-wrap:wrap}
+header svg{color:var(--a)}h1{margin:0;font-size:18px;letter-spacing:-.4px;font-weight:600}h1 span{color:#85a2b5;font-weight:400;margin:0 6px}
+.spacer{flex:1}select,button{color:inherit;font:inherit;background:#1c3443;border:1px solid #425663;border-radius:7px;padding:7px 11px;cursor:pointer;min-width:0}
+button:hover,select:hover{background:#294455}select{font-weight:550}button[aria-pressed=true],.selected{background:var(--a);color:#0e2b30;border-color:var(--a)}
+#place{min-width:170px}main{display:grid;grid-template-columns:minmax(0,1fr) 332px;height:calc(100dvh - 67px);min-height:640px}
+article{display:flex;flex-direction:column;min-width:0}
+#map{position:relative;flex:1;background:#142431;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#map .row,.legend{position:absolute;left:16px;top:15px;gap:5px}
+#map button,.legend{background:#0c1c29ed;border:1px solid #546474;color:white;box-shadow:0 1px 5px #0003}
+#map button:hover{background:#244455}#map button[aria-pressed=true]{color:var(--a);border-color:var(--a)}
+.legend{top:auto;bottom:15px;border-radius:6px;display:flex;align-items:center;gap:8px;padding:7px 10px;font-size:12px;pointer-events:none}
+.legend i{background:var(--a);width:21px;height:3px}.legend b{color:var(--sun);margin-left:8px}
+footer{min-height:61px;padding:10px 16px;border-top:1px solid var(--edge);font-size:13px}
+#scrub{flex:1;min-width:40px;accent-color:var(--a);cursor:pointer}#toggle{width:68px}time,.mono,b,kbd{font:600 12px ui-monospace,Menlo,Consolas,monospace}
+aside{background:#11222e;border-left:1px solid var(--edge);overflow:auto}
+section{padding:17px 18px;display:block;border-bottom:1px solid var(--edge)}
+h2{font-size:12px;letter-spacing:1.45px;text-transform:uppercase;color:var(--soft);margin:0}
+small,.note{color:var(--soft);font-size:12px}.note{margin:10px 0 0}
+#stats{font-size:13px;margin:6px 0 13px;color:#c4d9e4}
+.split{display:flex;gap:6px}.split>*{flex:1}.split button{font-size:13px;padding:6px 8px}
+label{display:block;margin:11px 0 5px;color:var(--soft);font-size:12px}label select{display:block;width:100%;font-size:14px;color:white;margin-top:4px}
+#sequence{margin:11px 0 0;display:flex;align-items:center;gap:5px;flex-wrap:wrap;color:#86a1b2}
+kbd{border:1px solid var(--sun);color:var(--sun);background:#141f23;border-radius:4px;padding:3px 6px}
+#length,#count{color:var(--a)}
+#board{margin-top:9px}.flight{width:100%;display:grid;grid-template-columns:66px 1fr 40px;align-items:center;border:0;border-bottom:1px solid #314451;border-radius:0;background:none;text-align:left;padding:8px 4px;font-size:13px}
+.flight b{color:var(--sun)}.flight.focus{background:#253c4a}.flight small{text-align:right}
+#events{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0 0}
+#events button{font-size:12px;padding:5px 8px}#gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+#gallery button{padding:0 0 5px;font-size:12px;overflow:hidden}#gallery img{display:block;width:100%;margin:0 0 5px;aspect-ratio:1.55;object-fit:cover}
+dialog{width:min(94vw,1450px);padding:12px;border-radius:12px;border:1px solid #425663;background:#11222e}dialog::backdrop{background:#050d17d9}
+dialog img{display:block;width:100%;max-height:78vh;object-fit:contain;margin-bottom:12px}dialog .row{flex-wrap:wrap}
+@media(max-width:850px){main{display:block;height:auto}#map{flex:auto;height:58vh;min-height:320px}aside{border:none}header{padding:12px}header h1{font-size:16px}header .spacer{display:none}header svg{width:22px}#place{min-width:116px;flex:1}#events button{min-height:35px}footer{padding:10px;gap:6px}#map .row{left:9px;top:9px}.legend{bottom:10px;left:9px}#toggle{padding-inline:6px}}
+</style>
+<header><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h26M3 12h26M6 24h9q5 0 5-6v-6M8 12v7q0 5 5 5M6 4v11M26 4v11"/></svg>
+<h1>Estuary <span>/</span> Airfield operations</h1><div class="spacer"></div>
+<select id="place" aria-label="Airport"></select><div class="split"><button id="day">Day</button><button id="night">Dusk</button></div></header>
+<main>
+<article>
+<div id="map"><canvas id="canvas" aria-label="Pan or zoom the airport. Select a gate to see its taxi route."></canvas>
+<div class="row"><button id="plus" aria-label="Zoom in">＋</button><button id="minus" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="network">Taxiways</button><button id="follow">Follow</button></div>
+<div class="legend"><i></i> Planned route <b>✈</b> Scheduled flight</div></div>
+<footer><button id="toggle">Pause</button><time id="clock"></time><input type="range" id="scrub" min="0" step="1" aria-label="Simulation time"><time id="duration"></time>
+<select id="speed" aria-label="Replay speed"><option value="1">1×</option><option value="8" selected>8×</option><option value="32">32×</option><option value="64">64×</option></select></footer>
+</article>
+<aside>
+<section><div class="row"><h2>Taxi route</h2><div class="spacer"></div><b id="length"></b></div>
+<div id="stats"></div>
+<div class="split"><button id="out">Departure</button><button id="in">Arrival</button></div>
+<div class="split"><label>Stand<select id="gate"></select></label><label>Runway<select id="end"></select></label></div>
+<div id="sequence"></div>
+<p class="note">Pick a stand on the map or use the menus. Planning a route leaves the traffic schedule unchanged.</p>
+</section>
+<section><div class="row"><h2>Traffic replay</h2><div class="spacer"></div><b id="count"></b></div>
+<div id="board"></div><div id="events"></div>
+<button id="queue" style="width:100%;margin-top:10px;color:var(--a)">Watch departure queue →</button>
+<p class="note">Select a flight, then jump to a phase of its turnaround. Each flight has a reserved runway slot.</p></section>
+<section><h2>From the field</h2><div id="gallery"></div>
+<p class="note" id="seed"></p></section>
+</aside></main>
+<dialog id="detail"><img id="photo" alt=""><div class="row"><button id="prev" aria-label="Previous photo">←</button><button id="next" aria-label="Next photo">→</button><span id="caption"></span><div class="spacer"></div><button id="close">Close</button></div></dialog>
+<script>
+'use strict'
+const airports=/*DATA*/[], images=/*IMAGES*/{}
+const $=id=>document.getElementById(id), ctx=$('canvas').getContext('2d'), bg=new Image()
+const names={final:'On final',landing:'Landing roll',taxiIn:'Taxi in',parked:'At gate',pushback:'Pushback',taxiOut:'Taxi out',queue:'In queue',holdShort:'Holding short',lineUp:'Lining up',takeoff:'Takeoff',climb:'Climbing'}
+let field,tick,flight=0,arrival=false,dusk=true,lanes=false,playing=true,follow=false,path,zoom=1,base=1,cx=0,cz=0,w,h,drag,last=0,dirty=true
+const press=(id,v)=>$(id).setAttribute('aria-pressed',v)
+const mmss=t=>[Math.floor(t/120),Math.floor(t/2)%60].map(n=>String(n).padStart(2,'0')).join(':')
+const flightName=i=>'ES'+String(field.seed%800+100+i)
+const runway=(f,inbound)=>2*(inbound?f.inbound:f.outbound)+Number(field.reverse)
+function updateRoute(){
+  const stand=field.stands[+$('gate').value], end=+$('end').value
+  const r=stand.routes[end^Number(arrival)], names=r.names.slice()
+  path=[stand.p,...r.path]
+  if(arrival){path.reverse();names.reverse()}
+  let length=0
+  for(let i=1;i<path.length;i++)length+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1])
+  $('length').textContent=(length/10000).toFixed(2)+' km'
+  $('sequence').innerHTML=names.map(n=>'<kbd>'+n+'</kbd>').join(' → ')
+  press('out',!arrival);press('in',arrival);dirty=true
+}
+function snapshot(f){
+  const t=tick-f.start
+  if(t<0||t>=f.points.length-1)return {status:t<0?'Scheduled':'Departed'}
+  let p='final'
+  for(const [start,phase] of f.changes){if(start>t)break;p=phase}
+  const a=f.points[Math.floor(t)],b=f.points[Math.floor(t)+1],q=t%1
+  const yaw=a[2]/1000,d=(b[2]-a[2])/1000
+  return {point:[a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q],yaw:yaw+q*Math.atan2(Math.sin(d),Math.cos(d)),status:names[p],inbound:['final','landing','taxiIn'].includes(p)}
+}
+function applyFlight(){
+  const f=field.traffic[flight]
+  $('gate').value=f.stand
+  arrival=snapshot(f).inbound??(tick<f.start)
+  $('end').value=runway(f,arrival)
+  updateRoute()
+}
+function selectFlight(index){
+  flight=index
+  const f=field.traffic[flight]
+  if(!snapshot(f).point)tick=f.start+Math.max(0,f.changes.find(c=>c[1]==='landing')[0]-50)
+  applyFlight()
+  $('events').replaceChildren()
+  for(const phase of ['final','taxiIn','pushback','queue','lineUp','takeoff']){
+    const start=f.changes.find(c=>c[1]===phase)[0]
+    const b=document.createElement('button')
+    b.textContent={final:'Final',queue:'Queue',lineUp:'Line up'}[phase]||names[phase]
+    b.onclick=()=>{
+      const event=phase==='final'?Math.max(0,f.changes.find(c=>c[1]==='landing')[0]-50):start
+      tick=f.start+event;applyFlight()
+    }
+    $('events').append(b)
+  }
+  for(const [i,b] of Array.from($('board').children).entries())b.classList.toggle('focus',i===flight)
+}
+function fit(){follow=false;press('follow',false);zoom=1;cx=cz=0;dirty=true}
+function light(v){dusk=v;press('day',!v);press('night',v);bg.src=images[field.id+(v?'-dusk':'')];dirty=true}
+function loadField(){
+  field=airports[+$('place').value]
+  tick=field.time
+  $('scrub').max=field.period-1
+  $('duration').textContent=mmss(field.period)
+  const n=field.stands.filter(s=>s.gate).length
+  $('stats').textContent=n+' gates including '+field.stands.filter(s=>s.heavy).length+' heavy · '+(field.stands.length-n)+' other stands · '+field.ends.length/2+' runways'
+  $('seed').textContent='Fictional airports · Seed '+field.seed+' · Magnetic north up'
+  let gate=0,other=0
+  $('gate').replaceChildren(...field.stands.map((s,i)=>new Option(s.gate?(s.heavy?'Heavy H':'Gate G')+(++gate):'Stand '+(++other),i)))
+  $('end').replaceChildren(...field.ends.map((name,i)=>new Option(name,i)))
+  $('board').replaceChildren()
+  field.traffic.forEach((f,i)=>{
+    const b=document.createElement('button')
+    b.className='flight'
+    b.innerHTML='<b>'+flightName(i)+'</b><span></span><small></small>'
+    b.onclick=()=>selectFlight(i)
+    $('board').append(b)
+  })
+  const waits=field.traffic.map(f=>{
+    const j=f.changes.findIndex(([_,p])=>p==='queue')
+    return f.changes[j+1][0]-f.changes[j][0]
+  })
+  const longest=Math.max(...waits)
+  $('queue').hidden=longest<=8
+  $('queue').onclick=()=>{
+    const index=waits.indexOf(longest),f=field.traffic[index]
+    tick=f.start+f.changes.find(([_,p])=>p==='queue')[0]
+    $('speed').value=1;zoom=5;selectFlight(index)
+    follow=true;press('follow',true)
+    if(!playing)$('toggle').click()
+  }
+  light(dusk);fit();selectFlight(0)
+}
+$('place').replaceChildren(...airports.map((f,i)=>new Option(f.name,i)))
+$('place').value=airports.findIndex(f=>f.id==='starfish')
+$('place').onchange=loadField
+$('day').onclick=()=>light(false);$('night').onclick=()=>light(true)
+$('out').onclick=()=>{arrival=false;updateRoute()}
+$('in').onclick=()=>{arrival=true;updateRoute()}
+$('gate').onchange=$('end').onchange=updateRoute
+$('follow').onclick=()=>{if(follow){fit();return}selectFlight(flight);follow=true;zoom=Math.max(zoom,2.6);press('follow',true)}
+$('network').onclick=()=>{lanes=!lanes;press('network',lanes);dirty=true}
+$('toggle').onclick=()=>{playing=!playing;$('toggle').textContent=playing?'Pause':'Play'}
+$('scrub').oninput=()=>{tick=+$('scrub').value;dirty=true}
+bg.onload=()=>dirty=true
+loadField()
+const xy=p=>[w/2+(p[0]-cx)*base*zoom,h/2+(p[1]-cz)*base*zoom]
+function resize(){
+  const rect=$('map').getBoundingClientRect(),dpr=Math.min(devicePixelRatio,2)
+  w=rect.width;h=rect.height
+  $('canvas').width=w*dpr;$('canvas').height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);dirty=true
+}
+new ResizeObserver(resize).observe($('map'));resize()
+function scale(f,x=w/2,y=h/2){
+  const z=Math.min(14,Math.max(.65,zoom*f))
+  cx+=(x-w/2)*(1/zoom-1/z)/base;cz+=(y-h/2)*(1/zoom-1/z)/base
+  zoom=z;dirty=true
+}
+$('plus').onclick=()=>scale(1.5);$('minus').onclick=()=>scale(1/1.5);$('fit').onclick=fit
+$('canvas').onwheel=e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.0025),e.offsetX,e.offsetY)}
+$('canvas').onpointerdown=e=>{
+  $('canvas').setPointerCapture(e.pointerId)
+  drag={x:e.offsetX,y:e.offsetY,cx,cz};follow=false;press('follow',false)
+}
+$('canvas').onpointermove=e=>{
+  if(!drag)return
+  cx=drag.cx+(drag.x-e.offsetX)/(base*zoom);cz=drag.cz+(drag.y-e.offsetY)/(base*zoom);dirty=true
+}
+$('canvas').onpointercancel=()=>drag=null
+$('canvas').onpointerup=e=>{
+  if(!drag)return
+  const move=Math.hypot(drag.x-e.offsetX,drag.y-e.offsetY)
+  drag=null
+  if(move>5)return
+  let best=18
+  field.stands.forEach((s,i)=>{
+    const [x,y]=xy(s.p),d=Math.hypot(e.offsetX-x,e.offsetY-y)
+    if(d<best){best=d;$('gate').value=i;updateRoute()}
+  })
+}
+function dot(x,y,r,color){
+  ctx.fillStyle=color;ctx.strokeStyle='#102430';ctx.lineWidth=1
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke()
+}
+function tag(x,y,text,color,ink='#122330'){
+  ctx.font='bold 11px ui-monospace,Menlo,monospace';ctx.textAlign='center';ctx.textBaseline='middle'
+  const l=ctx.measureText(text).width/2+5
+  ctx.fillStyle=ink;ctx.fillRect(x-l,y-8,2*l,16)
+  ctx.fillStyle=color;ctx.fillText(text,x,y+.75)
+}
+function jet(p,i,traffic,labels){
+  // Symbols are enlarged at field scale. Shrink them in a queue and
+  // offset their callsigns so adjacent aircraft remain distinguishable.
+  const [x,y]=xy(p.point)
+  if(x< -20||y< -20||x>w+20||y>h+20)return
+  ctx.save();ctx.translate(x,y);ctx.rotate(p.yaw)
+  const nearest=Math.min(...traffic.filter(q=>q.point&&q!==p).map(q=>Math.hypot(q.point[0]-p.point[0],q.point[1]-p.point[1])*base*zoom))
+  const r=Math.max(base*zoom*10*(field.traffic[i].length??40)/25,Math.min(.84,Math.max(.4,nearest/27)))
+  ctx.scale(r,r);ctx.lineWidth=1.7/r;ctx.strokeStyle='#0b2030';ctx.fillStyle=i===flight?'#ffcc59':'white'
+  ctx.beginPath();ctx.moveTo(13,0)
+  for(const [u,v] of [[10,2],[4,2],[-3,12],[-5,12],[-2,2],[-8,1.5],[-11,5],[-12,5],[-11,0],[-12,-5],[-11,-5],[-8,-1.5],[-2,-2],[-5,-12],[-3,-12],[4,-2],[10,-2]])ctx.lineTo(u,v)
+  ctx.closePath();ctx.stroke();ctx.fill();ctx.restore()
+  const offset=15*r+8
+  const candidates=[[0,offset],[0,-offset],[36,offset],[-36,offset],[36,-offset],[-36,-offset],[0,offset+20],[0,-offset-20]]
+  for(const [dx,dy] of candidates){
+    const u=x+dx,v=y+dy
+    if(u<24||u>w-24||v<9||v>h-9)continue
+    if(labels.some(([a,b])=>Math.abs(a-u)<53&&Math.abs(b-v)<18))continue
+    if(traffic.some(q=>{if(!q.point||p===q)return false;const [a,b]=xy(q.point);return Math.abs(a-u)<31&&Math.abs(b-v)<16}))continue
+    labels.push([u,v])
+    tag(u,v,flightName(i),i===flight?'#ffcc59':'#fff')
+    break
+  }
+}
+function draw(){
+  const jets=field.traffic.map(snapshot),selected=jets[flight]
+  if(follow){
+    if(selected.point){[cx,cz]=selected.point;if(arrival!==selected.inbound)applyFlight()}
+    else fit()
+  }
+  base=Math.min((w-26)/field.width,(h-26)/field.height)/10
+  const [mx,my]=xy([0,0]),height=base*zoom*field.height*10,width=height*16/9
+  ctx.fillStyle=dusk?'#182534':'#d6dedf';ctx.fillRect(0,0,w,h)
+  if(bg.complete&&bg.naturalWidth)ctx.drawImage(bg,mx-width/2,my-height/2,width,height)
+  ctx.lineCap='round';ctx.lineJoin='round'
+  if(follow){
+    const f=field.traffic[flight]
+    ctx.save();ctx.strokeStyle=dusk?'#afcce6a0':'#374b6490';ctx.setLineDash([8,8]);ctx.lineWidth=1.5
+    const at=phase=>f.points[f.changes.find(c=>c[1]===phase)[0]]
+    for(const [a,b] of [[f.points[0],at('landing')],[f.points.at(-1),at('climb')]]){
+      ctx.beginPath();ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));ctx.stroke()
+    }
+    ctx.restore()
+  }
+  if(lanes){
+    ctx.strokeStyle='#ffcf58c0';ctx.lineWidth=1.3;ctx.beginPath()
+    const locations=new Map()
+    for(const [a,b,n] of field.lanes){
+      const [u,v]=xy(a),[x,y]=xy(b),d=Math.hypot(x-u,y-v)
+      ctx.moveTo(u,v);ctx.lineTo(x,y)
+      if(d>(locations.get(n)?.d||0))locations.set(n,{x:(x+u)/2,y:(y+v)/2,d})
+    }
+    ctx.stroke()
+    const placed=[]
+    for(const [n,p] of [...locations.entries()].sort((a,b)=>b[1].d-a[1].d)){
+      if(p.x<0||p.y<0||p.x>w||p.y>h||placed.some(q=>Math.abs(p.x-q.x)<31&&Math.abs(p.y-q.y)<18))continue
+      tag(p.x,p.y,n,'#ffcf58');placed.push(p)
+    }
+  }
+  for(const s of field.stands)dot(...xy(s.p),Math.min(4,1.7*zoom),s.heavy?'#ffb966':s.gate?'#f1fafb':'#a1b4c3')
+  const points=path.map(xy)
+  ctx.beginPath()
+  for(const [x,y] of points)ctx.lineTo(x,y)
+  ctx.lineWidth=6;ctx.strokeStyle='#052331ce';ctx.stroke()
+  ctx.lineWidth=3.6;ctx.strokeStyle='#74eed4';ctx.stroke()
+  let left=35
+  for(let i=1;i<points.length;i++){
+    const [x,y]=points[i-1],dx=points[i][0]-x,dy=points[i][1]-y,d=Math.hypot(dx,dy)
+    while(left<d){
+      ctx.save();ctx.translate(x+left*dx/d,y+left*dy/d);ctx.rotate(Math.atan2(dy,dx));ctx.fillStyle='#74eed4';ctx.strokeStyle='#052331';ctx.lineWidth=1
+      ctx.beginPath();ctx.moveTo(6,0);ctx.lineTo(-4,5);ctx.lineTo(-4,-5);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore()
+      left+=76
+    }
+    left-=d
+  }
+  const labels=[]
+  for(const [index,name] of [[arrival?points.length-1:0,$('gate').selectedOptions[0].text],[arrival?0:points.length-1,'RWY '+field.ends[+$('end').value]]]){
+    const [x,y]=points[index];labels.push([x,y-17]);dot(x,y,5,'#74eed4');tag(x,y-17,name,'#0c2630','#74eed4')
+  }
+  if(selected.point)jet(selected,flight,jets,labels)
+  const unit=base*zoom*10
+  const metre=[1000,500,250,100,50,25].find(m=>m*unit<Math.min(145,w/4))??25
+  ctx.fillStyle='#0c1c29dc';ctx.fillRect(w-34-metre*unit,h-51,metre*unit+20,36)
+  tag(w-24-metre*unit/2,h-39,metre===1000?'1 km':metre+' m','#fff','#10222e')
+  ctx.fillStyle='#fff';ctx.fillRect(w-24-metre*unit,h-26,metre*unit,2)
+  for(const x of [w-24-metre*unit,w-25])ctx.fillRect(x,h-30,1,6)
+  let count=0
+  for(const [i,p] of jets.entries()){
+    const row=$('board').children[i],f=field.traffic[i]
+    const label=p.point?field.ends[runway(f,p.inbound)]:'–'
+    const status=(f.aircraft?f.aircraft.toUpperCase()+' · ':'')+p.status
+    if(row.children[1].textContent!==status)row.children[1].textContent=status
+    if(row.children[2].textContent!==label)row.children[2].textContent=label
+    if(p.point){count++;if(i!==flight)jet(p,i,jets,labels)}
+  }
+  $('count').textContent=count+' active'
+  $('clock').textContent=mmss(tick);$('scrub').value=Math.floor(tick)
+}
+function frame(now){
+  if(playing){tick=(tick+Math.min(now-last,120)*.002*+$('speed').value)%field.period;dirty=true}
+  if(dirty){draw();dirty=false}
+  last=now;requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+const slides=[
+  ['delta-sign-dusk','Taxiway','Location and turn guidance at dusk'],
+  ['satellites-hold','Hold short','Runway holding position'],
+  ['satellites-final-dusk','Approach','Approach lights and threshold'],
+  ['starfish-lineup-dusk','Line up','Runway centreline and taxiway edges'],
+  ['delta-departure','Takeoff','Takeoff roll'],
+  ['satellites-lineup-dusk','Parallels','Three parallel runways'],
+  ['starfish-queue','Queue','Taxiway approaching the runway'],
+  ['starfish-queue-dusk','Dusk','Departure queue at dusk'],
+  ['delta-queue','Connector','Taxiway entering the runway']
+]
+let slide=0
+function photo(i){
+  slide=(i+slides.length)%slides.length
+  const [id,title,caption]=slides[slide]
+  $('photo').src=images[id];$('photo').alt=caption
+  $('caption').textContent=airports.find(f=>f.id===id.split('-')[0]).name+' · '+caption
+  if(!$('detail').open)$('detail').showModal()
+}
+slides.forEach(([id,title],i)=>{
+  const b=document.createElement('button'),im=new Image()
+  im.src=images[id];im.alt='';b.append(im,title);b.onclick=()=>photo(i);$('gallery').append(b)
+})
+$('next').onclick=()=>photo(slide+1);$('prev').onclick=()=>photo(slide-1)
+$('close').onclick=()=>$('detail').close()
+$('detail').onkeydown=e=>{if(e.key==='ArrowRight')photo(slide+1);if(e.key==='ArrowLeft')photo(slide-1)}
+</script>
+</html>

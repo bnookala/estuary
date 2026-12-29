@@ -465,7 +465,7 @@ enum Main {
               let folder = Bundle.main.resourceURL else { throw WorldError.deviceUnavailable }
         let setting = try String(contentsOf:folder.appendingPathComponent("Seed.txt"),encoding:.utf8)
         let arguments = CommandLine.arguments
-        let wild = arguments.count == 1 || ["--journey","--inspect","--explore","--survey"].contains(arguments[1])
+        let wild = arguments.count == 1 || ["--journey","--inspect","--explore","--island","--island-flight","--survey"].contains(arguments[1])
         let raw = ProcessInfo.processInfo.environment["ESTUARY_SEED"] ??
             (wild ? String(UInt32.random(in:1...UInt32.max)):setting.trimmingCharacters(in:.whitespacesAndNewlines))
         guard let seed = UInt32(raw) else { throw WorldError.invalidScene }
@@ -473,6 +473,23 @@ enum Main {
         if arguments.count==2 && arguments[1]=="--building-viewer" {
             _ = try ReferenceStudio.shared.get()
             launch(view:nil)
+            return
+        }
+        if arguments.count==3 && arguments[1]=="--airport-ops" {
+            let scene = try EstuaryScene(device:device,cruiseAssets:asset,seed:seed)
+            let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
+            let output = URL(fileURLWithPath:arguments[2],isDirectory:true)
+            let pass = try AirportPass(renderer:renderer,seed:seed)
+            try check(renderer,queue,output,mode:"--airport-ops",models:pass.shots,exhibits:pass.exhibits)
+            try pass.write(to:output)
+            return
+        }
+        if arguments.count==3 && arguments[1]=="--terminals" {
+            let scene = try EstuaryScene(device:device,cruiseAssets:asset,seed:seed)
+            let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
+            let pass = try TerminalPass(renderer:renderer,seed:seed)
+            try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),
+                      mode:"--terminals",models:pass.shots,exhibits:pass.exhibits)
             return
         }
         if arguments.count==3 && arguments[1]=="--models" {
@@ -486,7 +503,7 @@ enum Main {
         let scene = try wild ? EstuaryScene(device:device,cruiseAssets:asset,seed:seed) :
             EstuaryScene(device:device,url:asset,seed:seed)
         let renderer = try EstuaryRenderer(scene:scene,shader:folder.appendingPathComponent("World.metal"))
-        if arguments.count == 3 && ["--journey","--inspect","--explore","--survey","--check","--flight","--creek","--approaches","--cruise","--districts","--scout","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(arguments[1]) {
+        if arguments.count == 3 && ["--journey","--inspect","--explore","--island","--island-flight","--survey","--check","--flight","--creek","--approaches","--cruise","--districts","--scout","--compass","--airfields","--ring-flight","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(arguments[1]) {
             try check(renderer,queue,URL(fileURLWithPath:arguments[2],isDirectory:true),mode:arguments[1])
             return
         }
@@ -524,11 +541,13 @@ enum Main {
     }
 
     private static func check(_ renderer:EstuaryRenderer,_ queue:MTLCommandQueue,_ output:URL,mode:String,
-                              models:[(String,WorldCamera,Float)] = []) throws {
+                              models:[(String,WorldCamera,Float)] = [],
+                              exhibits:[String:EstuaryRenderer.Exhibit] = [:]) throws {
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
         let d = renderer.scene.directory
-        let hd = ["--journey","--inspect","--explore","--survey","--districts","--compass","--airfields","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
-        let w = hd ? 1920:1280, h = !models.isEmpty ? 960:hd ? 1080:720
+        let hd = ["--journey","--inspect","--explore","--island","--island-flight","--survey","--districts","--compass","--airfields","--ring-flight","--crossing","--turn","--evolution","--proof","--commons","--outings","--rail","--rail-flight","--freight-port"].contains(mode)
+        let w = !exhibits.isEmpty ? 1920:hd ? 1920:1280
+        let h = !exhibits.isEmpty ? 1080:!models.isEmpty ? 960:hd ? 1080:720
         func texture(_ format:MTLPixelFormat,_ mode:MTLStorageMode) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:w,height:h,mipmapped:false)
             desc.storageMode = mode
@@ -544,7 +563,7 @@ enum Main {
         target.depthAttachment.texture = depth
         target.depthAttachment.loadAction = .clear
         target.depthAttachment.clearDepth = 1
-        let wild = mode=="--journey" || mode=="--inspect" || mode=="--explore" || mode=="--survey"
+        let wild = mode=="--journey" || mode=="--inspect" || mode=="--explore" || mode=="--survey" || mode=="--island" || mode=="--island-flight"
         var shots = models
         if !wild && models.isEmpty {
             shots = d.stops.enumerated().map { ("Town-\($0.offset)",WorldCamera($0.element.camera),Float(0)) }
@@ -625,6 +644,48 @@ enum Main {
                 shots.append((shot.id,shot.camera,shot.seconds))
                 coordinates[shot.id] = shot.point
             }
+        } else if mode=="--island" || mode=="--island-flight" {
+            // Use the survey and the production stream, including the
+            // mainland approach. The default fixture uses seed 1847.
+            let env = ProcessInfo.processInfo.environment
+            let x = Int(env["ESTUARY_COLUMN"] ?? "5") ?? 5
+            let y = Int(env["ESTUARY_ROW"] ?? "30") ?? 30
+            var directory = d
+            let column = CruiseColumn(x,row:y,directory:&directory,procedural:true)
+            guard let field = column.airport, let project = field.reclamation else { throw WorldError.invalidScene }
+            func shot(_ name:String,_ from:Point,_ height:Double,_ aim:Point,_ time:Float = 0) {
+                var cam = field.camera(from:from,height:height,target:aim)
+                coordinates[name] = column.origin+field.world(from)
+                cam.eye = SIMD3(0,Float(field.elevation+height),0)
+                shots.append((name,cam,63+time))
+            }
+            let coast = field.halfSize.y+project.bridgeLength
+            if mode=="--island" {
+                shot("island-overview",Point(-2390,coast+1320),4750,Point(0,800))
+                shot("island-bridge",Point(-530,coast-475),490,Point(0,3000))
+                shot("island-shore",Point(4080,-4630),2620,Point(0,525))
+                shot("island-access",Point(369,coast-700),436,Point(0,coast+90))
+                shot("island-terminal",Point(-670,-1300),970,Point(0,22))
+                let mid = (coast-2520)/2
+                shot("island-plan",Point(0,mid+3),coast+3750,Point(0,mid))
+                shot("island-field",Point(0,-225),5700,Point(0,-228))
+                if field.crossingLayout == .parallel {
+                    shot("island-channel",Point(1930,-1830),262,Point(760,-1600))
+                } else {
+                    shot("island-channel",Point(-3390,-3420),1380,Point(-1310,-1150))
+                }
+            } else {
+                for i in 0..<432 {
+                    let t = Double(i%144)/144
+                    let name = String(format:"Island-%04d",i)
+                    let seconds = Float(i)/24
+                    switch i/144 {
+                    case 0: shot(name,Point(-2690+2710*t,coast+1750-1360*t),4090-1360*t,Point(0,598-275*t),seconds)
+                    case 1: shot(name,Point(2410-1450*t,-1940+305*t),562-298*t,Point(560-1150*t,-1510),seconds)
+                    default: shot(name,Point(893-1470*t,1780-916*t),1420-728*t,Point(91-270*t,87),seconds)
+                    }
+                }
+            }
         } else if wild {
             let requested = ProcessInfo.processInfo.environment["ESTUARY_SUBJECT"] ?? "city"
             guard let subject = Exploration.Subject(rawValue:requested) else { throw WorldError.invalidScene }
@@ -637,6 +698,31 @@ enum Main {
                 let name = String(format:"World-%04d",i)
                 shots.append((name,cam,Float(i)/24+42))
                 coordinates[name] = p
+            }
+        }
+        if mode=="--ring-flight" {
+            shots.removeAll()
+            let regions = MetroScale.destinations(seed:UInt32(d.seed))
+            for (index,profile) in [2,1,8].enumerated() {
+                guard let m = regions.first(where:{ $0.profile == profile }) else { throw WorldError.invalidScene }
+                let key = EstuaryCruise.index(m.airport)
+                var directory = d
+                let column = CruiseColumn(key.x,row:key.y,directory:&directory)
+                guard let field = column.airport, field.family.isRing else { throw WorldError.invalidScene }
+                // Three eight-second passes. Use the surveyed field transform
+                // in the streamed city, with regular moving ground traffic.
+                for frame in 0..<192 {
+                    let t = Double(frame)/192
+                    let name = String(format:"Ring-%04d",index*192+frame)
+                    let from = [Point(-1120+1460*t,-1140+380*t), Point(-1310+1590*t,1100-360*t),
+                                Point(-1750+1970*t,-1540+530*t)][index]
+                    let aim = [Point(-315+465*t,-64),Point(-467+614*t,-117),Point(-460+665*t,-166)][index]
+                    let height = [1120-465*t,1170-500*t,1710-839*t][index]
+                    var cam = field.camera(from:from,height:height,target:aim)
+                    coordinates[name] = column.origin+field.world(from)
+                    cam.eye = SIMD3(0,Float(field.elevation+height),0)
+                    shots.append((name,cam,Float(frame)/24+63))
+                }
             }
         }
         if mode=="--compass" || mode=="--airfields" || mode=="--crossing" || mode=="--turn" {
@@ -738,7 +824,9 @@ enum Main {
         for (name,cam,t) in shots {
             try autoreleasepool {
                 guard let command = queue.makeCommandBuffer() else { throw WorldError.renderFailed }
-                if let flight, let p = coordinates[name] {
+                if let exhibit = exhibits[name] {
+                    try renderer.encode(exhibit,command:command,target:target,camera:cam,seconds:t,dusk:name.hasSuffix("-dusk"))
+                } else if let flight, let p = coordinates[name] {
                     try flight.prepare(east:p.x,south:p.y,camera:cam)
                     guard let frame = try flight.encode(command:command,target:target,east:p.x,south:p.y,camera:cam)
                     else { throw WorldError.renderFailed }
@@ -784,7 +872,7 @@ enum Main {
                                       space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:[.byteOrder32Little,
                                       CGBitmapInfo(rawValue:CGImageAlphaInfo.premultipliedFirst.rawValue)],
                                       provider:provider,decode:nil,shouldInterpolate:false,intent:.defaultIntent),
-                      let jpeg = NSBitmapImageRep(cgImage:cg).representation(using:.jpeg,properties:[.compressionFactor:0.94])
+                      let jpeg = NSBitmapImageRep(cgImage:cg).representation(using:.jpeg,properties:[.compressionFactor:exhibits.isEmpty ? 0.94:0.83])
                     else { throw WorldError.renderFailed }
                 try jpeg.write(to:output.appendingPathComponent(name+".jpg"))
             }

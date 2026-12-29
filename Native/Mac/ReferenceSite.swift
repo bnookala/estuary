@@ -15,7 +15,43 @@ enum ReferenceSite: String, CaseIterable {
     case busDepot = "Bus depot", taxiDepot = "Taxi depot", dataCenter = "Data center"
     case hotel = "Hotel", station = "Rail station", terminus = "Rail terminus"
     case trainDepot = "Train depot", subwayDepot = "Subway depot"
+    case airportLocal = "Airport · Regional", airportArc = "Airport · Crescent"
+    case airportPiers = "Airport · Piers", airportHub = "Airport · Satellites"
+    case airportRotunda = "Airport · Rotunda", airportCourt = "Airport · Twin courts"
+    case airportWheels = "Airport · Three wheels"
+    case airportBay = "Airport · Bay arc", airportFan = "Airport · Fan"
+    case airportLake = "Airport · Midfield", airportWest = "Airport · Boulevard"
+    case airportDelta = "Airport · Delta", airportOrchard = "Airport · Orchard"
+    case airportStar = "Airport · Starfish", airportTerrace = "Airport · Terraces"
+    case railLocal = "Rail terminus · Local", railCity = "Rail terminus · City", railGrand = "Rail terminus · Grand"
+    case feeder = "Container · Feeder", intermodal = "Container · Rail", deepwater = "Container · Deepwater"
+    case cruise = "Cruise · Single", cruisePair = "Cruise · Twin"
     case dam = "Dam", wind = "Wind turbine"
+
+    func airport(seed:UInt32,crossing:AirportPlan.CrossingLayout? = nil,island:Bool = false,declination:Double = 0) -> AirportPlan? {
+        let family:AirportPlan.Family
+        switch self {
+        case .airportLocal: family = .regional
+        case .airportArc: family = .crescent
+        case .airportPiers: family = .piers
+        case .airportHub: family = .satellites
+        case .airportRotunda: family = .rotunda
+        case .airportCourt: family = .courtyard
+        case .airportWheels: family = .necklace
+        case .airportBay: family = .radialCore
+        case .airportFan: family = .fanCore
+        case .airportLake: family = .midfieldCore
+        case .airportWest: family = .boulevard
+        case .airportDelta: family = .delta
+        case .airportOrchard: family = .orchard
+        case .airportStar: family = .starfish
+        case .airportTerrace: family = .terraces
+        default: return nil
+        }
+        let works = island && family.largeSite ? AirportReclamation(bridgeLength:4200) : nil
+        return AirportPlan(center:.zero,elevation:works == nil ? 0:AirportReclamation.level,
+                           yaw:0,seed:seed,family:family,crossing:crossing,reclamation:works,magneticVariation:declination * .pi / 180)
+    }
 
     private typealias Plot = (facility:Facility?, ground:Int, build:(UInt32) -> SiteModel)
     private var plot: Plot {
@@ -23,7 +59,20 @@ enum ReferenceSite: String, CaseIterable {
         func site(_ use:Facility,_ width:Double,_ depth:Double) -> Plot {
             (use,use.paved ? paving:lawn,{ use.model(width:width,depth:depth,seed:$0) })
         }
+        func rail(_ family:RailTerminus) -> Plot { (nil,0x849b65,family.model) }
+        func port(_ family:MarineTerminal) -> Plot { (nil,0x346c79,family.model) }
         switch self {
+        case .airportLocal,.airportArc,.airportPiers,.airportHub,.airportRotunda,.airportCourt,.airportWheels,
+             .airportBay,.airportFan,.airportLake,.airportWest,.airportDelta,.airportOrchard,.airportStar,.airportTerrace:
+            return (nil,0x899155,{ airport(seed:$0)!.model() })
+        case .railLocal: return rail(.local)
+        case .railCity: return rail(.city)
+        case .railGrand: return rail(.grand)
+        case .feeder: return port(.feeder)
+        case .intermodal: return port(.intermodal)
+        case .deepwater: return port(.deepwater)
+        case .cruise: return port(.cruise)
+        case .cruisePair: return port(.cruisePair)
         case .house,.garden: return (nil,lawn,home)
         case .yard: return (nil,lawn,{ .yard(width:20,depth:12,seed:$0) })
         case .street: return (nil,lawn,residentialStreet)

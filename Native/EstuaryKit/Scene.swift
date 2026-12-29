@@ -48,6 +48,9 @@ struct Directory: Decodable {
         let level, offset, count: Int
         let global: Bool
         var skyline: Bool? = nil
+        // Extra horizontal extent beyond the standard 720 m culling prism.
+        // Airport paving can span multiple bins in either direction.
+        var overhang: Float? = nil
     }
     struct Track: Decodable {
         let mesh: String
@@ -56,7 +59,15 @@ struct Directory: Decodable {
         // A car's position belongs to one tile at a time. Timed segments
         // include the shared endpoint to interpolate the last second.
         var departure: Float? = nil
+        // An airport turnaround enters on final and disappears after
+        // climbing out. Never interpolate across the off-field interval.
+        var flightStart: Float? = nil
         func playback(_ seconds: Float) -> (time:Float,period:Float)? {
+            if let flightStart {
+                let relative = seconds-flightStart
+                let tick = (relative-floor(relative/period)*period)*2
+                return tick < Float(count-1) ? (tick,Float(count)):nil
+            }
             guard let departure else { return (seconds,period) }
             let relative = seconds-departure
             let t = relative-floor(relative/period)*period

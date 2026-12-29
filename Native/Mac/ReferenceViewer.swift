@@ -86,6 +86,44 @@ private struct ReferencePanel: View {
                 .labelsHidden().pickerStyle(.segmented).padding(16)
                 if selection.showingSites {
                     SiteList(site:$selection.design.site)
+                    if selection.design.field(base:false) != nil {
+                        Divider()
+                        VStack(alignment:.leading,spacing:10) {
+                            Picker("Flow",selection:Binding(
+                                get:{ selection.design.reversedFlow },
+                                set:{ value in selection.updateVariation { $0.reversedFlow = value } }
+                            )) {
+                                Text("Auto").tag(Bool?.none)
+                                Text("East").tag(Bool?.some(false))
+                                Text("West").tag(Bool?.some(true))
+                            }
+                            Stepper(value:Binding(
+                                get:{ selection.design.declination },
+                                set:{ value in selection.updateVariation { $0.declination = value } }
+                            ),in:-45...45,step:1) {
+                                let v = selection.design.declination
+                                Text("Variation \(Int(abs(v)))° \(v < 0 ? "W":"E")").monospacedDigit()
+                            }.help("Magnetic declination, measured east from map north")
+                        }.padding(14)
+                    }
+                    if selection.design.site?.airport(seed:selection.design.seed)?.family.largeSite == true {
+                        Divider()
+                        Toggle("Reclaimed island",isOn:Binding(
+                            get:{ selection.design.island },
+                            set:{ value in selection.updateVariation { $0.island = value } }
+                        )).padding([.top,.horizontal],14)
+                        Picker("Runways",selection:Binding(
+                            get:{ selection.design.crossing },
+                            set:{ value in selection.updateVariation { $0.crossing = value } }
+                        )) {
+                            Text("Default").tag(AirportPlan.CrossingLayout?.none)
+                            Text("Parallel").tag(AirportPlan.CrossingLayout?.some(.parallel))
+                            Text("Grid").tag(AirportPlan.CrossingLayout?.some(.grid))
+                            Text("Diagonal").tag(AirportPlan.CrossingLayout?.some(.diagonal))
+                            Text("Offset").tag(AirportPlan.CrossingLayout?.some(.offset))
+                        }
+                        .padding(14)
+                    }
                 } else {
                     BuildingList(building:$selection.design.building)
                 }
@@ -258,9 +296,13 @@ private struct SeedControl: View {
 private struct ReferenceStage: View {
     let design: ReferenceDesign
     @Binding var mode: ReferenceMode
+    @ViewState private var airfieldView = AirfieldView.whole
     @ViewState private var yaw = 0.43
     @ViewState private var pitch: Double
     @ViewState private var zoom = 1.0
+    @ViewState private var cue = FlightCue()
+    @ViewState private var speed = 1.0
+    @ViewState private var dusk = false
 
     init(design:ReferenceDesign,mode:Binding<ReferenceMode>) {
         self.design = design
@@ -270,11 +312,22 @@ private struct ReferenceStage: View {
 
     private var title: String { design.site?.rawValue ?? design.building.rawValue }
 
+    private var airport: AirportPlan? {
+        design.field(base:mode == .base)
+    }
+
     private var heading: some View {
         VStack(alignment:.leading,spacing:3) {
             Text(title).font(.system(size:21,weight:.semibold))
-            Text(design.site == nil ? design.neighborhood.rawValue:"Assembled site")
-                .foregroundStyle(.secondary)
+            if let airport {
+                let layout = airport.layout
+                let strips = airport.runways.count, halls = layout.hallCount
+                Text("\(strips) runway\(strips == 1 ? "" : "s") · \(halls) terminal\(halls == 1 ? "" : "s") · \(layout.contactStands) gates")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(design.site == nil ? design.neighborhood.rawValue:"Assembled site")
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -304,18 +357,61 @@ private struct ReferenceStage: View {
                 }
             }
             Divider()
+            if let airport {
+                let reverse = (mode == .base ? nil:design.reversedFlow) ?? (airport.seed & 1 == 1)
+                HStack {
+                    Text("Active   " + airport.activeRunways.map { airport.designator($0,reverse:reverse) }
+                        .joined(separator:"  ·  ")).monospacedDigit().fontWeight(.medium)
+                    Spacer()
+                    Menu("Jump to") {
+                        cueButton("Short final",.landing)
+                        cueButton("Taxi in",.taxiIn)
+                        cueButton("At the gate",.parked)
+                        cueButton("Pushback",.pushback)
+                        cueButton("Departure queue",.queue)
+                        cueButton("Hold short",.holdShort)
+                        cueButton("Line up",.lineUp)
+                        cueButton("Takeoff",.takeoff)
+                        cueButton("Climb",.climb)
+                    }.fixedSize()
+                    Toggle("Dusk",isOn:$dusk).toggleStyle(.switch).controlSize(.small)
+                    Divider().frame(height:17)
+                    Picker("Traffic speed",selection:$speed) {
+                        Text("Pause").tag(0.0)
+                        Text("1×").tag(1.0)
+                        Text("8×").tag(8.0)
+                        Text("32×").tag(32.0)
+                    }.labelsHidden().pickerStyle(.segmented).frame(width:216)
+                }.padding(.horizontal,16).frame(height:42)
+            }
             cameraBar.padding(.horizontal,16).frame(height:48)
         }
     }
 
+    private func cueButton(_ title:String,_ phase:AirportTraffic.Phase) -> some View {
+        Button(title) {
+            cue = FlightCue(phase:phase,revision:cue.revision+1)
+            if airfieldView != .follow {
+                airfieldView = .follow
+                zoom = 1
+                yaw = 0.55
+                pitch = 0.44
+            }
+        }
+    }
+
     private func viewport(base:Bool) -> some View {
-        let badge: String
+        var badge: String
         if design.site == nil {
             badge = base ? "Base shell":"Composed"
         } else {
             badge = base ? "Base · 1847":"Composed · \(design.seed)"
         }
-        return ReferenceViewport(design:design,base:base,yaw:$yaw,pitch:$pitch,zoom:$zoom)
+        if let plan = design.site?.airport(seed:design.seed,crossing:base ? nil:design.crossing,island:!base && design.island), plan.family.largeSite {
+            badge += " · " + plan.crossingLayout.rawValue.capitalized
+            if plan.reclamation != nil { badge += " · Island" }
+        }
+        return ReferenceViewport(design:design,base:base,airfieldView:airport == nil ? .whole:airfieldView,cue:cue,speed:speed,dusk:airport != nil && dusk,yaw:$yaw,pitch:$pitch,zoom:$zoom)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .clipped()
             .accessibilityLabel("\(title), \(badge)")
@@ -339,15 +435,35 @@ private struct ReferenceStage: View {
             }
             .font(.callout).foregroundStyle(.secondary)
             Spacer(minLength:0)
+            if airport != nil {
+                Picker("Focus",selection:Binding(get:{ airfieldView },set:{ view in
+                    airfieldView = view
+                    zoom = 1
+                    yaw = view == .station ? .pi-0.56:0.24
+                    pitch = view == .station ? 0.56:view == .runway || view == .follow ? 0.32:0.69
+                    if view == .runway {
+                        let west = (mode == .base ? nil:design.reversedFlow) ?? ((airport?.seed ?? 1) & 1 == 1)
+                        yaw = west ? 1.56:-1.56
+                    }
+                })) {
+                    ForEach(AirfieldView.allCases,id:\.self) { view in Text(view.rawValue).tag(view) }
+                }
+                .labelsHidden().pickerStyle(.menu).frame(width:114)
+            }
             Button("Front") { yaw = 0; pitch = 0.05 }
-            Button("Top") { yaw = 0; pitch = 1.35 }
+            Button("Top") { yaw = 0; pitch = airport == nil ? 1.35:.pi/2 }
             Divider().frame(height:18)
             Button { zoom = max(0.5,zoom / 1.2) } label: { Image(systemName:"minus") }
                 .accessibilityLabel("Zoom out").disabled(zoom <= 0.5)
             Text("\(Int((100 * zoom).rounded()))%").monospacedDigit().frame(width:39)
             Button { zoom = min(3,zoom * 1.2) } label: { Image(systemName:"plus") }
                 .accessibilityLabel("Zoom in").disabled(zoom >= 3)
-            Button { yaw = 0.43; pitch = design.site == nil ? 0.24:0.55; zoom = 1 } label: {
+            Button {
+                airfieldView = .whole
+                yaw = 0.43
+                pitch = design.site == nil ? 0.24:0.55
+                zoom = 1
+            } label: {
                 Image(systemName:"arrow.counterclockwise")
             }
             .keyboardShortcut("0").help("Reset camera (⌘0)").accessibilityLabel("Reset camera")

@@ -137,7 +137,7 @@ enum UrbanGroves {
                                 let size = mature*(0.52+0.6*draw()), width = size*(0.61+0.29*draw())
                                 let tone = tint*(0.77+0.34*draw()), yaw = draw()*6.283185
                                 if mask.contains(q) || clear.contains(q) || map.isWet(q) ||
-                                    map.airport?.contains(q,margin:52)==true ||
+                                    map.airport?.reserves(q,margin:52)==true ||
                                     d.regionalRail?.near(q)==true || d.metroRail?.near(q)==true { continue }
                                 let h = map.ground(q)
                                 if h < (floodplain>0.1 ? Alignment.sea+0.5:0.75) { continue }

@@ -29,7 +29,7 @@ struct WindSite {
                       region.metro.sample(c+region.origin,elevation:y).density<0.12 else { continue }
                 if let airport = map.airport {
                     let q = simd_abs(airport.local(c))
-                    if q.y<1900 && q.x<9500 { continue }
+                    if q.y<1900 && q.x<9500 || airport.reserves(c,margin:size) { continue }
                 }
                 var suitable = true
                 survey: for j in -8...8 {

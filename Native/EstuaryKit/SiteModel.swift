@@ -16,6 +16,8 @@ struct SiteModel {
         var yaw: Double
         let rise: Double
         var platform: Int?
+        // The host animates these assets, including bridge arms and apron carts.
+        var apronActor = false
 
         var axis: Point { Point(cos(yaw),sin(yaw)) }
         var extent: Point {
@@ -33,6 +35,10 @@ struct SiteModel {
     let width, depth: Double
     let seed: UInt32
     private(set) var parts = [Part]()
+    // Keep the original centrelines only for airports where paint is
+    // interrupted at a crossing. Taxi traffic still traverses the gap.
+    private(set) var taxiSurvey = [Part]()
+    private(set) var surveyedEnd = 0
     var garageX: Double?
     var entryX = 0.0
 
@@ -58,10 +64,22 @@ struct SiteModel {
         part("surface",x,z,y,w,1,d,color,kind,0,yaw)
     }
 
+    /// Join two measured half-widths of a symmetric landscaped court.
+    mutating func forecourtPanel(_ a:Point, _ b:Point, _ tint:Int) {
+        plate(0,(a.y+b.y)/2,2*a.x,b.y-a.y,tint,4,0.26)
+        let flare = Float(b.x-a.x)
+        parts[parts.count-1].wall = SIMD2(-flare,flare)
+    }
+
     /// The first part is the solid deck. Its coping, water and equipment
     /// must all travel with its level top when the parent lot is graded.
     mutating func levelOnFirstPart() {
         for i in parts.indices { parts[i].platform = 0 }
+    }
+
+    /// Reposition one assembled group without changing its platform indices.
+    mutating func translate(from start:Int, by offset:Point) {
+        for i in start..<parts.count { parts[i].position += offset }
     }
 
     mutating func append(_ child:SiteModel, at x:Double,_ z:Double, y:Double = 0, yaw:Double = 0) {
@@ -123,5 +141,94 @@ struct SiteModel {
             out.add(p.mesh,q,y,yaw+p.yaw,p.width,p.height,p.depth,p.color,p.kind,max(minimumLevel,p.level),
                     rise:rise,bank:bank,trim:p.wall)
         }
+    }
+}
+
+extension SiteModel {
+    /// Remove the parked copies of aircraft assigned to moving tracks,
+    /// preserving indices of graded platforms elsewhere on the site.
+    mutating func vacate(_ centers: [Point]) {
+        guard !centers.isEmpty else { return }
+        removeApronParts { p in
+            p.mesh == "airliner" && centers.contains { simd_distance_squared($0,p.position)<49 }
+        }
+    }
+
+    mutating func apronActors(from start: Int) {
+        for i in start..<parts.count { parts[i].apronActor = true }
+    }
+
+    mutating func hostApron() {
+        removeApronParts { $0.apronActor || $0.mesh == "airliner" || $0.mesh == "van" }
+    }
+
+    // A deck always precedes the assets placed on it. Remap its index in
+    // the same linear pass as the taxi survey boundary and actor removal.
+    private mutating func removeApronParts(where omit:(Part)->Bool) {
+        var dst = 0, decks = [Int:Int]()
+        let boundary = surveyedEnd
+        for src in parts.indices {
+            let p = parts[src]
+            if omit(p) {
+                if src < boundary { surveyedEnd -= 1 }
+                continue
+            }
+            if p.platform == src { decks[src] = dst }
+            if src != dst { parts[dst] = p }
+            if let deck = p.platform { parts[dst].platform = decks[deck] }
+            dst += 1
+        }
+        parts.removeLast(parts.count-dst)
+    }
+
+    private mutating func preserveTaxiLines() {
+        for p in parts[surveyedEnd...] where p.mesh == "surface" && p.color == 0xffc548 {
+            taxiSurvey.append(p)
+        }
+    }
+
+    mutating func turf(_ outline:[Point],color:Int) {
+        let surface = Part(mesh:"surface",position:.zero,y:0.30,width:1,height:1,depth:1,
+                           color:color,kind:4,level:0,yaw:0,rise:0)
+        surface.fillConvex(outline,into:&parts)
+    }
+
+    /// Group the pavement with its paint, lights, taxiways and turnoffs.
+    /// Rotation uses a separate basis from the overall airport orientation.
+    mutating func placeRunway(_ r:AirportPlan.Runway, from:Int, taxiways:Int,
+                              markings:Int, strips:[AirportPlan.Runway]) {
+        let u = r.axis, v = r.normal
+        let pivot = Point(r.x,r.z) - u*r.x - v*r.z
+        // Same deck height on both headings. The aircraft roll along this
+        // datum, including where an oblique runway crosses the main pair.
+        for i in from..<parts.count {
+            parts[i].transform(pivot,u,v,i < markings ? 0:0.12,r.angle)
+        }
+        let crossing = strips.filter { $0.isCrosswind != r.isCrosswind }
+        guard !crossing.isEmpty else { return }
+        preserveTaxiLines()
+        // The first marking layer is the asphalt itself. Retain a single
+        // continuous base on the main heading and cut both sets of paint.
+        trimPavement((markings+1)..<parts.count, against:crossing, setback:6)
+        if r.isCrosswind { trimPavement(markings..<(markings+1), against:crossing) }
+        trimPavement(taxiways..<markings, against:strips)
+        trimPavement(from..<taxiways, against:crossing)
+        surveyedEnd = parts.count
+    }
+
+    mutating func trimTaxiways(from:Int, strips:[AirportPlan.Runway]) {
+        guard strips.contains(where: { $0.isCrosswind }) else { return }
+        preserveTaxiLines()
+        trimPavement(from..<parts.count, against:strips)
+        surveyedEnd = parts.count
+    }
+
+    private mutating func trimPavement(_ range:Range<Int>, against strips:[AirportPlan.Runway],
+                                      setback:Double = 0) {
+        var result = [Part]()
+        for index in range {
+            parts[index].trim(against:strips,setback:setback,into:&result)
+        }
+        parts.replaceSubrange(range,with:result)
     }
 }

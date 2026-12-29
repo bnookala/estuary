@@ -44,7 +44,7 @@ struct RoadReserve {
     private func cell(_ p: Point) -> SIMD2<Int> {
         SIMD2(Int(floor(p.x/40)),Int(floor(p.y/40)))
     }
-    func contains(_ p: Point) -> Bool { airport?.contains(p,margin:42) == true || occupied.contains(cell(p)) }
+    func contains(_ p: Point) -> Bool { airport?.reserves(p,margin:42) == true || occupied.contains(cell(p)) }
     mutating func add(_ a: Point,_ b: Point) {
         let count = max(1,Int(ceil(simd_distance(a,b)/24)))
         for i in 0...count {

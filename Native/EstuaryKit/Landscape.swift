@@ -38,6 +38,7 @@ final class Landscape {
     private var stages = [Float]()
     private var coast = [UInt8]()
     private var banks = [UInt8]()
+    private var island = [Bool]()
 
     init(directory d: Directory, cruise: CruiseColumn? = nil) {
         self.cruise = cruise
@@ -46,7 +47,7 @@ final class Landscape {
                 let site = d.stops[i]
                 return .init(center:site.center+region.origin,radius:Point(site.w,site.d)+520,yaw:0)
             }
-            if let field = region.airport {
+            if let field = region.airport, field.reclamation == nil {
                 pads.append(.init(center:field.center+region.origin,radius:field.halfSize+570,yaw:field.yaw))
             }
             // Deformations must have compact support inside the tile.
@@ -95,13 +96,26 @@ final class Landscape {
             }
         }
         shapeChannels()
-        if let airport {
+        if let airport, let works = AirportEarthworks(airport) {
+            island = [Bool](repeating: false, count: side * side)
+            for i in island.indices {
+                let k = i * 7, p = Point(Double(grid[k]), Double(grid[k+2]))
+                guard let grade = works.grade(p, bed: Double(grid[k+1])) else { continue }
+                grid[k+1] = Float(grade.bed)
+                island[i] = grade.pad
+                stages[i] = -.infinity
+                banks[i] = 0
+                if grade.pad { coast[i] = 0 }
+            }
+            protectApproach(airport.mainland + simd_normalize(airport.mainland - airport.center) * 90)
+        } else if let airport {
+            let bound = simd_length(airport.halfSize) + 1180
             // Reserve one diagonal of the actual mesh beneath the full airfield.
             // Blend the embankment into undisturbed ground outside the fence.
             for j in 0..<side {
                 for i in 0..<side {
                     let k = (j*side+i)*7, p = Point(Double(grid[k]),Double(grid[k+2]))
-                    if simd_distance_squared(p,airport.center)>17_000_000 { continue }
+                    if simd_distance_squared(p,airport.center)>bound*bound { continue }
                     let q = simd_max(simd_abs(airport.local(p))-airport.halfSize,Point.zero)
                     let dist = simd_length(q)
                     if dist>1180 { continue }
@@ -113,7 +127,7 @@ final class Landscape {
                     grid[k+6] = Float(Int(blend(118,Double(old>>16),f)) << 16 | Int(Double(old & 0xff00)*f) & 0xff00 | (old & 255))
                 }
             }
-            protectApproach(airport.world(Point(0,1280)))
+            protectApproach(airport.world(Point(0,airport.halfSize.y+90)))
         }
     }
 
@@ -201,6 +215,7 @@ final class Landscape {
             for i in max(0,cx-r)...min(side-1,cx+r) {
                 let k = (j*side+i)*7
                 let p = Point(Double(grid[k]),Double(grid[k+2]))
+                if airport?.protectsLanding(p) == true { continue }
                 let v = p-site.center
                 let weight = fade(1590,1100,abs(v.x))*fade(1620,1140,abs(v.y))
                 // Retain the dry embankment only where a road leaves town.
@@ -285,6 +300,7 @@ final class Landscape {
             for i in x0...x1 {
                 let k = (j*side+i)*7
                 let p = Point(Double(grid[k]),Double(grid[k+2]))
+                if airport?.protectsLanding(p) == true { continue }
                 let local = p-center, d = sqrt(distance[(j-z0)*cols+i-x0])
                 if (site.geo=="coast" || site.geo=="beach") && local.y>0 && abs(local.x)<site.w { continue }
                 if creeks.contains(where: { $0.site==site.i && $0.bankDistance(p)<105 }) { continue }
@@ -626,6 +642,12 @@ final class Landscape {
                 for z in j..<j+32 {
                     for x in i..<i+32 {
                         if max(height(x,z),height(x+1,z),height(x,z+1),height(x+1,z+1)) < -3.5 { continue }
+                        // The exact seawall and grass cap replace these cells.
+                        // All surrounding bed vertices are below low tide.
+                        if !island.isEmpty {
+                            let i = z * side + x
+                            if island[i] || island[i+1] || island[i+side] || island[i+side+1] { continue }
+                        }
                         let a = UInt32(z*side+x), b = a+UInt32(side)
                         indices.append(contentsOf:[a,b,a+1,a+1,b,b+1])
                     }

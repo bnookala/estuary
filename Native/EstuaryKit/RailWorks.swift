@@ -429,14 +429,14 @@ extension RegionalRail.Stop {
                     }
                 }
             }
-            for z in [-46.0,42] {
-                for dx in [8.0,21] {
-                    for dz in [-7.0,7] { add("block",z+dz,edge-dx,-drop,2,26,1.8,0xdf8438) }
-                }
-                add("block",z,edge-14,24-drop,17,3,17,0x904639)
-                add("block",z,edge+2,27-drop,74,2.8,3.75,0xdb8531)
-                add("block",z,edge+20,18-drop,0.45,9,0.5,0x424241)
-                add("block",z,edge+20,17-drop,3.3,1,12,0xd4ad34)
+            // Align local +X with the track and -Z with open water.
+            let crane = SiteModel.quayCrane(large:false,outreach:15)
+            for x in [8.0,21] {
+                add("block",0,edge-x,-drop,0.38,0.16,170,0x525453)
+            }
+            // Stay over the holds, clear of the stern superstructure.
+            for z in [-27.0,14] {
+                crane.emit(to:&kit,center:at(z,edge),yaw:angle + .pi/2,datum:level-drop)
             }
             // The coaster mesh is authored in metres at the waterline.
             // Only berth it where its entire beam is in open water.

@@ -111,7 +111,7 @@ Choose **Window → Model Reference** (⌘B) in Estuary, or double-click [view-b
 
 Press **New variation** (⌘R) to roll a new seed. Click a pin to keep the current choice, or choose a finish directly from a menu or colour swatch. **Auto** releases that choice. To reproduce a design, use the same building, neighbourhood, seed and pinned values. Try **Apartments** in **Old town** at seed **1849**, pin the stone walls and change the neighbourhood to **Waterfront**.
 
-**Sites** has a searchable collection of 33 full assemblies, including houses with gardens, schools, stadiums, stations, depots and power facilities. Compare the reference site at seed 1847 with another seed on the same plot. Site layouts follow the rules of each facility. For example, hotel wings can form a courtyard, while a court keeps its regulation markings. Site mode has a separate seed and omits individual façade overrides.
+**Sites** has a searchable collection of 45 full assemblies, including houses with gardens, schools, stadiums, stations, depots and power facilities. Compare the reference site at seed 1847 with another seed on the same plot. Site layouts follow the rules of each facility. For example, hotel wings can form a courtyard, while a court keeps its regulation markings. Site mode has a separate seed and omits individual façade overrides.
 
 ### Façades and neighbourhoods
 
@@ -354,9 +354,60 @@ Only passenger entrances increase development pressure. The effect is strongest 
 
 ### Airports
 
-![Terminal approach on the fixed route](previews/Airport.jpg)
+[Fly a Window Seat turnaround and rerun the fleet audit](research/WindowSeatAirportOperations.md). Each airport has two widebody gates, dedicated taxiway links and separate narrowbody piers. The host can request a mixed fleet, exclude closed gates or taxiways and replay the reserved times from short final to departure.
 
-Press **6** for the airport near Wheatland. Read the [airport map study](research/Airports.md) for the runway, terminal, freight and maintenance patterns. Four layouts use straight piers, satellites, a curved concourse or a small regional hall. A shared transformation places approach markings, runway and taxiway lights, jet bridges, aircraft stands, service equipment, parking, a tower and landside roads. Aircraft move on the ground, with separate service and passenger traffic. Airport traffic uses scripted paths without air traffic control or airborne approaches.
+In **⌘B → Sites**, select an airport, then **Jump to → Departure queue** or **Short final**. Use **Dusk** to inspect the lights, **Flow** to reverse traffic and **Variation** to adjust magnetic north. The [airfield operations guide](research/Airports.md#airfield-operations) covers the taxi network, runway reservations and how to export an interactive route map for all 15 airports.
+
+[Compare 23 designs and open the component inventory](research/Terminals.html). The [airport study](research/Airports.md) and [eight new layouts](research/TerminalArchitecture.md) connect the models to satellite views, airport diagrams and real dimensions. The gallery includes 15 airport families, three rail termini, three container terminals and two cruise ports.
+
+| [Bay arc](previews/Terminals/airportBay-gates.jpg) | [Starfish](previews/Terminals/airportStar-gates.jpg) |
+| --- | --- |
+| ![Curved halls around a parking loop](previews/Terminals/airportBay-gates.jpg) | ![Five copper wings meeting at a rooflight](previews/Terminals/airportStar-gates.jpg) |
+| [An offshore airport](previews/Terminals/island-shore.jpg) | [The bridge to the mainland](previews/Terminals/west-bridge.jpg) |
+| ![Two runways offshore](previews/Terminals/island-shore.jpg) | ![Road and rail approach](previews/Terminals/west-bridge.jpg) |
+
+The [island survey](Native/EstuaryKit/AirportReclamation.swift) compares potential mainland sites with shallow coastal shelves. The city generator weighs the number of flat parcels, local relief and development pressure against fill depth and distance from the centre. A candidate needs a dry mainland landing, space for the island and an open channel. The airport road graph crosses the water on the same grades as the model. The airport train and bridge vehicles are static. City demand approximates development pressure at planning time.
+
+The [four coastal layouts](research/Terminals.html#offshore) use the same [seawall outlines](Native/EstuaryKit/AirportShoreline.swift) at street and flight scale. The survey compares the two ends of the coastline and tries mainland crossings of 3.8–5.4 km. Parallel places the outer runway on a detached island with four taxiway bridges. Grid turns the coast around two intersecting pairs. Offset leaves a long inlet between two runway peninsulas. Diagonal carries an outer runway along a narrow spit.
+
+To see the generated site at tile (5, 30), run the following after building the Mac app. The first command captures eight views. Set `ESTUARY_COLUMN=-45 ESTUARY_ROW=31` for Boulevard, `ESTUARY_COLUMN=-55 ESTUARY_ROW=59` for Starfish or `ESTUARY_COLUMN=-26 ESTUARY_ROW=-64` for Fan, and choose a separate output directory for each capture. The second records an 18-second pass as 432 frames at 24 fps.
+
+```sh
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --island previews/Terminals
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --island-flight .native/island-flight
+```
+
+| [Rotunda](previews/Terminals/airportRotunda-gates.jpg) | [Twin courts](previews/Terminals/airportCourt-gates.jpg) | [Three wheels](previews/Terminals/airportWheels-gates.jpg) |
+| --- | --- | --- |
+| ![Oval ring and parking court](previews/Terminals/airportRotunda-gates.jpg) | ![Garden courtyards](previews/Terminals/airportCourt-gates.jpg) | ![Round satellites](previews/Terminals/airportWheels-gates.jpg) |
+| [![Four crossings](previews/Terminals/airportRotunda-grid.jpg)](previews/Terminals/airportRotunda-grid.jpg) | [![Two oblique crossings](previews/Terminals/airportCourt-diagonal.jpg)](previews/Terminals/airportCourt-diagonal.jpg) | [![One outlying runway](previews/Terminals/airportWheels-offset.jpg)](previews/Terminals/airportWheels-offset.jpg) |
+
+In **⌘B → Sites**, search for **Airport**. The eleven large designs offer **Reclaimed island** and **Runways** controls. Choose **Parallel**, **Grid**, **Diagonal** or **Offset**. Select **Compare** and **Top** to keep the default plan beside the variation. The [crossings gallery](research/Terminals.html#fields) shows the three intersecting patterns on the three rings. The crosswind strips are clear of moving traffic while the main pair is active.
+
+| [Regional](previews/Terminals/airportLocal-gates.jpg) | [Crescent](previews/Terminals/airportArc-gates.jpg) |
+| --- | --- |
+| ![Two compact fingers](previews/Terminals/airportLocal-gates.jpg) | ![Curved apron with eleven bays](previews/Terminals/airportArc-gates.jpg) |
+| [Piers](previews/Terminals/airportPiers-gates.jpg) | [Satellites](previews/Terminals/airportHub-gates.jpg) |
+| ![Two halls with two fingers each](previews/Terminals/airportPiers-gates.jpg) | ![Three halls and two double-sided concourses](previews/Terminals/airportHub-gates.jpg) |
+
+Press **6** for the airport near Wheatland. The seven layouts have one to four runways and one to three passenger halls. All have rail or metro platforms, a hotel, parking, covered transfers, taxis, coach bays and a rental centre. Aircraft, freight vans and public vehicles follow scripted ground paths. Airport trains are static and their portals do not join the regional rail network.
+
+The three eight-second passes in `--ring-flight` record the ring airports in their streamed metropolitan regions at 24 frames per second.
+
+### Railway and marine terminals
+
+| [Railway terminus](previews/Terminals/railGrand-detail.jpg) | [Container terminal](previews/Terminals/deepwater-detail.jpg) | [Cruise terminal](previews/Terminals/cruisePair-overview.jpg) |
+| --- | --- | --- |
+| ![Grand station](previews/Terminals/railGrand-detail.jpg) | ![Two container berths](previews/Terminals/deepwater-detail.jpg) | ![Cruise ships and passenger courts](previews/Terminals/cruisePair-overview.jpg) |
+
+In **⌘B → Sites**, search for **Airport**, **Rail**, **Container** or **Cruise**. Airport views offer **Field**, **Gates** and **Station** camera targets. Choose **Compare** to compare seeds on equal plots. [RailTerminus](Native/EstuaryKit/RailTerminus.swift) builds two, four or eight tracks. [MarineTerminal](Native/EstuaryKit/MarineTerminals.swift) builds three freight quays and two passenger quays. These eight complete sites are reference assemblies. In the world, the existing railway termini use the clock detail and working wharves use the new quay cranes.
+
+Regenerate the gallery images from the built app at the documented seed.
+
+```sh
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --terminals previews/Terminals
+ESTUARY_SEED=1847 .native/Estuary.app/Contents/MacOS/Estuary --ring-flight .native/ring-flight
+```
 
 [Research and measurements](research/Next/README.md) includes roof coverage and height measurements from the survey build before public spaces and commuter rail, across three seeds, followed by proposed tests of street connectivity, plot history and skyline continuity.
 

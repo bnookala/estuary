@@ -25,6 +25,59 @@ struct CruiseColumn {
     let northPass,southPass: Point?
     var east: Double { Double(key)*Self.width }
 
+    static func initialState(_ key:Int,_ row:Int,_ seed:UInt32)->UInt64 {
+        var state = UInt64(bitPattern:Int64(key)) ^ UInt64(seed)
+        state ^= UInt64(bitPattern:Int64(row)) &* 0xd6e8feb86659fd93
+        return state
+    }
+
+    static func advance(_ state:inout UInt64)->UInt32 {
+        state &+= 0x9e3779b97f4a7c15
+        var h = state
+        h = (h ^ (h >> 30)) &* 0xbf58476d1ce4e5b9
+        h = (h ^ (h >> 27)) &* 0x94d049bb133111eb
+        return UInt32(truncatingIfNeeded:h ^ (h >> 31))
+    }
+
+    static func airport(plan:MetroScale,tileCenter:Point,worldSeed:UInt32,seed:UInt32,
+                        procedural:Bool,hasTowns:Bool,basins:Hydrology?) -> AirportPlan? {
+        let field = plan.airport-tileCenter
+        let island = plan.atlas?.reclamation
+        if max(abs(field.x),abs(field.y))<Self.width/2-3700 && hasTowns &&
+            (island != nil || basins?.canSettle(plan.airport,world:WorldGeography(seed:worldSeed)) != false) {
+            let bearing = plan.airportAngle
+            let towardsTown = island == nil && simd_dot(field,Point(-sin(bearing),cos(bearing)))>0
+            let compact: AirportPlan.Family = plan.urbanWeight<1 ? .regional:
+                plan.profile==4 ? .satellites:AirportPlan.Family.allCases[plan.profile%4]
+            // A larger graded footprint must leave room for the hydrology
+            // blend inside this tile. Retain a compact plan on tighter sites.
+            let family: AirportPlan.Family
+            if island != nil {
+                // The +Z end faces the surveyed mainland abutment.
+                let coastal: [AirportPlan.Family] = [.terraces,.radialCore,.boulevard,.fanCore,.starfish]
+                family = coastal[plan.profile % coastal.count]
+            } else if plan.urbanWeight >= 1 && max(abs(field.x),abs(field.y)) < Self.width/2-4700 {
+                switch plan.profile {
+                case 0: family = .boulevard
+                case 1: family = .courtyard
+                case 2: family = .rotunda
+                case 3: family = .fanCore
+                case 4: family = .radialCore
+                case 5: family = seed & 1 == 0 ? .midfieldCore : .terraces
+                case 6: family = seed & 1 == 0 ? .delta : .orchard
+                case 7: family = .starfish
+                case 8: family = .necklace
+                default: family = compact
+                }
+            } else { family = compact }
+            let level = island != nil ? AirportReclamation.level :
+                procedural ? WorldGeography(seed:worldSeed).height(plan.airport) : 33
+            return AirportPlan(center:field,elevation:level,yaw:bearing+(towardsTown ? Double.pi:0),
+                                  seed:seed,family:family,reclamation:island)
+        }
+        return nil
+    }
+
     init(_ key: Int, row: Int = 0, revision: Int = 0, directory d: inout Directory, procedural: Bool = false,
          basins: Hydrology? = nil) {
         self.revision = revision
@@ -79,28 +132,12 @@ struct CruiseColumn {
         }
         // Mix both halves of the signed coordinate so flying west and
         // revisiting an evicted square have the same cost and result.
-        var state = UInt64(bitPattern:Int64(key)) ^ UInt64(d.seed)
-        state ^= UInt64(bitPattern:Int64(row)) &* 0xd6e8feb86659fd93
-        func bits() -> UInt32 {
-            state &+= 0x9e3779b97f4a7c15
-            var h = state
-            h = (h ^ (h >> 30)) &* 0xbf58476d1ce4e5b9
-            h = (h ^ (h >> 27)) &* 0x94d049bb133111eb
-            return UInt32(truncatingIfNeeded:h ^ (h >> 31))
-        }
+        var state = Self.initialState(key,row,worldSeed)
+        func bits() -> UInt32 { Self.advance(&state) }
         seed = bits()
         let candidates = plan.atlas?.towns(around:tileCenter,revision:revision,basins:basins)
-        let field = plan.airport-tileCenter
-        if max(abs(field.x),abs(field.y))<Self.width/2-3700 && candidates?.isEmpty != true &&
-            basins?.canSettle(plan.airport,world:WorldGeography(seed:worldSeed)) != false {
-            let bearing = plan.airportAngle
-            let towardsTown = simd_dot(field,Point(-sin(bearing),cos(bearing)))>0
-            let family: AirportPlan.Family = plan.urbanWeight<1 ? .regional:
-                plan.profile==4 ? .satellites:AirportPlan.Family.allCases[plan.profile%4]
-            let level = procedural ? WorldGeography(seed:worldSeed).height(plan.airport) : 33
-            airport = AirportPlan(center:field,elevation:level,yaw:bearing+(towardsTown ? Double.pi:0),
-                                  seed:seed,family:family)
-        } else { airport = nil }
+        airport = Self.airport(plan:plan,tileCenter:tileCenter,worldSeed:worldSeed,seed:seed,
+                               procedural:procedural,hasTowns:candidates?.isEmpty != true,basins:basins)
         if let sites = candidates {
             var counts = [String:Int]()
             for town in sites {
@@ -177,18 +214,19 @@ struct TileRejection: Error, CustomStringConvertible {
 
 struct CruiseBake {
     let column: CruiseColumn
+    let operations: EstuaryAirport?
     let directory: Directory
     let bytes: Data
     let validation: WorldValidation
     let buildings, metroBuildings: Int
     let repairs: [String]
 
-    init(_ key: Int, row: Int = 0, directory source: Directory, procedural: Bool = true) throws {
+    init(_ key: Int, row: Int = 0, directory source: Directory, procedural: Bool = true, hostAirportTraffic: Bool = false) throws {
         var issues = [String]()
         for revision in 0...3 {
             do {
                 let candidate = try Self.attempt(key,row:row,directory:source,procedural:procedural,
-                                                 revision:revision,repairs:issues)
+                                                 revision:revision,repairs:issues,hostAirportTraffic:hostAirportTraffic)
                 if procedural && !candidate.validation.isValid {
                     issues.append(candidate.validation.failures.joined(separator:", "))
                     continue
@@ -202,9 +240,10 @@ struct CruiseBake {
         throw TileRejection(seed:source.seed,key:RegionIndex(key,row),issues:issues)
     }
 
-    private init(column: CruiseColumn, directory: Directory, bytes: Data, validation: WorldValidation,
+    private init(column: CruiseColumn, operations: EstuaryAirport?, directory: Directory, bytes: Data, validation: WorldValidation,
                  buildings: Int, metroBuildings: Int, repairs: [String]) {
         self.column = column
+        self.operations = operations
         self.directory = directory
         self.bytes = bytes
         self.validation = validation
@@ -214,7 +253,7 @@ struct CruiseBake {
     }
 
     private static func attempt(_ key:Int,row:Int,directory source: Directory,procedural:Bool,
-                                revision:Int,repairs:[String]) throws -> Self {
+                                revision:Int,repairs:[String],hostAirportTraffic:Bool) throws -> Self {
         var d = source
         var region = CruiseColumn(key,row:row,revision:revision,directory:&d,procedural:procedural)
         var terrain = Landscape(directory:d,cruise:region)
@@ -223,7 +262,8 @@ struct CruiseBake {
         if let basins = terrain.hydrology {
             let world = WorldGeography(seed:UInt32(d.seed))
             let flooded = region.towns.contains { !basins.canSettle(region.origin+d.stops[$0].center,world:world) }
-            if flooded || (region.airport != nil && !basins.canSettle(region.metro.airport,world:world)) {
+            if flooded || (region.airport != nil && region.airport?.reclamation == nil &&
+                           !basins.canSettle(region.metro.airport,world:world)) {
                 d = source
                 region = CruiseColumn(key,row:row,revision:revision,directory:&d,procedural:procedural,basins:basins)
                 terrain = Landscape(directory:d,cruise:region)
@@ -238,7 +278,16 @@ struct CruiseBake {
         var bytes = Data()
         bytes.reserveCapacity(18_000_000)
         var clear = try builder.corridor(region,to:&bytes,directory:&d)
-        region.airport?.emit(to:&bytes,directory:&d)
+        var operations:EstuaryAirport?
+        if let field=region.airport {
+            let net=Airfield(field).build(to:&bytes,directory:&d,hostAirportTraffic:hostAirportTraffic)
+            if hostAirportTraffic {
+                // Keep the same surveyed lanes as the rendered tile. Reject
+                // a failed bank before publishing any scenery to the host.
+                operations=EstuaryAirport(plan:field,origin:region.origin,site:net)
+                guard operations != nil else { throw WorldError.invalidScene }
+            }
+        }
         let cityStart = d.draws.count
         let metroBuildings = UrbanFabric.emit(region,terrain,roads:builder.roads,addresses:builder.addresses,
                                           to:&bytes,directory:&d)
@@ -269,13 +318,14 @@ struct CruiseBake {
         d.bytes = bytes.count
         let report = procedural ? WorldValidation.inspect(region,terrain,roads:builder.roads,
             addresses:builder.addresses,directory:d,bytes:bytes,plots:builder.buildingsByLot) : WorldValidation()
-        return Self(column:region,directory:d,bytes:bytes,validation:report,
+        return Self(column:region,operations:operations,directory:d,bytes:bytes,validation:report,
                     buildings:builder.buildings+metroBuildings,metroBuildings:metroBuildings,repairs:repairs)
     }
 }
 
 struct CruiseTile {
     let column: CruiseColumn
+    let operations: EstuaryAirport?
     let directory: Directory
     let buffer: MTLBuffer
     let buildings: Int
@@ -285,9 +335,9 @@ struct CruiseTile {
     let validation: WorldValidation
     let repairs: [String]
 
-    init(_ key: Int, row: Int = 0, scene: EstuaryScene, procedural: Bool = false) throws {
+    init(_ key: Int, row: Int = 0, scene: EstuaryScene, procedural: Bool = false, hostAirportTraffic:Bool = false) throws {
         let start = ProcessInfo.processInfo.systemUptime
-        let bake = try CruiseBake(key,row:row,directory:scene.directory,procedural:procedural)
+        let bake = try CruiseBake(key,row:row,directory:scene.directory,procedural:procedural,hostAirportTraffic:hostAirportTraffic)
         let bytes = bake.bytes
         guard let gpu = bytes.withUnsafeBytes({ raw in
             scene.buffer.device.makeBuffer(bytes:raw.baseAddress!,length:raw.count,options:.storageModeShared)
@@ -295,6 +345,7 @@ struct CruiseTile {
         gpu.label = "Cruise \(key), \(row)"
         buffer = gpu
         column = bake.column
+        operations = bake.operations
         validation = bake.validation
         repairs = bake.repairs
         buildings = bake.buildings
@@ -318,7 +369,9 @@ public final class EstuaryCruise {
 
     public enum Generation { case procedural, reference }
     public let generation: Generation
-    public init(scene: EstuaryScene, generation: Generation = .procedural) {
+    public let hostAirportTraffic: Bool
+    public init(scene: EstuaryScene, generation: Generation = .procedural, hostAirportTraffic: Bool = false) {
+        self.hostAirportTraffic = hostAirportTraffic
         self.scene = scene
         self.generation = generation
     }
@@ -411,7 +464,7 @@ public final class EstuaryCruise {
             }
             lock.unlock()
             do {
-                let tile = try autoreleasepool { try CruiseTile(k.x,row:k.y,scene:scene,procedural:generation == .procedural) }
+                let tile = try autoreleasepool { try CruiseTile(k.x,row:k.y,scene:scene,procedural:generation == .procedural,hostAirportTraffic:hostAirportTraffic) }
                 lock.lock()
                 if wanted.contains(k) { tiles[k] = tile }
                 lock.unlock()

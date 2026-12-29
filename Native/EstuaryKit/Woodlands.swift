@@ -72,7 +72,7 @@ enum Woodlands {
                         let rim = map.activeSites.isEmpty ? 10000 : max(abs(u-site.x)-site.w,abs(v-site.z)-site.d)
                         if rim < -440 && site.geo != "mountains" { continue }
                         let p = Point(u,v), h = map.ground(p)
-                        if h<(ecology == nil ? 64 : 0) || map.isWet(p) || h>1790 || clear.contains(p) || map.airport?.contains(p,margin:48)==true { continue }
+                        if h<(ecology == nil ? 64 : 0) || map.isWet(p) || h>1790 || clear.contains(p) || map.airport?.reserves(p,margin:48)==true { continue }
                         if d.metroRail?.near(p)==true { continue }
                         let east = u+(map.cruise?.east ?? 0)
                         let south = v+(map.cruise?.south ?? 0)

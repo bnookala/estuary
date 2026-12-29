@@ -11,6 +11,9 @@ struct Camera {
     float4 fade;        // horizontal fade start, city arrival weight, quadrant offset
     float4 cityAxis;    // street axes of the local metropolis
     float2 cityLOD;     // slant range in metres, zero end = automatic, negative = full
+    float4 island;      // reclaimed airport centre and vector to the mainland
+    float4 shore;       // first distance sample, inverse pitch and number of bridge spans
+    float4 deckBounds;  // bridge rectangle in airport space
 };
 struct Node { float height; uchar4 land, city; };
 struct Fields { float h; float4 land, city; };
@@ -160,7 +163,9 @@ float3 filteredLots(device const uint* lots,float2 local) {
 fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buffer(1)]],
                               device const uchar* mask [[buffer(0)]],
                               device const uint* lots [[buffer(2)]],
-                              texture2d<float> atlas [[texture(0)]]) {
+                              device const float4* decks [[buffer(3)]],
+                              texture2d<float> atlas [[texture(0)]],
+                              texture2d<float> seaWall [[texture(1)]]) {
     float2 p=v.point;
     float slant=length(v.rel), r=length(v.rel.xz);
     if (r>cam.up.w) discard_fragment();
@@ -270,7 +275,45 @@ fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buff
     }
     float water=mix(smoothstep(.19,.69,wet+.11*coarse),wet,smoothstep(32.,152.,px));
     float3 sea=mix(float3(.106,.315,.375),float3(.65,.78,.88),.076+.48*pow(1.-saturate(-ray.y),3.));
-    c=mix(c,sea,water);
+    if (!is_null_texture(seaWall)) {
+        // All terrain pitches use the parent's distance field. Address it
+        // in airport coordinates, independently of the city atlas fade.
+        float2 shore=normalize(cam.island.zw), across=float2(shore.y,-shore.x);
+        float2 d=local-cam.island.xy;
+        float2 q=float2(dot(d,across),dot(d,shore));
+        float2 texel=(q-cam.shore.xy)*cam.shore.z+.5;
+        float aa=clamp(.5*max(length(dx),length(dy)),.8,110.);
+        if (all(texel>=0.) && all(texel<float2(seaWall.get_width(),seaWall.get_height()))) {
+            constexpr sampler wall(coord::pixel,filter::linear,address::clamp_to_edge);
+            float edge=seaWall.sample(wall,texel,level(0.)).r*256.;
+            water=mix(smoothstep(-aa,aa,edge),water,smoothstep(160.,250.,edge));
+            float rim=1.-smoothstep(4.,9.+aa,abs(edge));
+            c=mix(c,float3(.54,.56,.51),rim*min(1.,10./aa));
+        }
+        c=mix(c,sea,water);
+        // A road deck plus, on detached strips, the few taxiway and
+        // service spans. Resolve narrow paving before it reaches one pixel.
+        if (all(q>=cam.deckBounds.xy-aa) && all(q<=cam.deckBounds.zw+aa)) {
+            float ax=clamp(.5*(abs(dot(dx,across))+abs(dot(dy,across))),.8,110.);
+            for (int i=0;i<int(cam.shore.w);++i) {
+                float4 span=decks[i];
+                float end=max(span.z-q.y,q.y-span.w);
+                float offset=abs(q.x-span.x);
+                if (end>=aa || offset>=span.y+ax) continue;
+                float cross=saturate(min(span.y/ax,.5+(span.y-offset)/(2.*ax)));
+                float cover=cross*saturate(.5-end/(2.*aa));
+                float3 paving=float3(.29,.31,.32);
+                if (span.y>22.) {
+                    float strip=saturate(.5+(15.5-offset)/(2.*ax));
+                    paving=mix(float3(.61,.63,.60),float3(.38,.40,.39),strip);
+                }
+                c=mix(c,paving,cover);
+                water*=1.-cover;
+            }
+        }
+    } else {
+        c=mix(c,sea,water);
+    }
     float scatter=noise(p/34.);
     float bulbs=smoothstep(.55,.92,scatter+.15*coarse);
     float bulbsAvg=mix(bulbs,.19,smoothstep(16.,70.,px));

@@ -45,6 +45,18 @@ enum UrbanFabric {
     static func approachLimit(_ airport:AirportPlan, center:Point, dx:Point, dz:Point) -> Double {
         let p = airport.local(center)
         let extent = simd_abs(airport.local(center+dx)-p) + simd_abs(airport.local(center+dz)-p)
+        if airport.family.largeSite {
+            var ceiling = Double.infinity
+            for r in airport.runways {
+                let delta = p - Point(r.x,r.z)
+                let side = abs(simd_dot(delta,r.normal)) - simd_dot(extent,simd_abs(r.normal))
+                let beyond = abs(simd_dot(delta,r.axis)) - simd_dot(extent,simd_abs(r.axis)) - r.length/2
+                if beyond<4800 && side<320+max(0,beyond)*0.14 {
+                    ceiling = min(ceiling,airport.elevation+11+max(0,beyond)*0.028)
+                }
+            }
+            return ceiling
+        }
         let near = simd_abs(p)-extent
         guard near.y<1220, near.x<7100 else { return .infinity }
         return airport.elevation+11+max(0,near.x-2310)*0.028
@@ -214,7 +226,7 @@ enum UrbanFabric {
                 // The metro runs on a high viaduct. Reserve its supports
                 // against all new roads, just as for the original blocks.
                 if rail.station(p) || railSurvey.protected(p) || commons.contains(p) ||
-                    existingLots.contains(p) || map.airport?.contains(p,margin:55)==true { return true }
+                    existingLots.contains(p) || map.airport?.reserves(p,margin:55)==true { return true }
                 // Allow collector approaches into the gaps between the town's
                 // actual parcels. Existing street geometry guards against
                 // unsplit intersections and a cut through the historic core.
@@ -227,7 +239,7 @@ enum UrbanFabric {
             if d.regionalRail != nil {
                 regional.attachApproaches(map:map,network:&d.streetNetwork!,kit:&civic,blocked:{
                     rail.near($0) || existingLots.contains($0) || commons.contains($0) ||
-                    map.airport?.contains($0,margin:55)==true
+                    map.airport?.reserves($0,margin:55)==true
                 })
                 d.regionalRail = regional
             }

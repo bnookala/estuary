@@ -55,7 +55,7 @@ struct FlightCity {
         let nearest = simd_max(.zero,simd_abs(metro.center-origin)-CruiseColumn.width/2)
         let urban = metro.urbanWeight > 0 && simd_length(nearest) < 76_000
         if urban || !tile.towns.isEmpty {
-            let survey = Survey(seed:seed, origin:origin, basins:basins)
+            let survey = Survey(seed:seed, origin:origin, basins:basins, airport:tile.airport)
             if urban {
                 let u = Point(cos(metro.angle),sin(metro.angle))
                 _ = CitySurvey(metro:metro, origin:origin, worldSeed:seed, procedural:true,
@@ -85,17 +85,23 @@ private extension FlightCity {
         let world: WorldGeography
         let origin: Point
         let basins: Hydrology
+        let works: AirportEarthworks?
         private var levels = [SIMD2<Float>](repeating: .init(.nan, .nan), count:stride*stride)
 
-        init(seed: UInt32, origin: Point, basins: Hydrology) {
+        init(seed: UInt32, origin: Point, basins: Hydrology, airport: AirportPlan?) {
             world = WorldGeography(seed:seed)
             self.origin = origin
             self.basins = basins
+            works = AirportEarthworks(airport)
         }
 
         func sample(_ p: Point) -> Hydrology.Sample {
             let q = p+origin
-            return basins.sample(q,ground:world.height(q))
+            let water = basins.sample(q,ground:world.height(q))
+            guard let grade = works?.grade(p,bed:water.bed) else { return water }
+            return Hydrology.Sample(bed: grade.bed, surface: grade.surface, stage: grade.surface,
+                                    kind: grade.surface == nil ? .dry : .ocean, flow: 0, bank: 0,
+                                    oceanic: grade.surface != nil)
         }
 
         func level(_ x: Int, _ y: Int) -> SIMD2<Float> {
@@ -171,7 +177,7 @@ private extension FlightCity {
         mutating func draw(_ block: CitySurvey.Block, _ roads: [CitySurvey.Road],
                            tile: CruiseColumn, survey: Survey, axis: Point) {
             let p = block.center, field = block.field
-            if tile.airport?.contains(p) == true || survey.water(p) != nil { return }
+            if tile.airport?.reserves(p,margin:0) == true || survey.water(p) != nil { return }
             var rng = CitySurvey.Random(state:block.seed)
             let family = Self.roofs[Int(block.style % UInt32(Self.roofs.count))]
             let tint = block.industry ? Ink(145,149,147):family
@@ -291,7 +297,7 @@ private extension FlightCity {
             if let west = tile.roadWest { path.insert(west,at:0) }
             if let east = tile.roadEast { path.append(east) }
             var links = Array(zip(path,path.dropFirst()))
-            for p in [tile.northPass,tile.southPass,tile.airport?.access].compactMap({$0}) {
+            for p in [tile.northPass,tile.southPass,tile.airport?.mainland].compactMap({$0}) {
                 if let q = tile.townCenters.min(by:{simd_distance_squared(p,$0)<simd_distance_squared(p,$1)}) {
                     links.append((p,q))
                 }
@@ -323,16 +329,139 @@ private extension FlightCity {
             }
         }
 
+        /// Project the built site once, on the city worker. Only the atlas
+        /// survives. A runway, hotel or parking court keeps its actual yaw,
+        /// and new service districts need no second set of coordinates here.
+        mutating func airfieldFacilities(_ field: AirportPlan) {
+            for part in field.model().parts where part.level == 0 && part.y >= 0 {
+                let p = field.world(part.position)
+                let angle = field.yaw+part.yaw
+                let u = Point(cos(angle),sin(angle))
+                let v = Point(-u.y,u.x)
+                if part.mesh == "airliner" {
+                    // Preserve fractional cover of pale fuselages and wings.
+                    paint(p,axis:u,length:38*part.width,width:7*part.width,ink:Ink(239,239,231))
+                    paint(p,axis:v,length:35*part.width,width:8*part.width,ink:Ink(214,218,217))
+                    continue
+                }
+                guard min(part.width,part.depth) >= 8 else { continue }
+                let c = part.color
+                let ink = Ink(Float((c>>16)&255),Float((c>>8)&255),Float(c&255))
+                if part.mesh == "surface", part.wall != .zero {
+                    // At oblique junctions the far edge of a clipped surface
+                    // can shift sideways. Preserve both endpoints in the atlas.
+                    let start = p-v*(part.depth/2), end = p+v*(part.depth/2)
+                    let half = part.width/2
+                    let corners = [start-u*half,start+u*half,
+                                   end+u*(half+Double(part.wall.y)),end+u*(Double(part.wall.x)-half)]
+                    let pitch = CruiseColumn.width/Double(side)
+                    FlightShoreline.scan(corners.map { $0/pitch-0.5 }) { row,left,right in
+                        let at = Point((left+right+1)/2,Double(row)+0.5)*pitch
+                        paint(at,axis:Point(1,0),length:(right-left)*pitch,width:pitch,ink:ink)
+                    }
+                    continue
+                }
+                switch part.mesh {
+                case "surface","block","barrel","gable","hip","sawtooth":
+                    paint(p,axis:u,length:part.width,width:part.depth,ink:ink)
+                case "drum":
+                    // Elliptical stormwater cells, roundabouts and tank roofs.
+                    let rows = max(1,Int(part.depth/38))
+                    let step = part.depth/Double(rows)
+                    for i in 0..<rows {
+                        let t = (Double(i)+0.5)*2/Double(rows)-1
+                        paint(p+v*(t*part.depth/2),axis:u,length:part.width*sqrt(1-t*t),
+                              width:step+2,ink:ink)
+                    }
+                default: break
+                }
+            }
+        }
+
         mutating func airfield(_ field: AirportPlan) {
             let u = Point(cos(field.yaw),sin(field.yaw))
-            paint(field.center,axis:u,length:field.halfSize.x*2,width:field.halfSize.y*2,
-                  ink:Ink(79,96,61),opacity:0.83)
-            for r in field.runways {
-                paint(field.world(Point(r.x,r.z)),axis:u,length:r.length,width:r.width,ink:Ink(74,77,79))
-                paint(field.world(Point(r.x,r.taxi)),axis:u,length:r.length,width:30,ink:Ink(132,132,127))
+            let shoreline = field.shoreline
+            let grass = Ink(79,96,61)
+            if let shoreline {
+                // Rasterize the reclaimed lawns in atlas rows. Leave the
+                // tidal channel and the notches in the apron transparent.
+                let step = CruiseColumn.width/Double(side)
+                for polygon in shoreline.contours {
+                    let points = polygon.map { field.world($0)/step-0.5 }
+                    FlightShoreline.scan(points) { row, left, right in
+                        let center = Point((left+right)*0.5+0.5,Double(row)+0.5)*step
+                        paint(center,axis:Point(1,0),length:(right-left)*step,width:step,
+                              ink:grass,opacity:0.83)
+                    }
+                }
+            } else {
+                paint(field.center,axis:u,length:field.halfSize.x*2,width:field.halfSize.y*2,
+                      ink:grass,opacity:0.83)
             }
-            paint(field.world(Point(0,280)),axis:u,length:2210,width:460,ink:Ink(132,132,127))
-            paint(field.world(Point(0,480)),axis:u,length:1630,width:95,ink:Ink(174,172,167))
+            let detailed = shoreline != nil || field.family.branchExtension > 0
+            if detailed {
+                airfieldFacilities(field)
+            } else {
+                let strips = field.runways
+                for r in strips {
+                    let along = Point(cos(field.yaw+r.angle),sin(field.yaw+r.angle))
+                    paint(field.world(r.point(r.x,offset:173)),axis:along,length:r.length-160,width:30,ink:Ink(132,132,127))
+                    for i in 0..<r.exits {
+                        let at = r.start+80+(r.length-160)*Double(i)/Double(r.exits-1)
+                        paint(field.world(r.point(at,offset:86.5)),axis:Point(-along.y,along.x),
+                              length:173,width:27,ink:Ink(129,130,125))
+                    }
+                }
+                for r in strips {
+                    let axis = Point(cos(field.yaw+r.angle),sin(field.yaw+r.angle))
+                    paint(field.world(Point(r.x,r.z)),axis:axis,length:r.length,width:r.width,ink:Ink(74,77,79))
+                }
+            }
+            if field.family.largeSite {
+                let core = field.family.hasCore
+                if !detailed {
+                    let v = Point(-u.y,u.x)
+                    paint(field.world(Point(0,core ? 0:-90)),axis:u,length:1940,width:core ? 1240:1068,ink:Ink(145,146,143))
+                    paint(field.world(Point(445,-650)),axis:u,length:3250,width:31,ink:Ink(119,122,119))
+                    paint(field.world(Point(0,1270)),axis:v,length:1650,width:40,ink:Ink(72,77,76))
+                    paint(field.world(Point(1710,30)),axis:u,length:1060,width:1030,ink:Ink(139,141,142))
+                    for z in [-86.0,496] {
+                        paint(field.world(Point(1660,z)),axis:u,length:775,width:104,ink:Ink(199,201,198))
+                    }
+                }
+                if field.family.isRing {
+                    for hall in field.layout.terminals {
+                        paint(field.world(Point(hall.x,418)),axis:u,length:hall.width,width:97,ink:Ink(196,201,200))
+                    }
+                }
+                field.family.traceTerminalRoofs { a,b,width in
+                    let first = field.world(a), last = field.world(b)
+                    paint((first+last)/2,axis:simd_normalize(last-first),length:simd_distance(first,last)+8,
+                          width:width,ink:field.family == .starfish ? Ink(217,168,119):Ink(217,224,219))
+                }
+                for (center,radii) in field.family.ringFootprints {
+                    let width = radii.y*0.23
+                    let r = radii-width/2
+                    let n = 40
+                    func at(_ i:Int) -> Point {
+                        let a = Double(i)*2*Double.pi/Double(n)
+                        return field.world(center+Point(sin(a),cos(a))*r)
+                    }
+                    for i in 0..<n {
+                        let a = at(i), b = at(i+1)
+                        paint((a+b)/2,axis:simd_normalize(b-a),length:simd_distance(a,b)+10,
+                              width:width,ink:Ink(217,224,219))
+                    }
+                }
+                return
+            }
+            let span = field.family == .regional ? 900.0 : 1940
+            paint(field.world(Point(0,151)),axis:u,length:span,width:590,ink:Ink(145,146,143))
+            field.traceCompactTerminal { a,b,width in
+                let p = field.world(a), q = field.world(b)
+                paint((p+q)/2,axis:simd_normalize(q-p),length:simd_distance(p,q)+4,
+                      width:width,ink:Ink(217,224,219))
+            }
         }
     }
 }

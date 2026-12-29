@@ -5,7 +5,7 @@ extension SiteModel {
     /// Street to the front, tracks behind. Keep the waiting rooms low and
     /// bring daylight into the ticket hall over their roofs. A terminus
     /// gets a taller concourse and a pair of end pavilions.
-    static func station(width:Double, depth:Double, seed:UInt32, terminus:Bool) -> SiteModel {
+    static func station(width:Double, depth:Double, seed:UInt32, terminus:Bool, clock:Bool = true) -> SiteModel {
         var hall = SiteModel(width:width,depth:depth,seed:seed)
         let masonry = [0xb27b61,0xc6b294,0x998376,0xa66b50][Int(seed%4)]
         let roof = [0x537574,0x505b67,0x566a63][Int((seed>>4)%3)]
@@ -24,6 +24,10 @@ extension SiteModel {
         for i in 0...bays {
             let x = entry*(Double(i)/Double(bays)-0.5)
             hall.box(x,front-0.18,0,0.39,upper,0.42,stone,0,1)
+        }
+        if terminus {
+            hall.box(0,front-0.47,4.12,entry+0.3,0.47,0.23,roof)
+            if clock { hall.stationClock(z:front-0.44,y:8.3,size:3.75) }
         }
         for sign in [-1.0,1.0] {
             let w = terminus ? min(7.4,wing*0.64):0
@@ -46,6 +50,20 @@ extension SiteModel {
             seed:seed,overrides:.init(material:terminus ? .stone:.brick,windows:terminus ? .tall:.paired))
         hall.finishWalls(finish,paint:masonry,includingGlass:false)
         return hall
+    }
+
+    /// Recessed square dial, kept on the street side of the mullions.
+    mutating func stationClock(z:Double,y:Double,size:Double) {
+        let edge = 0x284347
+        box(0,z,y-size/2,size,size,0.24,edge)
+        box(0,z-0.13,y-size*0.44,size*0.88,size*0.88,0.12,0xf7e8bd)
+        for i in 0..<12 {
+            let angle = Double(i)*Double.pi/6
+            let d = size*(i%3==0 ? 0.073:0.042)
+            box(cos(angle)*size*0.36,z-0.21,y+sin(angle)*size*0.36-d/2,d,d,0.07,edge,0,1)
+        }
+        box(0,z-0.26,y-0.02*size,0.05*size,0.32*size,0.08,edge)
+        box(-0.1*size,z-0.26,y-0.03*size,0.24*size,0.06*size,0.08,edge)
     }
 
     /// The station-side row of columns stays on the platform even when
