@@ -7,6 +7,7 @@ struct Camera {
     float4 eye, right, up, forward, shadow, pattern;
     Lighting lighting;
     float4 atlas, cityLOD;
+    float4 turfFrame, turfBounds;
 };
 struct Instance { float4 origin, size, tint, skew; };
 struct Vertex { packed_float3 point, normal; float slot; };
@@ -213,6 +214,13 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
         o.color=float3((slot>>16)&255,(slot>>8)&255,slot&255)/255.;
         o.size.y=0;
         o.size.z=v.slot<0. ? 1.:0.;
+        if(cam.turfBounds.x>0.) {
+            // Use unfurled tile coordinates, just like the inset grass
+            // and runway verges. Keep the shoreline flags in local.xy.
+            float2 axis=cam.turfFrame.zw;
+            o.local.z=dot(o.p.xz,axis);
+            o.size.z=dot(o.p.xz,float2(-axis.y,axis.x));
+        }
         if(abs(cam.pattern.w)>.5) {
             o.color=float3((slot>>18)&63,(slot>>13)&31,(slot>>8)&31)/float3(63,31,31);
             if(cam.right.w>.5) {
@@ -677,6 +685,30 @@ float3 buildingWall(uint code,float3 base,float2 wall,float2 span,bool front,flo
 // mottling, cut grass and hairline fractures into a single mip chain.
 constexpr sampler apronSample(coord::normalized,address::repeat,filter::linear,mip_filter::linear,max_anisotropy(4));
 
+float3 airportGrass(float2 q,texture2d<float> tex,float mowing,float verge) {
+    float across=max(fwidth(q.y),.001);
+    float cloud=tex.sample(apronSample,q/156.).g-.5;
+    float mottling=tex.sample(apronSample,q/29.+.25).g-.5;
+    float3 fine=tex.sample(apronSample,q/2.8).rgb-.5;
+    float clump=tex.sample(apronSample,turn(q,.64)/8.3).g-.5;
+    // The mower tracks disappear first. Dry patches and individual
+    // blades continue across the boundary into the surrounding fields.
+    float vrow=q.y+.21*cloud;
+    float stripe=clamp(3.*sin(vrow*.716),-1.,1.)*(1.-smoothstep(.7,3.8,across));
+    float trail=abs(fract(vrow/4.39+.5)-.5)*4.39;
+    float rut=(1.-smoothstep(.04,.17+across,abs(trail-1.28)))*(1.-smoothstep(.08,.5,across));
+    float dry=.39-1.06*cloud+.72*mottling+.41*clump+.35*fine.b;
+    dry+=.32*(1.-smoothstep(-1.,6.,verge+mottling*4.));
+    float3 lush=mix(float3(.172,.269,.106),float3(.40,.495,.214),saturate(.64+cloud+.67*clump));
+    float3 color=mix(lush,float3(.665,.592,.329),smoothstep(.36,1.09,dry));
+    color*=1.+mowing*(.066*stripe-.085*rut)+.20*mottling+.15*fine.g+.61*fine.b+.18*fine.r;
+    return color;
+}
+
+float3 turfColor(float2 q,texture2d<float> tex,float dist,float mowing,float verge,float3 distant) {
+    if(dist>=3300.) return distant;
+    return mix(airportGrass(q,tex,mowing,verge),distant,smoothstep(1200.,3300.,dist));
+}
 
 float3 airfieldGround(Varying v,texture2d<float> tex,float dist) {
     uint k=v.kind;
@@ -691,26 +723,6 @@ float3 airfieldGround(Varying v,texture2d<float> tex,float dist) {
     float4 fine=tex.sample(apronSample,q/2.8);
     float speckle=fine.r-.5;
     float3 color;
-    if(k==84 || k==88) {
-        // A cut in one direction exposes a lighter face of the sward.
-        // Wheel paths run along the swaths. Dry patches cross them.
-        float vrow=q.y+.21*cloud;
-        float rows=sin(vrow*.716);
-        float stripe=clamp(3.*rows,-1.,1.)*(1.-smoothstep(.7,3.8,pixel.y));
-        float trail=abs(fract(vrow/4.39+.5)-.5)*4.39;
-        float rut=(1.-smoothstep(.04,.17+pixel.y,abs(trail-1.28)))*(1.-smoothstep(.08,.5,pixel.y));
-        float blades=fine.b-.5;
-        float clump=tex.sample(apronSample,turn(q,.64)/8.3).g-.5;
-        float dry=.39-1.06*cloud+.72*mottling+.41*clump+.35*blades;
-        if(k==88) {
-            float border=v.size.z*.5-45.-abs(local.y);
-            dry+=.32*(1.-smoothstep(-1.,6.,abs(border)+mottling*4.));
-        }
-        float3 lush=mix(float3(.172,.269,.106),float3(.40,.495,.214),saturate(.64+cloud+.67*clump));
-        color=mix(lush,float3(.665,.592,.329),smoothstep(.36,1.09,dry));
-        color*=1.+.066*stripe-.085*rut+.20*mottling+.15*(fine.g-.5)+.61*blades+.18*speckle;
-        return mix(base,color,1.-smoothstep(1200.,3300.,dist));
-    }
     float4 grain=tex.sample(apronSample,turn(q,.72)/10.37);
     float powder=grain.g-.5;
     if(k==85) {
@@ -860,7 +872,11 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     bool side=abs(v.local.x)*v.size.z>abs(v.local.z)*v.size.x;
     float2 wall=float2(side?v.local.z:v.local.x,v.local.y);
     float ao=1.;
-    if(k>=80 && k<=88) {
+    if(k==84 || k==88) {
+        float verge=k==88 ? abs(v.size.z*.5-45.-abs(v.local.z)) : 100.;
+        float3 distant=cam.turfBounds.x>0. ? float3(.366,.447,.212)+.084*coarse+.053*grain : c;
+        c=turfColor(float2(v.local.y,v.size.y),airportTile,dist,1.,verge,distant);
+    } else if(k>=80 && k<=88) {
         if(dist<3300.) c=airfieldGround(v,airportTile,dist);
     } else if(k==27) {
         float lush=c.r+coarse*.21+.18*(noise2(p.xz/442.)-.5);
@@ -977,9 +993,26 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             c=mix(c,ledge*(1.-.35*wet),shore*v.local.y);
         }
         c*=1.+.21*coarse+.12*grain;
-        float grass=smoothstep(.06,.94,v.size.z+.15*coarse);
-        float cut=.019*cos(dot(p.xz,float2(.078,.198)));
-        c=mix(c,float3(.327,.417,.212)+.096*coarse+.095*grain+cut,grass);
+        float grass=0.;
+        if(cam.turfBounds.x>0.) {
+            float2 q=float2(v.local.z,v.size.z);
+            float2 beyond=max(abs(q-cam.turfFrame.xy)-cam.turfBounds.xy,0.);
+            // Round the corners and vary the falloff with the local soil.
+            // Multiplicative variation keeps the entire airfield at full strength.
+            float margin=length(beyond)*(1.+.35*coarse+.13*grain);
+            float amount=1.-smoothstep(cam.turfBounds.z,cam.turfBounds.w,margin);
+            if(amount>0.) {
+                float mowing=1.-smoothstep(0.,105.,margin);
+                float3 distant=float3(.366,.447,.212)+.084*coarse+.053*grain;
+                c=mix(c,turfColor(q,airportTile,dist,mowing,100.,distant),amount);
+                // Preserve mapped streets and roofs beyond the fence.
+                grass=1.-smoothstep(0.,55.,margin);
+            }
+        } else {
+            grass=smoothstep(.06,.94,v.size.z+.15*coarse);
+            float cut=.019*cos(dot(p.xz,float2(.078,.198)));
+            c=mix(c,float3(.327,.417,.212)+.096*coarse+.095*grain+cut,grass);
+        }
         if(cam.forward.w>0. && grass<1. && p.y>0.) {
             float proxy=proxyMix(rel,cam);
             if(proxy>0.) {

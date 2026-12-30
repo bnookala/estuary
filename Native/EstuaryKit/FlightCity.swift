@@ -21,9 +21,11 @@ struct FlightCity {
         var x = SIMD4<Float>.zero, z = SIMD4<Float>.zero
         var axisX = SIMD4<Float>.zero, axisZ = SIMD4<Float>.zero
         var halfLength = SIMD4<Float>.zero, halfWidth = SIMD4<Float>.zero
+        var turf = AirportTurf()
 
         init(_ plan: AirportPlan? = nil) {
             guard let plan else { return }
+            turf = AirportTurf(plan)
             let strips = plan.runways
             precondition(strips.count <= 4)
             for (i,r) in strips.enumerated() {
@@ -420,9 +422,6 @@ private extension FlightCity {
                               ink:grass,opacity:0.83)
                     }
                 }
-            } else {
-                paint(field.center,axis:u,length:field.halfSize.x*2,width:field.halfSize.y*2,
-                      ink:grass,opacity:0.83)
             }
             let detailed = shoreline != nil || field.family.branchExtension > 0
             if detailed {
