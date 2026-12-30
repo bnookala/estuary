@@ -30,18 +30,21 @@ final class AirportTrafficTests: XCTestCase {
     func testArrivalCanPassAPushbackInTheSamePierCourt() throws {
         let plan=AirportPlan(center:.zero,elevation:0,yaw:0,seed:1847,family:.piers)
         let site=Airfield(plan).assemble(), net=site.network
-        let planes=try ["a20n","a21n"].map { try XCTUnwrap(AirportAircraft.types[$0]) }
+        let planes=try ["a20n","b789","a21n"].map { try XCTUnwrap(AirportAircraft.types[$0]) }
         // Opposite sides of the centre court. The tug releases northbound
         // while the arriving aircraft passes it on the southbound lane.
         func gate(_ x:Double,_ z:Double) throws -> Int {
             try XCTUnwrap(net.stands.firstIndex { $0.isContact && simd_distance($0.entry,Point(x,z))<1 })
         }
-        let requests=try [0:gate(50,136),1:gate(-50,plan.layout.piers[1].sideGate(3))]
+        // At the slower tow speed the next arrival has already passed.
+        // Leave one intervening slot and extend service so the third
+        // arrival passes alongside the first tug in both wind directions.
+        let requests=try [0:gate(50,136),2:gate(-50,plan.layout.piers[1].sideGate(3))]
         for reverse in [false,true] {
             let bank=AirportTraffic(plan:plan,network:net,model:site.model,reverse:reverse,
-                                    manifest:planes,assignments:requests)
+                                    manifest:planes,delays:[0:130],assignments:requests)
             let a=try XCTUnwrap(bank.flights.first { $0.stand == requests[0] })
-            let b=try XCTUnwrap(bank.flights.first { $0.stand == requests[1] })
+            let b=try XCTUnwrap(bank.flights.first { $0.stand == requests[2] })
             var closest=Double.infinity
             for (index,p) in a.frames.enumerated() where p.phase == .pushback && p.forward.y < -0.99 {
                 let tick=a.start+index-b.start
