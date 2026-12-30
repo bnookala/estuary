@@ -969,7 +969,7 @@ final class Airfield {
                 mesh: mesh, tint: color, offset: bytes.store(data), count: count,
                 w: size.x, h: size.y, d: size.z, period: Float(period)))
     }
-    func assemble() -> (model:SiteModel, loop:[Point], aprons:[[Point]], trucks:[Point], network:AirportNetwork) {
+    func assemble(onTerrain: Bool = false) -> (model:SiteModel, loop:[Point], aprons:[[Point]], trucks:[Point], network:AirportNetwork) {
         if let project = plan.reclamation { islandWorks(project) }
         runways()
         let circulation: [Point]?
@@ -1025,13 +1025,13 @@ final class Airfield {
         }
         airportSigns(&network)
         airportLights(network)
-        dressGround(network)
+        dressGround(network,onTerrain:onTerrain)
         return (model,loop,service.aprons,service.trucks,network)
     }
 
     @discardableResult
     func build(to bytes: inout Data, directory d: inout Directory, hostAirportTraffic: Bool = false) -> AirportNetwork {
-        let site = assemble()
+        let site = assemble(onTerrain:true)
         if hostAirportTraffic {
             model.hostApron()
         } else {

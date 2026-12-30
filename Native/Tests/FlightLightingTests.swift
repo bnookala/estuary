@@ -86,9 +86,12 @@ final class FlightLightingTests: XCTestCase {
     }
 
     func testRunwayUniformsCoverAllHeadingsAndIslandLayouts() {
-        XCTAssertEqual(MemoryLayout<FlightCity.Airfield>.stride,6*MemoryLayout<SIMD4<Float>>.stride)
+        XCTAssertEqual(MemoryLayout<FlightCity.Airfield>.stride,8*MemoryLayout<SIMD4<Float>>.stride)
+        XCTAssertEqual(FlightCity.Airfield().turf.bounds,.zero)
         func check(_ field: AirportPlan) {
             let lights = FlightCity.Airfield(field)
+            XCTAssertEqual(lights.turf.frame,AirportTurf(field).frame)
+            XCTAssertEqual(lights.turf.bounds,AirportTurf(field).bounds)
             let strips = field.runways
             for i in 0..<4 {
                 guard i<strips.count else {

@@ -6,6 +6,23 @@ enum AirportGround: Int {
     case concrete = 80, asphalt, taxi, runway, grass, paint, stand, shoulder, verge
 }
 
+/// The terrain and the inset grass meshes share one metre grid. Rotate
+/// the tile coordinates before subtracting the centre so a change of
+/// flight origin cannot move the grain or the mower tracks.
+struct AirportTurf {
+    static let blend = 20.0...360.0
+    var frame = SIMD4<Float>.zero   // rotated centre, runway axis
+    var bounds = SIMD4<Float>.zero  // half extents, start and end of blend
+
+    init(_ plan: AirportPlan? = nil) {
+        guard let plan, plan.shoreline == nil else { return }
+        let c = cos(plan.yaw), s = sin(plan.yaw), p = plan.center
+        frame = SIMD4(Float(p.x*c+p.y*s),Float(p.y*c-p.x*s),Float(c),Float(s))
+        bounds = SIMD4(Float(plan.halfSize.x),Float(plan.halfSize.y),
+                       Float(Self.blend.lowerBound),Float(Self.blend.upperBound))
+    }
+}
+
 extension SiteModel.Part {
     var airportMaterial: Int {
         if kind == 4 && (mesh == "shoreLeft" || mesh == "shoreRight" || mesh == "surface") {
@@ -82,7 +99,7 @@ extension SiteModel.Part {
 }
 
 extension Airfield {
-    func dressGround(_ network: AirportNetwork) {
+    func dressGround(_ network: AirportNetwork, onTerrain: Bool) {
         // Some branch taxiways and remote bays have a cosmetic top coat
         // above the load-bearing surface. Only paint follows that coat.
         if plan.family.isBranch {
@@ -98,9 +115,10 @@ extension Airfield {
         } else {
             model.airportPavement = network.pavement
         }
-        // Rendering layers must never enter the pavement survey or atlas.
-        // Reclaimed fields already have exact triangular shoreline meshes.
-        if plan.shoreline == nil {
+        // Only a standalone model needs a flat lawn. In the world, the
+        // terrain carries the grass through the fence and down the bank.
+        // Reclaimed fields always use their exact shoreline meshes.
+        if !onTerrain && plan.shoreline == nil {
             model.airportLayers.append(.init(mesh:"surface",position:.zero,y:0.035,width:plan.halfSize.x*2,
                 height:1,depth:plan.halfSize.y*2,color:0x829453,kind:AirportGround.grass.rawValue,
                 level:0,yaw:0,rise:0))

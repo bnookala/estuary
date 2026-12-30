@@ -4,6 +4,32 @@ import simd
 @testable import EstuaryKit
 
 final class AirportGroundTests: XCTestCase {
+    func testTurfFollowsTheRotatedPerimeterWithoutASecondGroundPlane() throws {
+        XCTAssertEqual(AirportTurf().bounds, .zero)
+        for family in [AirportPlan.Family.regional, .satellites, .radialCore] {
+            let plan = AirportPlan(center:Point(-9100,11500),elevation:60,yaw:3.82,seed:1847,family:family)
+            let turf = AirportTurf(plan)
+            XCTAssertGreaterThan(turf.bounds.z, 0)
+            XCTAssertGreaterThan(turf.bounds.w, turf.bounds.z)
+            // Project the same tile coordinates that World.metal gets, including
+            // beyond corners where the falloff should be radial.
+            func margin(_ local: Point) -> Float {
+                let p = SIMD2<Float>(plan.world(local))
+                let q = SIMD2(p.x*turf.frame.z+p.y*turf.frame.w, p.y*turf.frame.z-p.x*turf.frame.w)
+                let dx = max(0,abs(q.x-turf.frame.x)-turf.bounds.x)
+                let dz = max(0,abs(q.y-turf.frame.y)-turf.bounds.y)
+                return hypot(dx,dz)
+            }
+            XCTAssertEqual(margin(plan.halfSize), 0, accuracy: 0.005)
+            XCTAssertEqual(margin(-plan.halfSize-Point(90,120)), 150, accuracy: 0.005)
+            XCTAssertEqual(margin(Point(plan.halfSize.x+AirportTurf.blend.upperBound, 0)), turf.bounds.w, accuracy: 0.005)
+            let site = Airfield(plan).assemble(onTerrain:true)
+            XCTAssertFalse(site.model.airportLayers.contains { $0.kind == AirportGround.grass.rawValue })
+            XCTAssertTrue(site.model.airportLayers.contains { $0.kind == AirportGround.stand.rawValue })
+            XCTAssertTrue(plan.model().airportLayers.contains { $0.kind == AirportGround.grass.rawValue })
+        }
+    }
+
     private func checkRunways(_ plan: AirportPlan, _ model: SiteModel) throws {
         let strips = model.parts.filter { $0.airportMaterial == AirportGround.runway.rawValue }
         let label = "\(plan.family) \(String(describing: plan.crossing))"
@@ -80,6 +106,7 @@ final class AirportGroundTests: XCTestCase {
             let plan = AirportPlan(center: .zero, elevation: 9, yaw: 0.52, seed: 1847,
                                    family: .fanCore, crossing: layout, reclamation: AirportReclamation(bridgeLength: 4200))
             let model = plan.model()
+            XCTAssertEqual(AirportTurf(plan).bounds, .zero)
             try checkRunways(plan, model)
             XCTAssertFalse(model.airportLayers.contains { $0.airportMaterial == AirportGround.grass.rawValue })
             let shore = try XCTUnwrap(plan.shoreline)

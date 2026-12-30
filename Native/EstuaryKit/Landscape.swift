@@ -624,9 +624,9 @@ final class Landscape {
                 grid[i+6] = Float((biome<<8) | Int((255*f.density).rounded()))
             }
         }
-        // The sign of the packed biome identifies maintained grass.
-        // Interpolating across a strip of vertices softens the perimeter.
-        if let airport {
+        // Keep the signed biome mask at reclaimed shorelines only. On
+        // land the shader blends by distance from the actual perimeter.
+        if let airport, airport.shoreline != nil {
             for i in stride(from:0,to:grid.count,by:7) {
                 let p = Point(Double(grid[i]),Double(grid[i+2]))
                 if airport.contains(p,margin:55) { grid[i+6] = -max(1,grid[i+6]) }

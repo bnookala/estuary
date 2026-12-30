@@ -14,6 +14,8 @@ The [Georgia airport pavement survey](https://www.dot.ga.gov/InvestSmart/Aviatio
 
 [AirportGround](../Native/EstuaryKit/AirportGround.swift) keeps the original survey widths for routing. It draws the gate wear 1 mm above the supporting slab, the lead-in 3 mm above it and the stop bar 4 mm above it. A line can step up onto a higher taxiway. [AirportGrain](../Native/EstuaryKit/AirportGrain.swift) generates a single 512 × 512 texture with ten mip levels for the renderer. Reusing this tile at several scales keeps the detail tied to the ground as the camera moves. The distant flight atlas retains the airport plan and omits the fine wear.
 
+Mainland grass follows the terrain through the perimeter fence. The mowing stripes fade over about 105 m. The colour, dry patches and blade texture blend into the surrounding terrain over about 360 m, with small variations that break up straight edges. The aerial map uses the same nominal distance and draws roads and buildings over the grass. On reclaimed islands the seawall still defines the exact edge of the grass.
+
 ## Airfield operations
 
 The [Window Seat operating guide](WindowSeatAirportOperations.md) covers the shared traffic clock, 15 aircraft variants, widebody aprons, marshalling, closures and the fleet audit. The Estuary viewer uses the same schedule with a lightweight airliner mesh.

@@ -6,7 +6,7 @@ using namespace metal;
 // Matches EstuaryLighting.Uniforms. Emission channels are windows, street
 // lamps, vehicle lights, signals, then architectural and airfield fixtures.
 struct Lighting { float4 direction, direct, ambient, horizon, zenith, emit, accent; };
-struct Airfield { float4 x, z, axisX, axisZ, halfLength, halfWidth; };
+struct Airfield { float4 x, z, axisX, axisZ, halfLength, halfWidth, turfFrame, turfBounds; };
 struct Camera {
     float4 right, up, forward;
     float4 tile;        // tile centre relative to eye, stored pitch, vertex pitch / fragment lot flag
@@ -259,6 +259,20 @@ fragment float4 flightSurface(Terrain v [[stage_in]],constant Camera& cam [[buff
         // base in vacant areas and feather the very edge of each survey.
         float edge=16384.-max(abs(local.x),abs(local.y));
         weight*=smoothstep(0.,90.,edge);
+        // Keep mainland grass below the survey. Its alpha would otherwise
+        // count as developed land and generate rows of roofs and lights.
+        float4 bounds=cam.airfield.turfBounds;
+        if (bounds.x>0.) {
+            float4 frame=cam.airfield.turfFrame;
+            float2 grid=float2(dot(local,frame.zw),dot(local,float2(-frame.w,frame.z)));
+            float2 beyond=max(abs(grid-frame.xy)-bounds.xy,0.);
+            float margin=length(beyond)*(1.+.35*coarse+.13*grain);
+            float turf=(1.-smoothstep(bounds.z,bounds.w,margin))*weight;
+            // Match World.metal's distant turf. Coarse variation follows
+            // the survey below, so only add the finer grain here.
+            c=mix(c,float3(.366,.447,.212)+.053*grain,turf);
+            density*=1.-turf;
+        }
         city=atlas.sample(area,local/32768.+.5)*weight;
         c=c*(1.-city.a)+city.rgb;
         // The 32 m survey stores average cover. Break up long rows only

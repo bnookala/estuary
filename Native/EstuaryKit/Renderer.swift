@@ -8,6 +8,7 @@ private struct Uniforms {
     var lighting: EstuaryLighting.Uniforms
     var atlas: Vector = .zero
     var cityLOD: Vector = .zero   // mapped geometry ramp, optional mesh tier ramp
+    var turf = AirportTurf()
 }
 private struct Instance {
     var origin, size, color, skew: Vector
@@ -203,6 +204,7 @@ public final class EstuaryRenderer {
                          up: Vector(simd_cross(camera.right,look) * scale,exhibit == nil ? shadowStrength-1:1),
                          forward: Vector(look,0),shadow: Vector(center, radius),pattern: Vector(0,0,1,0),lighting:lights)
         u.lighting.accent.z = rendersAtmosphere ? 1 : 0
+        if tiles.isEmpty && exhibit == nil { u.turf = AirportTurf(scene.referenceAirport) }
         // Keep silhouettes at the horizon. Budget small fixtures by
         // projected size, accounting for zoom, resolution and altitude.
         let pixels = Float(color.height)*scale*0.5
@@ -412,6 +414,7 @@ public final class EstuaryRenderer {
                     let a = fold(tile.column.key), b = fold(tile.column.row)
                     local.pattern = Vector(a.0,b.0,a.1,b.1)
                     local.right.w = tile.column.procedural ? 1 : 0
+                    local.turf = AirportTurf(tile.column.airport)
                     if let atlas = tile.directory.farCity {
                         local.atlas = atlas.bounds
                         local.forward.w = proxyEnd
