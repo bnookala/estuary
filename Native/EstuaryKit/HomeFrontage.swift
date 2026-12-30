@@ -154,7 +154,9 @@ struct EntryWalk {
             let half = min(facadeWidth/2,span/2-abs(offset))
             walk.shrubs = EntranceGarden.fit(seed:gardenSeed,front:front,axis:axis,
                 halfWidth:half,depth:gap,landing:landing.width,ground:ground,blocked:blocked,paved:paved)
-            if !walk.shrubs.isEmpty {
+            // A narrow porch can have space for grass even when a shrub
+            // group would crowd the landing. Match painted residential doors.
+            if !walk.shrubs.isEmpty || (row != nil && gap>=3.6 && half>=3) {
                 walk.planting = EntrancePlot.fit(shrubs:walk.shrubs,front:front,axis:axis,
                     halfWidth:half,gap:gap,landing:landing.width,seed:gardenSeed,
                     ground:ground,blocked:blocked,paved:paved,title:title,row:row)

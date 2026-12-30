@@ -171,6 +171,8 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     n.xz=turn(n.xz,obj.origin.w);
     o.n=obj.size.w==39. ? float3(0,1,0):normalize(n);
     uint slot=uint(abs(v.slot)),kind=uint(obj.size.w);
+    // Only front gardens have a sidewalk at local -Z and a wall at +Z.
+    if(kind==4 && obj.tint.w==-1.) o.source.w=-1.;
     if(kind>=80 && kind<=88) {
         // Use the same metre grid across clipped pieces and overlapping
         // pads. The tile origin stays fixed when the flight origin moves.
@@ -1182,6 +1184,19 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             float sward=noise2(p.xz*.51)-.5;
             float blade=noise2(p.xz*3.4)-.5;
             c*=float3(.955,.93,.976)+.088*sward+.11*detail*blade;
+            if(k==4 && v.source.w==-1.) {
+                // The same patches carry across neighbouring lots. Weather
+                // the sidewalk edge, leaving the shared sides unmarked.
+                float patches=noise2(p.xz*.24)-.5;
+                float2 margins=v.size.z*.5+float2(v.local.z,-v.local.z);
+                float fine=1.-smoothstep(.04,.25,length(fwidth(p.xz)));
+                float wear=1.-smoothstep(.03,.52,margins.x+.43*sward+.17*fine*blade);
+                float shade=1.-smoothstep(.05,1.34,margins.y+.48*patches);
+                float3 tint=patches*float3(.144,.073,-.046);
+                tint+=wear*(.74+.48*sward)*float3(.29,.045,-.12);
+                tint-=shade*float3(.20,.09,.07);
+                c*=1.+detail*tint;
+            }
         }
     } else if(k==8) {
         float edge=min(v.size.x*.5-abs(v.local.x),v.size.z*.5-abs(v.local.z));

@@ -32,6 +32,15 @@ enum EntranceGarden {
         let inner = landing/2+0.38
         guard depth>=3, halfWidth-inner>=2.65 else { return [] }
         let inward = Point(-axis.y,axis.x)
+        func site(_ x:Double,_ d:Double,_ r:Double,_ side:Double) -> (Point,Double)? {
+            guard x-r>inner, x+r<halfWidth-0.2, d-r>0.25, d+r<depth-0.85 else { return nil }
+            let p = front+axis*(x*side)-inward*d
+            let level = ground(p), dx = axis*r, dz = inward*r
+            let points = [p,p-dx-dz,p+dx-dz,p+dx+dz,p-dx+dz]
+            guard level>0.65, points.allSatisfy({ !blocked($0) && !paved($0) &&
+                   abs(ground($0)-level)<0.065 }) else { return nil }
+            return (p,level)
+        }
         var rng = CitySurvey.Random(state:seed ^ 0x4aa5768b)
         let first = rng.draw()<0.5 ? -1.0:1.0
         var result = [Shrub]()
@@ -47,18 +56,38 @@ enum EntranceGarden {
                 let r = 0.41+0.28*rng.draw()
                 let x = offset+(i==1 ? 1.14:0)+0.18*rng.draw()
                 let d = z+(i==2 ? 1.12:0)+0.20*rng.draw()
-                guard x-r>inner, x+r<halfWidth-0.2, d-r>0.25, d+r<depth-0.85 else { continue }
-                let p = front+axis*(x*side)-inward*d
-                let level = ground(p), dx = axis*r, dz = inward*r
-                let points = [p,p-dx-dz,p+dx-dz,p+dx+dz,p-dx+dz]
-                guard level>0.65, points.allSatisfy({ !blocked($0) && !paved($0) &&
-                       abs(ground($0)-level)<0.065 }) else { continue }
+                guard let (p,level) = site(x,d,r,side) else { continue }
                 let h = r*(1.55+0.45*rng.draw())
                 result.append(Shrub(point:p,spread:r*1.76,height:h,base:level-h*0.21,
                     color:rng.draw()<0.5 ? 0x536f3e:0x7b914c))
             }
             if result.count-start<2 { result.removeLast(result.count-start) }
             if !result.isEmpty && !both { break }
+        }
+        // A longer wall sometimes carries a low border under its windows.
+        // Finish the original groups first so their sites never depend on
+        // how far the border can run before it encounters a crossing.
+        var border = CitySurvey.Random(state:seed ^ 0x46a9f1b3)
+        guard halfWidth>=7, depth>=3.6, let start = result.first,
+              border.draw()<0.38 else { return result }
+        let side = simd_dot(start.point-front,axis)<0 ? -1.0:1.0
+        let group = result.filter { side*simd_dot($0.point-front,axis)>0 }
+        var x = group.reduce(0.0) { max($0,side*simd_dot($1.point-front,axis)) }
+        let count = border.draw()<0.5 ? 2:3
+        var extra = [Shrub]()
+        for _ in 0..<count {
+            x += 0.97+0.16*border.draw()
+            let d = 1.04+0.29*border.draw(), r = 0.49+0.13*border.draw()
+            guard let (p,level) = site(x,d,r,side) else { break }
+            let h = r*(1.38+0.26*border.draw())
+            extra.append(Shrub(point:p,spread:r*1.76,height:h,base:level-h*0.21,color:start.color))
+        }
+        // Test the whole widened bed too, including the gaps between roots.
+        // If it cannot lie flat and clear, keep the original compact bed.
+        if extra.count>=2, EntrancePlot.fit(shrubs:group+extra,front:front,axis:axis,
+            halfWidth:halfWidth,gap:depth,landing:landing,seed:seed,
+            ground:ground,blocked:blocked,paved:paved,bedsOnly:true).contains(where:{ $0.bed }) {
+            result.append(contentsOf:extra)
         }
         return result
     }

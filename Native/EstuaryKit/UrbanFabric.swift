@@ -858,8 +858,8 @@ enum UrbanFabric {
                     // A setback or clipped corner may shift a foundation within
                     // its grant. Both kinds of garden must use the same boundary.
                     let titleOffset = simd_dot(foot-edge.a,axis)-midpoint
-                    let title:StreetCourt.Interval? = reverse == nil ? nil :
-                        .init(lo: -slot/2-titleOffset,hi:slot/2-titleOffset)
+                    let streetGrant = StreetCourt.Interval(lo: -slot/2-titleOffset,hi:slot/2-titleOffset)
+                    let title = reverse == nil ? nil:streetGrant
                     if infill {
                         sharedCourt.lots.append(.init(center:foot,axis:axis,width:wide,depth:deep,
                             road:poly[side].incoming,seed:grant.id,
@@ -974,10 +974,10 @@ enum UrbanFabric {
                                     return j != side && simd_dot(q-wall.a,wall.inward)<wall.margin
                                 }
                             }
-                            // In urban infill the court and corner plans own
-                            // the ground beyond the wall. Paired private rows
-                            // can extend garden turf to their surveyed title.
-                            let gardenTitle = infill ? nil:title
+                            // A single row still has separate frontage grants
+                            // even without a facing row to define back yards.
+                            // Keep the court and corner reservations in infill.
+                            let gardenTitle = infill ? nil:streetGrant
                             var path:EntryWalk?
                             // Near geometry is reserved for clear, level frontages.
                             // The painted version keeps the remaining city cheap.
@@ -1014,7 +1014,7 @@ enum UrbanFabric {
                             // The ground-floor shader puts a single door at the
                             // centre of the -Z wall. Connect it with one near
                             // strip, leaving paved courts to supply their own access.
-                            if tile.procedural, streetDoor, !relief, grant.id%9 != 0,
+                            if tile.procedural, streetDoor, !relief,
                                shell == .block, use == .apartment || use == .townhouse,
                                !shop, untrimmed, service==nil, remnant==nil, high-low<0.30 {
                                 path = EntryWalk.fitPainted(style:style,front:front,axis:axis,
