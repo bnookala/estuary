@@ -59,14 +59,6 @@ extension Airfield {
         // A fully paved push area extends beyond both gates. A departing
         // aircraft can swing onto either direction of the through lane.
         pad(p(0,(depth-35)/2),width+38,depth+127,slab,0.185,yaw)
-        for i in -3...3 {
-            let x = Double(i)*pitch/3
-            line(p(x,0),p(x,depth-30),0.4,0x767e81,0.22,1)
-        }
-        for j in 1...6 {
-            let z = Double(j)*(depth-30)/6
-            line(p(-width/2,z),p(width/2,z),0.4,0x767e81,0.22,1)
-        }
         // A vaulted satellite with a raised transfer headhouse. Passenger
         // access is below the apron. The service court is behind the hall.
         hall(p(0,-24),2*pitch-14,48,17,yaw)

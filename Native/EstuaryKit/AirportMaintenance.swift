@@ -9,14 +9,6 @@ extension Airfield {
         let count = layout.hangars
         let pitch = 564.0 / Double(max(1,count-1))
         pad(Point(1710,-170),1100,430,slab,0.18)
-        for j in 0..<25 {
-            let x = 1182 + Double(j)*44
-            line(Point(x,-383),Point(x,-173),0.34,0x737979,0.23,1)
-        }
-        for j in 0..<5 {
-            let z = -366.0 + Double(j)*44
-            line(Point(1160,z),Point(2259,z),0.34,0x737979,0.23,1)
-        }
         // Enter the widebody gate row at the first hangar and leave via
         // the western feeder. Pushbacks face the same way as arrivals.
         let entry=Point(1610,-485)

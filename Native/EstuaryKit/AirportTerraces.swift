@@ -227,14 +227,6 @@ extension Airfield {
     private func terraceConcourse(_ side:Double) {
         let spine = Self.terraceSpine(side)
         pad(Point(side*701,8),497,1216,slab,0.17)
-        for i in 0..<12 {
-            let u = side*(475+Double(i)*41)
-            line(Point(u,-600),Point(u,615),0.4,0x737778,0.22,1)
-        }
-        for j in -14...14 {
-            let z = Double(j)*42
-            line(Point(side*455,z),Point(side*944,z),0.4,0x737778,0.22,1)
-        }
         let lane = side*696
         // Arrivals can pass outside the row and turn in beyond the gate.
         // Released aircraft always taxi north along the stand side.
