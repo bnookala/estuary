@@ -170,6 +170,14 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     n.xz=turn(n.xz,obj.origin.w);
     o.n=obj.size.w==39. ? float3(0,1,0):normalize(n);
     uint slot=uint(abs(v.slot)),kind=uint(obj.size.w);
+    if(kind>=80 && kind<=88) {
+        // Use the same metre grid across clipped pieces and overlapping
+        // pads. The tile origin stays fixed when the flight origin moves.
+        float2 grid=turn(o.p.xz,-obj.tint.w);
+        o.local.y=grid.x;
+        o.size.y=grid.y;
+        o.source.w=fract(dot(obj.origin.xz,float2(.0173,.0299)));
+    }
     uint facade=slot==0 && abs(v.normal.y)<.01 ? facadeCode(obj):0u;
     // Horizontal strips only need XZ in the fragment shader.
     if(kind==42 || kind==43) {
@@ -662,11 +670,146 @@ float3 buildingWall(uint code,float3 base,float2 wall,float2 span,bool front,flo
     emission=mix(emission,mean,smoothstep(.22,.93,lod));
     return mix(c,distant,smoothstep(.22,.93,lod));
 }
+// AirportGround materials. The repeat tile packs aggregate, mineral
+// mottling, cut grass and hairline fractures into a single mip chain.
+constexpr sampler apronSample(coord::normalized,address::repeat,filter::linear,mip_filter::linear,max_anisotropy(4));
+
+
+float3 airfieldGround(Varying v,texture2d<float> tex,float dist) {
+    uint k=v.kind;
+    float2 q=float2(v.local.y,v.size.y), local=v.local.xz;
+    float2 pixel=max(fwidth(q),.001);
+    float px=max(pixel.x,pixel.y);
+    float nearDetail=1.-smoothstep(.10,.75,px);
+    float3 base=v.color;
+    float4 broad=tex.sample(apronSample,q/156.);
+    float4 mid=tex.sample(apronSample,q/29.+.25);
+    float cloud=broad.g-.5, mottling=mid.g-.5;
+    float4 fine=tex.sample(apronSample,q/2.8);
+    float speckle=fine.r-.5;
+    float3 color;
+    if(k==84 || k==88) {
+        // A cut in one direction exposes a lighter face of the sward.
+        // Wheel paths run along the swaths. Dry patches cross them.
+        float vrow=q.y+.21*cloud;
+        float rows=sin(vrow*.716);
+        float stripe=clamp(3.*rows,-1.,1.)*(1.-smoothstep(.7,3.8,pixel.y));
+        float trail=abs(fract(vrow/4.39+.5)-.5)*4.39;
+        float rut=(1.-smoothstep(.04,.17+pixel.y,abs(trail-1.28)))*(1.-smoothstep(.08,.5,pixel.y));
+        float blades=fine.b-.5;
+        float clump=tex.sample(apronSample,turn(q,.64)/8.3).g-.5;
+        float dry=.39-1.06*cloud+.72*mottling+.41*clump+.35*blades;
+        if(k==88) {
+            float border=v.size.z*.5-45.-abs(local.y);
+            dry+=.32*(1.-smoothstep(-1.,6.,abs(border)+mottling*4.));
+        }
+        float3 lush=mix(float3(.172,.269,.106),float3(.40,.495,.214),saturate(.64+cloud+.67*clump));
+        color=mix(lush,float3(.665,.592,.329),smoothstep(.36,1.09,dry));
+        color*=1.+.066*stripe-.085*rut+.20*mottling+.15*(fine.g-.5)+.61*blades+.18*speckle;
+        return mix(base,color,1.-smoothstep(1200.,3300.,dist));
+    }
+    float4 grain=tex.sample(apronSample,turn(q,.72)/10.37);
+    float powder=grain.g-.5;
+    if(k==85) {
+        float2 gap=v.size.xz*.5-abs(local);
+        float edge=1.-smoothstep(.005,.07+px,min(gap.x,gap.y));
+        float chips=.46*(fine.g-.5)+speckle*.44+edge*.15+mottling*.26+.43*powder;
+        float loss=smoothstep(.19,.42,chips);
+        return base*(1.+nearDetail*(-.048+.074*mottling+.12*powder+.18*speckle-.42*loss));
+    }
+    bool apron=k==80 || k==86;
+    float4 cracks=tex.sample(apronSample,q/14.);
+    float broken=cracks.a*smoothstep(-.09,.25,mottling+cloud*.42)
+                 +grain.a*smoothstep(.08,.37,-cloud+.63*powder);
+    float stain=powder*.046+cloud*.073+mottling*.078+(fine.g-.5)*.073;
+    if(apron) {
+        // Individually poured panels with a dark recessed seal and a
+        // narrow, pale abraded lip. A few panels have been replaced.
+        float2 spacing=float2(5.25,5.75);
+        float2 grid=q/spacing;
+        float2 d=(.5-abs(fract(grid)-.5))*spacing;
+        float id=random2(floor(grid));
+        float wear=random2(floor(grid)+81.);
+        float show=1.-smoothstep(.37,2.1,px);
+        float2 edge=max(0.,d-.025*powder-.012*speckle);
+        float2 joint=(1.-smoothstep(max(float2(0.),.017-.5*pixel),.02+.65*pixel,edge))*min(1.,.05/pixel);
+        float rim=(1.-smoothstep(.01,.105+px,min(edge.x,edge.y)))*min(1.,.2/px);
+        float variation=(id-.5)*.058+(wear>.956 ? .079:0.);
+        color=float3(.595,.584,.55)+float3(.054,.035,.009)*cloud;
+        color+=(base-.59)*.32+show*(variation+.026*rim-.26*max(joint.x,joint.y));
+        color+=stain+.166*speckle+.037*(grain.r-.5);
+        color-=broken*(.21+.08*wear)*nearDetail;
+        if(k==86) {
+            // Nose strut, engine stations, main wheels and the tug path
+            // are relative to this gate's actual stop and lead-in.
+            float t=local.x+v.size.x*.5-5., z=local.y;
+            float s=v.size.x>60. ? 1.65:1.;
+            float seed=v.source.w;
+            float2 r=float2(t,z)/s;
+            float2 nose=(r-float2(4.3+.9*seed,.15))/float2(3.3,1.6);
+            float2 engine=(float2(r.x,abs(r.y))-float2(12.+2.*seed,6.1+seed))/float2(4.,2.5);
+            float2 gear=(float2(r.x,abs(r.y))-float2(20.,3.8))/float2(5.8,1.8);
+            float pools=exp2(-dot(nose,nose))+.76*exp2(-dot(engine,engine))+.6*exp2(-dot(gear,gear));
+            float leaks=saturate(pools*(1.+1.4*powder+1.2*(fine.g-.5)+mottling));
+            float oil=.13*leaks+.22*smoothstep(.49,1.,leaks)+.145*leaks*smoothstep(.63,.79,fine.g);
+            float rolling=smoothstep(14.,23.,r.x)*(1.-smoothstep(30.,42.,r.x));
+            float tire=abs(abs(r.y+.09*powder)-3.9);
+            float tracks=rolling*(1.-smoothstep(.25,1.06+px,tire))*(.075+.078*powder);
+            color-=float3(.95,1.,1.01)*oil+tracks;
+        }
+    } else {
+        // Different asphalt lifts, isolated saw-cut repairs and filled
+        // meandering cracks. Break up the edges without moving the paint.
+        color=base+stain+.23*speckle+.084*(grain.r-.5);
+        float2 cell=q/float2(11.,7.);
+        float2 block=floor(cell);
+        float id=random2(block+74.);
+        float2 offset=float2(random2(block),random2(block-14.))-.5;
+        float2 cut=abs(fract(cell)-.5-offset*.41)*float2(11.,7.);
+        float2 bound=cut-float2(1.4+id*1.4,.61+1.27*abs(offset.y));
+        float sdf=max(bound.x,bound.y)+powder*.09+.024*speckle;
+        float patch=step(.81,id)*(1.-smoothstep(-.015-px,.015+px,sdf));
+        color-=(.065+.043*id)*patch*(1.-smoothstep(.36,1.8,px));
+        color-=(.13*broken+.06*patch*(1.-smoothstep(.005,.09+px,abs(sdf))))*nearDetail;
+        if(k==82 || k==83) {
+            float z=abs(local.y),x=local.x;
+            float2 wear=tex.sample(apronSample,float2(x*.014,local.y*.23)).gr;
+            float rubber=0.;
+            if(k==83) {
+                // Both ends accumulate rubber. The long marks from repeated
+                // landings break up into individual skids near the aiming bars.
+                float station=v.size.x*.5-abs(x);
+                float2 skid=tex.sample(apronSample,float2(x*.0027,local.y*.075)).gr;
+                float run=station+56.*(skid.x-.5);
+                float touch=smoothstep(90.,310.,run)*(1.-smoothstep(410.,1010.,run));
+                float track=abs(z-4.7);
+                float band=exp2(-track*track*.265);
+                float lanes=.62*band+.24*exp2(-.029*z*z)+.17*(1.-smoothstep(6.,12.,z));
+                float streak=smoothstep(.38,.72,skid.x+.42*(wear.x-.5));
+                rubber=lanes*(.13+touch)*(.39+.64*streak+.7*wear.x+.43*(skid.y-.5));
+                color+=.012*(1.-smoothstep(.005,.033,pixel.x))*sin(x*130.);
+            } else {
+                float trail=abs(z-4.25);
+                rubber=.24*exp2(-trail*trail*.27)+.17*exp2(-.06*z*z);
+                rubber*=smoothstep(6.,36.,v.size.x)*(.57+.81*wear.x);
+            }
+            color*=1.-.52*saturate(rubber);
+        }
+        if(k==87) {
+            float d=v.size.z*.5-abs(local.y);
+            float shoulder=1.-smoothstep(0.,1.25,d+powder*.66);
+            color=mix(color,float3(.40,.357,.238)+stain,.65*shoulder);
+        }
+    }
+    return mix(base,max(color,.045),1.-smoothstep(1150.,3300.,dist));
+}
+
 struct Beam { float4 origin, axis; };
 fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]],
                         constant Beam* beams [[buffer(4)]],
                         device const uchar* coverageMap [[buffer(3)]],
-                        depth2d<float> shadow [[texture(0)]]) {
+                        depth2d<float> shadow [[texture(0)]],
+                        texture2d<float> airportTile [[texture(1)]]) {
     float3 p=v.p,n=normalize(v.n),c=v.color,rel=p-cam.eye.xyz;
     float dist=length(rel);
     float3 ray=rel/dist;
@@ -714,7 +857,9 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     bool side=abs(v.local.x)*v.size.z>abs(v.local.z)*v.size.x;
     float2 wall=float2(side?v.local.z:v.local.x,v.local.y);
     float ao=1.;
-    if(k==27) {
+    if(k>=80 && k<=88) {
+        if(dist<3300.) c=airfieldGround(v,airportTile,dist);
+    } else if(k==27) {
         float lush=c.r+coarse*.21+.18*(noise2(p.xz/442.)-.5);
         float2 farm=turn(p.xz,.188)/float2(288,181);
         // Keep the port's surveyed hedgerows aligned. Farther afield,

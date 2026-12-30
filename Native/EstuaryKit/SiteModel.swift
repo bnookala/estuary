@@ -43,6 +43,7 @@ struct SiteModel {
     private(set) var surveyedEnd = 0
     var garageX: Double?
     var entryX = 0.0
+    var airfield = false
 
     init(width:Double,depth:Double,seed:UInt32) {
         self.width = width
@@ -141,8 +142,9 @@ struct SiteModel {
             let rise = p.rise+simd_dot(grade,b)*p.depth
             let bank = simd_dot(grade,a)*p.width
             let y = datum+p.y+simd_dot(grade,p.position)-rise*0.5
-            out.add(p.mesh,q,y,yaw+p.yaw,p.width,p.height,p.depth,p.color,p.kind,max(minimumLevel,p.level),
-                    rise:rise,bank:bank,trim:p.wall)
+            let material = airfield ? p.airportMaterial : p.kind
+            out.add(p.mesh,q,y,yaw+p.yaw,p.width,p.height,p.depth,p.color,material,max(minimumLevel,p.level),
+                    rise:rise,bank:bank,trim:p.wall,phase:airfield && material >= 80 ? Float(yaw):0)
         }
     }
 }

@@ -27,6 +27,7 @@ public final class EstuaryRenderer {
     /// in dense cities. It does not change which tiles the stream retains.
     public var cityDetail: EstuaryCityDetail
     private let sky, material, shadow: MTLRenderPipelineState
+    private let airportGrain: MTLTexture
     private let depth: MTLDepthStencilState
     private let shadowLock = NSLock()
     private var cachedShadowMap: MTLTexture?
@@ -76,6 +77,7 @@ public final class EstuaryRenderer {
         }
         sky = try pipeline("skyVS","skyFS")
         material = try pipeline("worldVS","worldFS")
+        airportGrain = try AirportGrain.make(device:device)
         shadow = try pipeline("sunVS",nil)
         let descriptor = MTLDepthStencilDescriptor()
         descriptor.depthCompareFunction = .lessEqual
@@ -330,6 +332,7 @@ public final class EstuaryRenderer {
                 encoder.setRenderPipelineState(sky)
                 encoder.drawPrimitives(type:.triangle, vertexStart:0, vertexCount:3)
                 encoder.setFragmentTexture(shadowMap,index:0)
+                encoder.setFragmentTexture(airportGrain,index:1)
                 beams.withUnsafeBytes { bytes in
                     encoder.setFragmentBytes(bytes.baseAddress!,length:bytes.count,index:4)
                 }
