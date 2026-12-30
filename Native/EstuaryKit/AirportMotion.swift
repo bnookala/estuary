@@ -163,21 +163,53 @@ struct AirportPath {
     /// the final point, so no synthetic stop is introduced at a transition.
     func drive(_ phase:AirportTraffic.Phase, ground:Double, plane:AirportAircraft,
                from:Double=0,to:Double?=nil, start:Double=0) -> [AirportTraffic.Frame] {
-        let backward=phase == .pushback, limit=backward ? 2.7:phase == .lineUp ? 6.5:10.5
-        let acceleration=backward ? 0.48:0.91
         let d=(to ?? length)-from
         guard d>0 else { return [] }
-        let cruise=min(limit,sqrt(d*acceleration+0.5*start*start))
-        let up=(cruise-start)/acceleration, down=cruise/acceleration
-        let ramp=(start+cruise)*up/2
-        let flat=max(0,(d-ramp-cruise*down/2)/cruise)
-        let duration=up+flat+down, ticks=max(1,Int(ceil(duration*2)))
-        var result=[AirportTraffic.Frame]()
-        for i in 0..<ticks {
+        let tow=phase == .pushback
+        let limit=tow ? 1.8:phase == .lineUp ? 4.5:8.0
+        let acceleration=tow ? 0.26:plane.heavy ? 0.40:0.47
+        let braking=tow ? 0.32:0.60
+
+        // Bound speed by lateral acceleration through each bend. Look both
+        // ways along the route so the pilot slows before a corner, and
+        // walks the last few metres up to the marshaller.
+        let n=max(2,Int(ceil(d/2))), step=d/Double(n)
+        var v=[Double](repeating:limit,count:n+1)
+        v[0]=start
+        v[n]=0
+        var heading=at(from).angle
+        for i in 1..<n {
+            let x=step*Double(i)
+            let next=at(from+x).angle
+            let bend=sqrt(0.51*step/max(1e-8,abs(next-heading)))
+            heading=next
+            let dock=phase == .taxiIn ? 1.35+0.09*max(0,d-x-10):limit
+            v[i]=min(v[i],bend,dock,sqrt(v[i-1]*v[i-1]+2*acceleration*step))
+        }
+        for i in (1..<n).reversed() { v[i]=min(v[i],sqrt(v[i+1]*v[i+1]+2*braking*step)) }
+
+        // Integrate the envelope in distance. Fit the end to a scheduler
+        // tick, then ease acceleration changes over two seconds on the
+        // original path, preserving the exact endpoints and hold times.
+        var times=[0.0]
+        for i in 1...n { times.append(times.last!+2*step/(v[i-1]+v[i])) }
+        let duration=times[n], ticks=max(1,Int(ceil(duration*2)))
+        let lead=start>0 ? 0:2
+        var x=[Double](), segment=0
+        for i in (-lead-2)...(ticks+4) {
+            if i<=0 { x.append(Double(i)*start*duration/Double(ticks)); continue }
+            if i>=ticks { x.append(d); continue }
             let t=Double(i)*duration/Double(ticks)
-            let x=t<up ? start*t+0.5*acceleration*t*t:t<up+flat ? ramp+(t-up)*cruise:
-                d-0.5*acceleration*(duration-t)*(duration-t)
-            result.append(pose(from+x,phase,ground,plane))
+            while times[segment+1]<t { segment+=1 }
+            let dt=t-times[segment]
+            let fraction=dt/(times[segment+1]-times[segment])
+            let mean=v[segment]+0.5*fraction*(v[segment+1]-v[segment])
+            x.append(Double(segment)*step+mean*dt)
+        }
+        var result=[AirportTraffic.Frame]()
+        for i in 0..<(ticks+lead+2) {
+            let smooth=(x[i]+2*x[i+1]+3*x[i+2]+2*x[i+3]+x[i+4])/9
+            result.append(pose(from+(i==0 ? 0:smooth),phase,ground,plane))
         }
         return result
     }

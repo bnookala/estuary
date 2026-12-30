@@ -361,17 +361,30 @@ extension EstuaryAirport.Flight {
     public func sample(at seconds:Double) -> EstuaryAirport.Pose? {
         guard seconds>=start,seconds<=end else { return nil }
         let t=(seconds-start)*2, frames=motion.frames, plane=motion.plane
-        let i=min(frames.count-1,Int(t)), j=min(frames.count-1,i+1), u=t-Double(i)
+        let i=min(frames.count-1,Int(t)), j=min(frames.count-1,i+1)
         let a=frames[i],b=frames[j]
+        let chord=simd_distance(a.point,b.point)*2
+        var u=t-Double(i), speed=chord
+        // A half-second command is an interval average. Interpolate the
+        // station monotonically between reserved ticks, matching velocity
+        // on either side, including a true zero at a stop. The aircraft,
+        // hitch, odometer and struts all use the same fraction.
+        if chord>0 && (a.phase == .taxiIn || a.phase == .taxiOut || a.phase == .lineUp || a.phase == .pushback) {
+            let previous=2*abs(stations[i]-stations[max(0,i-1)])
+            let next=2*abs(stations[min(j+1,frames.count-1)]-stations[j])
+            let m=2*previous/(previous+chord), n=2*next/(next+chord)
+            let linear=3-2*m-n, quadratic=m+n-2
+            speed=chord*(m+u*(2*linear+3*u*quadratic))
+            u=u*(m+u*(linear+u*quadratic))
+        }
         let p=a.point+u*(b.point-a.point)
         let delta=b.yaw-a.yaw, yaw=a.yaw+u*atan2(sin(delta),cos(delta))
         let distance=stations[i]+u*(stations[j]-stations[i])
         let height=transform.level+a.height+u*(b.height-a.height)
-        let speed=simd_distance(a.point,b.point)*2
         let phase=a.phase
         let angle=atan2(sin(delta),cos(delta))
         let sign=phase == .pushback ? -1.0:1.0
-        let steering=sign*atan(2*angle*plane.wheelbase/max(1,speed))*180/Double.pi
+        let steering=sign*atan(2*angle*plane.wheelbase/max(1,chord))*180/Double.pi
         let jumbo=aircraft.hasPrefix("b74")
         let bodySteer=aircraft=="a388" && speed>0 && speed<=30*1852.0/3600 && phase != .pushback
         let threshold=(jumbo && speed<10.29) || bodySteer ? 20.0:aircraft=="b779" || aircraft=="b77w" ? 13.0:90
