@@ -1,5 +1,7 @@
 # EstuaryKit at cruise altitude
 
+> **December 2026 measurements.** These results describe the first EstuaryFlight implementation at `e0b799c`. See the [research audit](README.md) for later integration changes and the [matched cabin views](Compare.html) for the three rendering approaches.
+
 [Scenery timings](results/FlightBench.txt) · [Memory traces](results/FlightMemory.txt) · [Depth checks](results/FlightContinuity.txt)
 
 At the 35,000 ft opening, the new **EstuaryFlight** path reached 149.4 km with **30.2 MiB** of resident scenery and **1.28 ms** median scenery GPU time. The existing two-axis Cruise path used 975 MiB at 13.8 km and took 2.72 ms with the new shadow optimisation. The earlier [unmodified build](results/Bench.txt) took 6.43 ms with shadows in a separate run. These are local Mac measurements. The Window Seat measurements used a separate replay harness.
@@ -112,7 +114,7 @@ The [16-view test](results/FlightContinuity.txt) found zero holes across 26,119,
 
 This is a flight representation. It skips individual street furniture, full houses, traffic, grade adjustments and final site validation retries. Its attenuated roads, representative roofs, tower volumes, airport surfaces and raw drainage can differ from the detailed world. This is especially visible in the zoomed day view. Narrow channels can disappear. A cold start briefly shows coarse terrain before the drainage and coverage arrive. The Mac preview uses a discrete altitude handoff and can hold the previous frame while reloading street-level scenery. It does not crossfade between renderers.
 
-Window Seat would need to select the new renderer in standalone Cruise, keep the existing unrolled camera and east/south coordinates, and set output to `.surface`. Decode positive reversed D32 as `5 / depth` forward metres, then multiply by the length of the unnormalised projection ray for slant metres. Zero means no hit. Replace the old 26 km depth decode, the 13.8 km fallback and baked haze inversion. Use the active frame's horizontal fade, apply weather and the solar clock once, and account for curvature in cloud shadows. RGB contains directional daylight shading and alpha estimates emission. Night lighting is approximate. Scheduled flights remain separate.
+The original Window Seat integration proposal used `.surface` with the unrolled camera and east/south coordinates. For host lighting, see the [renderer instructions](../../README.md#live-lighting) and use `.litSurface` when the host expects emissions in RGB. The remaining notes here describe the original `.surface` contract. Decode positive reversed D32 as `5 / depth` forward metres, then multiply by the length of the unnormalised projection ray for slant metres. Zero means no hit. Replace the old 26 km depth decode, the 13.8 km fallback and baked haze inversion. Use the active frame's horizontal fade, apply weather and the solar clock once, and account for curvature in cloud shadows. RGB contains directional daylight shading and alpha estimates emission. Night lighting is approximate. Scheduled flights remain separate.
 
 ## Run it
 

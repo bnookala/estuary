@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estuary · Cruise horizon</title>
+<style>
+*{box-sizing:border-box}
+body{background:#101820;color:#ebf3fa;font:16px/1.5 system-ui;margin:0}
+main{max-width:1180px;margin:auto;padding:clamp(16px,4vw,44px)}
+header,footer,nav,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,footer{justify-content:space-between}
+small,footer{font:12px/1.6 ui-monospace,monospace;letter-spacing:.06em;color:#afc5d3}
+small{text-transform:uppercase}
+h1{font-size:clamp(24px,4vw,39px);font-weight:520;letter-spacing:-.045em;margin:0 0 12px}
+nav{padding:12px 0;gap:6px}
+button{color:#bfd2df;font:500 14px system-ui;border:1px solid #3d505f;background:#182631;padding:9px 13px;border-radius:6px;cursor:pointer}
+button:hover{background:#293b4a}
+button[aria-pressed=true]{background:#bce3f7;border-color:#bce3f7;color:#112333}
+button:focus-visible,input:focus-visible{outline:3px solid #eeb771}
+figure{margin:5px 0;position:relative;border-radius:9px;overflow:hidden;aspect-ratio:16/9;background:#21323f;--seam:50%}
+figure img{width:100%;display:block;position:absolute;inset:0}
+#before{clip-path:inset(0 calc(100% - var(--seam)) 0 0)}
+#seam{position:absolute;left:var(--seam);inset-block:0;width:2px;background:#f7f7f7;box-shadow:0 0 4px #1b2c33}
+#seam::after{content:'‹   ›';white-space:pre;position:absolute;left:1px;top:50%;transform:translate(-50%,-50%);color:#1e3846;background:#fff;font:bold 18px/34px system-ui;border-radius:18px;padding:0 10px}
+input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+figure:focus-within{outline:3px solid #eeb771}
+.tag{position:absolute;top:12px;padding:6px 11px;font-size:13px;font-weight:520;background:#101820d9;border-radius:5px}
+#old{left:12px}
+#fresh{right:12px}
+.actions{margin:15px 0 18px}
+.actions span{margin-left:auto;color:#b2c9d7;font-size:14px}
+p{max-width:78ch;color:#ccdae5;margin:12px 0}
+footer{border-top:1px solid #3c515f;margin-top:24px;padding-top:16px}
+a{color:#bce3f7}
+@media(max-width:640px){button{font-size:12px;padding:7px 9px}.actions span{margin:0}.tag{top:5px;font-size:11px}}
+@media(max-width:430px){.tag{font-size:10px;padding:4px 6px}#old{left:5px}#fresh{right:5px}}
+</style>
+<main>
+<header><div><small>EstuaryKit &nbsp; / &nbsp; December 2026 study</small><h1>Cruise at altitude</h1></div><small>B789 &nbsp; · &nbsp; Seed 93180043</small></header>
+<nav id="shots" aria-label="Matched camera"></nav>
+<nav id="reference" aria-label="Left reference">
+<small>Left view</small>
+<button id="stock" aria-pressed="true">Original Cruise</button>
+<button id="study" aria-pressed="false">Detailed + horizon</button>
+</nav>
+<figure id="view">
+<img id="after" alt="EstuaryFlight with a compact city map">
+<img id="before" alt="Original 13.8 km horizon">
+<span class="tag" id="old">Original · 13.8 km</span><span class="tag" id="fresh"></span>
+<div id="seam"></div>
+<input id="split" type="range" aria-label="Left reference width" min="0" max="100" value="50">
+</figure>
+<div class="actions">
+<button value="100" id="left">Original</button><button value="50">Split</button><button value="0">EstuaryFlight</button>
+<span>Drag across the image to compare</span>
+</div>
+<p id="caption" aria-live="polite"></p>
+<p>The lens, seat, time and position match in all three renders. These archived frames show the original 13.8 km limit. The first prototype adds distant terrain to the full city. EstuaryFlight draws a single curved surface with filtered streets, roofs and sparse towers. Both longer views use an isolated cabin replay with updated haze and depth.</p>
+<footer><span>1920 × 1080 &nbsp; / &nbsp; Apple M3 Max &nbsp; / &nbsp; Seed 93180043</span>
+<span><a id="original">Left JPEG</a> &nbsp; <a id="trial">Flight JPEG</a> &nbsp; <a href="README.md">Research notes</a> &nbsp; <a href="Optimization.md">Measurements</a></span></footer>
+</main>
+<script>
+const shots=[
+ ['Clear10000','10,000 ft','24–43 km','The regular viewer uses detailed Cruise here. Compare the industrial roofs near the river and the snow-covered ridge beyond the city. The flight renderer was forced on for this pass.'],
+ ['Clear5000','5,000 ft','12–21 km','The regular viewer uses detailed Cruise here. At this height the repeating roof texture is much easier to see. Compare the streets and green spaces along the bottom of the window.'],
+ ['Clear35000','35,000 ft','85–149 km','Clear air at 35,000 ft. The original fade leaves just a strip of land at the bottom. The new view extends past the river valley to the lakes and ridges.'],
+ ['Clear21000','21,000 ft','51–90 km','Clear air at the opening altitude. Follow the main river past the city into the hills. Narrow tributaries remain sensitive to sampling.'],
+ ['Clear40000','40,000 ft','85–150 km','Clear air at 40,000 ft. The range cap keeps the outer terrain budget fixed while the physical horizon remains much farther away.'],
+ ['Opening','Opening','51–90 km','Opening weather at 21,000 ft. The original blue strip below the clouds now contains ground. The cloud pass reads the new terrain depth.'],
+ ['Day','Day · zoom','51–90 km','Daylight at 21,000 ft with 3.6× seat magnification. The compact survey preserves district patterns. Individual roofs, road alignments and river bends differ from the street-level scene.'],
+ ['Night','Night · zoom','51–90 km','The Day pose after dark. The cabin combines estimated emission from the coverage map with its edge lighting approximation. Compare the bright industrial blocks and the unlit river.']
+]
+const el=id=>document.getElementById(id)
+// Camera-only bookmarks keep their original default reference.
+function show(i,study) {
+ el('study').setAttribute('aria-pressed',study)
+ el('stock').setAttribute('aria-pressed',!study)
+ el('left').textContent=study?'Detailed + horizon':'Original'
+ el('old').textContent=study?'Detailed + horizon':'Original · 13.8 km'
+ el('before').alt=el('old').textContent
+ const [key,,range,caption]=shots[i]
+ el('before').src=el('original').href='captures/'+key+(study?'-after.jpg':'-before.jpg')
+ el('after').src=el('trial').href='captures/'+key+'-flight.jpg'
+ el('fresh').textContent='Flight · '+range
+ el('caption').textContent=caption
+ Array.from(el('shots').children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+}
+function move(v){
+ el('split').value=v
+ el('split').setAttribute('aria-valuetext',v+'% left reference, '+(100-v)+'% EstuaryFlight')
+ el('view').style.setProperty('--seam',v+'%')
+ el('seam').hidden=v==0||v==100
+ el('old').hidden=v<30
+ el('fresh').hidden=v>70
+ document.querySelectorAll('.actions button').forEach(b=>b.setAttribute('aria-pressed',b.value==v))
+}
+function choose(key,study) {
+ location.hash=key+'/'+(study?'study':'stock')
+}
+shots.forEach(s=>{
+ const b=document.createElement('button')
+ b.textContent=s[1]
+ b.onclick=()=>choose(s[0],el('study').getAttribute('aria-pressed')==='true')
+ el('shots').append(b)
+})
+el('split').oninput=e=>move(e.target.value)
+document.querySelectorAll('.actions button').forEach(b=>b.onclick=()=>move(b.value))
+function selectFromHash() {
+ const [key,mode]=location.hash.slice(1).split('/')
+ const i=Math.max(0,shots.findIndex(s=>s[0]===key))
+ show(i,mode==='study'||(mode!=='stock'&&i<2))
+ el('stock').onclick=()=>choose(shots[i][0],false)
+ el('study').onclick=()=>choose(shots[i][0],true)
+}
+window.addEventListener('hashchange',selectFromHash)
+selectFromHash()
+move(50)
+</script>
+</html>

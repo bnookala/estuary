@@ -1,0 +1,41 @@
+Apple M3 Max 1920 1080 radius 150000.0 east ±1 m from boundary
+initial east 16383.0 built 94 resident 94
+ FOV 40.0
+  required 2011576 clear holes 0 invalid or too far 0
+ FOV 66.0
+  required 1564704 clear holes 0 invalid or too far 0
+initial east 16385.0 built 0 resident 94
+ FOV 40.0
+  required 2011576 clear holes 0 invalid or too far 0
+  2 m motion hit flips 1 depth changed 97.231481% max forward m 7397.1094 RGB changed 54.481723% RGB >2 6.249807% max RGB/light codes 210 51
+ FOV 66.0
+  required 1564704 clear holes 0 invalid or too far 0
+  2 m motion hit flips 1 depth changed 75.658951% max forward m 5805.254 RGB changed 45.945168% RGB >2 6.308449% max RGB/light codes 206 45
+returned east 16383.0 built 16 resident 94
+ FOV 40.0
+  required 2011576 clear holes 0 invalid or too far 0
+  same pose hit flips 0 depth changed 0.000000% max forward m 0.0 RGB changed 0.067033% RGB >2 0.000000% max RGB/light codes 1 0
+ FOV 66.0
+  required 1564704 clear holes 0 invalid or too far 0
+  same pose hit flips 0 depth changed 0.000000% max forward m 0.0 RGB changed 0.034529% RGB >2 0.000000% max RGB/light codes 1 1
+returned east 16385.0 built 0 resident 94
+ FOV 40.0
+  required 2011576 clear holes 0 invalid or too far 0
+  same pose hit flips 0 depth changed 0.000000% max forward m 0.0 RGB changed 0.069686% RGB >2 0.000000% max RGB/light codes 1 1
+ FOV 66.0
+  required 1564704 clear holes 0 invalid or too far 0
+  same pose hit flips 0 depth changed 0.000000% max forward m 0.0 RGB changed 0.036121% RGB >2 0.000000% max RGB/light codes 1 0
+rebuilt east 16383.0 built 94 resident 94
+ FOV 40.0
+  required 2011576 clear holes 0 invalid or too far 0
+  same pose hit flips 0 depth changed 0.000000% max forward m 0.0 RGB changed 0.000000% RGB >2 0.000000% max RGB/light codes 0 0
+ FOV 66.0
+  required 1564704 clear holes 0 invalid or too far 0
+  same pose hit flips 0 depth changed 0.000000% max forward m 0.0 RGB changed 0.000000% RGB >2 0.000000% max RGB/light codes 0 0
+rebuilt east 16385.0 built 0 resident 94
+ FOV 40.0
+  required 2011576 clear holes 0 invalid or too far 0
+  same pose hit flips 0 depth changed 0.000000% max forward m 0.0 RGB changed 0.000000% RGB >2 0.000000% max RGB/light codes 0 0
+ FOV 66.0
+  required 1564704 clear holes 0 invalid or too far 0
+  same pose hit flips 0 depth changed 0.000000% max forward m 0.0 RGB changed 0.000000% RGB >2 0.000000% max RGB/light codes 0 0

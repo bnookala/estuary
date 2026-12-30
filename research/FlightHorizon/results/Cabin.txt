@@ -1,0 +1,41 @@
+Loading Opening
+Far cold 97 45169804 4.042012291611172
+Horizon 97 45169804 31 966656 0 6.083282642066479e-06
+Estuary camera 1920×1080, east 0.0 south -0.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.220224, 6405.849, 3.7492633), azimuth: 2.888849, tilt: 0.42448628, fov: 66.60864), mapping SIMD4<Float>(1.5212306, 0.051565908, 0.5625, 1.0)
+Opening: 8.66151275 seconds through completion, 142.6394999725744 ms single host GPU frame.
+Loading Day
+Horizon 97 45169804 5 557056 0 6.125075742602348e-06
+Estuary camera 1920×1080, east 2000.0 south -1900.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.223023, 6405.8335, 3.8229256), azimuth: 2.2564278, tilt: 0.6334469, fov: 39.876053), mapping SIMD4<Float>(2.7554994, 0.08309601, 0.5625, 1.0)
+Day: 0.01943725 seconds through completion, 17.175291664898396 ms single host GPU frame.
+Loading Night
+Horizon 97 45169804 5 557056 0 5.749985575675964e-06
+Estuary camera 1920×1080, east 2000.0 south -1900.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.223023, 6405.8335, 3.8229256), azimuth: 2.2564278, tilt: 0.6334469, fov: 39.876053), mapping SIMD4<Float>(2.7554994, 0.08309601, 0.5625, 1.0)
+Night: 0.052654833 seconds through completion, 17.396499984897673 ms single host GPU frame.
+Loading Clear21000
+Horizon 97 45169804 31 966656 0 5.916692316532135e-06
+Estuary camera 1920×1080, east 0.0 south -0.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.220224, 6405.849, 3.7492633), azimuth: 2.888849, tilt: 0.42448628, fov: 66.60864), mapping SIMD4<Float>(1.5212306, 0.051565908, 0.5625, 1.0)
+Clear21000: 0.018012667 seconds through completion, 16.308999969623983 ms single host GPU frame.
+Loading Clear35000
+Horizon 97 45169804 31 966656 0 7.291673682630062e-06
+Estuary camera 1920×1080, east 0.0 south -0.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.220224, 10673.05, 3.7492633), azimuth: 2.888849, tilt: 0.42448628, fov: 66.60864), mapping SIMD4<Float>(1.5212306, 0.051565908, 0.5625, 1.0)
+Clear35000: 0.022721333 seconds through completion, 21.133750095032156 ms single host GPU frame.
+Loading Clear40000
+Horizon 97 45169804 32 1024000 0 5.958369001746178e-06
+Estuary camera 1920×1080, east 0.0 south -0.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.220224, 12197.05, 3.7492633), azimuth: 2.888849, tilt: 0.42448628, fov: 66.60864), mapping SIMD4<Float>(1.5212306, 0.051565908, 0.5625, 1.0)
+Clear40000: 0.024910875 seconds through completion, 23.37166666984558 ms single host GPU frame.
+Loading Resumed
+Horizon 97 45169804 5 557056 0 5.999929271638393e-06
+Estuary camera 1920×1080, east 2000.0 south -1900.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.223023, 6405.8335, 3.8229256), azimuth: 2.2564278, tilt: 0.6334469, fov: 39.876053), mapping SIMD4<Float>(2.7554994, 0.08309601, 0.5625, 1.0)
+Resumed: 0.025702208 seconds through completion, 24.210958392359316 ms single host GPU frame.
+Loading Jump
+Horizon 96 47420544 5 557056 13 0.6192916249856353
+Estuary camera 1920×1080, east 34768.0 south -1900.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.223023, 6405.8335, 3.8229256), azimuth: 2.2564278, tilt: 0.6334469, fov: 39.876053), mapping SIMD4<Float>(2.7554994, 0.08309601, 0.5625, 1.0)
+Jump: 8.758623625 seconds through completion, 42.83074999693781 ms single host GPU frame.
+Loading Scheduled
+Scheduled: 0.0427135 seconds through completion, 35.86649999488145 ms single host GPU frame.
+Loading Replay
+Far cold 93 43715676 3.9151062082964927
+Horizon 93 43715676 5 557056 0 7.750000804662704e-06
+Estuary camera 1920×1080, east 2000.0 south -1900.0 velocity SIMD2<Double>(251.0, -28.943693893811197) WorldCamera(eye: SIMD3<Float>(-9.223023, 6405.8335, 3.8229256), azimuth: 2.2564278, tilt: 0.6334469, fov: 39.876053), mapping SIMD4<Float>(2.7554994, 0.08309601, 0.5625, 1.0)
+Replay: 8.354321292 seconds through completion, 26.325250044465065 ms single host GPU frame.
+PASS Estuary day, night, resume, region jump, scheduled flight and seeded replay on Apple M3 Max

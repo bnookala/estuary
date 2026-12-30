@@ -1,0 +1,11 @@
+Squares 85 shared samples 75924 Hydrology disagreements 0
+Density, jobs or corridor disagreements 0 bearing disagreements 236 of which occupied 0
+Provisional towns 63 failed flood probe 1
+Hydrology init seconds 1.775917082442902 median 0.02103237493429333 p95 0.022198499995283782
+Origin wet 14986 missed by sea 14986 river 9251 missed by prior 8936
+Wet area % 15.689508774701286 MAE in percentage points at 128/256/512 m [0.5227571375229779, 1.7541952694163603, 3.9145256491268383]
+River area % 1.7027596866383272 MAE in percentage points at 128/256/512 m [0.39141037884880514, 1.3570045022403492, 2.912252089556526]
+Pitch 128 n 17111189 MAE m 0.23526653549373805 p99 error at 1000 px focal length < 0.07 px, max 1.8533987532784568
+Pitch 256 n 17111189 MAE m 0.6844672116468111 p99 error at 1000 px focal length < 0.19 px, max 3.76513747984946
+Pitch 512 n 17111189 MAE m 1.7268972157085059 p99 error at 1000 px focal length < 0.47 px, max 7.657117942361295
+Pitch 1024 n 17111189 MAE m 4.644215012848287 p99 error at 1000 px focal length < 1.25 px, max 11.920012597956733
