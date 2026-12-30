@@ -674,6 +674,7 @@ enum UrbanFabric {
                 // neighbour, and the last lot never sees around a corner.
                 var previous:StreetWallSetback.Neighbour?
                 var pending:((StreetWallSetback.Neighbour?) -> Void)?
+                var gardens = EntranceRow()
                 for grant in grants {
                     rng.state = grant.id
                     let midpoint = lo+(grant.lo+grant.hi)*0.5
@@ -884,43 +885,16 @@ enum UrbanFabric {
                         let home = SiteModel.house(width:wide,depth:deep,seed:grant.id ^ 0x55ac719b,
                                                    height:h,roof:paint,wall:style.color.rgb,style:style,allowsGarage:green==nil)
                         garageX = home.garageX
-                        let end = foot-dz+axis*(garageX ?? home.entryX)
-                        let apron = garageX==nil ? 1.65:3.3
-                        func approachGap() -> Double? {
-                            let road = poly[side].incoming
-                            if garageX != nil {
-                                return frontage.gap(road,from:end,inward:normal,width:apron,streetOnly:true)
-                            }
-                            // A path may cross one end of a house, while
-                            // the front door still faces the next local curb.
-                            return frontage.pedestrianGap(road,from:end,inward:normal,width:apron,
-                                                         walks:walks,existingAccess:true)
-                        }
-                        if service==nil, remnant==nil, let gap = approachGap() {
-                            let start = end-normal*gap
-                            let mid = (start+end)/2
-                            let bank = height(mid+axis*apron/2)-height(mid-axis*apron/2)
-                            let rise = height(end)-height(start)
-                            let steps = max(2,Int(ceil(gap/5)))
-                            // Stay inside this grant's side boundaries. Recheck
-                            // the entire run when the curb moves across a verge.
-                            let reach = abs(simd_dot(end-edge.a,axis)-midpoint)+apron/2
-                            if reach<=grant.span/2 && abs(rise)<=gap*0.07 && abs(bank)<=apron*0.07 &&
-                                (1..<steps).allSatisfy({ i in
-                                    let t = Double(i)/Double(steps)
-                                    let p = start+normal*(gap*t)
-                                    return !reserved(p) && !track(p) && !map.isWet(p) && !avenue.contains(p)
-                                        && abs(height(p)-height(start)-rise*t)<0.14
-                                }) {
-                                civic.add("surface",mid,height(start)+0.16,angle,apron,1,gap+0.12,
-                                          0xbdb6a0,6,1,rise:rise,bank:bank)
-                                if infill || green != nil {
-                                    HomeGarden.emit(front:foot-dz,axis:axis,width:wide,home:home,foundation:high,
-                                        road:poly[side].incoming,frontage:frontage,paving:paving,
-                                        parcel:parcel,title:title,footway:green,frontWall:side,ground:height,
-                                        blocked:green==nil ? blockedGround:lawnBlocked,to:&civic)
-                                }
-                            }
+                        if service==nil, remnant==nil {
+                            // The building clearance grid can cover a whole front
+                            // yard. Use the surveyed paving where it is available.
+                            let surveyed = tile.procedural && d.streetNetwork != nil
+                            HomeApproach.emit(home:home,front:foot-dz,axis:axis,foundation:high,
+                                road:poly[side].incoming,frontage:frontage,walks:walks,footway:green,
+                                paving:paving,parcel:parcel,frontWall:side,grant:streetGrant,
+                                garden:infill || green != nil,title:title,ground:height,
+                                blocked:surveyed ? reservedGround:blockedGround,
+                                gardenBlocked:green==nil ? blockedGround:lawnBlocked,to:&civic)
                         }
                         for part in home.parts {
                             let q = foot+axis*part.position.x+normal*part.position.y
@@ -1029,7 +1003,7 @@ enum UrbanFabric {
                             }
                             if let path {
                                 if infill { sharedCourt.entries.append((foot,path)) }
-                                else { path.emit(to:&civic) }
+                                else { gardens.entries.append((front,wide,path)) }
                             }
                             add(shell,foot,low-0.23,angle,wide,walls,deep,kind,hip ? paint:style.color.rgb,
                                 trim:finishPlan?.trim(facade,.ledge) ?? facade)
@@ -1200,6 +1174,8 @@ enum UrbanFabric {
                     }
                 }
                 pending?(nil)
+                gardens.finish(axis:axis)
+                for entry in gardens.entries { entry.walk.emit(to:&civic) }
             }
             if infill {
                 sharedCourt.emit(edges:edges,frontage:frontage,paving:paving,ground:height,

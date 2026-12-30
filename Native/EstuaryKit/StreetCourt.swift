@@ -126,7 +126,10 @@ struct StreetCourt {
         var forecourts = Set<Int>()
         defer {
             for i in entries.indices where uncovered[i]>0.0001 {
-                entries[i].walk.emit(to:&batch,planted:!forecourts.contains(i))
+                var walk = entries[i].walk
+                let planted = !forecourts.contains(i)
+                if planted { walk.alignCourt(inward:Point(-sin(walk.yaw),cos(walk.yaw))) }
+                walk.emit(to:&batch,planted:planted)
             }
         }
         guard lots.count>=2 else { return }

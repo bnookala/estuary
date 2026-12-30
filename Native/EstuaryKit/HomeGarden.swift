@@ -31,13 +31,15 @@ enum HomeGarden {
         return best
     }
 
-    static func emit(front:Point,axis:Point,width:Double,home:SiteModel,foundation:Double,
+    /// Returns whether the garden already supplied the garage house's walk.
+    @discardableResult static func emit(front:Point,axis:Point,width:Double,home:SiteModel,foundation:Double,
                      road:Int,frontage:HomeFrontage,paving:PavementSetbacks,
                      parcel:[BlockFrontage.Wall],title:StreetCourt.Interval? = nil,
-                     footway:PublicSpace.Edge? = nil,frontWall:Int? = nil,ground:(Point)->Double,
-                     blocked:(Point)->Bool,to batch:inout CivicBatch) {
+                     footway:PublicSpace.Edge? = nil,frontWall:Int? = nil,
+                     admitsWalk:(Double)->Bool = { _ in true },ground:(Point)->Double,
+                     blocked:(Point)->Bool,to batch:inout CivicBatch) -> Bool {
         let n = Point(-axis.y,axis.x), half = width/2
-        guard width>=7, abs(home.entryX)+0.83<=half else { return }
+        guard width>=7, abs(home.entryX)+0.83<=half else { return false }
         // A street rebuilt at an angle may meet one corner before the
         // other. Only fit a rectangular lawn to nearly parallel curbs.
         func reach(_ x:Double) -> Double? {
@@ -47,20 +49,20 @@ enum HomeGarden {
             return frontage.gap(road,from:front+axis*x,inward:n,width:0.35).map { $0-0.35 }
         }
         guard let l = reach(-half), let r = reach(half), let m = reach(0),
-              max(l,r,m)-min(l,r,m)<0.15 else { return }
+              max(l,r,m)-min(l,r,m)<0.15 else { return false }
         let depth = min(l,r,m)
-        guard depth>=2.4, depth<=14 else { return }
+        guard depth>=2.4, depth<=14 else { return false }
         // Exclude the metre of setback that PavementSetbacks adds behind
         // this sidewalk. Keep every other road, turning head and corner clear.
         let inner = depth-1.2
         let pad = PavementSetbacks.Pad(center:front-n*inner/2,width:width,depth:inner)
         guard let fitted = paving.fit(pad,along:axis),
-              fitted.width==width && fitted.depth==inner else { return }
+              fitted.width==width && fitted.depth==inner else { return false }
         let curb = front-n*depth, mid = (curb+front)/2
         let level = ground(mid)
         let rise = ground(front)-ground(curb)
         let bank = ground(mid+axis*half)-ground(mid-axis*half)
-        guard hypot(rise/depth,bank/width)<=0.055 else { return }
+        guard hypot(rise/depth,bank/width)<=0.055 else { return false }
         func clear(_ x:Double) -> Bool {
             for b in [-0.5,0,0.5] {
                 let q = mid+axis*x+n*(depth*b), h = ground(q)
@@ -76,7 +78,7 @@ enum HomeGarden {
             }
             return true
         }
-        guard [-half,-half/2,0,half/2,half].allSatisfy(clear) else { return }
+        guard [-half,-half/2,0,half/2,half].allSatisfy(clear) else { return false }
         // A house can be narrower than its grant. Continue the same lawn
         // plane to the ends of the side gardens where the sidewalk stays
         // straight. A turning head can shorten one side independently.
@@ -124,49 +126,26 @@ enum HomeGarden {
         // On garage plans the car apron bypasses the door. Carry the
         // narrow entrance walk out to the same curb, above the lawn.
         let entry = home.entryX
-        if let garage = home.garageX {
-            guard abs(garage-entry)>1.65+0.825 else { return }
-            let y = base+bank*entry/width+0.155
-            let roll = bank*1.65/width, cross = abs(roll)/2
-            let landing = foundation+0.04 // HouseModel's level porch walk
-            let gap = landing-(y+rise)
-            // Keep a gentle walk at lawn grade. On higher foundations,
-            // fit solid treads back from the porch, sizing the first
-            // riser against the low edge of the cross-sloping walk.
-            let tread = 0.32, limit = 0.175, grade = rise/depth
-            var steps = 0
-            while gap+cross+Double(steps)*tread*grade > Double(max(1,steps))*limit {
-                steps += 1
-                guard steps<=7, Double(steps)*tread<depth else { return }
-            }
-            let run = depth-Double(steps)*tread
-            let start = curb+axis*entry
-            batch.add("surface",start+n*(run/2),y,yaw,1.65,1,run,
-                      0xd4c7ad,6,1,rise:grade*run,bank:roll)
-            if steps>0 {
-                let low = y+grade*run-cross
-                let first = max((landing-low)/Double(steps),2*cross+0.035)
-                let riser = (landing-low-first)/Double(max(1,steps-1))
-                let foot = min(low,y+rise-cross)-0.25
-                for i in 0..<steps {
-                    let p = start+n*(run+(Double(i)+0.5)*tread)
-                    let top = landing-Double(steps-1-i)*riser
-                    batch.add("block",p,foot,yaw,1.65,top-foot,tread,0xd4c7ad,0,1)
-                }
-            }
+        let suppliesWalk = home.garageX != nil && admitsWalk(depth)
+        if suppliesWalk, let garage = home.garageX {
+            guard abs(garage-entry)>1.65+0.825 else { return false }
+            guard HomeApproach(start:curb+axis*entry,axis:axis,depth:depth,
+                               y:base+slope*entry+0.155,rise:rise,bank:slope*1.65)
+                .porch(foundation:foundation,to:&batch) else { return false }
         }
-        guard depth>=4, home.seed & 3 != 0 else { return }
+        guard depth>=4, home.seed & 3 != 0 else { return suppliesWalk }
         // Span only the longer free side of the gate, with clearance
         // for someone stepping out of a car or walking up to the porch.
         let left = min(entry-1.45,home.garageX.map { $0-2.45 } ?? half)
         let right = max(entry+1.45,home.garageX.map { $0+2.45 } ?? -half)
         let side = left > -right ? -1.0:1.0
         let length = half+max(left,-right)-0.25
-        guard length>=2.6 else { return }
+        guard length>=2.6 else { return suppliesWalk }
         let x = side*(half-0.25-length/2)
         let p = curb+axis*x+n*1.7
         batch.add("block",p,base+bank*x/width+rise*1.7/depth-0.06,yaw,
                   length,0.91,0.62,0x48693c,0,1,bank:bank*length/width)
+        return suppliesWalk
     }
 
     /// Derive the open ground from the assembled home's actual wall and

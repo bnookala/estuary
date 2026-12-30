@@ -7,12 +7,13 @@ struct EntrancePlot:Equatable {
     let width, depth, start, rise, bank:Double
     let tint:Int
     let bed:Bool
+    var stone = false
 
     func emit(yaw:Double,level:Int,to batch:inout CivicBatch) {
         // Only a front lawn has a sidewalk at -Z and a foundation at +Z.
         // Keep shared turf meshes and mulch unmarked in World.metal.
-        batch.add("surface",center,start,yaw,width,1,depth,tint,bed ? 78:4,level,
-                  rise:rise,bank:bank,phase:bed ? 0:-1)
+        batch.add("surface",center,start,yaw,width,1,depth,tint,bed ? 78:stone ? 52:4,level,
+                  rise:rise,bank:bank,phase:bed ? 0:stone ? -2:-1)
     }
 
     static func fit(shrubs:[EntranceGarden.Shrub], front:Point, axis:Point, halfWidth:Double,

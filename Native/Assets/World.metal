@@ -173,6 +173,12 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     uint slot=uint(abs(v.slot)),kind=uint(obj.size.w);
     // Only front gardens have a sidewalk at local -Z and a wall at +Z.
     if(kind==4 && obj.tint.w==-1.) o.source.w=-1.;
+    if(kind==52 && obj.tint.w==-2.) {
+        // One bond across all slope panels. Anchor it to the tile in
+        // the lot's axes so each clipped piece picks up the same course.
+        o.local.xz=turn(o.p.xz,-obj.origin.w);
+        o.source.w=-2.;
+    }
     if(kind>=80 && kind<=88) {
         // Use the same metre grid across clipped pieces and overlapping
         // pads. The tile origin stays fixed when the flight origin moves.
@@ -413,6 +419,27 @@ float3 hardscape(float2 p,float3 base,float meters) {
     float tile=random2(floor(st))-.5;
     float joint=smoothstep(.46,.5,max(seam.x,seam.y));
     return base+(tile*.103-.085*joint)*(1.-smoothstep(.16,1.48,meters));
+}
+float3 courtStone(float2 p,float3 base,float2 pixel,float meters) {
+    // Larger patches of weathering remain after the stones fall below
+    // pixel size. The surrounding pavement shares the broader grain.
+    if(meters>=2.) return base;
+    base+=(noise2(p*.53)-.5)*.053*(1.-smoothstep(.56,2.,meters));
+    if(meters>=.4) return base;
+    float2 pitch=float2(.60,.30);
+    float2 cell=p/pitch;
+    cell.x+=fract(.5*floor(cell.y));
+    float2 stone=floor(cell);
+    float shade=random2(stone)-.5;
+    float warmth=random2(stone+19.)-.5;
+    // Integrate a 12 mm recessed joint over the pixel footprint on
+    // each axis before fading the running bond at grazing angles.
+    float2 edge=(.5-abs(fract(cell)-.5))*pitch;
+    pixel=max(pixel,float2(.002));
+    float2 grout=saturate(.5+(.006-edge)/pixel)-saturate(.5-(.006+edge)/pixel);
+    float joint=1.-(1.-grout.x)*(1.-grout.y);
+    float3 variation=.076*shade+float3(.030,.006,-.028)*warmth;
+    return base+(variation-.142*joint)*(1.-smoothstep(.105,.40,meters));
 }
 float3 publicGround(uint k,float3 tint,float2 p,float2 size,float grain,float coarse) {
     float2 a=abs(p), e=size*.5-a;
@@ -1062,8 +1089,11 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         }
     } else if(k==52 || k==53) {
         float2 q=v.local.xz;
-        float footprint=length(fwidth(q));
-        if(k==52) {
+        float2 pixel=fwidth(q);
+        float footprint=length(pixel);
+        if(k==52 && v.source.w==-2.) {
+            c=courtStone(q,c,pixel,footprint);
+        } else if(k==52) {
             float band=abs(fract((q.x+.5*v.size.x)/5.)-.5);
             c=hardscape(q,c,footprint)*(.87+.13*smoothstep(.012,.049,band));
         } else {
