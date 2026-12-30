@@ -30,14 +30,6 @@ extension Airfield {
             let first = side < 0 ? -14.0 : -58
             let outer = first + 600
             pad(Point(side*620,(outer-151)/2),710,outer+215,slab,0.18)
-            for j in 0..<16 {
-                let x = side*(293 + Double(j)*41)
-                line(Point(x,-598),Point(x,outer+18),0.42,0x757979,0.22,1)
-            }
-            for j in 0..<27 {
-                let z = first - 480 + Double(j)*40
-                line(Point(side*292,z),Point(side*942,z),0.41,0x757979,0.22,1)
-            }
             // Link the finger heads to the outside bypass at both ends.
             let spine = side*862
             // Join the return at the far court, beyond the last tug release.

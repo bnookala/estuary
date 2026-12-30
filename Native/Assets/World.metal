@@ -302,6 +302,9 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     // model viewer has a clear foreground above the tallest exhibits.
     if(cam.up.w>0.) nearPlane=max(nearPlane,clamp((cam.eye.y-500.)*.1,0.,1500.));
     o.clip=float4(dot(cam.right.xyz,rel),dot(cam.up.xyz,rel),(z-nearPlane)*26000./(26000.-nearPlane),z);
+    // Keep millimetre-thin decals ordered after depth quantisation at
+    // oblique angles, without moving the ground towards the wheels.
+    if(kind==85 || kind==86) o.clip.z-=min(1400.,max(0.,z))*(kind==85 ? 5.e-7:2.5e-7);
     if(kind==67) {
         // Keep a tiny lens visible at an oblique angle. Its apparent
         // size bottoms out at roughly two pixels in a 1080p exhibit.

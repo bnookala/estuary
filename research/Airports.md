@@ -6,6 +6,14 @@ From a few kilometres up, the most legible details are relationships. A long str
 
 [![Three passenger terminals, two satellites, three runways and four rail tracks](../previews/Terminals/airportHub-plan.jpg)](../previews/Terminals/airportHub-plan.jpg)
 
+## Ground detail at window height
+
+The [Georgia airport pavement survey](https://www.dot.ga.gov/InvestSmart/Aviation/GAAirportsDocuments/Atlanta-PUJ.pdf#page=34) and [FAA pavement photographs](https://www.faa.gov/documentLibrary/media/advisory_circular/150-5320-17/150_5320_17_complete.pdf#page=25) informed the sealed joints, replacement panels and irregular fractures. The [Birmingham runway photograph](https://www.gov.uk/government/news/aaib-report-se-mao-runway-excursion-birmingham-airport) shows the concentration of rubber near touchdown. The [airfield mowing photographs](https://www.airport-technology.com/contractors/apron_clean/trilo/) informed the alternating swaths in the infield.
+
+[World.metal](../Native/Assets/World.metal) measures distance from the nearer threshold of each active runway. The darkest streaks follow the wheel paths alongside the aiming marks and thin out along the rollout. At gates, oil and tyre marks follow the stop position and the direction of the lead-in. These patterns represent past use and stay in place when a host animates the aircraft and bridge. They do not accumulate during playback.
+
+[AirportGround](../Native/EstuaryKit/AirportGround.swift) keeps the original survey widths for routing. It draws the gate wear 1 mm above the supporting slab, the lead-in 3 mm above it and the stop bar 4 mm above it. A line can step up onto a higher taxiway. [AirportGrain](../Native/EstuaryKit/AirportGrain.swift) generates a single 512 × 512 texture with ten mip levels for the renderer. Reusing this tile at several scales keeps the detail tied to the ground as the camera moves. The distant flight atlas retains the airport plan and omits the fine wear.
+
 ## Airfield operations
 
 The [Window Seat operating guide](WindowSeatAirportOperations.md) covers the shared traffic clock, 15 aircraft variants, widebody aprons, marshalling, closures and the fleet audit. The Estuary viewer uses the same schedule with a lightweight airliner mesh.

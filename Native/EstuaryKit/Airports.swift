@@ -970,13 +970,7 @@ final class Airfield {
                 w: size.x, h: size.y, d: size.z, period: Float(period)))
     }
     func assemble() -> (model:SiteModel, loop:[Point], aprons:[[Point]], trucks:[Point], network:AirportNetwork) {
-        if let project = plan.reclamation {
-            islandWorks(project)
-        } else {
-            // Mainland turf goes under all facilities in the distant atlas.
-            // Offshore, use only the cut shoreline meshes and keep channels open.
-            pad(.zero,plan.halfSize.x*2,plan.halfSize.y*2,0x829453,0.035,0,AirportGround.grass.rawValue)
-        }
+        if let project = plan.reclamation { islandWorks(project) }
         runways()
         let circulation: [Point]?
         if plan.family.hasCore {
