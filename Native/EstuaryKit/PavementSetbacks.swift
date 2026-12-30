@@ -63,7 +63,13 @@ struct PavementSetbacks {
     /// Retain the extra length of the rendered strips past the junction.
     func paved(_ p:Point) -> Bool { covers(p, inset:1.05) }
 
-    private func covers(_ p:Point, inset:Double) -> Bool {
+    /// Only a matching full-width envelope may yield to its surveyed
+    /// sidewalk. Keep checking every crossing, driveway and turning head.
+    func otherPavement(_ p:Point, than curb:PublicSpace.Edge) -> Bool {
+        covers(p,inset:1.05,except:curb)
+    }
+
+    private func covers(_ p:Point, inset:Double, except curb:PublicSpace.Edge? = nil) -> Bool {
         guard !heads.isEmpty else { return false }
         var node = heads[Self.cell(p.y)*Self.side+Self.cell(p.x)]
         while node>=0 {
@@ -74,6 +80,10 @@ struct PavementSetbacks {
             if strip.halfRun==0 {
                 if simd_length_squared(v)<width*width { return true }
             } else if abs(simd_dot(v,u))<strip.halfRun-inset && abs(simd_dot(v,Point(-u.y,u.x)))<width {
+                if let curb, strip.center==(curb.a+curb.b)/2, strip.halfWidth==curb.margin+1 {
+                    let span = curb.b-curb.a, length = simd_length(span)
+                    if strip.halfRun==length/2+1.65 && strip.axis==span/length { continue }
+                }
                 return true
             }
         }

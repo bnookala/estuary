@@ -66,4 +66,19 @@ final class RoadsideTreesTests: XCTestCase {
         XCTAssertEqual(draws.map(\.count),[1,3,1])
         XCTAssertEqual(bytes.withUnsafeBytes { $0.load(fromByteOffset:8,as:Float.self) },10)
     }
+
+    func testStationPlantersNeedClearanceAboveTheRetainingWall() {
+        func kept(_ top:Float, phase:Float) -> Bool {
+            var bytes = Data()
+            let base:[Float] = [0,top-5,0,0,10,5,10,6,0,0,0,phase,0,0,0,0]
+            var draws = [
+                Directory.Batch(x:0,z:0,mesh:"crown",level:0,offset:bytes.store(part(0,0)),count:1,global:false),
+                Directory.Batch(x:0,z:0,mesh:"block",level:0,offset:bytes.store(base),count:1,global:false)]
+            _ = RoadsideTrees.fit(&draws,cityStart:0,bytes:&bytes)
+            return draws.contains { $0.mesh=="crown" && $0.count>0 }
+        }
+        XCTAssertTrue(kept(-0.13,phase:RoadsideTrees.railFooting))
+        XCTAssertFalse(kept(1,phase:RoadsideTrees.railFooting))
+        XCTAssertFalse(kept(-0.13,phase:0))
+    }
 }

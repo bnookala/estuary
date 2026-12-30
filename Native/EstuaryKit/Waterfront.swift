@@ -221,13 +221,21 @@ enum Waterfront {
             }
             if blocked(p) || blocked(e.a) || blocked(e.b) ||
                 [e.a,p,e.b].contains(where:{ map.ground($0+n*6)>deck-0.1 || blocked($0+n*5) }) { continue }
+            // A river plume or inland pool can sit above the marine
+            // datum. Test the stage across the whole deck before emitting
+            // any isolated furniture, paving or pier on this segment.
+            guard PierHead.dry(e.a,e.b,inland:n,deck:deck,water:map.waterLevel) else { continue }
             let length = e.length
-            let edge = p-n*4.9
+            var pier = false
+            // Resolve the walk after the boat and depth tests. Preserve
+            // all original random draws for this shore segment.
+            defer {
+                PierHead.promenade(length:length,pier:pier,center:p,axis:u,deck:deck,to:&kit)
+            }
             report.urbanMetres += length
             if report.walkSite == nil && length>30 { report.walkSite = p }
             // Continuous timber walk, solid seawall, coping, and two-tone inlay.
             kit.add("block",p,sea-1.8,angle,length+0.3,3.35,10.6,0xb99f78,4)
-            kit.add("block",edge,deck,angle,length+0.2,0.24,0.75,0xe0d4b7)
             kit.add("block",p+n*2.5,deck,angle,length,0.058,2.55,0xb3624c)
             kit.add("drum",e.a,sea-1.8,angle,10.65,3.32,10.65,0xb49774,4,1)
             if length<11 { continue }
@@ -236,8 +244,6 @@ enum Waterfront {
             for i in 0..<count {
                 let q = p+u*(length*((Double(i)+0.5)/Double(count)-0.5))
                 reservations.append((q,14))
-                kit.add("lamp",q-n*3.9,deck,angle,1.8,5.2,1.85,0x534d43,0,1)
-                kit.add("bench",q-n*2.8,deck,angle,2.75,1.12,1.0,0x957653,0,1)
                 kit.add("walker",q+u*2,deck,angle+random()*3,0.69,1.78,0.52,0x923c2e,0,2)
                 let planter = q+n*4.5
                 let palm = climate.arid>0.28 && climate.snow<0.1
@@ -267,7 +273,8 @@ enum Waterfront {
                         return map.ground(q)<sea && !blocked(q) && !blocked(q+u*14) && !blocked(q-u*14)
                             && (k<11 || (map.ground(q+u*16)<sea && map.ground(q-u*16)<sea))
                     }) {
-                    buildPier(p,tip,u,n,angle,deck,sea,depth,&kit)
+                    pier = true
+                    buildPier(p,tip,u,n,angle,deck,sea,depth,planKey(world,map.seed),&kit)
                     if report.pierSite == nil { report.pierSite = tip; report.pierAxis = -n }
                     report.piers += 1
                     exclusion.reserve(p,235+120*random())
@@ -428,14 +435,13 @@ enum Waterfront {
 
     private static func buildPier(_ p: Point,_ tip: Point,_ u: Point,_ n: Point,
                                   _ angle: Double,_ deck: Double,_ sea: Double,
-                                  _ depth: Double,_ kit: inout CivicBatch) {
+                                  _ depth: Double,_ seed: UInt32,_ kit: inout CivicBatch) {
         let run = simd_distance(p,tip)
         let center = (p+tip)/2
         let wood = 0xb78654, trim = 0xf3dec4
-        kit.add("block",center,deck-0.48,angle,8.7,0.45,run,wood,4)
+        kit.add("block",center,deck-0.48,angle,PierHead.entry,0.45,run,wood,4)
         kit.add("block",tip,deck-0.53,angle,32,0.53,15,0xc29a6b,4)
-        kit.add("block",tip,deck,angle,14,3.8,8.8,0xf3e5c8,1)
-        kit.add("hip",tip,deck+3.8,angle,16,2.9,10.5,0x387373)
+        PierHead.pavilion(seed:seed).emit(to:&kit,center:tip,yaw:angle,datum:deck)
         for sign in [-1.0,1] {
             let rail = center+u*(sign*4.2)+n*1.3
             kit.add("block",rail,deck,angle,0.28,0.99,run-13,trim)

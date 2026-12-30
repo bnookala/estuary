@@ -352,7 +352,9 @@ extension RegionalRail.Stop {
             for k in 0..<n {
                 let z = -half+(Double(k)+0.5)*span
                 let h = max(1.0,level-min(map.ground(at(z,lo)),map.ground(at(z,hi)),map.ground(at(z)))+1.5)
-                add("block",z,(hi+lo)/2,-h,hi-lo,h-0.13,span+0.01,0x89867e,6)
+                // This block supports the platform, including its trees.
+                kit.add("block",at(z,(hi+lo)/2),level-h,angle,hi-lo,h-0.13,
+                        span+0.01,0x89867e,6,phase:RoadsideTrees.railFooting)
             }
         }
         if passenger {
@@ -399,6 +401,8 @@ extension RegionalRail.Stop {
                 add("block",run,-RegionalRail.gaugeOffset,1.1,3.4,0.45,1.7,0xc54b33)
             }
             if !elevated {
+                let court = SiteModel.stationForecourt(hallWidth:width,seed:key)
+                court.emit(to:&kit,center:at(0,-17.9),yaw:angle + .pi/2,datum:level)
                 add("surface",0,-27,-0.05,9,1,177,0x605f5b,53)
                 for i in 0..<12 where i%3 != 0 {
                     // Parallel drop-off queue at the station kerb. Leave

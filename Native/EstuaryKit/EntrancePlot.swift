@@ -8,12 +8,15 @@ struct EntrancePlot:Equatable {
     let tint:Int
     let bed:Bool
     var stone = false
+    var curb = Point.zero
+    var stepping = false
 
     func emit(yaw:Double,level:Int,to batch:inout CivicBatch) {
         // Only a front lawn has a sidewalk at -Z and a foundation at +Z.
         // Keep shared turf meshes and mulch unmarked in World.metal.
         batch.add("surface",center,start,yaw,width,1,depth,tint,bed ? 78:stone ? 52:4,level,
-                  rise:rise,bank:bank,phase:bed ? 0:stone ? -2:-1)
+                  rise:rise,bank:bank,trim:stone ? SIMD2<Float>(curb):.zero,
+                  phase:bed ? 0:stepping ? -3:stone ? -2:-1)
     }
 
     static func fit(shrubs:[EntranceGarden.Shrub], front:Point, axis:Point, halfWidth:Double,
@@ -108,6 +111,8 @@ struct EntrancePlot:Equatable {
                 half(-halfWidth,0)
                 half(0,halfWidth)
                 singleSide = plots.count==1
+                CourtEdge.survey(&plots,front:front,axis:axis,half:halfWidth,
+                                 ground:ground,blocked:blocked,paved:paved)
             }
         }
         for side in [-1.0,1.0] {

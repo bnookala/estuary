@@ -265,6 +265,8 @@ struct PublicSpace {
             }
         }
         if use == .athletics { field.y = d }
+        let terraces = ParkTerrace.fit(self,blocked:blocked)
+        for terrace in terraces { terrace.emit(self,to:&out) }
         // Leave the paths to all four entrances clear of planting.
         let amount = min(86,Int(w*d/(civic ? 310:127)))
         for _ in 0..<amount {
@@ -274,7 +276,11 @@ struct PublicSpace {
             let tree = snowy ? "spruce":arid ? "fanpalm":"crown"
             let h = 6.0+rng.draw()*8.5
             let tint = snowy ? 0x9baea0:rng.draw()<0.4 ? 0x456635:0x738943
-            part(tree,x,z,-0.06,h*0.69,h,h*0.69,tint,9,0,rng.draw()*6)
+            // Consume the original angle even if this crown would cut
+            // through a canopy. Preserve the rest of the park's trees.
+            let angle = rng.draw()*6
+            if terraces.contains(where:{ $0.intersectsTree(Point(x,z),diameter:h*0.69) }) { continue }
+            part(tree,x,z,-0.06,h*0.69,h,h*0.69,tint,9,0,angle)
         }
         if use == .athletics { return }
         for k in [-1.0,1.0] {

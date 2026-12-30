@@ -191,8 +191,44 @@ extension AirportPlan {
                     let n = simd_normalize(simd_cross(b-a,e-a))
                     for v in [a,b,c,a,c,e] { vertices += [v.x,v.y,v.z,n.x,n.y,n.z,slot] }
                 }
+                // Replace one strip of the roof itself with pitched glass.
+                // Tall halls have room for a deeper lantern on the inner
+                // shoulder. The low fan instead lights its broad crown.
+                // All four edges return to the original sweep, keeping the
+                // hall footprint, fascia and end closures intact.
+                let crown = !c.satellites.isEmpty
+                let windowBand = crown ? 9:11
+                let lift = V(0,Float((crown ? 0.58:c.faceted ? 1.55:1.24)/hall.height),0)
+                func lantern(_ i:Int,_ j:Int) {
+                    let a = vertex(i,j), b = vertex(i,j+1)
+                    let d = vertex(i+1,j), e = vertex(i+1,j+1)
+                    let start = (a+b)*0.5+lift
+                    let end = (d+e)*0.5+lift
+                    // The frames are part of the skin, so a distant view
+                    // never sees a second, flickering layer above the glass.
+                    let width = simd_length((end-start)*V(900,0,1000))
+                    let rim = min(0.14,0.28/max(0.1,width))
+                    func section(_ u:Float,_ open:Bool) -> (V,V,V) {
+                        let x = a+(d-a)*u, z = b+(e-b)*u
+                        let ridge = (x+z)*0.5+(open ? lift:.zero)
+                        return (x,ridge,z)
+                    }
+                    let first = section(0,i%8 != 1), last = section(1,i%8 != 6)
+                    let left = section(rim,true), right = section(1-rim,true)
+                    func span(_ u:(V,V,V),_ v:(V,V,V),_ outside:Float,_ inside:Float) {
+                        quad(u.0,u.1,v.1,v.0,outside)
+                        quad(u.1,u.2,v.2,v.1,inside)
+                    }
+                    span(first,left,2,2)
+                    span(left,right,c.faceted ? 3:13,crown ? 3:13)
+                    span(right,last,2,2)
+                }
                 for i in 0..<count {
                     for j in 0..<(profile.count-1) {
+                        if j==windowBand && (1...6).contains(i%8) {
+                            lantern(i,j)
+                            continue
+                        }
                         let seam = i%(c.faceted ? 4:8) == 0 && (6...12).contains(j)
                         let slot = seam ? 2 : profile[j].2
                         quad(vertex(i,j),vertex(i,j+1),vertex(i+1,j+1),vertex(i+1,j),slot)

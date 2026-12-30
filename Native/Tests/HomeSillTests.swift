@@ -47,4 +47,30 @@ final class HomeSillTests:XCTestCase {
         XCTAssertLessThan(sill[1]+sill[5],10.255)
         XCTAssertGreaterThan(sill[1]+sill[5],10.25)
     }
+
+    func testLowPorchStepsDownFromBothEdgesOfTheApproach() throws {
+        for drop in [0.18,0.24,0.38,0.56] {
+            for rise in [-0.12,0.12] {
+                let walk = HomeApproach(start:.zero,axis:Point(1,0),depth:6,
+                                        y:10.04+drop-rise,rise:rise,bank:0.06)
+                let parts = try pieces(walk,foundation:10)
+                let slab = try XCTUnwrap(parts.first { $0[7]==6 })
+                let treads = parts.filter { $0[7]==0 }.sorted { $0[2]<$1[2] }
+                XCTAssertFalse(treads.isEmpty)
+                var edge = slab[6], high = slab[1]+slab[5]+slab[14]+0.03
+                for t in treads {
+                    let level = t[1]+t[5]
+                    XCTAssertEqual(t[2]-t[6]/2,edge,accuracy:0.001)
+                    XCTAssertGreaterThan(high,level)
+                    XCTAssertLessThanOrEqual(high-level,0.175)
+                    if edge==slab[6] { XCTAssertGreaterThan(high-0.06,level) }
+                    edge += t[6]
+                    high = level
+                }
+                XCTAssertEqual(edge,6,accuracy:0.001)
+                XCTAssertGreaterThan(high,10.04)
+                XCTAssertLessThanOrEqual(high-10.04,0.175)
+            }
+        }
+    }
 }

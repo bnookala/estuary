@@ -36,9 +36,12 @@ struct EntranceRow {
             let x = simd_dot(a.center-left.front,axis)+a.width/2-left.width/2
             let y = simd_dot(entry.front-b.center,axis)+b.width/2-entry.width/2
             guard x>=0.25, y>=0.25, x+y>=1.2 else { continue }
-            let scale = min(1,1.8/(x+y))
-            entries[i-1].walk.cutPassage(j,axis:axis,strip:x*scale)
-            entries[i].walk.cutPassage(panels[0],axis:axis,strip: -y*scale)
+            // On deep, open side gardens use a narrow stepping path.
+            // Keep flush stone for constrained alleys and urban rows.
+            let stepping = min(a.depth,b.depth)>=6 && x+y>2.2
+            let scale = min(1,(stepping ? 1.2:1.8)/(x+y))
+            entries[i-1].walk.cutPassage(j,axis:axis,strip:x*scale,stepping:stepping)
+            entries[i].walk.cutPassage(panels[0],axis:axis,strip: -y*scale,stepping:stepping)
             run = 0
         }
     }
@@ -58,13 +61,13 @@ extension EntryWalk {
             let change = p.rise*cut/p.depth
             planting[j] = .init(center:p.center+inward*(cut/2),
                 width:p.width,depth:reach,start:p.start+change,rise:p.rise-change,
-                bank:p.bank,tint:0xaaa293,bed:false,stone:true)
+                bank:p.bank,tint:0xaaa293,bed:false,stone:true,curb:p.curb)
         }
     }
 
     /// Split an already surveyed rectangle. Carry its crossfall onto
     /// both pieces so the stone has no lip where it meets the lawn.
-    fileprivate mutating func cutPassage(_ index:Int, axis:Point, strip:Double) {
+    fileprivate mutating func cutPassage(_ index:Int, axis:Point, strip:Double, stepping:Bool) {
         let p = planting[index], w = abs(strip)
         let slope = p.bank/p.width
         let offset = (strip>0 ? 1.0 : -1.0)*(p.width-w)/2
@@ -72,7 +75,7 @@ extension EntryWalk {
             depth:p.depth,start:p.start-slope*strip/2,rise:p.rise,
             bank:slope*(p.width-w),tint:p.tint,bed:false)
         planting.append(.init(center:p.center+axis*offset,width:w,depth:p.depth,
-            start:p.start+slope*offset,rise:p.rise,bank:slope*w,tint:0x9d9689,
-            bed:false,stone:true))
+            start:p.start+slope*offset,rise:p.rise,bank:slope*w,tint:stepping ? p.tint:0x9d9689,
+            bed:false,stone:true,stepping:stepping))
     }
 }

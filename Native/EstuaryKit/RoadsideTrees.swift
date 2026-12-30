@@ -10,6 +10,8 @@ enum RoadsideTrees {
         var room: Float
     }
 
+    static let railFooting:Float = -6
+
     private static func isTree(_ mesh: String) -> Bool {
         mesh=="crown" || mesh=="spruce" || mesh=="fanpalm" || mesh=="conifer"
     }
@@ -73,6 +75,9 @@ enum RoadsideTrees {
                                 let i = Int(index)
                                 index = trees[i].next
                                 let q = data.advanced(by:Int(trees[i].offset))
+                                // A buried platform base supports the tree.
+                                // Keep testing the hall, road and all other obstacles.
+                                if kind==6 && p[11]==railFooting && p[1]+p[5]<q[1] { continue }
                                 let x = q[0]-p[0], z = q[2]-p[2]
                                 let u = max(0,abs(x*c+z*s)-a), v = max(0,abs(z*c-x*s)-b)
                                 let squared = kind==64 ? pow(max(0,hypot(x,z)-a),2):u*u+v*v

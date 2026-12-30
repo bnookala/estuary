@@ -51,7 +51,13 @@ float3 place(float3 p,Instance obj) {
     float3 v=p*obj.size.xyz;
     // These road materials carry pavement cutbacks in the two unused
     // plan skew slots. Neither sun nor colour geometry may apply them.
-    if(obj.size.w!=42. && obj.size.w!=43. && obj.size.w!=30. && obj.size.w!=31. && facadeCode(obj)==0u)
+    if(obj.size.w==52. && obj.tint.w==-2.) {
+        // CourtEdge surveyed the extra depth of the two curb corners.
+        // Continue the plane in the same frame in sun and colour passes.
+        float lip=mix(obj.skew.x,obj.skew.y,p.x+.5)*(.5-p.z);
+        v.z-=lip;
+        v.y-=lip*obj.skew.z/obj.size.z;
+    } else if(obj.size.w!=42. && obj.size.w!=43. && obj.size.w!=30. && obj.size.w!=31. && facadeCode(obj)==0u)
         v.x+=mix(obj.skew.x,obj.skew.y,p.x+.5)*(p.z+.5);
     // The old port kit supplied a full rectangular floodplain, material
     // 20. Keep its surveyed river edge and a short apron to cover the cut
@@ -173,6 +179,12 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     uint slot=uint(abs(v.slot)),kind=uint(obj.size.w);
     // Only front gardens have a sidewalk at local -Z and a wall at +Z.
     if(kind==4 && obj.tint.w==-1.) o.source.w=-1.;
+    if(kind==6 && (obj.tint.w==-4. || obj.tint.w==-5.)) {
+        // Stable finish per walk, even for two houses facing the same way.
+        o.source.w=obj.tint.w;
+        o.local.y=fract(dot(obj.origin.xz,float2(.1349,.0783)));
+    }
+    if(kind==52 && obj.tint.w==-3.) o.source.w=-3.;
     if(kind==52 && obj.tint.w==-2.) {
         // One bond across all slope panels. Anchor it to the tile in
         // the lot's axes so each clipped piece picks up the same course.
@@ -942,7 +954,29 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             crop=mix(crop,float3(.55,.412,.247),.67*smoothstep(.81,.94,fallow));
             crop=mix(crop,float3(.18,.277,.119),.64*strip);
         }
+        // Sowing follows the parcel, with a headland left for turning.
+        // The footprint filter keeps rows from shimmering at cruise altitude.
+        float2 plots=farm*float2(288.,181.);
+        float2 footprint=fwidth(plots);
         float furrows=.038*sin(p.x*1.7+p.z*.32)*(1.-smoothstep(410.,1210.,dist));
+        if(streaming>.5 && field>.01) {
+            float key=random2(floor(farm)+17.);
+            float lanes=key<.48?plots.x:plots.y;
+            float px=key<.48?footprint.x:footprint.y;
+            float2 gap=(.5-border)*float2(288.,181.);
+            float edge=min(gap.x,gap.y);
+            float turned=smoothstep(4.,8.,edge);
+            float pitch=key>.78?6.:2.1;
+            float rows=cos(lanes*6.283185/pitch)*(1.-smoothstep(.16,.48,px/pitch));
+            float tracks=abs(fract(lanes/26.)-.5)*26.;
+            float rut=(1.-smoothstep(.13,.48,abs(tracks-1.05)))*(1.-smoothstep(.35,1.7,px));
+            float woodlot=smoothstep(.81,.93,key)*smoothstep(.32,.61,group);
+            crop=mix(crop,float3(.245,.369,.128),woodlot*turned*.73);
+            float ditch=(1.-smoothstep(1.1,3.1,edge))*smoothstep(.30,.69,group+.4*coarse);
+            crop=mix(crop,float3(.149,.266,.096),ditch*.76);
+            furrows=turned*(rows*(.053+.17*woodlot)-.117*rut)
+                    +.095*grain-.067*(1.-turned);
+        }
         crop*=1.+furrows;
         float3 meadow=mix(float3(.595,.597,.34),float3(.16,.32,.175),smoothstep(.28,.62,lush));
         float rock=smoothstep(.045,.34,1.-n.y+.139*coarse);
@@ -1018,6 +1052,20 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             float wet=1.-smoothstep(.1,1.6,tide);
             float3 beach=mix(float3(.849,.753,.558),float3(.523,.468,.346),wet);
             float3 ledge=mix(float3(.345,.337,.303),float3(.638,.603,.533),crowns);
+            // Restrict strand lines and broken rock faces to the ocean
+            // masks. Dry sand, wrack and tide-darkened ledges meet in
+            // irregular bands instead of a uniform rim around every bay.
+            float detail=1.-smoothstep(.19,1.2,length(fwidth(p.xz)));
+            float grit=(noise2(p.xz*.54)-.5)*detail;
+            float washed=tide+.33*grit;
+            float wrack=(1.-smoothstep(.1,.45,abs(washed-1.8)))*smoothstep(.36,.62,crowns);
+            beach+=.09*grit+.075*(crowns-.5);
+            beach=mix(beach,float3(.35,.284,.143),wrack*.64*detail);
+            // Broken, weathered stone. Continuous noise contours look
+            // like elevation lines across the whole beach from the air.
+            float2 grainAxis=turn(p.xz,.66)*float2(.12,.39);
+            float fleck=noise2(grainAxis+1.35*grit)-.5;
+            ledge*=1.+detail*(.185*grit+.24*fleck+.09*(crowns-.5));
             c=mix(c,beach,shore*v.local.x);
             c=mix(c,ledge*(1.-.35*wet),shore*v.local.y);
         }
@@ -1087,11 +1135,38 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             float stone=(.107*(shade-.5)-.21*gap)*(1.-smoothstep(.042,.147,px));
             c=mix(c,float3(.59,.546,.45)+.12*grain+stone,border);
         }
+    } else if(k==6 && (v.source.w==-4. || v.source.w==-5.)) {
+        // Give driveways wide slab joints and weathered tyre tracks.
+        // Smaller walks vary between brick, flagstone and cast concrete.
+        float2 q=v.local.xz+v.size.xz*.5;
+        float2 px=fwidth(q);
+        float footprint=length(px);
+        float key=v.local.y;
+        if(v.source.w==-5.) {
+            float tracks=(1.-smoothstep(.13,.30,abs(abs(v.local.x)-.86)))*(1.-smoothstep(.12,.7,px.x));
+            float line=abs(fract(q.y/3.2+.5)-.5)*3.2;
+            c*=.76+.20*key-.075*tracks-.18*(1.-smoothstep(.014,.024+px.y,line))*(1.-smoothstep(.04,.25,px.y));
+        } else if(key<.52) {
+            c=courtStone(q,key<.18?float3(.65,.47,.375):float3(.686,.651,.578),px,footprint);
+        } else {
+            float line=abs(fract(q.y/1.4+.5)-.5)*1.4;
+            c*=.69+key*.28-.18*(1.-smoothstep(.009,.017+px.y,line))*(1.-smoothstep(.04,.25,px.y));
+        }
+        c+=.071*grain+.045*coarse;
     } else if(k==52 || k==53) {
         float2 q=v.local.xz;
         float2 pixel=fwidth(q);
         float footprint=length(pixel);
-        if(k==52 && v.source.w==-2.) {
+        if(k==52 && v.source.w==-3.) {
+            // Courses start at the shared sidewalk so the two half
+            // paths read together even if the walls are staggered.
+            float run=q.y+v.size.z*.5;
+            float stepEdge=abs(fract(run/.66)-.5);
+            float stone=1.-smoothstep(.374,.44,stepEdge);
+            stone=mix(stone,.814,smoothstep(.075,.43,pixel.y));
+            float shade=random2(float2(floor(run/.66),4.))-.5;
+            c=mix(c,float3(.536,.513,.457)+.074*shade*(1.-smoothstep(.13,.42,pixel.y)),stone);
+        } else if(k==52 && v.source.w==-2.) {
             c=courtStone(q,c,pixel,footprint);
         } else if(k==52) {
             float band=abs(fract((q.x+.5*v.size.x)/5.)-.5);

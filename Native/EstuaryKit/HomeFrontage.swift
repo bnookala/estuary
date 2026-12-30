@@ -75,6 +75,37 @@ struct HomeFrontage {
         return best<38 ? best:nil
     }
 
+    /// A width change can pull the sidewalk inside the conservative
+    /// pavement envelope. Before retrying a rejected walk, prove that the
+    /// full tip lies on the footway of its own street, clear of the lanes.
+    func sidewalk(_ road:Int, at tip:Point, inward:Point, width:Double) -> PublicSpace.Edge? {
+        let across = Point(inward.y,-inward.x)
+        for i in arms[road] {
+            let s = graph.segments[i], w = widths[i]
+            guard !s.footpath else { continue }
+            let run = simd_distance(s.a,s.b)
+            guard run>width else { continue }
+            let along = (s.b-s.a)/run, cross = Point(-along.y,along.x)
+            let cosine = simd_dot(cross,inward)
+            guard abs(cosine)>0.62 else { continue }
+            let side = cosine<0 ? -cross:cross
+            let outer = w/2+(w>10 ? 2.3:1.65)
+            let profile = w<9.5 ? nil:StreetMouths.Profile(start:mouths.cut(s.a,toward:s.b,width:w),
+                finish:mouths.cut(s.b,toward:s.a,width:w,atEnd:true),run:run)
+            var fits = true
+            for x in [-width/2,0,width/2] {
+                let delta = tip+across*x-s.a, station = simd_dot(delta,along)
+                let d = simd_dot(delta,side)+(profile?.trim(station) ?? 0)
+                if station<0 || station>run || d>outer+0.00001 || d<w/2+0.1 {
+                    fits = false
+                    break
+                }
+            }
+            if fits { return .init(a:s.a,b:s.b,margin:outer) }
+        }
+        return nil
+    }
+
     /// A door on an existing home can face a greenway. Only its rendered
     /// span is usable, after removing redundant paths and trimming junctions.
     /// This walk does not establish street frontage for new lots or shops.
