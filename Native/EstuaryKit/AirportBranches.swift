@@ -511,18 +511,6 @@ extension Airfield {
         let extra = plan.family.branchExtension
         pad(Point(0,-630),1240,22,slab,0.18)
         pad(Point(0,-90+extra/2),1940,1068+extra,slab,0.18)
-        for i in -23...23 {
-            let x = Double(i)*42
-            line(Point(x,-624),Point(x,444+extra),0.39,0x777d7a,0.21,1)
-            if i < 23 {
-                let j = (i*i + Int(plan.seed%23)) % 24
-                pad(Point(x+21,Double(j)*42-567),42,42,i%2 == 0 ? 0xa1a19b:0x939691,0.19)
-            }
-        }
-        for i in -14...Int((444+extra)/42) {
-            let y = Double(i)*42
-            line(Point(-970,y),Point(970,y),0.39,0x777d7a,0.21,1)
-        }
         if plan.family == .starfish {
             // Keep the two outer pier loops clear all the way round.
             // The small service buildings now sit between the pier tips.

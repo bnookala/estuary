@@ -239,8 +239,8 @@ final class Airfield {
             let length = strip.length
             let width = strip.width
             let taxi = strip.taxi
-            // Split grading shoulders, pavement, worn touchdown strips and
-            // markings into separate layers. Taxi links stop at the runway.
+            // Rubber deposits are shaded in runway coordinates below the
+            // markings. Taxi links stop at the runway.
             let start = strip.start + 80
             let end = strip.end - 80
             pad(Point(x, z), length + 280, width + 114, 0x93925c, 0.14, 0, 4)
@@ -320,7 +320,6 @@ final class Airfield {
                         let y = z + side * width * 0.258
                         pad(Point(threshold + s * d, y), i == 2 ? 52 : 24, i == 2 ? 6.5 : 3.3, white, 0.57)
                     }
-                    pad(Point(threshold + s * 389, z + side * 4.9), 624, 3.8, 0x383e3f, 0.51)
                     for i in 0..<4 {
                         pad(
                             Point(threshold - s * (18 + Double(i) * 23), z + side * width * 0.17), width * 0.4, 1.9,
@@ -519,19 +518,6 @@ final class Airfield {
         let xSpan = small ? 450.0 : 970
         let join = terminal == .satellites ? 94.0 : 0.0
         pad(Point(0, 151 - join/2), 2 * xSpan, 590 + join, slab, 0.18)
-        // Subtle variations in paving and repaired squares reduce the
-        // apparent scale of the apron without adding texture assets.
-        let count = Int(xSpan / 42)
-        for j in -count...count {
-            let x = Double(j) * 42
-            line(Point(x, -140), Point(x, 443), 0.4, 0x727977, 0.205, 1)
-            let row = (j * j + Int(plan.seed % 13)) % 13
-            if j < count { pad(Point(x + 21, Double(row) * 42 - 119), 42, 42, j % 2 == 0 ? 0xa1a19b : 0x92938e, 0.19) }
-        }
-        for j in 0...13 {
-            let v = Double(j) * 42 - 140
-            line(Point(-xSpan, v), Point(xSpan, v), 0.4, 0x727977, 0.205, 1)
-        }
         let width = layout.frontage
         let cross = small ? -43.0 : terminal == .satellites ? plan.runways.last!.taxi : -150
         let junction = plan.runways.count == 1 ? -251:plan.runways.last!.taxi
@@ -1039,6 +1025,7 @@ final class Airfield {
         }
         airportSigns(&network)
         airportLights(network)
+        dressGround(network)
         return (model,loop,service.aprons,service.trucks,network)
     }
 

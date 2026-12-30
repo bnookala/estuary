@@ -225,14 +225,6 @@ extension Airfield {
         let c = plan.family.core
         let extensionZ = plan.family == .midfieldCore ? 24.0 : 0
         pad(Point(0,-2+extensionZ/2),1910,1244+extensionZ,slab,0.18)
-        for i in -23...23 {
-            let x = Double(i)*40
-            line(Point(x,-624),Point(x,620),0.46,0x828682,0.21,1)
-        }
-        for i in -15...15 {
-            let z = Double(i)*40
-            line(Point(-955,z),Point(955,z),0.44,0x828682,0.21,1)
-        }
         // The perimeter lane runs up both sides of the apron, with
         // independent exits to the field taxiways.
         for side in [-1.0,1] {

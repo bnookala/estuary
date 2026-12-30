@@ -155,18 +155,6 @@ extension Airfield {
         // The service lane behind the halls is cut off from the public kerb.
         pad(Point(0,475),layout.frontage,20,0x9b9d9c,0.22)
         pad(Point(0,-90),1940,1068,slab,0.18)
-        for i in -23...23 {
-            let x = Double(i)*42
-            line(Point(x,-624),Point(x,444),0.4,0x777d7a,0.21,1)
-            if i < 23 {
-                let j = (i*i + Int(plan.seed%23)) % 24
-                pad(Point(x+21,Double(j)*42-567),42,42,i%2 == 0 ? 0xa1a19b:0x939691,0.19)
-            }
-        }
-        for i in -14...10 {
-            let y = Double(i)*42
-            line(Point(-970,y),Point(970,y),0.4,0x777d7a,0.21,1)
-        }
         ticketHalls()
         apronMargins()
         let rings = plan.family.boardingRings
