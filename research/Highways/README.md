@@ -6,7 +6,7 @@
 
 ## Review the native experiment
 
-[Round 02](Trial/Round02.md) revisits all 18 [Round 01](Trial/README.md) views in a revised Mac build. Mark details on either image and replay the same cameras after a change. The trial builds in a disposable copy of EstuaryKit and documents the remaining dependencies on preset layouts.
+[Round 03](Trial/Round03.md) revisits all 18 [Round 02](Trial/Round02.md) cameras, with seven more comparison pairs where transport sites moved. It tests dynamic mainland airport reservations, boulevard connections, freight switching and development around rail and highway corridors in an isolated native build.
 
 ## Try the two schematic studies
 

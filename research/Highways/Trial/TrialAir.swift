@@ -316,15 +316,14 @@ enum TrialAir {
         district(air,left,right,doors,curb,distributor,demand,&rng)
     }
 
-    static func emit(_ field: AirportPlan,terrain: Landscape,to bytes: inout Data,directory d: inout Directory) {
+    static func emit(_ field: AirportPlan,terrain: Landscape,to bytes: inout Data,directory d: inout Directory,
+                     survey: Survey? = nil) {
         // The experiment is limited to existing dry sites. Offshore earthworks,
         // live departures and host operations must stay on the original bake.
         precondition(field.reclamation == nil)
-        var rng = CitySurvey.Random(state:field.seed ^ 0x479921bf)
-        let people = terrain.cruise?.populations.values.reduce(0,+) ?? 0
-        let market = (terrain.cruise?.metro.urbanWeight ?? 0) + min(0.26,Double(people)/280000)
-        let demand = min(1.28,market * (0.89+0.24*rng.draw()))
-        let strips = survey(field,terrain,demand,&rng)
+        let site = survey ?? initial(field,terrain)
+        let strips = site.strips, demand = site.demand
+        var rng = CitySurvey.Random(state:site.terminalState)
         guard let inner = strips.last else { return }
         let air = Airfield(field)
         for (i,strip) in strips.enumerated() {

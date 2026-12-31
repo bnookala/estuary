@@ -57,6 +57,7 @@ extension TrialPlan {
     mutating func join(_ map:Landscape,_ roads:[RoadEdge],_ survey:CitySurvey,
                        _ graph:inout CitySurvey.Graph,_ rail:MetroRail) {
         guard !lines.isEmpty else {return}
+        cut?.realign(&graph,survey,map,rail)
         var grid=GridLease(graph,survey,roads)
         let demands=requests.map{$0.point}+districtEnds
         let streets=Distributor.survey(graph,survey,grid,demands)
@@ -139,11 +140,15 @@ extension TrialPlan {
                 joining.append(best.p)
             }
         }
-        if !grid.removed.isEmpty {
+        if !grid.removed.isEmpty || !grid.continuations.isEmpty {
             var kept=[CitySurvey.Graph.Segment]()
             for (id,s) in graph.segments.enumerated() {
-                if grid.removed.contains(id) {
+                if grid.removed.contains(id) || grid.realigned.contains(id) {
                     released.street(s.a,s.b,halfWidth:6)
+                } else if let (node,end,road)=grid.continuations[id] {
+                    kept.append(.init(a:s.a,b:node,road:s.road,component:s.component,footpath:false))
+                    kept.append(.init(a:node,b:s.b,road:s.road,component:s.component,footpath:false))
+                    kept.append(.init(a:node,b:end,road:road,component:s.component,footpath:false))
                 } else {kept.append(s)}
             }
             graph = .init(segments:kept,occupied:graph.occupied,components:graph.components)
@@ -163,6 +168,202 @@ extension TrialPlan {
         let along=simd_dot(p-s.a,s.axis)
         for d in stride(from:max(0,along-reach),through:min(s.length,along+reach),by:25) {
             approachLand.reserve(s.at(d),86)
+        }
+    }
+
+    /// Carry the trunk straight through the distributor when an actual
+    /// street continues on the far side. Weld the missing block into both
+    /// street graphs. A new link is ineligible if it would cross an
+    /// intervening street, require a bridge or skirt a protected site.
+    private mutating func through(_ s:Distributor,_ goal:Point,_ u:Point,_ width:Double,
+                                 _ grid:inout GridLease,_ rail:MetroRail,_ map:Landscape) {
+        let v=Point(-u.y,u.x)
+        var nearby=[Int](), landing:Int?
+        var options=[(cost:Double,node:Point,road:Int)]()
+        for (id,e) in grid.segments.enumerated() where !grid.removed.contains(id) {
+            if min(simd_distance_squared(e.a,goal),simd_distance_squared(e.b,goal))>650*650 {continue}
+            nearby.append(id)
+            if e.road==s.road && !e.footpath {
+                let span=e.b-e.a
+                let t=simd_dot(goal-e.a,span)/max(0.001,simd_length_squared(span))
+                if t>0 && t<1 && simd_distance(goal,e.a+span*t)<1.5 {landing=id}
+            }
+            if e.footpath || e.road==s.road {continue}
+            // If an existing avenue reaches this street just off axis,
+            // slide only its first junction. Keep the remainder on its
+            // original alignment and retain every transverse connection.
+            for (a,b) in [(e.a,e.b),(e.b,e.a)] {
+                let arms=(grid.turns[ApproachIndex.node(a)] ?? []).filter{!grid.removed.contains($0)}
+                guard simd_distance(a,goal)<width*1.52 && arms.count==3 &&
+                    arms.filter({grid.segments[$0].road==s.road}).count==2 &&
+                    grid.degree(b)>=2 && simd_dot(simd_normalize(b-goal),u)>0.91 &&
+                    simd_distance(b,goal)>2*width else {continue}
+                options.append((-1,b,e.road))
+            }
+            for (p,q) in [(e.a,e.b),(e.b,e.a)] {
+                let d=p-goal
+                let along=simd_dot(d,u), lateral=abs(simd_dot(d,v))
+                if along<36 || along>305 || lateral>along*0.35 || grid.degree(p)<2 {continue}
+                let alignment=simd_dot(simd_normalize(q-p),u)
+                guard alignment>0.81 && grid.degree(q)>1 else {continue}
+                options.append((along+2.7*lateral+150*(1-alignment),p,e.road))
+            }
+        }
+        guard let landing,grid.continuations[landing]==nil else {return}
+        for candidate in options.sorted(by:{$0.cost<$1.cost}).prefix(12) {
+            let q=candidate.node
+            let span=q-goal
+            let run=simd_length(span)
+            let n=max(5,Int(ceil(run/7)))
+            var free=true
+            var shift:Int?
+            for id in nearby where id != landing {
+                let e=grid.segments[id]
+                if e.road==s.road {continue}
+                let axis=e.b-e.a
+                if min(simd_distance_squared(e.a,q),simd_distance_squared(e.b,q))<0.01 {
+                    let other=simd_distance_squared(e.a,q)<0.01 ? e.b:e.a
+                    if simd_dot(simd_normalize(q-other),span)>run*0.72 {
+                        if candidate.cost<0 && e.road==candidate.road && simd_distance(other,goal)<width*1.52 && shift==nil {
+                            shift=id
+                            continue
+                        }
+                        free=false;break
+                    }
+                    continue
+                }
+                let limit=width/2+grid.widths[id]/2+3
+                for j in 0...n {
+                    let p=goal+span*(Double(j)/Double(n))
+                    let t=max(0,min(1,simd_dot(p-e.a,axis)/max(0.01,simd_length_squared(axis))))
+                    if simd_distance_squared(e.a+axis*t,p)<limit*limit {free=false;break}
+                }
+                if !free {break}
+            }
+            if !free {continue}
+            var h=map.ground(goal)
+            for j in 1...n {
+                let p=goal+span*(Double(j)/Double(n))
+                let z=map.ground(p)
+                if z<1 || map.isWet(p) || abs(z-h)>run*0.061/Double(n) ||
+                   map.airport?.reserves(p,margin:50)==true || port?.reserves(p)==true ||
+                   rail.near(p) || railDeck[Self.cell(p)] != nil || streetDeck[Self.cell(p)] != nil ||
+                   map.activeSites.contains(where:{
+                       let d=simd_abs(p-$0.center)
+                       return d.x<$0.w+18 && d.y<$0.d+18
+                   }) {free=false;break}
+                h=z
+            }
+            guard free, candidate.cost>=0 || shift != nil else {continue}
+            if let shift {grid.realigned.insert(shift)}
+            let room=width/2+3
+            grid.continuations[landing]=(goal,q,candidate.road)
+            grid.protected.street(goal,q,halfWidth:room)
+            promoted.insert(candidate.road)
+            boulevardWidths[candidate.road]=max(width,boulevardWidths[candidate.road] ?? 0)
+            return
+        }
+    }
+
+    /// Follow the actual receiving street beyond the last block, including
+    /// changes of street ID. At a fork, prefer a continuous through movement
+    /// to a wider arm that goes nowhere. Give the street the capacity of its
+    /// incoming highway. Only the last intersections can step down a class.
+    private mutating func boulevard(_ s:Distributor,_ at:Double,_ trunk:TrialLine,_ first:Bool,
+                                    _ grid:inout GridLease,_ rail:MetroRail,_ map:Landscape) {
+        let goal=s.at(at)
+        let width=trunk.lanes>=3 ? 22.4:17.2
+        boulevardWidths[s.road]=max(width,boulevardWidths[s.road] ?? 0)
+        promote(s,at:goal,reach:s.length)
+        for side in [-1.0,1] {
+            var length=side<0 ? at:s.length-at
+            var p=side<0 ? s.a:s.b, u=s.axis*side
+            var seen:Set<Point>=[]
+            while length<1550 && seen.insert(ApproachIndex.node(p)).inserted {
+                var best:(score:Double,id:Int,end:Point)?
+                for i in grid.turns[ApproachIndex.node(p)] ?? [] where !grid.removed.contains(i) {
+                    let e=grid.segments[i]
+                    let q=simd_distance_squared(e.a,p)<0.1 ? e.b:e.a
+                    let delta=q-p
+                    guard simd_length_squared(delta)>4, grid.degree(q)>1,
+                        !seen.contains(ApproachIndex.node(q)) else { continue }
+                    let t=simd_normalize(delta)
+                    let forward=simd_dot(t,u), across=simd_dot(t,s.axis)*side
+                    if forward<0.44 || across<0.23 {continue}
+                    let score=forward*42+across*15+min(14,grid.widths[i])
+                    if score > best?.score ?? -.infinity {best=(score,i,q)}
+                }
+                guard let next=best else {break}
+                let e=grid.segments[next.id],q=next.end
+                promoted.insert(e.road)
+                let w=length<770 ? width:15.2
+                boulevardWidths[e.road]=max(w,boulevardWidths[e.road] ?? 0)
+                let run=simd_distance(p,q)
+                u=(q-p)/run
+                for d in stride(from:0.0,to:run,by:30) { approachLand.reserve(p+u*d,62) }
+                length+=run
+                p=q
+            }
+        }
+        // Use the outside lane for a direct channelised turn on each side.
+        // A channel must reach the through lanes before the next intersection.
+        // The remaining lanes stay on the main approach for the opposite turn.
+        let end=first ? 0:trunk.points.count-1
+        let u=trunk.direction(end)*(first ? -1.0:1)
+        through(s,goal,u,width,&grid,rail,map)
+        let v=Point(-u.y,u.x)
+        let tangent=s.axis*(simd_dot(v,s.axis)>0 ? 1.0:-1)
+        guard abs(simd_dot(u,tangent))<0.4 else {return}
+        for side in [-1.0,1] {
+            let sign=simd_dot(tangent,s.axis)*side
+            // Straight survey vertices, including the former corner of a
+            // retired face, do not consume a whole junction setback.
+            var free=sign>0 ? s.length-at:at
+            for distance in s.nodes {
+                let reach=(distance-at)*sign
+                if reach<=0 || reach>=free {continue}
+                let streets=grid.turns[ApproachIndex.node(s.at(distance))] ?? []
+                if streets.contains(where:{!grid.removed.contains($0) && !grid.realigned.contains($0) && grid.segments[$0].road != s.road}) {
+                    free=reach
+                }
+            }
+            let gap=Double(trunk.lanes)*3.6+1.7
+            let available=min(93,free-16)
+            guard available>gap+18 else {continue}
+            let branch=tangent*side
+            for reach in stride(from:available,through:gap+18,by:-8) {
+                let i=trunk.advance(end,(first ? 1.0:-1)*(reach*1.34+13))
+                if i==end {continue}
+                let heading=trunk.direction(i)*(first ? -1.0:1)
+                if simd_dot(heading,u)<0.93 {continue}
+                let a=trunk.points[i]+Point(-heading.y,heading.x)*((gap-1.8)*side)
+                let b=goal+branch*reach-u*(width/2-0.8)
+                let exit=simd_normalize(branch+u*0.82)
+                let span=simd_distance(a,b)
+                let count=max(13,Int(ceil(span/4)))
+                var path=bezier(a,a+heading*(span*0.44),b-exit*(span*0.36),b,count)
+                let h=trunk.heights[i]+0.045, y=map.ground(b)+0.32
+                var levels=[h], length=[0.0]
+                for j in 1...count { length.append(length[j-1]+simd_distance(path[j],path[j-1])) }
+                for j in 1...count {
+                    let p=path[j]
+                    let z=blend(h,y,length[j]/length[count])
+                    if map.isWet(p) || rail.near(p) || port?.reserves(p)==true ||
+                        map.airport?.reserves(p,margin:40)==true || railDeck[Self.cell(p)] != nil ||
+                        z<map.ground(p)+0.18 || abs(z-levels[j-1])>(length[j]-length[j-1])*0.068 {break}
+                    if length[count]-length[j]>9 && z-map.ground(p)<6.9 && grid.protected.contains(p) {break}
+                    levels.append(z)
+                }
+                guard levels.count==path.count else {continue}
+                // Left-hand travel. The arm on the right of the outbound
+                // approach is used by vehicles accelerating toward the highway.
+                if side>0 {path.reverse();levels.reverse()}
+                let arc=TrialLine(points:path,heights:levels,kind:"ramp",lanes:1,seed:planKey(a,map.seed))
+                guard let omit=grid.changes([arc],map,promoted,s.road) else {continue}
+                grid.removed=omit
+                lines.append(arc)
+                break
+            }
         }
     }
 
@@ -242,7 +443,7 @@ extension TrialPlan {
             let goal=s.at(at)
             let normal=Point(-s.axis.y,s.axis.x)
             let arrival=normal*(simd_dot(u,normal)>0 ? 1.0:-1)
-            let end=goal-arrival*6.25
+            let end=goal-arrival*(main.lanes>=3 ? 10.7:8.1)
             let length=simd_distance(p,end)
             let n=Int(ceil(length/8))
             let tailCurve=bezier(p,p+u*(length*0.37),end-arrival*(length*0.32),end,n)
@@ -295,7 +496,7 @@ extension TrialPlan {
             grid.removed=omit
             if first {path.reverse();levels.reverse()}
             lines[index]=TrialLine(points:path,heights:levels,kind:"main",lanes:main.lanes,seed:main.seed)
-            promote(s,at:goal,reach:420)
+            boulevard(s,at,lines[index],first,&grid,rail,map)
             terminalCount+=1
             return
         }
@@ -320,7 +521,7 @@ extension TrialPlan {
             }
         }
         for (_,s,goal,normal) in alternatives.sorted(by:{$0.0<$1.0}) {
-            let q=goal-normal*6.5
+            let q=goal-normal*8.1
             let run=simd_distance(q,p)
             let path=bezier(p,p+u*(run*0.38),q-normal*(run*0.32),q,max(5,Int(ceil(run/6))))
             var levels=[Double]()
@@ -333,7 +534,7 @@ extension TrialPlan {
             }
             guard levels.count==path.count else {continue}
             lines.append(TrialLine(points:path,heights:levels,kind:"feeder",lanes:2,seed:planKey(p,map.seed)))
-            promote(s,at:goal,reach:350)
+            boulevard(s,simd_dot(goal-s.a,s.axis),lines.last!,false,&grid,rail,map)
             terminalCount+=1
             return
         }
@@ -348,6 +549,8 @@ private struct GridLease {
     let segments:[Segment]
     var protected=PavementSetbacks()
     var removed=Set<Int>()
+    var continuations=[Int:(Point,Point,Int)]()
+    var realigned=Set<Int>()
     var cells=[RegionIndex:[Int]]()
     var turns=[Point:[Int]]()
     var widths=[Double]()
@@ -407,7 +610,7 @@ private struct GridLease {
                 for x in -1...1 { for y in -1...1 {
                     for j in cells[key &+ RegionIndex(x,y)] ?? [] where !omit.contains(j) {
                         let e=segments[j]
-                        if receiver==e.road {continue}
+                        if receiver==e.road || realigned.contains(j) {continue}
                         let span=e.b-e.a
                         let t=max(0,min(1,simd_dot(p-e.a,span)/max(0.01,simd_length_squared(span))))
                         let separation=radius+widths[j]/2+2.75

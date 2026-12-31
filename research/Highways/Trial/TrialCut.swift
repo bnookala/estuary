@@ -86,3 +86,74 @@ extension TrialPlan {
     }
     #endif
 }
+
+#if !TRIAL_MODULE
+
+extension TrialCut {
+    /// Streets may bridge a trench. Junctions and corners cannot live above
+    /// the open carriageway. Move every incident edge with its surveyed node
+    /// and keep through movements short across the opening.
+    func realign(_ graph:inout CitySurvey.Graph,_ city:CitySurvey,_ map:Landscape,_ rail:MetroRail) {
+        typealias Segment=CitySurvey.Graph.Segment
+        let v=Point(-u.y,u.x)
+        func side(_ q:Point)->Double {simd_dot(q-p,v)}
+        func allowed(_ a:Point,_ b:Point)->Bool {
+            let l=simd_distance(a,b)
+            guard l>0.15 else {return false}
+            let n=max(1,Int(ceil(l/12)))
+            var h=map.ground(a)
+            for j in 1...n {
+                let q=a+(b-a)*(Double(j)/Double(n))
+                let y=map.ground(q)
+                if map.isWet(q) || y<1 || rail.near(q) || abs(y-h)>0.066*l/Double(n) {return false}
+                h=y
+            }
+            return true
+        }
+        var incident=[Point:[Int]]()
+        for (i,e) in graph.segments.enumerated() {
+            for q in [e.a,e.b] where abs(simd_dot(q-p,u))<run-30 && abs(side(q))<width+16 {
+                incident[ApproachIndex.node(q),default:[]].append(i)
+            }
+        }
+        var moved=[Point:Point]()
+        func at(_ q:Point) -> Point {moved[ApproachIndex.node(q)] ?? q}
+        for k in incident.keys.sorted(by:{$0.x==$1.x ? $0.y<$1.y:$0.x<$1.x}) {
+            let ids=incident[k]!
+            let clearance=width+6+(ids.map{city.roads[graph.segments[$0].road].width}.max() ?? 0)/2
+            let offset=side(k)
+            guard abs(offset)<clearance else {continue}
+            let q=k+v*((offset<0 ? -clearance:clearance)-offset)
+            if ids.allSatisfy({ i in
+                let e=graph.segments[i]
+                return allowed(q,at(ApproachIndex.node(e.a)==k ? e.b:e.a))
+            }) {moved[k]=q}
+        }
+        var revised=[Segment]()
+        revised.reserveCapacity(graph.segments.count)
+        for e in graph.segments {
+            let a=at(e.a), b=at(e.b)
+            func add(_ x:Point,_ y:Point) {
+                revised.append(Segment(a:x,b:y,road:e.road,component:e.component,footpath:e.footpath))
+            }
+            // A shallow diagonal spends multiple blocks on top of the cut.
+            // Bend the two approaches back to a shorter, steeper crossing.
+            let x=simd_dot(a-p,u), y=simd_dot(b-p,u)
+            if max(abs(x),abs(y))<run-30 && side(a)*side(b)<0 &&
+               abs(y-x)>1.6*abs(side(b)-side(a)) && min(abs(side(a)),abs(side(b)))>=width+8 {
+                let center=(x+y)/2
+                let crossing=min(abs(y-x)*0.23,width+5)
+                let axis=u*(y>x ? crossing:-crossing)
+                let lateral=v*(side(b)>0 ? width+7:-(width+7))
+                let c=p+u*center-axis-lateral, d=p+u*center+axis+lateral
+                if allowed(a,c) && allowed(c,d) && allowed(d,b) {
+                    add(a,c);add(c,d);add(d,b)
+                    continue
+                }
+            }
+            add(a,b)
+        }
+        graph = .init(segments:revised,occupied:graph.occupied,components:graph.components)
+    }
+}
+#endif

@@ -1,5 +1,7 @@
 # Native layout trials
 
+**[Round 03 · Review the same 18 views and seven new locations](Round03.md)** covers variable airport areas, street frontage, rail yards and urban highway connections.
+
 **[Round 02 · Review changes from the original cameras](Round02.md)** covers the second Mac build, the decisions behind it and the remaining gaps.
 
 ## Round 01
@@ -60,7 +62,7 @@ research/Highways/Trial/replay.sh 01
 research/Highways/Trial/open.command
 ```
 
-Use `replay.sh 01` to replay the original comparison. The default `replay.sh 02` compares the archived Round 01 generator with the current trial. The first round reused the existing release app built from the matching baseline. The replay script rebuilds that app. Renders and logs stay in `.native/trial/`. The original local round also has a portable `.native/trial/review.html` that saves in the browser. When using that file, export feedback from the page and register the same manifest with `review.py --feedback FILE`. Live annotations need no manual export.
+Use `replay.sh 01` to replay the original comparison. Use `replay.sh 02` to compare the archived first and second generators. The default `replay.sh 03` compares the archived second generator with the current trial and includes the supplemental cameras. The first round reused the existing release app built from the matching baseline. The replay script rebuilds that app. Renders and logs stay in `.native/trial/`. The original local round also has a portable `.native/trial/review.html` that saves in the browser. When using that file, export feedback from the page and register the same manifest with `review.py --feedback FILE`. Live annotations need no manual export.
 
 The launcher binds to loopback on port 8794 for this login. Use `launchctl remove local.estuary.highway-review` to stop it. Running `open.command` again restores the service. The SQLite database, original images and a queue of marked sites live in `.native/highways/reviews/`. Keep that directory when archiving or removing this worktree.
 

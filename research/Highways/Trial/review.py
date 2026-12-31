@@ -36,6 +36,18 @@ import live
 
 # Use ordinary Estuary features as well as these trial-specific questions.
 FEATURES = {
+    "rerouted": ("Rerouted corridor", "Airport access changed where the roads meet. Which use of this location works better?",
+                 ["Better route", "Useful blocks", "Fits the water", "Prefer old junction", "Lost access", "Wasted land"]),
+    "blocks": ("Street frontage", "Which lots feel useful, and where would you build, plant trees or leave open space?",
+               ["Useful mix", "Good density", "Room to play", "Still empty", "Crowded", "Missing access"]),
+    "buffer": ("Living near a ramp", "What belongs between the ramps? Check the nearby homes and separation from traffic.",
+               ["Good setback", "Useful space", "Trees help", "Too close", "Stranded building", "Dead space"]),
+    "boulevard": ("Highway to boulevard", "Follow the river crossing into town. Can you see how the traffic would split and merge?",
+                  ["Good transition", "Clear split", "Useful connection", "Abrupt end", "Too narrow", "Street conflict"]),
+    "yard": ("Freight district", "Follow the switching tracks. Which buildings look like they belong near the railway?",
+             ["Useful sidings", "Industry fits", "Good access", "Missing track", "Too isolated", "Still empty"]),
+    "estate": ("Airport land", "How do the runways face the water? Look at the airport boundary and the blocks that meet it.",
+               ["Better approach", "Good footprint", "City fits", "Wrong direction", "Wasted land", "Too tight"]),
     "transfer": ("Highway interchange", "How do the ramp lengths and the space left for the neighbourhood compare?",
                  ["Clearer split", "Better fit", "Awkward merge", "Excess pavement", "Crowded blocks", "Wrong scale"]),
     "access": ("Local access", "Where should drivers enter and leave here? Check the surrounding street connections and buildings.",

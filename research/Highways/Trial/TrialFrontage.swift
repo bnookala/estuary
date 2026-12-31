@@ -10,6 +10,7 @@ extension TrialPlan {
         guard let network=d.streetNetwork else {return}
         let stations=d.regionalRail?.stops.filter{$0.passenger} ?? []
         guard !stations.isEmpty || !lines.isEmpty else {return}
+        let exposure=TrialExposure(lines)
         var catchments=Clearing(), plots=0, trees=0
         var kit=CivicBatch()
         for stop in stations {catchments.reserve(stop.p,450)}
@@ -67,7 +68,7 @@ extension TrialPlan {
                     if abs(map.ground(curb)-y)>back*0.05 {continue}
                     let pressure=tile.metro.sample(tile.origin+p,elevation:y)
                     let employment=pressure.jobs+0.45*pressure.density
-                    let parking=atStation && rng.draw()<max(0.18,0.54-0.4*employment)
+                    let parking=exposure.unsuitable(p,a,b) || (atStation && rng.draw()<max(0.18,0.54-0.4*employment))
                     let angle=atan2(u.y,u.x)
                     let height=Double(3+Int(2*rng.draw()+employment*4))*3.38
                     if let field=tile.airport, UrbanFabric.approachLimit(field,center:p,dx:a,dz:b)<y+height+3 {continue}

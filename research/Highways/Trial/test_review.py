@@ -11,25 +11,41 @@ import review
 
 class ReviewTests(unittest.TestCase):
     def test_round_two_cameras(self):
+        self.compare_cameras("Round01.json", "Round02.json")
+
+    def test_round_three_cameras(self):
+        self.compare_cameras("Round02.json", "Round03.json")
+
+    def compare_cameras(self, previous, current):
         folder = Path(__file__).parent
         before, after = (json.loads((folder / name).read_text()) for name in
-                         ("Round01.json", "Round02.json"))
+                         (previous, current))
         self.assertEqual(len(before), len({r["id"] for r in after}))
         for left, right in zip(before, after, strict=True):
             for key in ("id", "seed", "camera", "baseline", "candidate"):
                 self.assertEqual(left[key], right[key])
             self.assertIn(right["feature"], review.FEATURES)
 
+    def test_additional_views_are_separate(self):
+        folder = Path(__file__).parent
+        main, extra = (json.loads((folder / name).read_text())
+                       for name in ("Round03.json", "Round03Further.json"))
+        self.assertEqual(len(extra), 7)
+        self.assertEqual(len({row["id"] for row in main + extra}), len(main) + len(extra))
+        for row in extra:
+            self.assertEqual(row["camera"]["id"], row["id"])
+            self.assertIn(row["feature"], review.FEATURES)
+
     def test_inspection_data_is_separate(self):
         # Camera manifests and reviewer feedback have no place in a layout
         # generator. Test inputs remain free to select arbitrary worlds.
         folder = Path(__file__).parent
-        for source in [folder / "stage.py", *folder.glob("Trial*.swift")]:
+        for source in [*folder.glob("stage*.py"), *folder.glob("Trial*.swift")]:
             code = source.read_text()
             with self.subTest(source=source.name):
                 for word in ("ESTUARY_CAMERAS", "manifest.json", "next-sites.json", "feedback-"):
                     self.assertNotIn(word, code)
-                self.assertNotRegex(code, r"Round[0-9]+[.]json")
+                self.assertNotRegex(code, r"Round[0-9]+[a-zA-Z]*[.]json")
                 self.assertNotRegex(code, r"(?i)\b(?:worldSeed|seed)\s*(?:==|!=)\s*[0-9]+\b")
 
     def test_revisit_without_voting(self):

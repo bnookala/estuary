@@ -59,6 +59,7 @@ struct TrialPlan {
     var requests = [(line:Int, point:Point, density:Double)]()
     var districtEnds = [Point]()
     var promoted = Set<Int>()
+    var boulevardWidths = [Int:Double]()
     var approachLand = Clearing()
     var rampLand = Clearing()
     var walls = PavementSetbacks()

@@ -167,6 +167,8 @@ patch('UrbanFabric','                    var ceiling = Double.infinity',
                     }
                     var ceiling = Double.infinity''')
 patch('Cruise','            mask.protect(d.draws,bytes)', """            mask.protect(d.draws,bytes)
+            trial.freightDistrict(region,terrain,&mask,clear:&clear,to:&bytes,directory:&d)
+            trial.reclaim(region,terrain,&mask,clear:&clear,to:&bytes,directory:&d)
             trial.infill(region,terrain,&mask,to:&bytes,directory:&d)""")
 patch('UrbanFabric','        var civic = CivicBatch()\n        if tile.procedural {',
       """        trial.join(map,roads,survey,&graph,rail)
@@ -180,4 +182,31 @@ patch('UrbanFabric','                reserved(p) || map.isWet(p) || avenue.conta
 patch('UrbanFabric','                    let streetLife = max(activity.homes,activity.shops)',
       '''                    if vacated.contains(edge.a+axis*midpoint) {continue}
                     let streetLife = max(activity.homes,activity.shops)''')
+
+# Keep the underlying street graph and its parks. Avoid zoning an apartment
+# on the wedge between an elevated trunk and a sweeping entrance.
+patch('UrbanFabric','let vacated=trial.released',
+      'let vacated=trial.released, noise=TrialExposure(trial.lines)')
+patch('UrbanFabric','let dx = axis*wide/2, dz = normal*deep/2',
+      """let dx = axis*wide/2, dz = normal*deep/2
+                    if !industry && corridor.contains(foot) && noise.unsuitable(foot,dx,dz) {continue}""")
+# Large contiguous groves are retained on less developed land. On expensive
+# urban land let separate owners release parts of a forest for redevelopment.
+patch('UrbanFabric','            if block.park {',
+      """            let reuse = min(0.87,0.49*f.jobs+0.29*f.density+0.24*walk+(industry ? 0.27:0))
+            if block.park && (block.outline.count<4 || f.density<0.38 || random()>reuse) {""")
+from stage_air import stage_air
+from stage_boulevard import apply_boulevard
+stage_air(patch)
+apply_boulevard(patch,shader)
+# At altitude, bias turf behind the pavement. Both use this survey's
+# frame. Keep foreground geometry and all other terrain at normal depth.
+source=shader.read_text()
+mark="    if(kind==85 || kind==86) o.clip.z-="
+assert source.count(mark)==1
+shader.write_text(source.replace(mark,"""    if(kind==27 && cam.turfBounds.x>0.) {
+        float2 edge=abs(float2(o.local.z,o.size.z)-cam.turfFrame.xy)-cam.turfBounds.xy;
+        if(max(edge.x,edge.y)<0.) o.clip.z+=z*2.4e-7*smoothstep(1300.,3200.,z);
+    }
+"""+mark))
 print(work)
