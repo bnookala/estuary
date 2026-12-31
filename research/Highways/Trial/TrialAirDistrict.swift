@@ -21,15 +21,22 @@ extension TrialAir {
         if primary && width>1.81*depth {
             air.part("timberCanopy",hall,roof+1,width+22,depth*0.22,depth+28,0xbe8044)
         } else if !primary && width<1.93*depth {
-            // Across a short check-in hall, light the counters from the
-            // curb instead of spanning the full length with a tall vault.
-            let rows=max(3,Int(depth/21))
-            let bay=depth/Double(rows)
+            // A short wing needs a few clear spans over the desks. The
+            // barrel runs along the counters. Fit the skylights between
+            // ribs so a low approach still shows their glazed crowns.
+            let rows=max(2,Int((depth/(pier*0.88)).rounded()))
+            let bay=(depth+8)/Double(rows)
+            let lights=max(2,Int(width/45))
+            let step=(width-12)/Double(lights)
             for j in 0..<rows {
-                let q=Point(x,root+bay*(Double(j)+0.5))
-                let projection=width+6+Double(j)*2.8
-                air.part("sawtooth",q,roof+1,projection,6,bay,air.roof)
-                air.box(q+Point(0,-bay/2+1),roof+1,projection-6,4,2,air.glass)
+                let q=Point(x,root-4+bay*(Double(j)+0.5))
+                let lift=bay*0.19
+                let overhang=4+Double(j)*1.6
+                air.part("barrel",q,roof+1,width+overhang,lift,bay-0.3,air.white)
+                for i in 0..<lights {
+                    let at=q+Point((Double(i)-0.5*Double(lights-1))*step,0)
+                    air.box(at,roof+lift,step-3,1.6,bay*0.23,air.glass)
+                }
             }
         } else {
             let span = (width+9)/Double(bays)

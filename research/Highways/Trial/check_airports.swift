@@ -7,6 +7,7 @@ var clusters=[Int:Int](), islands=[Int:Int](), far=0, gates=0, requested=0
 var changed=0, servedByOne=0, servedBySeveral=0
 var sizes=Set<Point>(), counts=[Int:Int](), sites=0, turned=0, expanded=0, planes=0
 var changes=[Double](), areas=[Double]()
+var wings=0, crossings=0, apronSamples=0, direct=0, transfers=0, linear=0
 for seed in start...end {
     let atlas=SettlementAtlas(seed:seed,around:.zero)
     guard atlas.hasAirport else {continue}
@@ -91,6 +92,39 @@ for seed in start...end {
     var bytes=Data()
     TrialAir.emit(field,terrain:map,to:&bytes,directory:&d,survey:site)
     let model=TrialAir.captured!, paved=model.airportPavement!
+    // Recheck the emitted mesh, including the former slivers of grass
+    // between each pair of satellite halls and both shuttle turnouts.
+    for bank in banks {
+        let principal=bank.primary.x
+        for pier in bank.piers where pier.x != principal {
+            wings+=1
+            let roof=model.parts.filter {
+                abs($0.position.x-pier.x)<pier.width/2 && $0.position.y>bank.root &&
+                $0.position.y<bank.doors && $0.y>12
+            }
+            precondition(roof.contains{$0.mesh=="barrel"} && !roof.contains{$0.mesh=="sawtooth"})
+        }
+    }
+    let routes=layout.transfers
+    precondition(routes==duplicate.transfers && routes.count==layout.satellites.count)
+    precondition(zip(routes,routes.dropFirst()).allSatisfy { $0<$1 })
+    for (s,x) in zip(layout.satellites,routes) {
+        transfers+=1
+        if s.length>s.depth*7.5 {linear+=1}
+        let door=s.entrance(to:x)
+        if abs(x-door.curb.x)<0.001 {direct+=1}
+        precondition(paved.supports(door.curb+Point(door.side*31,0)))
+    }
+    for (a,b) in zip(layout.satellites,layout.satellites.dropFirst()) {
+        crossings+=1
+        precondition(b.left-a.right>=154-0.0001)
+        for x in stride(from:a.right,through:b.left,by:8) {
+            for y in stride(from:layout.lead,through:layout.cross,by:8) {
+                precondition(paved.supports(Point(x,y)))
+                apronSamples+=1
+            }
+        }
+    }
     let aircraft=model.parts.filter{$0.mesh=="airliner"}
     let walls=model.parts.filter{$0.mesh=="block" && ($0.kind==40 || $0.kind==13)}
     for part in model.parts {
@@ -134,3 +168,5 @@ print("Terminal groups",clusters,"satellites",islands,"far aprons",far,"gates",g
 print("Fewer gates under reduced demand",changed,"satellites serving one terminal",servedByOne,
       "satellites serving multiple terminals",servedBySeveral)
 print("Terminal buildings",halls,"split curbs",divided,"shared curbs",shared,"combined at half demand",combined)
+print("Secondary roofs",wings,"satellite transfers",transfers,"straight",direct,"linear roofs",linear,
+      "paved crossings",crossings,"apron samples",apronSamples)

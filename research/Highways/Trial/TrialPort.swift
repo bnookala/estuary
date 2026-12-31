@@ -12,7 +12,7 @@ struct TrialPort {
     private let axis, inland: Point
     private let span, depth, gateX, gateLevel: Double
     private let seed: UInt32
-    private let demand: Double
+    private let demand, crops, consumers: Double
     let freightPath: [RouteSample]
     private let approach: Clearing
 
@@ -198,6 +198,20 @@ struct TrialPort {
         seed = planKey(center,tile.seed)
         let market = tile.metro.sample(gate+tile.origin,elevation:gateLevel)
         demand = min(1,max(0,tile.metro.urbanWeight*0.56+market.jobs*0.44))
+        // Sample inland in the working quay frame. Weight active fields
+        // by undeveloped land and scale small catchments down at the coast.
+        var grain=0.0, population=0.0
+        for i in -12...12 {
+            for j in 1...16 {
+                let p=gate+b.v*Double(j*220)+b.u*Double(i*240)
+                if max(abs(p.x),abs(p.y)) >= CruiseColumn.width/2 || map.isWet(p) {continue}
+                let local=tile.metro.sample(p+tile.origin,elevation:map.ground(p))
+                grain+=map.cultivation(p)*(1-min(1,local.jobs))
+                population+=local.density
+            }
+        }
+        crops=grain/400
+        consumers=population/400
     }
 
     func emit(to bytes: inout Data, directory d: inout Directory) {
@@ -219,9 +233,19 @@ struct TrialPort {
         }
         let foundation = level-Alignment.sea+14
         box(0,depth/2,-foundation,span,foundation,depth,0x989488,6)
-        let yard=TrialPortYard(span:span,depth:depth,gate:gateX,demand:demand)
-        let large=yard.berths.contains { $0.hull == .regional }
-        for z in [8.0,large ? 27:21] { box(0,z,0,span-4,0.1,0.44,0x525453) }
+        let yard=TrialPortYard(span:span,depth:depth,gate:gateX,demand:demand,crops:crops,consumers:consumers)
+        let large=yard.large
+        let loading=yard.loadingLane, access=yard.loadingAccess
+        box(0,loading,0,span-8,0.08,8,0x51595c)
+        for x in access {
+            let len=yard.front-loading
+            box(x,loading+len/2,0,8,0.085,len,0x51595c)
+        }
+        for z in yard.rails { box(0,z,0,span-4,0.14,0.44,0x525453) }
+        for x in stride(from:-half+12,through:half-11,by:7)
+            where access.allSatisfy({abs(x-$0)>7}) {
+            box(x,loading,0.08,3.6,0.04,0.21,0xf6e7c2)
+        }
         for x in stride(from:-half+6,through:half-4,by:14) {
             box(x,-0.21,-4,1.7,4.3,0.62,0x39444a)
             box(x,1.13,0,1.2,0.65,0.72,0xe8af3c)
@@ -233,19 +257,26 @@ struct TrialPort {
             let mid=berth.center, off=ship.beam/2+3.6
             let tint = i.isMultiple(of:2) ? 0xab4d33:0x2c5676
             batch.add("coaster",at(mid,-off),Alignment.sea,yaw - .pi/2,scale.x,scale.y,scale.z,tint)
-            let holds=Int(6*scale.z), rows=Int(7.4*scale.x)
-            let cranes=ship == .regional ? 3:2
+            let rows=Int(7.4*scale.x)
+            if let grain=yard.elevator, grain.berth==i {
+                grain.emit(to:&batch,at:at,yaw:yaw,level:level,slot:berth)
+                continue
+            }
             let crane=SiteModel.quayCrane(large:large,outreach:off)
-            for hold in 0..<holds {
-                let x=mid+(Double(hold)-Double(holds-1)/2)*12.78-4*scale.z
+            for x in berth.hatchCenters {
                 for j in 0..<rows {
                     let z = -off+(Double(j)-Double(rows-1)/2)*2.61
                     // The smallest crane has less clearance below the spreader.
                     stack(x,z,Alignment.sea+8.02*scale.y,1,large ? 4:3)
                 }
-                if hold*cranes/holds != (hold+1)*cranes/holds {
-                    let inset=Double(holds/cranes/2)*12.78
-                    crane.emit(to:&batch,center:at(x-inset,0),yaw:yaw,datum:level)
+            }
+            for x in berth.cranes {
+                crane.emit(to:&batch,center:at(x,0),yaw:yaw,datum:level)
+                let key=planKey(at(x,loading),seed)
+                if Double(key%100)<30+55*demand {
+                    let side=key&1==0 ? 1.0:-1.0
+                    TrialPortYard.hauler(key).emit(to:&batch,center:at(x,loading+1.92*side),
+                                                  yaw:yaw+(side>0 ? .pi:0),datum:level+0.09)
                 }
             }
         }
@@ -341,7 +372,9 @@ struct TrialPort {
         if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
             print("QUAY",seed,"frontage",Int(span),"depth",Int(depth),"berths",yard.berths.map{Int($0.hull.length)},
                   "blocks",yard.blocks.count,"cross",yard.blocks.filter{$0.cross}.count,
-                  "doors",doors,"staging",staging,"lanes",lanes)
+                  "doors",doors,"staging",staging,"lanes",lanes,
+                  "crossings",access.count,"silos",yard.elevator.map{$0.rows*$0.columns} ?? 0,
+                  "chilled",yard.blocks.filter{$0.chilled}.count)
         }
         let grade = gateLevel-level
         batch.add("block",at(gateX,depth+36),level-10,yaw,12,10,72,0x87847c,6,rise:grade)

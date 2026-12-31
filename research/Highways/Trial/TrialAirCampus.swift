@@ -38,6 +38,13 @@ extension TrialAir {
         let bays: Int
         let pitch, depth: Double
         var length: Double { Double(bays)*pitch+32 }
+        var left: Double { center.x-length/2 }
+        var right: Double { center.x+length/2 }
+        /// The lobby and the bus stop go at the end facing the transfer.
+        func entrance(to aisle: Double) -> (side:Double, curb:Point) {
+            let side=aisle<center.x ? -1.0:1
+            return (side,center+Point(side*(length/2+17),0))
+        }
     }
     struct Campus {
         let terminals: [Terminal]
@@ -47,6 +54,32 @@ extension TrialAir {
         var left: Double { terminals.first!.left }
         var right: Double { terminals.last!.right }
         var doors: Double { terminals.map(\.doors).max()! }
+        /// A shuttle must not cross another shuttle route or share a stop.
+        /// Match the satellite row to a subsequence of the secure aisles.
+        /// The terminal budget caps this search at four satellites.
+        var transfers: [Double] {
+            guard !satellites.isEmpty else {return []}
+            let piers=terminals.flatMap(\.piers)
+            let centers=zip(piers,piers.dropFirst()).map { ($0.x+$1.x)/2 }
+            let aisles=[piers.first!.x-139]+centers+[piers.last!.x+139]
+            var best=[Double](), shortest=Double.infinity
+            func match(_ stops:[Double],_ start:Int,_ distance:Double) {
+                guard distance<shortest else {return}
+                let remaining=satellites.count-stops.count
+                if remaining==0 {
+                    shortest=distance
+                    best=stops
+                    return
+                }
+                let s=satellites[stops.count]
+                for i in start...(aisles.count-remaining) {
+                    let x=aisles[i], gate=s.entrance(to:x)
+                    match(stops+[x],i+1,distance+abs(gate.curb.x-x)*Double(s.bays))
+                }
+            }
+            match([],0,0)
+            return best
+        }
         var capacity: Int {
             (terminals.flatMap(\.piers).map(\.bays).reduce(0,+) + satellites.map(\.bays).reduce(0,+))*2
         }
@@ -65,8 +98,8 @@ extension TrialAir {
         let transfer = Int(Double(gates)*feeder/2)
         let walk = 300+170*rng.draw()
         let satelliteBays = depth>998 && gates>=38 && transfer>=6 ? transfer:0
-        let islands = satelliteBays>0 ? Int(ceil(Double(satelliteBays)*54/walk)):0
-        let cross = lead + (islands>0 ? 238:0)
+        let desiredIslands = satelliteBays>0 ? Int(ceil(Double(satelliteBays)*54/walk)):0
+        let cross = lead + (desiredIslands>0 ? 238:0)
         // Reserve curb, loop, rear road and room to tie into the city.
         let maxReach = min(608,half.y-cross-575)
         let load = (gates+1)/2-satelliteBays
@@ -111,6 +144,7 @@ extension TrialAir {
         }
         // The detached halls parallel the runway between two through
         // taxi lanes. Leave a transverse aircraft passage at every gap.
+        let islands=min(total+1,desiredIslands)
         var modules=[Satellite]()
         var spare=satelliteBays
         for n in 0..<islands {
@@ -129,7 +163,19 @@ extension TrialAir {
             satellites.append(Satellite(center:center,bays:s.bays,pitch:s.pitch,depth:s.depth))
             west+=s.length+spacing
         }
-        return Campus(terminals:halls,satellites:satellites,lead:lead,cross:cross,requested:gates)
+        // Move the gates towards their shuttle connections, keeping a
+        // transverse taxiway with protected shoulders between every pair.
+        // Never grow into either maintenance apron to save a bus detour.
+        let draft=Campus(terminals:halls,satellites:satellites,lead:lead,cross:cross,requested:gates)
+        let aisles=draft.transfers
+        let fitted=satellites.enumerated().map { i,s -> Satellite in
+            let gate=s.entrance(to:aisles[i])
+            let first=i==0 ? min(s.left,draft.left) : (satellites[i-1].right+s.left)/2+77
+            let last=i+1==islands ? max(s.right,draft.right) : (satellites[i+1].left+s.right)/2-77
+            let shift=max(first-s.left,min(last-s.right,aisles[i]-gate.curb.x))
+            return Satellite(center:s.center+Point(shift,0),bays:s.bays,pitch:s.pitch,depth:s.depth)
+        }
+        return Campus(terminals:halls,satellites:fitted,lead:lead,cross:cross,requested:gates)
     }
 
     static func reverseTaxi(_ strip: Strip,_ half: Double) -> Double {
@@ -137,22 +183,24 @@ extension TrialAir {
     }
 
     static func midfield(_ air: Airfield,_ campus: Campus,_ strip: Strip) {
-        let west=campus.satellites.first.map{$0.center.x-$0.length/2-88} ?? campus.left
-        let east=campus.satellites.last.map{$0.center.x+$0.length/2+88} ?? campus.right
+        let west=campus.satellites.first.map{$0.left-88} ?? campus.left
+        let east=campus.satellites.last.map{$0.right+88} ?? campus.right
         let start=min(campus.left,west), end=max(campus.right,east)
         let y=campus.lead, z=campus.cross
         air.pavement([Point(start,y),Point(end,y)],30)
-        if !campus.satellites.isEmpty {
-            // Pave individual envelopes around the parked aircraft.
-            // Outside them a pair of narrower lanes is sufficient.
-            for s in campus.satellites {
-                air.pad(s.center,s.length+64,z-y+53,air.slab,0.245)
-            }
-            air.pavement([Point(start,z),Point(end,z)],30)
-        }
         var links=[start,end]
-        for (a,b) in zip(campus.satellites,campus.satellites.dropFirst()) {
-            links.append((a.center.x+a.length/2+b.center.x-b.length/2)*0.5)
+        if let first=campus.satellites.first, let last=campus.satellites.last {
+            // One connected apron between the two through lanes. Include
+            // every internal crossing and the full bus turning pockets.
+            // At the two outside edges, absorb short gaps up to the taxiway
+            // but leave the infield where the outlying connector is distant.
+            let left=max(start,first.left-first.pitch*2-first.depth)
+            let right=min(end,last.right+last.pitch*2+last.depth)
+            air.pad(Point((left+right)/2,(y+z)/2),right-left,z-y+36,air.slab,0.245)
+            air.pavement([Point(start,z),Point(end,z)],30)
+            for (a,b) in zip(campus.satellites,campus.satellites.dropFirst()) {
+                links.append((a.right+b.left)/2)
+            }
         }
         if campus.satellites.isEmpty && end-start>1050 { links.append((start+end)/2) }
         for x in links {
@@ -168,6 +216,7 @@ extension TrialAir {
                 }
             }
         }
+        let transfers=campus.transfers
         for (i,s) in campus.satellites.enumerated() {
             let p=s.center, length=s.length, depth=s.depth
             let tint=air.liveries[(i+2)%air.liveries.count]
@@ -176,12 +225,22 @@ extension TrialAir {
             // The expanded transfer lobby faces the access end of the hall.
             air.box(p,19.7,length-6,1.1,depth*0.39,tint)
             let hubs = campus.terminals.flatMap(\.piers)
-            var edges=[hubs.first!.x-139,hubs.last!.x+139]
-            for (a,b) in zip(hubs,hubs.dropFirst()){edges.append((a.x+b.x)/2)}
-            let side = [-1.0,1.0].min { a,b in
-                edges.map{abs($0-(p.x+a*length/2))}.min()! < edges.map{abs($0-(p.x+b*length/2))}.min()!
-            }!
-            for j in 0..<s.bays {
+            let to=transfers[i]
+            let (side,at)=s.entrance(to:to)
+            let linear=length>depth*7.5
+            if linear {
+                // On a long, narrow island, light the main walk along
+                // its axis. The larger vault marks the transfer lobby.
+                let walk=p-Point(side*s.pitch/2,0)
+                let span=length-s.pitch
+                air.part("barrel",walk,20.8,span,7.5,depth+4,air.white)
+                for j in 1..<s.bays {
+                    let x = -side*(Double(j)-Double(s.bays-1)*0.5)*s.pitch
+                    air.box(p+Point(x,0),27,s.pitch-3,2.2,depth*0.26,air.glass)
+                }
+            }
+            let rooms=linear ? 1:s.bays
+            for j in 0..<rooms {
                 let step=Double(j)-Double(s.bays-1)*0.5
                 let q=p+Point(-side*step*s.pitch,0)
                 let span=s.pitch*(j==0 ? 1.06:0.74)
@@ -202,8 +261,6 @@ extension TrialAir {
             }
             // Shuttle buses collect at the end facing the closest secure
             // equipment court. A marked service path crosses the apron lane.
-            let at = p+Point(side*(length/2+17),0)
-            let to = edges.min {abs($0-at.x)<abs($1-at.x)}!
             let receiver=hubs.min{abs($0.x-to)<abs($1.x-to)}!
             let front=campus.terminals.first{$0.piers.contains(where:{$0.x==receiver.x})}!.root
             let stop=Point(to,front-24)

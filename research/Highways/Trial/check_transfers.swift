@@ -40,6 +40,21 @@ func check(_ traffic:TrialTraffic) {
           "unmatched",joins,"continuous joins",poses,"poses")
 }
 
+// The same viaduct can face housing on one side and an open lot on
+// the other. Translation across index cells cannot change that decision.
+for base in [Point.zero, Point(-106,88), Point(237.3,-164.9)] {
+    var sample=TrialRoadside()
+    let normal=Point(0,1)
+    precondition(sample.empty && sample.exposure(base,normal,8)==0)
+    for x in [-13.0,13.0] {
+        sample.record(base+Point(x,28),roof:14,width:16,depth:16)
+    }
+    precondition(sample.exposure(base,normal,8)>1.1)
+    precondition(sample.exposure(base,-normal,8)==0)
+    precondition(sample.exposure(base,normal,40)==0)
+    precondition(sample.exposure(base-normal*120,normal,8)==0)
+}
+
 // Demand changes the timetable even when geometry and the random keys stay fixed.
 let road=TrialLine(points:(0...150).map { Point(Double($0*10),0) },
     heights:[Double](repeating:15,count:151),kind:"main",lanes:2,seed:117)
@@ -84,6 +99,8 @@ for (join,point) in [(departure,link.points.first!),(arrival,link.points.last!)]
     }
     precondition(witnessed)
 }
+
+checkPortMarkets()
 
 // Fit the entire quay range with variable landside gate position and cargo pressure.
 var count=0, blank=0, mixed=0, mixedFleet=0

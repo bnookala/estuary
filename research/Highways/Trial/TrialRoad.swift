@@ -371,13 +371,69 @@ enum TrialRoad {
         }
     }
 
-    static func emit(_ lines:[TrialLine], terrain:Landscape, to bytes:inout Data, directory d:inout Directory) {
+    /// Follow the parapet on the side facing occupied housing. Group the
+    /// samples before emitting anything, to avoid isolated fence panels or
+    /// a screen blocking an adjoining slip road. Lower both ends in steps.
+    private static func screens(_ survey:Survey,_ lines:[TrialLine],_ terrain:Landscape,
+                                _ roadside:TrialRoadside,_ kit:inout CivicBatch) {
+        if roadside.empty {return}
+        var metres=0.0, runs=0
+        for sign in [-1.0,1.0] {
+            var run=[Span]()
+            func finish() {
+                guard let first=run.first, let last=run.last else {return}
+                let length=last.station+last.length-first.station
+                defer {run.removeAll(keepingCapacity:true)}
+                guard length>=52 else {return}
+                runs+=1
+                metres+=length
+                for s in run {
+                    let along=s.station-first.station+s.length/2
+                    let lift=min(1,min(along,length-along)/25)
+                    let panel=0.76+1.41*lift
+                    let x=sign*(s.radius-0.24)
+                    s.strip(x-0.095,x+0.095,0x829d9e,&kit,base:0.94,thickness:panel,material:6)
+                    s.strip(x-0.127,x+0.127,0xc6d1cc,&kit,base:0.89+panel,thickness:0.14,material:6)
+                    let posts=max(1,Int((s.length/5.2).rounded()))
+                    for j in 0..<posts {
+                        let a=Double(j)/Double(posts)
+                        s.strip(x-0.145,x+0.145,0x5c686b,&kit,base:0.92,thickness:panel+0.1,
+                                start:a,end:min(1,a+0.17/s.length),material:6)
+                    }
+                }
+            }
+            for s in survey.spans where lines[s.id].kind=="main" {
+                if run.last?.id != s.id {finish()}
+                let outward=s.n*sign
+                let p=s.point(0.5)+outward*(s.radius-0.24), y=s.y+s.rise/2
+                let clear=min(s.station,survey.lengths[s.id]-s.station-s.length)
+                guard clear>65, y-terrain.ground(p)>4.8, !terrain.isWet(p),
+                      roadside.exposure(p,outward,y)>1.1 else {finish();continue}
+                // Buffer the *full* panel, including the outside of bends.
+                let samples=max(1,Int(ceil(s.length/4)))
+                let conflict=(0...samples).contains { i in
+                    let t=Double(i)/Double(samples)
+                    let q=s.point(t)+outward*(s.radius-0.24), h=s.y+t*s.rise
+                    return survey.overlaps(q,except:s.id,low:h-3,high:h+6,margin:5)
+                }
+                if conflict {finish()} else {run.append(s)}
+            }
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil, let c=terrain.cruise {
+            print("SCREENS",terrain.seed,c.key,c.row,"runs",runs,"metres",Int(metres))
+        }
+    }
+
+    static func emit(_ lines:[TrialLine], terrain:Landscape, roadside:TrialRoadside,
+                     to bytes:inout Data, directory d:inout Directory) {
         guard !lines.isEmpty else { return }
         var survey = Survey(), kit = CivicBatch()
         for line in lines { survey.append(line) }
         for s in survey.spans { pave(s,lines[s.id],survey,terrain,&kit) }
         landings(survey,terrain,d,bytes,&kit)
         supports(survey,lines,terrain,d,&kit)
+        screens(survey,lines,terrain,roadside,&kit)
         signs(survey,lines,&kit)
         luminaires(survey,lines,terrain,&kit)
         kit.write(to:&bytes,directory:&d)

@@ -224,4 +224,11 @@ patch('RoadTraffic','        let camera = SIMD2(eye.x,eye.z), reach = Float(rang
 patch('UrbanFabric','                        strip.light(index:k,marked:marked,cuts:&cuts,in:&civic)',
       '''                        trench?.bridge(strip,cuts,&civic)
                         strip.light(index:k,marked:marked,cuts:&cuts,in:&civic)''')
+from stage_station import stage_station
+stage_station(patch)
+patch("UrbanFabric","                    let current = StreetWallSetback.Neighbour(center:foot,width:wide,height:h)",
+      """                    if !trial.lines.isEmpty && service == nil && !industry && !shop && !tower {
+                        trial.roadside.record(foot,roof:high+h,width:wide,depth:deep)
+                    }
+                    let current = StreetWallSetback.Neighbour(center:foot,width:wide,height:h)""")
 print(work)

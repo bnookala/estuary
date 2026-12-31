@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from PIL import Image
+import gallery
 import refine
 import review
 
@@ -23,6 +24,54 @@ class ReviewTests(unittest.TestCase):
     def test_round_five_cameras(self):
         for group in ("", "Further", "Airports"):
             self.compare_cameras(f"Round04{group}.json", f"Round05{group}.json")
+
+    def test_round_six_cameras(self):
+        for group in ("", "Further", "Airports", "Approaches"):
+            self.compare_cameras(f"Round05{group}.json", f"Round06{group}.json")
+
+    def test_round_six_variations(self):
+        folder = Path(__file__).parent
+        ids, poses = set(), set()
+        extra = ("Terminals", "Ports", "Stations")
+        for suffix in ("", "Airports", "Further", "Approaches") + extra:
+            views = json.loads((folder / f"Round06{suffix}.json").read_text())
+            if suffix in extra:
+                self.assertGreaterEqual(len({row["seed"] for row in views}), 4)
+            for view in views:
+                camera = dict(view["camera"])
+                key = view["id"]
+                self.assertEqual(key, camera.pop("id"))
+                self.assertNotIn(key, ids)
+                ids.add(key)
+                pose = (view["seed"], tuple(sorted(camera.items())))
+                self.assertNotIn(pose, poses)
+                poses.add(pose)
+                self.assertEqual(view["baseline"], f"before/{key}.jpg")
+                self.assertEqual(view["candidate"], f"after/{key}.jpg")
+                self.assertIn(view["feature"], review.FEATURES)
+
+    def test_round_six_gallery_opens_matched_views(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thumbs").mkdir()
+            (root / "url.txt").write_text("http://127.0.0.1:8794/?round=main")
+            for name in ("terminal", "harbour", "railway"):
+                folder = root / name
+                folder.mkdir()
+                (folder / "url.txt").write_text(f"http://127.0.0.1:8794/?round={name}")
+                row = dict(id=f"scene-{name}", title="Shops & platforms", seed=17)
+                for field in ("baseline", "candidate"):
+                    row[field] = field + ".jpg"
+                    (folder / row[field]).write_bytes(b"same")
+                    (root / "thumbs" / f"scene-{name}-{field}.jpg").write_bytes(b"same")
+                (folder / "manifest.json").write_text(json.dumps([row]))
+            gallery.gallery(root)
+            html = (root / "gallery.html").read_text()
+            for name in ("terminal", "harbour", "railway"):
+                self.assertIn(f"?round={name}#scene-{name}", html)
+                self.assertIn(f'thumbs/scene-{name}-candidate.jpg', html)
+            self.assertIn("Shops &amp; platforms", html)
+            self.assertEqual(html.count("Unchanged"), 3)
 
     def test_round_five_approaches_are_separate(self):
         folder = Path(__file__).parent

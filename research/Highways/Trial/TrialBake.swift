@@ -15,7 +15,7 @@ extension TrialPlan {
             port.emitFreight(map,roads:lines.map { $0.points },clear:&clear,to:&bytes,directory:&d)
         }
         if let cut {d.trialCut=cut; retain(cut,map,&bytes,&d)}
-        TrialRoad.emit(lines,terrain:map,to:&bytes,directory:&d)
+        TrialRoad.emit(lines,terrain:map,roadside:roadside,to:&bytes,directory:&d)
         if !lines.isEmpty {
             let terminals=(d.regionalRail?.stops.filter { $0.freight }.map(\.p) ?? []) +
                 [port?.gate,tile.airport?.mainland].compactMap { $0 }
@@ -39,6 +39,11 @@ extension TrialPlan {
         for line in d.metroRail?.lines ?? [] {
             let n=line.nodes[line.interchange],u=line.axis(line.interchange)
             views.append(View(name:"metro",point:tile.origin+n.p,datum:n.ground,angle:atan2(u.y,u.x)))
+            for i in line.stops where i != line.interchange {
+                let node=line.nodes[i], axis=line.axis(i)
+                let name=(i==0 || i==line.nodes.count-1) ? "metro-end":"metro-local"
+                views.append(View(name:name,point:tile.origin+node.p,datum:node.y,angle:atan2(axis.y,axis.x)))
+            }
         }
         for s in d.regionalRail?.stops ?? [] where s.passenger {
             views.append(View(name:"station",point:tile.origin+s.p,datum:s.level,angle:atan2(s.axis.y,s.axis.x)))

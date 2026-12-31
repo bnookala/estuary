@@ -9,11 +9,23 @@ struct TrialPortYard {
     struct Berth {
         let hull: MarineTerminal.Ship
         let center: Double
+        var hatchCenters:[Double] {
+            let scale=hull.scale.z, count=Int(6*scale)
+            return (0..<count).map { center+(Double($0)-Double(count-1)/2)*12.78-4*scale }
+        }
+        var cranes:[Double] {
+            let holds=hatchCenters, count=hull == .regional ? 3:2
+            return holds.indices.compactMap { i in
+                guard i*count/holds.count != (i+1)*count/holds.count else {return nil}
+                return holds[i]-Double(holds.count/count/2)*12.78
+            }
+        }
     }
     struct Block {
         let center: Point
         let cross: Bool
         let rows, bays: Int
+        var chilled = false
         var length: Double { Double(bays)*13 }
         var width: Double { Double(rows)*2.9+10 }
     }
@@ -22,7 +34,19 @@ struct TrialPortYard {
     let blocks: [Block]
     let front, back: Double
 
-    init(span: Double, depth: Double, gate: Double, demand: Double) {
+    let elevator: Elevator?
+    var large:Bool { berths.contains { $0.hull == .regional } }
+    var rails: [Double] { [8,large ? 27:21] }
+    var loadingLane: Double { (rails[0]+rails[1])/2 }
+    // A truck can cross a wheel rail only outside the crane's bogies.
+    var loadingAccess:[Double] {
+        let reach=large ? 9.0:7.0
+        let cranes=berths.indices.filter { $0 != elevator?.berth }.flatMap { berths[$0].cranes }
+        return roads.filter { x in cranes.allSatisfy { abs(x-$0)>reach+8 } }
+    }
+
+    init(span: Double, depth: Double, gate: Double, demand: Double,
+         crops: Double = 0, consumers: Double = 0) {
         // Score mixed fleets by throughput, discounting long calls where
         // there is little room for staging freight on land. Use the kit's
         // hull dimensions and never stretch a hull to fill the frontage.
@@ -62,14 +86,19 @@ struct TrialPortYard {
             for i in 1...count { lanes.append(a+(b-a)*Double(i)/Double(count)) }
         }
         roads=lanes
+        let grain = Elevator.fit(slots, lanes, front, back, gate, crops)
+        elevator=grain
+        let rearRoad=back, frontRoad=front
         var parcels = [Block]()
-        for (a,b) in zip(lanes,lanes.dropFirst()) {
+        func pack(_ west:Double,_ east:Double,besideBins:Bool) {
             // Each competing packing must fit whole container bays, a
             // drive-through transfer lane and both gantry wheel tracks.
-            let dx=b-a-16, dz=back-front-16
-            let center = Point((a+b)/2,(front+back)/2)
+            let dx=east-west, dz=rearRoad-frontRoad-16
+            let center = Point((west+east)/2,(frontRoad+rearRoad)/2)
             var score=0.0, winner=[Block]()
             for cross in [false,true] {
+                // Each through lane needs an outlet at both ends.
+                if besideBins && !cross { continue }
                 let span = cross ? dz:dx
                 let across = cross ? dx:dz
                 let bays = Int(span/13)
@@ -91,6 +120,28 @@ struct TrialPortYard {
                 }
             }
             parcels += winner
+        }
+        for (a,b) in zip(lanes,lanes.dropFirst()) {
+            if let grain, grain.west>a && grain.west<b {
+                pack(a+8,grain.west,besideBins:true)
+                pack(grain.west+grain.width,b-8,besideBins:true)
+            } else {
+                pack(a+8,b-8,besideBins:false)
+            }
+        }
+        // Give cold stores the most direct run to the gate. Allocate
+        // whole powered racks, keeping at least one general stack block.
+        let volume=parcels.reduce(0) { $0+$1.rows*$1.bays }
+        var budget=Double(volume)*min(0.32,consumers*0.37)
+        func distance(_ b:Block)->Double {
+            abs(b.center.x-gate) + rearRoad-b.center.y + (b.cross ? 0:22)
+        }
+        let nearest=parcels.indices.sorted { distance(parcels[$0]) < distance(parcels[$1]) }
+        for i in nearest.dropLast() {
+            let units=Double(parcels[i].rows*parcels[i].bays)
+            if budget<units*0.55 {continue}
+            budget-=units
+            parcels[i].chilled=true
         }
         blocks=parcels
     }
@@ -133,13 +184,22 @@ extension TrialPortYard {
         for bay in 0..<block.bays {
             let u=(Double(bay)-Double(block.bays-1)/2)*13
             let tint=Int(rng.draw()*Double(paint.count))
-            let high=2+Int(rng.draw()*3)
+            let high=block.chilled ? 2:2+Int(rng.draw()*3)
+            if block.chilled {
+                // Overhead power bus at the plug end, below the crane.
+                let end=u-6.30
+                let center=2.15-d/2+Double(block.rows)*1.45
+                model.box(end,center,5.59,0.35,0.44,Double(block.rows)*2.9,0x28657d)
+                for row in 0..<block.rows {
+                    model.box(end,3.6-d/2+Double(row)*2.9,0.07,0.28,5.52,0.35,0xb9924c)
+                }
+            }
             for row in 0..<block.rows where rng.draw()<load {
                 let z=3.6-d/2+Double(row)*2.9
                 let count=1+Int(Double(high)*rng.draw())
                 for k in 0..<count {
                     let color = rng.draw()<0.54 ? tint:Int(rng.draw()*Double(paint.count))
-                    model.part("container",u,z,0.09+Double(k)*2.61,12.16,2.59,2.44,paint[color])
+                    model.part("container",u,z,0.09+Double(k)*2.61,12.16,2.59,2.44,block.chilled ? [0xe5e3d9,0xb2cbd4,0xdcd4bd][color%3]:paint[color])
                 }
             }
         }

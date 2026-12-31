@@ -12,5 +12,5 @@ GIT_DIR="$(git rev-parse --absolute-git-dir)" GIT_WORK_TREE="$work" python3 -B "
 src="$work/.native/trial/experiment/Native/EstuaryKit"
 cp "$trial/check_transfers.swift" "$work/main.swift"
 swiftc -O -whole-module-optimization -num-threads 5 -swift-version 5 \
-    -module-cache-path "$PWD/.native/trial/cache" "$src"/*.swift "$work/main.swift" -o "$work/probe"
+    -module-cache-path "$PWD/.native/trial/cache" "$src"/*.swift "$trial/check_ports.swift" "$work/main.swift" -o "$work/probe"
 "$work/probe" "$@"

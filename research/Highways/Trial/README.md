@@ -1,5 +1,7 @@
 # Native layout trials
 
+**[Round 06 · Airports, ports and train stations](Round06.md)** preserves all 39 Round 5 cameras and adds eight variations for each of the three facilities. The new gallery links every pair to its live annotations.
+
 **[Round 05 · District approaches and moving highway traffic](Round05.md)** retains the 36 existing cameras and adds three district inspections. It tests redesigned terminal curbs, port loading courts, station frontage and scheduled flows across ramps.
 
 **[Round 04 · Terminal buildings and highway access](Round04.md)** retains the original 18 and seven additional cameras. Eleven airport comparisons show satellite concourses, independent curb loops, apron layouts and the airport junction.

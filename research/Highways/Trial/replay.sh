@@ -3,10 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 trial=research/Highways/Trial
-round="${1:-05}"
+round="${1:-06}"
 case "$round" in
-    01|02|03|04|05) ;;
-    *) echo "Usage: $0 [01|02|03|04|05]" >&2; exit 2 ;;
+    01|02|03|04|05|06) ;;
+    *) echo "Usage: $0 [01|02|03|04|05|06]" >&2; exit 2 ;;
 esac
 folder="$PWD/.native/trial"
 mkdir -p "$folder"
@@ -24,6 +24,7 @@ one=2bdfaa999adc861f772d8628f53258ca79a63642
 two=d54b28fa0134808bcfa812a42bf09697569e7e68
 three=d4e00d7f6f956d041acd5203dff5156b2e3fea2c
 four=c967a3bee8f87d33574aee2690acc09a4884c483
+five=d9afd597340022047f7ab70d5ba207873d8c6690
 if [[ "$round" == 01 ]]; then
     mkdir -p "$run/baseline"
     git archive b51a4be6243d7c38b7a4ebc6c318f7e883c9f969 Native/Assets Native/Mac Native/EstuaryKit tools/build-mac.sh |
@@ -39,8 +40,11 @@ elif [[ "$round" == 03 ]]; then
 elif [[ "$round" == 04 ]]; then
     build_archived_trial "$three" before
     build_archived_trial "$four" after
-else
+elif [[ "$round" == 05 ]]; then
     build_archived_trial "$four" before
+    build_archived_trial "$five" after
+else
+    build_archived_trial "$five" before
     python3 -B "$trial/stage.py"
     bash "$folder/experiment/tools/build-mac.sh" 1847 "$run/after.app"
 fi
@@ -55,10 +59,16 @@ replay_group() {
     for side in before after; do
         python3 -B "$trial/capture.py" "$run/$group/manifest.json" "$side" --app "$run/$side.app"
     done
-    python3 -B "$trial/review.py" "$run/$group/manifest.json" --name "Highways · $label $round $(basename "$run")"
+    python3 -B "$trial/review.py" "$run/$group/manifest.json" --name "Highways · $label $round $(basename "$run")" | tee "$run/$group/url.txt"
 }
-if [[ "$round" == 05 ]]; then replay_group ends Approaches "District approaches"; fi
-if [[ "$round" == 03 || "$round" == 04 || "$round" == 05 ]]; then replay_group follow Further "Further views"; fi
-if [[ "$round" == 04 || "$round" == 05 ]]; then replay_group field Airports Airports; fi
-python3 -B "$trial/review.py" "$run/manifest.json" --name "Highways · Replay $round $(basename "$run")"
+if [[ "$round" == 06 ]]; then
+    replay_group railway Stations "Train stations"
+    replay_group harbour Ports "Port variations"
+    replay_group terminal Terminals "Airport variations"
+fi
+if [[ "$round" -ge 5 ]]; then replay_group ends Approaches "District approaches"; fi
+if [[ "$round" -ge 3 ]]; then replay_group follow Further "Further views"; fi
+if [[ "$round" -ge 4 ]]; then replay_group field Airports Airports; fi
+python3 -B "$trial/review.py" "$run/manifest.json" --name "Highways · Replay $round $(basename "$run")" | tee "$run/url.txt"
+if [[ "$round" == 06 ]]; then python3 -B "$trial/gallery.py" "$run"; fi
 echo "$run/review.html"

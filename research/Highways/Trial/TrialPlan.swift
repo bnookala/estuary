@@ -63,6 +63,7 @@ struct TrialPlan {
     var approachLand = Clearing()
     var rampLand = Clearing()
     var walls = PavementSetbacks()
+    var roadside = TrialRoadside()
     var lowApproaches = Clearing()
     var released = PavementSetbacks()
     var joining = [Point]()

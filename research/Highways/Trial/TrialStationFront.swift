@@ -8,7 +8,10 @@ struct TrialStationFront {
     let court, shoulder, setback:Double
     let side:Double
     init?(width:Double,depth:Double,height:Double,walk:Double,jobs:Double,seed:UInt32) {
-        guard walk>0.27, jobs>0.38, height>16, width>18, depth>22 else {return nil}
+        // Keep a continuous shopfront on the busiest walks to the station.
+        // Only a deep site farther out can yield an entrance court without
+        // losing most of its street-facing floor area.
+        guard walk>0.27, walk<0.64, jobs>0.38, height>16, width>21, depth>28 else {return nil}
         var random=CitySurvey.Random(state:seed ^ 0x2ad491ab)
         let demand=min(1,walk*0.62+jobs*0.54)
         guard random.draw()<demand else {return nil}
