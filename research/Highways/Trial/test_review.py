@@ -31,13 +31,29 @@ class ReviewTests(unittest.TestCase):
         self.assertGreaterEqual(len(seen), 95)
 
     def test_revised_gallery_preserves_both_versions(self):
+        html, links = self.make_gallery(False)
+        self.assertIn(">Original 6</button>", html)
+        self.assertIn(">Revised 6</button>", html)
+        self.assertEqual(html.count('data-key="'), len(links))
+        self.assertNotIn("Unchanged", html)
+
+    def test_round_seven_gallery_annotated_views(self):
+        html, links = self.make_gallery(True)
+        self.assertIn(">Round 6</button>", html)
+        self.assertIn(">Round 7</button>", html)
+        self.assertIn("Only annotated views", html)
+        self.assertIn("#annotated", html)
+        self.assertEqual(html.count('data-feedback="1"'), 3)
+        self.assertEqual(html.count('data-key="'), len(links))
+
+    def make_gallery(self, seventh):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            revision.prepare(root)
+            revision.prepare(root, seventh=seventh)
             thumbs = root / "thumbs"
             thumbs.mkdir()
             links = []
-            for group, rows in revision.groups().items():
+            for group, rows in revision.groups(seventh=seventh).items():
                 folder = root / group
                 url = "http://127.0.0.1:8794/?round=" + ("main" if group == "." else group)
                 (folder / "url.txt").write_text(url)
@@ -48,14 +64,52 @@ class ReviewTests(unittest.TestCase):
                         path.parent.mkdir(exist_ok=True)
                         path.write_text(side)
                         (thumbs / f"{r['id']}-{side}.jpg").write_text(side)
-            gallery.gallery(root)
+            flagged = {url.split("#")[1] for url in links[1:4]} if seventh else set()
+            gallery.gallery(root, seventh=seventh, flagged=flagged)
             html = (root / "gallery.html").read_text()
             for link in links:
                 self.assertIn(link + '"', html)
-            self.assertIn(">Original 6</button>", html)
-            self.assertIn(">Revised 6</button>", html)
-            self.assertEqual(html.count('data-key="'), len(links))
-            self.assertNotIn("Unchanged", html)
+            return html, links
+
+    def test_capture_detects_a_moved_camera(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "after").mkdir()
+            row = dict(seed=6, camera=dict(east=100, south=80, yaw=0.3))
+            file = root / "after/6.json"
+            file.write_text(json.dumps([row["camera"]]))
+            revision.check_captures(root, [row], "after")
+            file.write_text(json.dumps([dict(row["camera"], yaw=0.32)]))
+            with self.assertRaisesRegex(ValueError, "Camera mismatch"):
+                revision.check_captures(root, [row], "after")
+
+    def test_round_seven_locks_every_pose_and_baseline(self):
+        six, seven = revision.groups(), revision.groups(seventh=True)
+        self.assertEqual(set(seven), {k for k, _, _ in gallery.SEVEN})
+        self.assertEqual(set(seven) - set(six), {"visits"})
+        self.assertEqual(sum(map(len, six.values())), 95)
+        self.assertEqual(len(seven["visits"]), 9)
+        poses = set()
+        for rows in seven.values():
+            for row in rows:
+                pose = row["seed"], tuple(sorted((k, v) for k, v in row["camera"].items() if k != "id"))
+                self.assertNotIn(pose, poses)
+                poses.add(pose)
+        with tempfile.TemporaryDirectory() as tmp:
+            prev, new = Path(tmp) / "old", Path(tmp) / "new"
+            revision.prepare(prev)
+            for group, rows in six.items():
+                self.assertEqual(len(rows), len(seven[group]))
+                (prev / group / "after").mkdir()
+                for row in rows:
+                    (prev / group / row["candidate"]).write_text(row["id"])
+            revision.prepare(new, prev, seventh=True)
+            for group in six:
+                rows = seven[group]
+                for old, row in zip(six[group], rows, strict=True):
+                    for field in ("id", "seed", "camera", "feature", "baseline", "candidate"):
+                        self.assertEqual(old[field], row[field])
+                    self.assertEqual((new / group / row["baseline"]).read_text(), row["id"])
 
     def test_round_two_cameras(self):
         self.compare_cameras("Round01.json", "Round02.json")

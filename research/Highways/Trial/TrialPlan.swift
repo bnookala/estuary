@@ -39,6 +39,7 @@ func bezier(_ a:Point,_ b:Point,_ c:Point,_ d:Point,_ n:Int) -> [Point] {
 /// A visual trial inside one Cruise bake. All coordinates are in metres relative
 /// to the tile. The camera list is output only and is never a planning input.
 struct TrialPlan {
+    var pavedPlots=Clearing()
     struct Market {
         let p:Point
         let value:Double
@@ -298,8 +299,14 @@ struct TrialPlan {
         for (i,j,_) in pairs.sorted(by:{$0.2>$1.2}) {
             let path=route(markets[i].p,markets[j].p)
             if path.isEmpty {continue}
+            var trunk=deck(path,markets[i].value+markets[j].value>4.4 ? 3:2)
+            if var harbour=port {
+                guard let approach=harbour.land(trunk,map:map) else {continue}
+                trunk=approach
+                port=harbour
+            }
             used=[i,j]
-            lines.append(deck(path,markets[i].value+markets[j].value>4.4 ? 3:2))
+            lines.append(trunk)
             for k in [i,j] where markets[k].role == "district" { districtEnds.append(markets[k].p) }
             proposals.append(view(markets[i].role,path[0],lines[0].direction(0)))
             proposals.append(view(markets[j].role,path.last!,lines[0].direction(path.count-1)))
@@ -345,13 +352,20 @@ struct TrialPlan {
             }
             for n in 1..<h.count { h[n]=max(h[n],h[n-1]-0.047*simd_distance(path[n-1],path[n])) }
             for n in (0..<h.count-1).reversed() { h[n]=max(h[n],h[n+1]-0.047*simd_distance(path[n+1],path[n])) }
-            let second=TrialLine(points:path,heights:h,kind:"main",lanes:2,seed:upper.seed)
+            var second=TrialLine(points:path,heights:h,kind:"main",lanes:2,seed:upper.seed)
+            var candidate=port
+            if var harbour=port {
+                guard let approach=harbour.land(second,map:map) else {continue}
+                second=approach
+                candidate=harbour
+            }
             lines.append(second)
             stack(trunk,k,second,crossing,map)
             guard lines.count == 10 else {
                 lines.removeSubrange(1...)
                 continue
             }
+            port=candidate
             for id in [i,j] where markets[id].role == "district" { districtEnds.append(markets[id].p) }
             sites.append(p)
             proposals.append(view("stack",p,trunk.direction(k)))

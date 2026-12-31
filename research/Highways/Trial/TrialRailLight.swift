@@ -7,6 +7,21 @@ import simd
 struct TrialRailLight {
     let line:MetroRail.Line
     let shopLength:Double
+    var streetLevel:Bool { line.nodes[0].y-line.nodes[0].ground<6 }
+
+    /// Keep moving road traffic across the embedded track, reserving
+    /// only the workshop itself as a building before local lots are drawn.
+    func cutsShop(_ a:Point,_ b:Point,_ width:Double)->Bool {
+        guard streetLevel, let end=line.nodes.last else {return false}
+        let u=line.axis(line.nodes.count-1), v=Point(-u.y,u.x)
+        let p=end.p+u*(30+shopLength/2)
+        let mid=(a+b)/2-p, r=(b-a)/2
+        let front=shopLength/2+width/2+2, side=10+width/2
+        if abs(simd_dot(mid,u))>front+abs(simd_dot(r,u)) ||
+           abs(simd_dot(mid,v))>side+abs(simd_dot(r,v)) {return false}
+        let n=Point(-r.y,r.x)
+        return abs(simd_dot(n,mid))<=front*abs(simd_dot(u,n))+side*abs(simd_dot(v,n))
+    }
 
     static func choose(_ tile:CruiseColumn,_ map:Landscape,metro:MetroRail,
                        blocked:(Point)->Bool)->TrialRailLight? {
@@ -114,7 +129,69 @@ struct TrialRailLight {
                 }
             }
         }
-        return best
+        guard let winning=best else {return nil}
+        // The root is a catchment reference. Pull its platform back
+        // toward the metro without moving a distant stop or the depot.
+        // Redistribute the extra run over the first leg, following the
+        // original curve and rechecking every requested strip.
+        let old=winning.line, u=old.axis(0)
+        var profile=old.nodes
+        extensions: for pull in [37.0,30,22,14,7] {
+            let p=old.nodes[0].p-u*pull
+            guard let rear=sample(p-u*30,u,14) else {continue}
+            var trial=old.nodes
+            for i in 0..<old.spacing {
+                let x=Double(i)-pull*(1-Double(i)/Double(old.spacing))/step
+                let j=max(0,Int(floor(x)))
+                let q=old.nodes[j].p+old.axis(j)*(step*(x-Double(j)))
+                guard let node=sample(q,old.axis(j),i<2 || i==old.spacing-1 ? 14:5.5) else {continue extensions}
+                trial[i]=node
+            }
+            trial[0].y=max(trial[0].y,rear.y)
+            guard let fit=fit(trial,old.spacing,old.axis(old.nodes.count-1),winning.shopLength) else {continue}
+            profile=fit
+            break
+        }
+        // Follow the surface through the passenger stops. Only the
+        // workshop floor and its approach must be level. Propagate cuts
+        // upwards within a tram gradient budget, retaining a viaduct
+        // where following the street would demand a substantial berm.
+        let limit=Alignment.railway.grade-0.0005
+        var low=profile
+        let last=low.count-1
+        for i in low.indices {low[i].y=low[i].ground+0.19}
+        let axis=old.axis(last)
+        var floor=low[last].y
+        for x in stride(from:-30.0,through:winning.shopLength+30,by:5) {
+            floor=max(floor,map.ground(low[last].p+axis*x)+0.19)
+        }
+        low[last].y=floor;low[last-1].y=floor
+        for i in 1...last {
+            let run=simd_distance(low[i].p,low[i-1].p)
+            let rise=i==last ? 0:run*limit
+            for t in [0.25,0.5,0.75] {
+                let q=low[i-1].p+(low[i].p-low[i-1].p)*t
+                let lift=map.ground(q)+0.14-blend(low[i-1].y,low[i].y,t)
+                if lift>0 {low[i-1].y+=lift;low[i].y+=lift}
+            }
+            low[i].y=max(low[i].y,low[i-1].y-rise)
+        }
+        for i in (1...last).reversed() {
+            let run=simd_distance(low[i].p,low[i-1].p)
+            low[i-1].y=max(low[i-1].y,low[i].y-(i==last ? 0:run*limit))
+        }
+        // Tie the overrun behind the first stop to the train's linear
+        // extrapolation. An unseen hill here would otherwise bury it.
+        let tail=map.ground(low[0].p-u*30)+0.09
+        if 2*low[0].y-low[1].y<tail {low[0].y=(tail+low[1].y)/2}
+        let feasible=low.indices.allSatisfy { i in
+            let allowed=i>=last-1 ? 1.6:1.2
+            return low[i].y-low[i].ground<allowed &&
+                (i==0 || abs(low[i].y-low[i-1].y)<(limit+0.00001)*simd_distance(low[i].p,low[i-1].p))
+        }
+        let line=MetroRail.Line(nodes:feasible ? low:profile,spacing:old.spacing,
+                                interchange:0,color:old.color)
+        return TrialRailLight(line:line,shopLength:winning.shopLength)
     }
 
     func reserve(_ corridor:inout Clearing,_ stops:inout Clearing) {
@@ -145,18 +222,40 @@ struct TrialRailLight {
         for i in -1...last {
             let j=min(last-1,max(0,i)), a=nodes[j], b=nodes[j+1]
             let u=simd_normalize(b.p-a.p), v=Point(u.y,-u.x), yaw = -atan2(u.x,u.y)
-            let p=a.p+u*Double(i-j)*30, mid=p+u*15, dy=b.y-a.y
+            let run=simd_distance(a.p,b.p)
+            let p=a.p+u*Double(i-j)*run, mid=p+u*(run/2), dy=b.y-a.y
+            let base=a.y+Double(i-j)*dy
             let stop=abs(Double(i)+0.5-round((Double(i)+0.5)/Double(line.spacing))*Double(line.spacing))<1
-            kit.add("block",mid,a.y-1.2,yaw,9.2,1.2,30.44,concrete,rise:dy)
-            support(p,u,a.y,stop ? 15:8.8)
+            if !streetLevel {
+                kit.add("block",mid,base-1.2,yaw,9.2,1.2,run+0.44,concrete,rise:dy)
+                support(p,u,base,stop ? 15:8.8)
+            }
             for sign in [-1.0,1] {
                 let track=mid+v*(sign*2.38)
-                kit.add("surface",track,a.y+0.16,yaw,4.3,1,30.24,0x737b64,7,rise:dy)
-                kit.add("block",track,a.y+4.95,yaw,0.08,0.08,30.1,steel,rise:dy)
-                if !stop {kit.add("block",mid+v*(sign*4.5),a.y,yaw,0.21,0.74,30.2,concrete,rise:dy)}
+                if streetLevel {
+                    // Embed rails through a paved crossing, with grass
+                    // between roads. Do not build a wall across traffic.
+                    for k in 0..<6 {
+                        let t=Double(k)/6
+                        let q=track+u*((t+1.0/12-0.5)*run)
+                        let y=base+0.16+t*dy
+                        if paving.contains(q) {
+                            for side in [-0.74,0.74] {
+                                kit.add("surface",q+v*side,y,yaw,0.15,1,run/6+0.05,steel,6,rise:dy/6)
+                            }
+                        } else {
+                            kit.add("surface",q,y,yaw,4.3,1,run/6+0.08,0x859761,7,rise:dy/6)
+                        }
+                    }
+                } else {
+                    kit.add("surface",track,base+0.16,yaw,4.3,1,run+0.24,0x737b64,7,rise:dy)
+                }
+                kit.add("block",track,base+4.95,yaw,0.08,0.08,run+0.1,steel,rise:dy)
+                if !stop && !streetLevel {kit.add("block",mid+v*(sign*4.5),base,yaw,0.21,0.74,run+0.2,concrete,rise:dy)}
             }
-            kit.add("block",p,a.y,yaw,0.17,5.4,0.2,steel)
-            kit.add("block",p,a.y+5,yaw,6.12,0.17,0.2,steel)
+            if streetLevel && paving.contains(p) {continue}
+            kit.add("block",p,base,yaw,0.17,5.4,0.2,steel)
+            kit.add("block",p,base+5,yaw,6.12,0.17,0.2,steel)
         }
         for i in line.stops {
             let p=nodes[i].p, level=nodes[i].y
@@ -165,6 +264,43 @@ struct TrialRailLight {
             let len=16+pressure*21
             for sign in [-1.0,1] {
                 let q=p+v*(sign*6)
+                if streetLevel {
+                    func trackHeight(_ x:Double)->Double {
+                        let j=max(0,min(last-1,x<0 ? i-1:i))
+                        let a=nodes[j], b=nodes[j+1]
+                        return level+(b.y-a.y)*x/simd_distance(a.p,b.p)
+                    }
+                    // Split a platform at cross streets. Put the waiting
+                    // shelter in the longest contiguous piece on this side.
+                    var best=0, offset=0, count=0
+                    for j in 0..<20 {
+                        let center=q+u*(Double(j)*3-28.5)
+                        guard let span=paving.fit(.init(center:center,width:3,depth:3.93),along:u),
+                              span.width==3,span.depth==3.93 else {count=0;continue}
+                        count+=1
+                        if count>best { best=count; offset=j }
+                        let x=Double(j)*3-28.5
+                        let h=trackHeight(x), bank=trackHeight(x+1.5)-trackHeight(x-1.5)
+                        kit.add("block",center,h-1.22,yaw,3.02,1.95,3.93,concrete,bank:bank)
+                        kit.add("surface",center-v*(sign*1.58),h+0.75,yaw,3,1,0.36,amber,bank:bank)
+                    }
+                    if best>=3 {
+                        let width=min(len,Double(best)*3-0.5)
+                        let c=q+u*((Double(offset)+1-Double(best)/2)*3-30)
+                        let level=trackHeight(simd_dot(c-p,u))
+                        kit.add("block",c,level+4.03,yaw,width,0.24,3.83,glass)
+                        kit.add("block",c+v*sign*1.84,level+3.82,yaw,width,0.44,0.18,line.color)
+                        for x in [-width/2+0.5,width/2-0.5] {
+                            kit.add("block",c+u*x+v*sign*1.55,level+0.73,yaw,0.2,3.5,0.2,steel)
+                        }
+                        kit.add("bench",c+v*sign*0.9,level+0.75,yaw,3.2,1.35,0.8,0x795a41)
+                        kit.add("walker",c-u*2,level+0.75,yaw,0.65,1.74,0.65,0x8f4a3e)
+                    }
+                    if i==0 && !paving.contains(p-u*27) {
+                        kit.add("block",p-u*27+v*sign*2.38,trackHeight(-27)+0.16,yaw,1.48,1.13,2.8,0xc3533a)
+                    }
+                    continue
+                }
                 kit.add("block",q,level-1.22,yaw,60,1.95,3.93,concrete)
                 kit.add("surface",q-v*(sign*1.58),level+0.75,yaw,60,1,0.36,amber)
                 kit.add("block",q,level+4.38,yaw,len,0.24,3.89,glass,rise:sign*0.43)
@@ -192,7 +328,7 @@ struct TrialRailLight {
         let yaw = -atan2(axis.x,axis.y), side=Point(axis.y,-axis.x), level=end.y
         let length=shopLength
         kit.add("block",center,level-1.2,yaw,17.4,1.2,length,concrete)
-        for k in 0...4 {support(center+axis*(length*(Double(k)/4-0.5)),axis,level,17)}
+        if !streetLevel {for k in 0...4 {support(center+axis*(length*(Double(k)/4-0.5)),axis,level,17)}}
         // Service apron at the mouth, a glazed inspection shed at the
         // rear and separate lifts for the workshop crew.
         let shed=length*0.57, head=center+axis*((length-shed)/2)
@@ -219,5 +355,19 @@ struct TrialRailLight {
             kit.add("block",p,level+6.77,yaw,8.8,0.34,2.45,glass)
             kit.add("block",p,level+5.82,yaw,10.8,0.52,0.47,steel)
         }
+    }
+}
+
+extension TrialRailLight {
+    /// Track intervals exceed the half-length of a three-car tram, so the
+    /// trailing unit can only spill into one adjacent chord at a time.
+    static func car(_ line:MetroRail.Line,at reference:Double,offset:Double)->Double {
+        let last=line.nodes.count-2
+        let i=min(last,max(0,Int(floor(reference))))
+        func run(_ j:Int)->Double {simd_distance(line.nodes[j].p,line.nodes[j+1].p)}
+        let distance=(reference-Double(i))*run(i)+offset
+        if distance<0 && i>0 {return Double(i)+distance/run(i-1)}
+        if distance>run(i) && i<last {return Double(i+1)+(distance-run(i))/run(i+1)}
+        return Double(i)+distance/run(i)
     }
 }

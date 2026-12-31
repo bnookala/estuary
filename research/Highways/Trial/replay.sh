@@ -3,10 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 trial=research/Highways/Trial
-round="${1:-06}"
+round="${1:-07}"
 case "$round" in
-    01|02|03|04|05|06|06b) ;;
-    *) echo "Usage: $0 [01|02|03|04|05|06|06b]" >&2; exit 2 ;;
+    01|02|03|04|05|06|06b|07) ;;
+    *) echo "Usage: $0 [01|02|03|04|05|06|06b|07]" >&2; exit 2 ;;
 esac
 folder="$PWD/.native/trial"
 mkdir -p "$folder"
@@ -26,17 +26,27 @@ three=d4e00d7f6f956d041acd5203dff5156b2e3fea2c
 four=c967a3bee8f87d33574aee2690acc09a4884c483
 five=d9afd597340022047f7ab70d5ba207873d8c6690
 six=67fa9b1ca6d289f9455399bfefbc5efff1b59bf1
-if [[ "$round" == 06b ]]; then
-    build_archived_trial "$six" before
-    python3 -B "$trial/stage.py"
-    bash "$folder/experiment/tools/build-mac.sh" 1847 "$run/after.app"
-    python3 -B "$trial/revision.py" prepare "$run"
-    for group in . field follow ends terminal harbour railway streets dayout travel shore gates; do
+revised=7dce664a35b8f61880b41f12824f697181d4a923
+if [[ "$round" == 06b || "$round" == 07 ]]; then
+    if [[ "$round" == 07 ]]; then
+        build_archived_trial "$revised" before
+        python3 -B "$trial/stage.py"
+        bash "$folder/experiment/tools/build-mac.sh" 1847 "$run/after.app"
+        set -- --seventh
+        extra=visits
+    else
+        build_archived_trial "$six" before
+        build_archived_trial "$revised" after
+        set --
+        extra=
+    fi
+    python3 -B "$trial/revision.py" prepare "$run" "$@"
+    for group in . field follow ends terminal harbour railway streets dayout travel shore gates $extra; do
         for side in before after; do
             python3 -B "$trial/capture.py" "$run/$group/manifest.json" "$side" --app "$run/$side.app"
         done
     done
-    python3 -B "$trial/revision.py" publish "$run"
+    python3 -B "$trial/revision.py" publish "$run" "$@"
     echo "$run/gallery.html"
     exit
 fi

@@ -26,21 +26,37 @@ enum TrialRace {
             mask.contains(p) || clear.contains(p) || map.isWet(p) || plan.blocked(p)
         }
         var seen=Set<RegionIndex>()
-        for edge in streets.edges {
+        // Keep the public entrance off residential streets, including
+        // otherwise suitable farm roads across from a subdivision.
+        var houses=Clearing()
+        bytes.withUnsafeBytes { (raw:UnsafeRawBufferPointer) in
+            for batch in d.draws where batch.mesh=="residence" && !batch.global && batch.level==0 {
+                let f=raw.baseAddress!.advanced(by:batch.offset).assumingMemoryBound(to:Float.self)
+                for i in stride(from:0,to:batch.count*16,by:16) {
+                    houses.reserve(Point(Double(f[i]),Double(f[i+2])),10)
+                }
+            }
+        }
+        for edge in streets.edges where edge.kind == .regional || edge.kind == .connector {
             let axis=edge.b-edge.a, len=simd_length(axis)
-            guard len>5, edge.kind != .stationDrive else {continue}
+            guard len>5 else {continue}
             let samples=max(1,Int(ceil(len/100)))
             for k in 0..<samples {
                 let gate=edge.a+axis*((Double(k)+0.5)/Double(samples))
                 if max(abs(gate.x),abs(gate.y))>CruiseColumn.width/2-820 {continue}
                 let cell=RegionIndex(Int(floor(gate.x/73)),Int(floor(gate.y/73)))
                 if !seen.insert(cell).inserted || map.isWet(gate) {continue}
+                let along=axis/len, side=Point(-along.y,along.x)
+                let residential=stride(from:-90.0,through:90,by:15).contains { x in
+                    stride(from:-75.0,through:75,by:15).contains { z in houses.contains(gate+along*x+side*z) }
+                }
+                if residential {continue}
                 let curb=map.ground(gate)+0.22
                 for sign in [-1.0,1] {
                     let u=axis*(sign/len), v=Point(-u.y,u.x)
                     if blocked(gate-v*97) || blocked(gate-v*252) {continue}
                     let field=tile.metro.sample(tile.origin+gate,elevation:curb)
-                    if field.density>0.63 || field.jobs>0.49 {continue}
+                    if field.density>0.36 || field.jobs>0.49 {continue}
                     let town=tile.townCenters.map {max(0,1-simd_distance($0,gate)/12600)}.max() ?? 0
                     let reach=min(1,field.density*1.1+0.53*town+0.17*tile.metro.urbanWeight)
                     guard reach>0.09, town>0.18 || !tile.towns.isEmpty || (field.corridor>0.34 && map.cultivation(gate)>0.46) else {continue}

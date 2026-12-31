@@ -184,8 +184,8 @@ extension TrialWater {
             }
         }
         // Block entry to the decayed deck.
-        for x in [-5.0,0,5] {pile(s,map,x,0,1.65,0.42,&m)}
-        for y in [0.65,1.38] {m.box(0,0,y,10.4,0.3,0.27,0xb35f38)}
+        for x in [-5.0,0,5] {pile(s,map,x,-5.55,1.65,0.42,&m)}
+        for y in [0.65,1.38] {m.box(0,-5.55,y,10.4,0.3,0.27,0xb35f38)}
         return m
     }
 }

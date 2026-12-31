@@ -167,18 +167,31 @@ enum TrialRoad {
         }
     }
 
+    /// Use the same curb cuts as a slip road where a warehouse drive
+    /// reaches its surveyed edge. Restrict the search to the last span.
+    static func openTruckDrives(_ drives:[[RouteSample]],_ terrain:Landscape,
+                                _ d:Directory,_ bytes:Data,_ kit:inout CivicBatch) {
+        var survey=Survey()
+        for drive in drives where drive.count>=2 {
+            let end=drive.suffix(2)
+            survey.append(TrialLine(points:end.map(\.point),heights:end.map(\.level),
+                                    kind:"drive",lanes:1,seed:terrain.seed))
+        }
+        landings(survey,terrain,d,bytes,&kit,lastOnly:true)
+    }
+
     /// The metropolitan road shader draws both sidewalks within each
     /// graded strip. Continue the street pavement over just the near curb
     /// at a terminal. Leave the opposite walk and unrelated crossings alone.
     private static func landings(_ survey:Survey, _ terrain:Landscape, _ d:Directory,
-                                 _ bytes:Data, _ kit:inout CivicBatch) {
+                                 _ bytes:Data, _ kit:inout CivicBatch, lastOnly:Bool=false) {
         struct Mouth {
             let p,u:Point
             let y,half:Double
         }
         var nearby = [Survey.Cell:[Mouth]]()
         for s in survey.spans {
-            let start = s.station==0
+            let start = !lastOnly && s.station==0
             guard start || s.station+s.length==survey.lengths[s.id] else {continue}
             let p = start ? s.a:s.b, y = start ? s.y:s.y+s.rise
             guard abs(y-terrain.ground(p))<=1.2 else {continue}

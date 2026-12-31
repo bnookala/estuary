@@ -6,6 +6,7 @@ import Foundation
 // Run with check_transfers.sh. Keep geometry fixed while changing only the
 // inland market. Neither the ship envelopes nor the gate should move.
 func checkPortMarkets() {
+    checkPortRoads()
     var count=0, grain=0, chilled=0, both=0, diverted=0
     var arrangements=Set<Int>()
     for span in stride(from:170.0,through:700.0,by:10) {
@@ -53,4 +54,29 @@ func checkPortMarkets() {
     precondition(grain>0 && both>0 && chilled>both && diverted>0 && arrangements.count>1)
     print("Port markets",count,"grain",grain,"chilled",chilled,"both",both,
           "bin arrangements",arrangements.count,"restricted crane crossings",diverted)
+}
+
+/// The three truck mouths need room even for almost parallel approaches,
+/// either side of the quay and either width of divided road.
+func checkPortRoads() {
+    var count=0
+    for i in -18...18 { for j in -18...18 { for lanes in [2,3] {
+        let (a,b)=TrialPort.spread(Double(i)*0.085,Double(j)*0.085,lanes)
+        precondition(max(abs(a),abs(b))<1.7)
+        precondition(abs(a-b)>1.16 && (i==j || (a>b)==(i>j)))
+        count+=1
+    }}}
+    var map=StreetNetworkMap(regional:[])
+    map.append(Point(-100,0),Point(100,0),.regional)
+    func lane(_ y:Double)->[RouteSample] {
+        [0.0,17,38].map { step in
+            RouteSample(point:Point(17,y+38-step),distance:step,ground:0,level:0.32,water:false,creek:false)
+        }
+    }
+    precondition(!map.attachQuay(lane(2)))
+    precondition(map.attachQuay(lane(0)))
+    for x in [-100.0,100] {
+        precondition(map.route(from:Point(17,38),to:Point(x,0))?.count==4)
+    }
+    print("Truck approach angles",count,"both directions connected")
 }

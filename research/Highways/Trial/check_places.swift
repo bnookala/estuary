@@ -33,6 +33,10 @@ func checkBlocks() {
         func move(_ p:Point)->Point {base+u*p.x+v*p.y}
         let scale=3+30*rng.draw(), setback=scale*0.89*rng.draw()
         let triangle=[Point.zero,Point(3*scale,0),Point(0,4*scale)]
+        var canopy=Clearing()
+        TrialPlaces.excludeTimber(triangle.map(move),from:&canopy)
+        for q in triangle+[Point(scale,scale)] { precondition(canopy.contains(move(q))) }
+        precondition(!canopy.contains(move(Point(-90,-90))))
         let (c,r)=circle(boundary(triangle.map(move),[setback]))
         precondition(simd_distance(c,move(Point(scale,scale)))<1e-7)
         precondition(abs(scale-setback-r)<1e-7)
@@ -69,10 +73,14 @@ func checkModels(_ dir:Directory) {
             switch use {
             case .hall: precondition(meshes.contains("lantern"))
             case .deck: precondition(parts.filter{$0.rise>3}.count>=3)
-            case .zoo: precondition(meshes.contains("hip") && meshes.contains("roundHouse"))
+            case .zoo:
+                precondition(meshes.contains("hip") && meshes.contains("roundHouse"))
+                precondition(parts.contains{$0.mesh=="surface" && $0.color==0x555959})
             case .post: precondition(meshes.contains("barrel"))
             case .transfer: precondition(meshes.contains("sawtooth"))
-            case .midway: precondition(meshes.contains("wheelTruss"))
+            case .midway:
+                precondition(meshes.contains("wheelTruss") && meshes.contains("barrel"))
+                precondition(parts.filter{$0.mesh=="roundHouse" && $0.color==0xc74737}.count==1)
             case .drum: precondition(meshes.contains("roundHouse"))
             }
             for part in parts {
@@ -168,3 +176,22 @@ for name in ["roundHouse","lantern","wheelTruss"] {
 checkBlocks()
 checkModels(directory)
 checkPaths(directory)
+
+func checkLandings() {
+    for i in 0..<128 {
+        let a=Double(i)*0.19, u=Point(cos(a),sin(a)), v=Point(-u.y,u.x)
+        let p=Point(Double(i)*42-3100,Double(i)*7-820), shore=p-v*105
+        let edge=Waterfront.Reach(a:shore-u*25,b:shore+u*25,coast:shore,inland:v,axis:u,length:50)
+        let bid=TrialWater.Site(edge:edge,water:0,demand:1,priority:1,curbs:[p])
+        var net=StreetNetworkMap(regional:[])
+        net.append(p-u*61,p+u*61,.metro)
+        net.append(p-u*100,p-u*61,.metro)
+        func serves()->Bool {TrialWater.Streets(net,shore:[bid]).through(p)}
+        precondition(!serves())
+        net.append(p+u*61,p+u*110,.metro)
+        precondition(serves())
+        precondition(!TrialWater.Streets(net,shore:[bid]).through(p+v*40))
+    }
+    print("Through streets and dead ends distinguished on 128 rotated coastlines")
+}
+checkLandings()

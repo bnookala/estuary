@@ -15,6 +15,36 @@ struct TrialPlaces {
                      frontage:HomeFrontage,protected:Set<Int>,setback:(Int)->Double,
                      demand:(Point)->Double,goods:(Point)->Bool,blocked:(Point)->Bool)->[Int:Self] {
         var bids=[Use:[(Int,Double)]](), result=[Int:Self]()
+        // Find incompatible neighbours from the actual built blocks. A
+        // low value in the density field alone can still mean suburbia.
+        var nearby=[RegionIndex:[(Point,Double)]]()
+        func cell(_ p:Point)->RegionIndex { RegionIndex(Int(floor(p.x/350)),Int(floor(p.y/350))) }
+        for id in graph.occupied {
+            let b=survey.blocks[id]
+            if b.park || b.industry || b.field.jobs>0.40 || goods(b.center) {continue}
+            let extent=b.outline.map{simd_distance(b.center,$0.p)}.max() ?? 0
+            nearby[cell(b.center),default:[]].append((b.center,min(extent,150)))
+        }
+        func buffer(_ p:Point,_ radius:Double)->Double {
+            var distance=480.0
+            let base=cell(p)
+            for x in -2...2 {for z in -2...2 {
+                for (q,r) in nearby[base &+ RegionIndex(x,z)] ?? [] where p != q {
+                    distance=min(distance,simd_distance(p,q)-0.69*(radius+r))
+                }
+            }}
+            return distance
+        }
+        func shore(_ p:Point,_ radius:Double)->Double {
+            let range=min(340,radius+215)
+            for r in [radius+40,range*0.79,range] {
+                for i in 0..<12 {
+                    let a=Double(i)*Double.pi/6
+                    if map.isWet(p+Point(cos(a),sin(a))*r) {return 1-r/(range+1)}
+                }
+            }
+            return -1
+        }
         for id in graph.occupied where !protected.contains(id) {
             let b=survey.blocks[id], f=b.field, p=b.center
             if b.park || b.outline.count<3 {continue}
@@ -33,18 +63,30 @@ struct TrialPlaces {
             let room=min(1.4,radius/95), jitter=draw*0.53
             if b.industry || goods(p) {
                 bids[.post,default:[]].append((id,0.5*f.jobs+0.25*f.corridor+0.3*room+jitter))
-                if f.density<0.56 {
-                    bids[.transfer,default:[]].append((id,0.35*room+0.2*f.corridor-0.5*f.density+jitter))
+                if f.density<0.36 && access<0.42 && simd_distance(p+tile.origin,tile.metro.center)>3000 {
+                    let distance=buffer(p,radius)
+                    if distance>125 {
+                        let rank=0.25*room+0.28*f.corridor+distance/430-0.65*f.density+jitter
+                        bids[.transfer,default:[]].append((id,rank))
+                    }
                 }
             } else {
                 if market>0.32 {
                     bids[.hall,default:[]].append((id,market+0.16*room+jitter))
                     bids[.deck,default:[]].append((id,market+0.18*f.corridor+jitter))
                 }
-                if radius>55 && f.density>0.19 {
-                    let green=room-abs(0.43-f.density)
-                    bids[.zoo,default:[]].append((id,green+0.18*access+jitter))
-                    bids[.midway,default:[]].append((id,0.48*room+0.52*market+jitter))
+                if radius>55 && f.density>0.10 {
+                    let nearWater=shore(p,radius)
+                    if nearWater>=0 && market>0.15 {
+                        bids[.midway,default:[]].append((id,0.32*room+0.38*market+nearWater+jitter))
+                    }
+                    if radius>75 && f.density<0.57 {
+                        let gap=buffer(p,radius)
+                        if gap>26 {
+                            let green=room-abs(0.30-f.density)+min(0.78,gap/230)
+                            bids[.zoo,default:[]].append((id,green+0.26*access+jitter))
+                        }
+                    }
                 }
             }
         }
@@ -87,6 +129,8 @@ struct TrialPlaces {
                 for sign in [1.0,-1] {
                     let v=site.normal*sign, door=p-v*d/2
                     for vertex in b.outline {
+                        if (use == .zoo || use == .transfer || use == .midway) &&
+                           setback(vertex.incoming)<7.2 {continue}
                         guard let gap=frontage.gap(vertex.incoming,from:door,inward:v,width:7,streetOnly:true) else {continue}
                         let curb=map.ground(door-v*gap)+0.28
                         if abs(curb-(site.datum-gz*sign*d/2))>0.55+0.07*gap {continue}
@@ -176,7 +220,7 @@ struct TrialPlaces {
     }
     func emit(_ batch:inout CivicBatch,origin:Point,views:inout [TrialPlan.View]) {
         let angle=atan2(u.y,u.x),v=Point(-u.y,u.x)
-        let drive = use == .post || use == .transfer || use == .deck
+        let drive = use == .post || use == .transfer || use == .deck || use == .zoo
         let model=architecture()
         model.emit(to:&batch,center:center,yaw:angle,datum:level,gradeX:gx,gradeZ:gz)
         batch.add("surface",center-v*((d+gap)/2),curb,angle,drive ? 6.6:3,1,gap+0.6,

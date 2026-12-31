@@ -9,11 +9,17 @@ extension TrialPlan {
                 to bytes:inout Data,directory d:inout Directory) {
         guard let network=d.streetNetwork else {return}
         let stations=d.regionalRail?.stops.filter{$0.passenger} ?? []
-        guard !stations.isEmpty || !lines.isEmpty else {return}
+        let metro=d.metroRail?.lines.flatMap { line in line.stops.map {line.nodes[$0].p} } ?? []
+        guard !stations.isEmpty || !lines.isEmpty || !metro.isEmpty else {return}
         let exposure=TrialExposure(lines)
         var catchments=Clearing(), plots=0, trees=0
         var kit=CivicBatch()
         for stop in stations {catchments.reserve(stop.p,450)}
+        var transfer=Clearing()
+        for stop in metro {
+            catchments.reserve(stop,128)
+            transfer.reserve(stop,118)
+        }
         if let cut {
             for j in stride(from:-820.0,through:820,by:80) {catchments.reserve(cut.p+cut.u*j,144)}
         }
@@ -36,16 +42,22 @@ extension TrialPlan {
                 let u=along*sign,v=Point(-u.y,u.x)
                 let key=planKey(e.a+v*8,map.seed)
                 var rng=CitySurvey.Random(state:key)
-                let bays=max(1,Int(span/(34+17*rng.draw())))
+                // Small lots can complete an older station terrace where a
+                // single large development could not clear a neighbouring roof.
+                let stopSide=transfer.contains((e.a+e.b)/2) ||
+                    stations.contains{simd_distance($0.p,(e.a+e.b)/2)<340}
+                let bays=max(1,Int(span/((stopSide ? 24:34)+17*rng.draw())))
                 let interval=span/Double(bays)
                 for i in 0..<bays {
                     let curb=e.a+along*(interval*(Double(i)+0.5))
-                    let atStation=stations.contains{simd_distance($0.p,curb)<420}
+                    let atStation=transfer.contains(curb) || stations.contains{simd_distance($0.p,curb)<420}
                     let hot=approachLand.contains(curb) || rampLand.contains(curb) || (cut?.nearby(curb) ?? false)
                     if !atStation && (!hot || rng.draw()>0.7) {continue}
                     let seed=planKey(curb+v*17,map.seed)
-                    let w=min(interval-6,20+19*rng.draw()), depth=17+12*rng.draw()
-                    let back=(atStation ? 29.0:24.0)+depth/2
+                    let compact=stopSide && atStation && span>33
+                    let w=min(interval-6,compact ? 12+9*rng.draw():20+19*rng.draw())
+                    let depth=compact ? 11+6*rng.draw():17+12*rng.draw()
+                    let back=(atStation ? (compact ? 24.0:29.0):24.0)+depth/2
                     let p=curb+v*back
                     if !available(p) || reserve.contains(p) {continue}
                     let y=map.ground(p)
@@ -68,13 +80,14 @@ extension TrialPlan {
                     if abs(map.ground(curb)-y)>back*0.05 {continue}
                     let pressure=tile.metro.sample(tile.origin+p,elevation:y)
                     let employment=pressure.jobs+0.45*pressure.density
-                    let parking=exposure.unsuitable(p,a,b) || (atStation && rng.draw()<max(0.18,0.54-0.4*employment))
+                    let parking=exposure.unsuitable(p,a,b) || (!compact && atStation && rng.draw()<max(0.18,0.54-0.4*employment))
                     let angle=atan2(u.y,u.x)
                     let height=Double(3+Int(2*rng.draw()+employment*4))*3.38
                     if let field=tile.airport, UrbanFabric.approachLimit(field,center:p,dx:a,dz:b)<y+height+3 {continue}
                     let gradeX=(map.ground(p+a)-map.ground(p-a))/w
                     let gradeZ=(map.ground(p+b)-map.ground(p-b))/depth
                     if parking {
+                        if compact {continue}
                         let lot=SiteModel.streetParking(width:w,depth:depth,seed:seed)
                         lot.emit(to:&kit,center:p,yaw:angle,datum:y+0.17,gradeX:gradeX,gradeZ:gradeZ)
                     } else {

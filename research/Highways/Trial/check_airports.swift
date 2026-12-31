@@ -7,6 +7,7 @@ var clusters=[Int:Int](), islands=[Int:Int](), far=0, gates=0, requested=0
 var changed=0, servedByOne=0, servedBySeveral=0
 var sizes=Set<Point>(), counts=[Int:Int](), sites=0, turned=0, expanded=0, planes=0
 var forms=[String:Int](), curvedDocks=0
+var shapes=[String:Int](), mixed=0, galleries=0, linked=0
 var changes=[Double](), areas=[Double]()
 var wings=0, crossings=0, apronSamples=0, direct=0, transfers=0, linear=0
 for seed in start...end {
@@ -44,12 +45,30 @@ for seed in start...end {
     precondition(!banks.isEmpty && banks.count==duplicate.terminals.count)
     precondition(layout.capacity>=layout.requested && layout.capacity<=layout.requested+1)
     precondition(layout.doors+260 < site.half.y)
+    let all=banks.map {TrialAir.Frontage($0,layout)}
+    let curved=all.flatMap(\.fronts)
+    let islandsHere=curved.filter(\.closed)
+    precondition(islandsHere.count<=1)
+    let straight=all.flatMap(\.fingers).count
+    let kinds=curved.map(\.label)+Array(repeating:"piers",count:straight)
+    if Set(kinds).count>1 {mixed+=1}
+    for kind in kinds {shapes[kind,default:0]+=1}
+    precondition(all.map(\.label)==duplicate.terminals.map{TrialAir.Frontage($0,duplicate).label})
+    for joint in layout.joints {
+        let behind=banks.filter{$0.right>joint.center.x-joint.width/2 && $0.left<joint.center.x+joint.width/2}
+        precondition(behind.count==2)
+        for bank in behind {
+            precondition(joint.center.y-joint.depth/2>bank.root && joint.center.y+joint.depth/2<bank.doors)
+        }
+        galleries+=1
+    }
     for bank in banks {
         let design=TrialAir.Frontage(bank,layout)
         forms[design.label,default:0]+=1
-        if !design.fronts.isEmpty {
-            let docks=design.fronts.flatMap(\.docks)
-            precondition(docks.count==bank.bays*2)
+        let pierGates=design.fingers.reduce(0){$0+$1.bays*2}
+        let docks=design.fronts.flatMap(\.docks)
+        precondition(docks.count+pierGates==bank.bays*2)
+        if !docks.isEmpty {
             curvedDocks+=docks.count
             for (i,gate) in docks.enumerated() {
                 precondition(abs(simd_length(gate.out)-1)<1e-6)
@@ -111,6 +130,16 @@ for seed in start...end {
     var bytes=Data()
     TrialAir.emit(field,terrain:map,to:&bytes,directory:&d,survey:site)
     let model=TrialAir.captured!, paved=model.airportPavement!
+    for f in islandsHere {
+        let bank=banks.first { b in b.piers.contains{$0.x==f.center.x} }!
+        let span=bank.root+28-f.center.y
+        let mid=f.center+Point(0,span/2)
+        let connection=model.parts.filter {
+            $0.mesh=="block" && simd_distance($0.position,mid)<0.01 && abs($0.depth-span)<0.01
+        }
+        precondition(connection.count==1 && connection[0].y+connection[0].height <= -5)
+        linked+=1
+    }
     // Recheck the emitted mesh, including the former slivers of grass
     // between each pair of satellite halls and both shuttle turnouts.
     for bank in banks {
@@ -169,9 +198,9 @@ for seed in start...end {
         for other in aircraft.prefix(i) {
             precondition(simd_distance(plane.position,other.position)>=17.5*(plane.height+other.height))
         }
-        // The enclosed corridor passes above the parked aircraft.
+        // The passenger tunnel stays beneath the apron.
         // Test vertically overlapping walls in their own coordinate frames.
-        for wall in walls where wall.y<=plane.y+14.5*plane.height {
+        for wall in walls where wall.y<=plane.y+14.5*plane.height && wall.y+wall.height>plane.y {
             let d=plane.position-wall.position
             let local=Point(simd_dot(d,wall.axis),simd_dot(d,Point(-wall.axis.y,wall.axis.x)))
             let delta=simd_max(simd_abs(local)-Point(wall.width,wall.depth)*0.5,Point.zero)
@@ -205,3 +234,5 @@ print("Secondary roofs",wings,"satellite transfers",transfers,"straight",direct,
       "paved crossings",crossings,"apron samples",apronSamples)
 
 print("Terminal forms",forms,"radial and flank gates",curvedDocks)
+
+print("Gate frontages",shapes,"mixed campuses",mixed,"inter-hall galleries",galleries,"buried passages",linked)

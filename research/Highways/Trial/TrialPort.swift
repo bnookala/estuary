@@ -9,11 +9,15 @@ import simd
 struct TrialPort {
     let gate, center: Point
     let yaw, level: Double
-    private let axis, inland: Point
-    private let span, depth, gateX, gateLevel: Double
+    let axis, inland: Point
+    private let span, depth, gateX: Double
+    let gateLevel: Double
     private let seed: UInt32
     private let demand, crops, consumers: Double
-    let freightPath: [RouteSample]
+    var freightPath: [RouteSample]
+    var junction:TrialPortJunction?
+    var driveLength:Double {junction.map {72-($0.radius-4)} ?? 72}
+    var driveLevel:Double {junction.map {$0.height-0.10} ?? gateLevel}
     private let approach: Clearing
 
     // The physical port and the wider land-use reservation serve different
@@ -25,7 +29,7 @@ struct TrialPort {
         return hypot(max(0,abs(simd_dot(q,axis))-span/2),max(0,abs(simd_dot(q,inland))-depth/2))
     }
     func excludesHousing(_ p: Point) -> Bool {
-        if approach.contains(p) { return true }
+        if approach.contains(p) || (junction != nil && simd_distance_squared(p,gate)<145*145) { return true }
         let q = p-center, reach = max(span,depth)/2 + belt
         if max(abs(q.x),abs(q.y))>reach*1.45 { return false }
         return distanceToYard(p)<belt || simd_distance_squared(p,gate)<belt*belt*0.82
@@ -33,6 +37,7 @@ struct TrialPort {
 
 
     func reserves(_ p: Point) -> Bool {
+        if let junction, simd_distance_squared(p,gate)<pow(junction.radius+6,2) {return true}
         let offset = p-center
         let x = simd_dot(offset,axis), z = simd_dot(offset,inland)-depth/2
         if abs(x)<span/2+14 && z > -depth-48 && z<11 { return true }
@@ -376,9 +381,9 @@ struct TrialPort {
                   "crossings",access.count,"silos",yard.elevator.map{$0.rows*$0.columns} ?? 0,
                   "chilled",yard.blocks.filter{$0.chilled}.count)
         }
-        let grade = gateLevel-level
-        batch.add("block",at(gateX,depth+36),level-10,yaw,12,10,72,0x87847c,6,rise:grade)
-        batch.add("surface",at(gateX,depth+36),level+0.1,yaw,12,1,72,0x5c5c57,30,rise:grade)
+        let grade = driveLevel-level
+        batch.add("block",at(gateX,depth+driveLength/2),level-10,yaw,12,10,driveLength,0x87847c,6,rise:grade)
+        batch.add("surface",at(gateX,depth+driveLength/2),level+0.1,yaw,12,1,driveLength,0x5c5c57,30,rise:grade)
         batch.write(to:&bytes,directory:&d)
     }
 }
@@ -435,9 +440,15 @@ extension TrialPort {
         }
         // Start just inside the gate and extend each end until the grade,
         // water or another commitment interrupts the service road.
-        let roadZ = 56.0
-        let base = blend(level,gateLevel,roadZ/72)+0.14
+        let roadZ = driveLength-16
+        let base = blend(level,driveLevel,roadZ/driveLength)+0.14
         var built = Clearing()
+        let linked=d.streetNetwork?.attachQuay(freightPath) ?? false
+        let branch=place(gateX,roadZ)
+        junction?.emit(&batch,&clear,&d)
+        d.streetNetwork?.append(junction?.quay ?? gate,branch,.stationDrive)
+        d.streetNetwork?.append(branch,place(gateX,-24),.stationDrive)
+        var through=[freightPath],courts=0
         for sign in [-1.0,1] {
             let end = span/2 + 35 - sign*gateX
             var last = place(gateX,roadZ), high = base, run = 0.0
@@ -452,21 +463,48 @@ extension TrialPort {
                 run += 9
                 high = target
             }
-            if run<64 { continue }
+            // A street may open only if its trucks can leave. Walk back
+            // through the accepted alignment to find a full turning court
+            // when the through route or the very last bay cannot fit.
+            var head:TurningCourt?, link:[RouteSample]?
+            while let tip=stations.last, tip.distance>=64 {
+                let q=place(gateX+sign*tip.distance,roadZ)
+                if run-tip.distance<46 {
+                    link=returnDrive(q,axis*sign,tip.y,map,d.streetNetwork,usable:land)
+                    if link != nil { break }
+                }
+                if abs(tip.y-map.ground(q)-0.4)<0.14 {
+                    head=TurningCourt.fit(center:q,axis:axis*sign,width:11,industrial:true,
+                                          ground:map.ground,blocked:{ !land($0) })
+                    if head != nil { break }
+                }
+                stations.removeLast()
+            }
+            guard let extent=stations.last,head != nil || link != nil else {continue}
+            run=extent.distance
             high = base
             for (j,s) in stations.enumerated() {
                 let next = place(gateX+sign*s.distance,roadZ)
                 road(last,next,high,s.y,11,j)
                 built.reserve(next,11)
+                d.streetNetwork?.append(last,next,.stationDrive)
                 high = s.y
                 last = next
             }
             // Survey the end of the warehouse road before leasing frontage.
             // Fit the same graded industrial hammerhead as a city street.
             var frontage=run
-            if run>80, abs(high-map.ground(last)-0.4)<0.14,
-               let head=TurningCourt.fit(center:last,axis:axis*sign,width:11,industrial:true,
-                                         ground:map.ground,blocked:{ !land($0) }) {
+            if let link {
+                for (j,pair) in zip(link,link.dropFirst()).enumerated() {
+                    let (a,b)=pair
+                    road(a.point,b.point,a.level,b.level,11,j)
+                    built.reserve(b.point,12)
+                    excluded.reserve(b.point,9)
+                }
+                if d.streetNetwork?.attachQuay(link)==true {through.append(link)}
+                frontage-=12
+            } else if let head {
+                courts+=1
                 let u=head.axis, v=Point(u.y,-u.x)
                 let rise=simd_dot(head.grade,u)*head.depth
                 let bank=simd_dot(head.grade,v)*head.radius*2
@@ -497,7 +535,7 @@ extension TrialPort {
                         samples: for k in -bays...bays {
                             for j in 0...10 {
                                 let q = at(Double(k)*5.5,5+(endZ-5)*Double(j)/10)
-                                if !land(q) { ok = false; break samples }
+                                if !land(q) || reserves(q) { ok = false; break samples }
                                 lo = min(lo,map.ground(q))
                                 hi = max(hi,map.ground(q))
                             }
@@ -552,6 +590,10 @@ extension TrialPort {
                     if !accepted { start+=10 }
                 }
             }
+        }
+        TrialRoad.openTruckDrives(through,map,d,bytes,&batch)
+        if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
+            print("PORTROADS",map.seed,"network",linked,"through",through.count-1,"courts",courts)
         }
         // Use a variable-width woodland on dry, unclaimed land around the
         // apron. Retain clear sight lines at the gate and truck junction.

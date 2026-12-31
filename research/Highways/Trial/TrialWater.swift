@@ -46,13 +46,14 @@ enum TrialWater {
             let price=demand+market*0.25+approach*0.52+min(1,depth/5)*0.23
             bids.append(Site(edge:e,water:water,demand:demand,priority:price,curbs:curbs))
         }
+        let streets=Streets(d.streetNetwork,shore:bids)
         var kit=CivicBatch(), views=[TrialPlan.View]()
         var allocated=[Point](), terminals=[Point](), loading=[Point](), derelict=[Point]()
         for site in bids.sorted(by:{$0.priority>$1.priority}) {
             let p=site.edge.coast, at=site.at, deck=site.deck
-            guard !allocated.contains(where:{simd_distance(p,$0)<1750}) else {continue}
-            let commuters = site.demand>0.27 && !terminals.contains(where:{simd_distance(p,$0)<17600})
-            let freight = !loading.contains(where:{simd_distance(p,$0)<7600})
+            guard !allocated.contains(where:{simd_distance(p,$0)<620}) else {continue}
+            let commuters = site.demand>0.29 && !terminals.contains(where:{simd_distance(p,$0)<17600})
+            let freight = !loading.contains(where:{simd_distance(p,$0)<2450})
             let retiring = !derelict.contains(where:{simd_distance(p,$0)<9200}) &&
                            (site.demand<0.39 || site.water-map.ground(at(0,-90))<2.8)
             if !commuters && !freight && !retiring {continue}
@@ -70,7 +71,9 @@ enum TrialWater {
             // A public or commercial berth needs a continuous landward approach.
             // Match a real sidewalk, fitting the slope along its entire length.
             var access: (QuayLanding,[Double])?
-            for q in site.curbs.prefix(22) {
+            let approaches=site.curbs.prefix(32)
+            let through=commuters ? approaches.filter(streets.through):[]
+            for q in through + approaches {
                 guard let joint=QuayLanding(center:p,axis:site.edge.axis,grade:0,
                        deck:deck,length:15,destination:q), joint.count>=3 else {continue}
                 let run=simd_length(joint.step)
@@ -84,11 +87,14 @@ enum TrialWater {
                 }
                 if h.count==joint.count+1, abs(h.last!-map.ground(q))<0.48 {access=(joint,h);break}
             }
+            let served=commuters && access.map { joint,_ in
+                streets.through(joint.start+joint.step*Double(joint.count))
+            } == true
             let key=planKey(p+tile.origin,map.seed)
             // Extend the hall in independent structural bays on either side of the entrance.
             var left=6.0,right=6.0
             func limit(_ sign:Double)->Double {
-                if !commuters {return 12}
+                if !served {return 12}
                 // Each shoreward street contributes potential passengers to
                 // the nearer wing. Returns diminish on long or busy approaches.
                 var pressure=0.0
@@ -108,7 +114,7 @@ enum TrialWater {
             var slips=[(x:Double,run:Double)]()
             // The existing vessel is 37 m long with an 11.8 m beam. Survey both
             // the hull and the open channel beyond it before assigning each slip.
-            if commuters && access != nil && width>=48 {
+            if served && width>=48 {
                 let count=max(1,Int(width/29))
                 for k in 0..<count {
                     let x = -left+width*(Double(k)+0.5)/Double(count)
@@ -151,11 +157,44 @@ enum TrialWater {
                 guard length>=51 else {continue}
                 name="relic"
             }
+            let frontage=name=="ferry" ? max(left,right):name=="wharf" ? 25:6
+            let joins=join(coast,map,p,frontage+72,blocked:blocked)
+            guard joins.contains(where:{$0.coast==p}) else {continue}
+            for e in joins {
+                d.trialLandings.insert(e.coast)
+            }
             allocated.append(p)
             if name=="ferry" {terminals.append(p)}
             if name=="wharf" {loading.append(p)}
             if name=="relic" {derelict.append(p)}
             if name != "relic", let (joint,h)=access {
+                if name=="ferry" {
+                    // Widen a busy footway in bays where there is enough
+                    // space for seats, planting and a covered waiting area.
+                    let run=simd_length(joint.step)
+                    let across=Point(joint.step.y,-joint.step.x)/run
+                    let yaw=atan2(across.y,across.x)
+                    for i in 1..<max(1,joint.count-2) {
+                        let mid=joint.start+joint.step*(Double(i)+0.5)
+                        for side in [-1.0,1] {
+                            let tree=mid+across*(4.55*side)
+                            guard [-0.5,0,0.5].allSatisfy({ offset in
+                                let q=tree+joint.step*offset+across*(side*1.9)
+                                return !blocked(q) && !map.isWet(q) && map.ground(q)<min(h[i],h[i+1])-0.06
+                            }) else {continue}
+                            kit.add("block",tree,h[i]-1.5,yaw,4.62,1.50,run+0.01,0xd5c7af,4,
+                                    rise:h[i+1]-h[i])
+                            let y=(h[i]+h[i+1])/2
+                            if i.isMultiple(of:2) {
+                                kit.add("bench",tree,y,yaw,2.5,1.05,1,0x885138)
+                                kit.add("lamp",tree+across*(side*1.66),y,yaw,2,5,2,0x414843)
+                            } else {
+                                kit.add("planter",tree,y,yaw,2.6,0.72,2.6,0xb6a082)
+                                kit.add("crown",tree,y+0.52,yaw,6,7.9,6,0x46713e,9)
+                            }
+                        }
+                    }
+                }
                 for i in 0..<joint.count {
                     let q=joint.start+joint.step*(Double(i)+0.5)
                     kit.add("block",q,h[i]-1.8,-atan2(joint.step.x,joint.step.y),4.5,1.8,
@@ -170,7 +209,7 @@ enum TrialWater {
                 for z in stride(from:4.0,through:-length,by:-10) {clear.reserve(at(x,z),11)}
             }
             if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
-                print("WATERFRONT",map.seed,name,"metres",length,"slips",slips.count,
+                print("WATERFRONT",map.seed,name,"metres",length,"slips",slips.count,"through",served,"panels",joins.count,
                       "wings",name=="ferry" ? [left-6,right-6]:[])
             }
             let shape: SiteModel

@@ -39,6 +39,23 @@ extension SiteModel {
             for s in [-1.0,1] {
                 let px = -cx, pz=(cross+s*z)/2
                 let r=min((z-s*cross-13)*0.48,x*0.33)*(0.73+0.22*rng.draw())
+                if s<0 {
+                    // A pavilion faces a fan of seats across the midway.
+                    let wide=min(x-15,2.3*r), deep=min(z-s*cross-10,1.9*r)
+                    plate(px,pz,wide,deep,0xbaaa92,52,0.20)
+                    box(px,pz-deep*0.26,0.2,wide*0.76,0.95,deep*0.37,0x795241)
+                    for side in [-1.0,1] {
+                        box(px+side*wide*0.35,pz-deep*0.26,1.1,0.54,5.4,0.54,0xd7d6bd)
+                    }
+                    part("barrel",px,pz-deep*0.26,6.45,wide*0.83,2.9,deep*0.46,0xf2c056)
+                    for row in 0..<Int(deep*0.23) {
+                        let z=pz+Double(row)*1.65+0.6
+                        for side in [-1.0,1] {
+                            box(px+side*wide*0.23,z,0.2,wide*0.34,0.62,0.67,0x6c4741)
+                        }
+                    }
+                    continue
+                }
                 part("roundHouse",px,pz,0,r*2,1.7,r*2,0xc74737)
                 part("roundHouse",px,pz,1.68,r*1.99,0.25,r*1.99,0xf4d292)
                 part("roundHouse",px,pz,1.8,1.3,9,1.3,0xe4dbbb)
@@ -48,8 +65,7 @@ extension SiteModel {
                     part("roundHouse",px+dx,pz+dz,1.9,0.28,4.65,0.28,0xd6c897)
                     box(px+dx,pz+dz,2.1,1.41,1.1,1.6,paints[i%5],0,0,a)
                 }
-                if s>0 {part("lantern",px,pz,6.5,r*2.05,5.25,r*2.05,0x339ca0)}
-                else {part("roundHouse",px,pz,6.5,r*2,0.63,r*2,0xf1b947)}
+                part("lantern",px,pz,6.5,r*2.05,5.25,r*2.05,0x339ca0)
             }
             let market=(cross-end*z)*0.5
             let rows=max(1,Int((front-10)/14))
@@ -67,7 +83,8 @@ extension SiteModel {
             for sx in [-1.0,1] {
                 // Visitor paths branch at the habitat boundaries. Larger
                 // parcels take more enclosures, each scaled to its land use.
-                let count=max(1,Int((depth-11)/(28+17*rng.draw())))
+                let habitable=depth-11
+                let count=max(1,min(Int(habitable/23),Int((habitable/(24+13*rng.draw())).rounded())))
                 let a=sx*(x-4)/2,w=x-12
                 let habitat=Int(rng.draw()*Double(count))
                 let spacing=(depth-11)/Double(count)
@@ -94,7 +111,7 @@ extension SiteModel {
                 }
                 let herd=2+Int(rng.draw()*2)
                 for i in 0..<herd {
-                    let px=a+2+Double(i)*4.6,pz=b-sz*(3+rng.draw()*4)
+                    let px=a+2+Double(i)*4.6,pz=b-sz*min(d*0.34,3+rng.draw()*4)
                     animal(px,pz,grass:grass,tint:grass ? 0xc19751:water ? 0x757b74:0x8b694a)
                 }
             }}

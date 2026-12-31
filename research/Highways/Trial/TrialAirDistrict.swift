@@ -499,6 +499,109 @@ extension TrialAir {
         }
     }
 
+    /// Build the entrance as two one-way arms. Place the crosswalk
+    /// behind both turning lanes and keep planting off their swept area.
+    static func boulevard(_ air: Airfield,_ street: Double,_ shore: Double,_ rail: Bool) {
+        let span=shore-street
+        let bend=min(69,span*0.44)
+        let split=shore-bend
+        let landing=street+min(56,(split-street)*0.62)
+        let pavement=0x454c4e
+        func curve(_ points: [Point],_ width: Double,_ turn: Bool=false) {
+            for (a,b) in zip(points,points.dropFirst()) {
+                let axis=simd_normalize(b-a)
+                let normal=Point(-axis.y,axis.x)
+                air.line(a-axis,b+axis,width+3,0xa5a79e,0.19)
+                air.line(a-axis,b+axis,width,pavement,0.27)
+                for side in [-1.0,1] {
+                    let off=normal*(side*(width/2-0.65))
+                    var start=a+off-axis*0.24
+                    let end=b+off+axis*0.24
+                    if turn {
+                        // Never carry an edge stripe across the through
+                        // lane while the turning pavement overlaps it.
+                        guard min(abs(start.x),abs(end.x))>35 else {continue}
+                    } else if off.x*a.x>0 {
+                        start.y=max(start.y,landing)
+                        guard end.y>start.y else {continue}
+                        // Interrupt the outer edge at the patrol lane.
+                        if start.y<shore-50 && end.y>shore-60 {continue}
+                    }
+                    air.line(start,end,0.39,air.white,0.34)
+                }
+            }
+        }
+        // The street has two lanes in each direction. Clear stray
+        // paint at each mouth and mark the pedestrian refuge crossing.
+        for side in [-1.0,1] {
+            let x=side*27
+            let tip=Point(x,split)
+            let start=Point(x,street+6)
+            let end=Point(side*15,shore-20)
+            let leg=[start,tip]+air.arc(tip,Point(x,shore-38),end).dropFirst()
+            curve(leg,16)
+            let turn=air.arc(Point(x+side*3,landing),Point(x+side*3,street+4.5),
+                             Point(side*73,street+4.5))
+            curve(turn,9.2,true)
+            for y in stride(from:landing+7,to:split-2,by:12) {
+                air.pad(Point(x,y),0.38,5,air.white,0.35)
+            }
+            // Both lanes enter or leave the circulating roadway in the
+            // same direction. Arrows continue toward the appropriate curb.
+            for offset in [-3.7,3.7] {
+                let p=Point(x+offset,split-7)
+                let v=Point(0,-side)
+                air.line(p-v*4,p+v*3,0.68,air.white,0.37)
+                for t in [-1.0,1] {
+                    air.line(p+v*3,p+Point(t*1.6,0),0.67,air.white,0.37)
+                }
+            }
+            air.pad(Point(side*45,street+6),69,6.9,pavement,0.36)
+            air.pad(Point(x,street+9),17,6,pavement,0.36)
+            air.pad(Point(x,street+15),14,0.78,air.white,0.39)
+            for i in -4...4 {
+                air.pad(Point(x+Double(i)*1.7,street+10),0.91,5.5,air.white,0.39)
+            }
+            // Perimeter service lane meets the outer carriageway.
+            let lane=Point(side*66,shore-55)
+            air.line(Point(side*32,lane.y),lane,8,pavement,0.27)
+            for offset in [-3.5,3.5] {
+                let y=lane.y+offset
+                air.line(Point(side*35,y),Point(side*66,y),0.39,air.white,0.34)
+            }
+            if split>landing+28 {
+                trees(air,Point(side*45,landing+6),Point(side*45,split-5),19)
+            }
+            if split>landing+46 {
+                let p=Point(x,landing+19)
+                let theta=side>0 ? .pi:0.0
+                air.part("coach",p+Point(3.7,0),0.29,2.8,3.2,11,air.liveries[air.bits(7)],theta)
+                air.part("saloon",p-Point(3.7,13),0.29,2,1.61,4.6,air.liveries[air.bits(7)],theta)
+            }
+        }
+        // A planted strip separates the two movements. Low hedges
+        // leave sightlines to the ring and clear the overhead shuttle.
+        let top=street+28, bottom=shore-59
+        let center=Point(0,(top+bottom)/2)
+        for (h,w,color) in [(0.28,37.0,0xc9c1ad),(0.33,31.0,0x688046)] {
+            air.pad(center,w,bottom-top,color,h)
+            for end in [top,bottom] {
+                air.part("drum",Point(0,end),h-0.05,w,0.05,w,color)
+            }
+        }
+        for side in [-1.0,1] {
+            let n=max(1,Int((bottom-top)/17))
+            for i in 0..<n {
+                let x=side*11
+                let y=top+(bottom-top)*(Double(i)+0.5)/Double(n)
+                air.part("crown",Point(x,y),0.34,rail ? 4:8,rail ? 2:9,rail ? 4:8,0x47673a,0,9)
+                if !rail {
+                    air.box(Point(side*6,y),0.34,1.6,0.95,(bottom-top)/Double(n)-2,0x586a35)
+                }
+            }
+        }
+    }
+
     static func district(_ air: Airfield,_ left: Double,_ right: Double,_ doors: Double,
                          _ curb: Double,_ street: Double,_ demand: Double,_ rng: inout CitySurvey.Random,_ gallery: Point) {
         let h = air.plan.halfSize
@@ -515,22 +618,10 @@ extension TrialAir {
             stations.append(last)
         }
         shuttle(air,gallery,curb,street,stations,demand)
+        boulevard(air,street,h.y,gap>340 && demand>0.46)
         var tanks = false
         for side in [-1.0,1] {
             let inside = side<0 ? -left:right
-            let throat = min(107,max(66,gap*0.29))
-            let split = h.y-throat
-            let edge = Point(side*27,split)
-            drive(air,Point(side*27,street),edge,16)
-            let turn = air.arc(edge,Point(side*27,h.y-41),Point(side*15,h.y-19))
-            for (a,b) in zip(turn,turn.dropFirst()) {
-                air.line(a,b,17.2,0x454c4e,0.27)
-                air.line(a,b,0.46,air.white,0.325)
-            }
-            // Connect both ends of the perimeter lane and keep the rail
-            // viaduct clear of the flared approach at the tile's road fork.
-            let at = 27.0
-            drive(air,Point(side*at,h.y-55),Point(side*66,h.y-55),8)
             // When a second row of lots will not fit, use the remaining
             // pocket for the short-stay lots and bus bays by the entrance.
             if gap<=235 && gap>72 {
@@ -551,13 +642,6 @@ extension TrialAir {
                     trees(air,Point(row,street+27),Point(row,street+depth+24),17)
                 }
             }
-            trees(air,Point(side*46,split-9),Point(side*46,street+31),16)
-            let arm = Point(side*min(inside-35,122),street)
-            let path = air.arc(Point(side*27,min(split,street+94)),Point(side*27,street),arm)
-            for (a,b) in zip(path,path.dropFirst()) {
-                air.line(a,b,11,0x454c4e,0.27)
-                air.line(a,b,0.42,air.white,0.34)
-            }
             drive(air,Point(side*(inside+24),street),Point(side*reach,street),14)
             drive(air,Point(side*(inside+24),doors+56),Point(side*(inside+24),street),11)
             develop(air,side,inside+48,reach-40,doors+56,street,demand,false,&rng,&tanks)
@@ -572,7 +656,10 @@ extension TrialAir {
             }
             for (i,pair) in zip(origins,origins.dropFirst()).enumerated() {
                 let (a,b) = pair
-                trees(air,Point(side*54,a+27),Point(side*54,b-29),20)
+                let treeStart = i==0 ? a+68:a+27
+                if b-treeStart>50 {
+                    trees(air,Point(side*54,treeStart),Point(side*54,b-29),20)
+                }
                 let setback = (i==origins.count-2 && gap>340 ? 143.0:82.0)+rng.draw()*27
                 let extent = (reach-149)*(0.40+0.60*rng.draw())
                 let extentX = i==0 ? reach-42:extent

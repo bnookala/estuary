@@ -157,3 +157,58 @@ def stage_station(patch):
                 TrialStation.shelter(plan,plan.roof,outer:at(0,-13.15),along:axis,inward:side,
                                      height:level+0.98,wide:true,color:0x386c70,kit:&kit)
             }""")
+    # Reserve the taxi court instead of painting a centre stripe up to
+    # the platform. Keep the same routable connection to the public street.
+    patch("RegionalRail", "                let gate = quay ? stop.at(-206,72):passenger ? stop.at(0,high ? -26:-31):stop.at(18,94)",
+          "                let gate = quay ? stop.at(-206,72):passenger ? stop.at(0,high ? -33:-31):stop.at(18,94)")
+    patch("RegionalRail", "                    if !high { stop.emitAccess(drive,network:&network,kit:&kit) }",
+          """                    if high && passenger { TrialRailCourt.landing(drive,stop,map:map,kit:&kit) }
+                    if !high { stop.emitAccess(drive,network:&network,kit:&kit) }""")
+    patch("RailWorks", "                if i%2==0 {\n                    let q = at(z,-36)",
+          "                if i%2==0 && i != 0 {\n                    let q = at(z,-36)")
+    patch("RailWorks", """                let run = end*(half-3)
+                add("block",run,-RegionalRail.gaugeOffset,0,3.2,1.1,1.6,0x4d5354)
+                add("block",run,-RegionalRail.gaugeOffset,1.1,3.4,0.45,1.7,0xc54b33)""",
+          """                TrialRailCourt.buffers(self,end,elevated:elevated,kit:&kit)""")
+    patch("UrbanFabric", "        var buildings = 0\n        // Fit a complete",
+          """        let shopSetbacks = rail.shopSetbacks()
+        var stationShops = 0
+        var buildings = 0
+        // Fit a complete""")
+    patch("UrbanFabric", "                                if min(wide,deep)>13 {\n                                    let q = foot-dz*0.68",
+          """                                if tile.procedural && TrialRailCourt.kiosk(
+                                    .init(center:foot,width:wide,depth:deep),axis,grant.id,
+                                    pressure:walk,envelope:shopSetbacks,map:map,kit:&civic) {
+                                    stationShops+=1
+                                } else if min(wide,deep)>13 {
+                                    let q = foot-dz*0.68""")
+    patch("UrbanFabric", "        rail.emit(streets,tile:tile,paving:paving,",
+          """        if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil && !rail.lines.isEmpty {
+            print("RAILMARKET",stationShops)
+        }
+        rail.emit(streets,tile:tile,paving:paving,""")
+    patch("UrbanFabric", "            let n = max(1,Int(ceil(length/24)))\n            var h = height(a)",
+          """            if rail.feeder?.cutsShop(a,b,width)==true {return false}
+            let n = max(1,Int(ceil(length/24)))
+            var h = height(a)""")
+    # The extent of a joint passenger / freight station can be much
+    # greater than its platform length. Keep grants within the existing
+    # apron, checking building, track, landing and road reservations.
+    patch("RegionalRail", """                for k in 0..<3 {
+                    let p = s.at(sign*(31+Double(k)*23),-57)""",
+          """                let pressure = TrialStation.regional(s,map:map,end:0).demand
+                let frontage = min(s.half-18,77+pressure*165)
+                let count = map.cruise?.procedural == true ? Int((frontage-31)/23)+1:3
+                for k in 0..<count {
+                    let p = s.at(sign*(31+Double(k)*23),-57)""")
+    patch("TrialStationSquare", "                    while end+1<side.count && simd_distance(side[end],side[end+1])<23.1 {",
+          """                    while end+1<side.count && end-start<2 && simd_distance(side[end],side[end+1])<23.1 {""")
+    patch("TrialStationSquare", "                    if marketSide && depth>37 && hotel>36 && heightLimit>32 {",
+          """                    if marketSide && start==0 && depth>37 && hotel>36 && heightLimit>32 {""")
+    # The transfer leg can now be longer than an outer leg. Measure the
+    # wheel centres in metres on the fitted chords so trainsets retain
+    # their coupling distance as the front car reaches the second stop.
+    patch("MetroRail", """                    let x = position*Double(line.spacing)+Double(car)*(light ? 13.1:20.25)/Self.step""",
+          """                    let reference = position*Double(line.spacing)
+                    let x = light ? TrialRailLight.car(line,at:reference,offset:Double(car)*13.1)
+                                  : reference+Double(car)*20.25/Self.step""")

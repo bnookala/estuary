@@ -163,17 +163,38 @@ enum TrialPark {
             d.streetNetwork?.append(a.road,p,.connector)
             path(p,loop[0],3.6,0xd8bc87)
             for (a,b) in zip(loop,loop.dropFirst()) {path(a,b,3.2,0xc8ab78)}
-            if lookout>0 {
+            // A shared trail to the high point can fork to a stream,
+            // a secondary ridge or a distant edge of the preserve. Leave
+            // the camp loop intact and trace each shared segment only once.
+            var walked=Set([0]), ends=[Int]()
+            let trailLimit=min(5,1+forest.count/115)
+            while lookout>0 && ends.count<trailLimit {
                 var i=lookout
-                while i>0 {
+                ends.append(i)
+                while walked.insert(i).inserted {
                     path(forest[i],forest[parents[i]],2.1,0xd5be91)
                     i=parents[i]
                 }
-                let rest=forest[lookout]
-                let h=map.ground(rest)
+                let rest=forest[lookout], h=map.ground(rest)
                 kit.add("drum",rest,h-0.64,0,8,1,8,0xb89c73)
-                kit.add("block",rest,h+0.36,yaw,4,0.53,1,0x7e4e2b)
+                kit.add("bench",rest,h+0.36,yaw,3.1,1.05,1,0x7e4e2b)
                 clear.reserve(rest,6)
+                lookout=0
+                var best=0.0
+                for j in forest.indices where !walked.contains(j) {
+                    let q=forest[j]
+                    let separation=ends.map{simd_distance(forest[$0],q)}.min()!
+                    if separation<spacing*3.5 || simd_distance(q,start)<spacing*3 {continue}
+                    var k=j, extra=0.0
+                    while !walked.contains(k) {
+                        extra+=simd_distance(forest[k],forest[parents[k]])
+                        k=parents[k]
+                    }
+                    if extra<spacing*2.5 {continue}
+                    let views=abs(map.ground(q)-y)*5+map.riparian(q)*275
+                    let score=min(560,separation)+views+extra*0.42
+                    if score>best {lookout=j;best=score}
+                }
             }
             let gx=(map.ground(p+u*15)-map.ground(p-u*15))/30
             let gz=(map.ground(p+v*8)-map.ground(p-v*8))/16
@@ -234,7 +255,7 @@ enum TrialPark {
             kit.write(to:&bytes,directory:&d)
             if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
                 print("PARK",map.seed,title,"campgrounds",sites.count,"trees",trees,"trail segments",count,
-                      "reserve cells",forest.count)
+                      "reserve cells",forest.count,"out and back",ends.count)
             }
             let focus=sites.reduce(Point.zero,+)/Double(sites.count)
             return [.init(name:"campground",point:tile.origin+focus,datum:map.ground(focus),angle:yaw),

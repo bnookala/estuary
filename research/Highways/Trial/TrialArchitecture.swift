@@ -77,6 +77,15 @@ extension TrialPlaces {
             m.part("roundHouse",0,0,h,diameter+0.45,0.64,diameter+0.45,0xd0d3c8)
             m.part("roundHouse",0,0,h+0.63,w*0.46,2.3,w*0.46,0x79858a)
             m.box(0,-w*0.44,3.14,w*0.32,0.3,w*0.15,stone)
+            if h<22 {
+                // The short corner building is a cafe. Give the entrance
+                // its own awning and a glazed shopfront below the offices.
+                m.part("roundHouse",0,0,3.24,w,0.54,w,0xb44231)
+                for i in -3...3 {
+                    let awning=i.isMultiple(of:2) ? 0xf7e0bb:0xb44231
+                    m.box(Double(i)*w*0.054,-w*0.489,3.06,w*0.054,0.33,2.0,awning)
+                }
+            }
         case .deck:
             let a=min(w-1,64),b=min(d-2,52)
             m.plate(0,0,w,d,0xb2ae9d,52)
@@ -145,7 +154,18 @@ extension TrialPlaces {
                 m.box(5,-d/2+4,0,3.5,3.1,4,paint,2)
             }
         case .midway,.zoo:
-            m.attractions(fair:use == .midway)
+            if use == .zoo {
+                let lot=min(32,d*0.275)
+                var park=SiteModel(width:w,depth:d-lot,seed:seed)
+                park.attractions(fair:false)
+                m.append(park,at:0,lot/2)
+                let span=(w-6)/2
+                m.plate(0,(lot-d)/2,6,lot,0xbeb198,52)
+                for side in [-1.0,1] {
+                    let cars=SiteModel.streetParking(width:span,depth:lot,seed:seed &+ (side>0 ? 1:0))
+                    m.append(cars,at:side*(3+span/2),(lot-d)/2)
+                }
+            } else {m.attractions(fair:true)}
         }
         return m
     }

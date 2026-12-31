@@ -6,8 +6,8 @@ import simd
 
 extension TrialAir {
     /// Compare walk lengths and aircraft clearances on the actual plot.
-    /// A crescent can combine several check-in banks. Midfield shuttles
-    /// have priority over that footprint; a bridge can span their right of way.
+    /// A crescent can combine check-in banks. A crossing shuttle aisle
+    /// only splits the frontage in its own hall.
     struct GateFront {
         struct Dock {
             let wall, out: Point
@@ -44,52 +44,95 @@ extension TrialAir {
 
     struct Frontage {
         let fronts: [GateFront]
+        let fingers: [Concourse]
         var label: String {
-            guard let first=fronts.first else {return "piers"}
-            if !first.closed {return first.flank == 0 ? "arc":"horseshoe"}
-            return fronts.contains(where:{$0.flank>0}) ? "ovals":"rotundas"
+            var parts = fingers.isEmpty ? [String]():["piers"]
+            for f in fronts {
+                let form = f.label
+                if !parts.contains(form) { parts.append(form) }
+            }
+            return parts.joined(separator:"+")
+        }
+
+        /// A deep bank can be fed from both ends of a broad crescent.
+        /// Protect the full width of any existing apron transfer aisle.
+        private static func crescent(_ bank: Terminal,_ campus: Campus) -> GateFront? {
+            let available=(bank.right-bank.left)/2-107
+            guard bank.piers.count>1, !campus.transfers.contains(where:{
+                $0>bank.left+22 && $0<bank.right-22
+            }) else { return nil }
+            // Stand pitch is measured at the fuselage, outside the wall.
+            let run=bank.piers.reduce(0.0){$0+$1.pitch}*0.88/Double(bank.piers.count)
+            let capacity=min(bank.bays,Int((available+34.85)*Double.pi/(2*run)))*2
+            let radius=Double(capacity)*run/Double.pi-34.85
+            let flank=bank.bays-capacity/2
+            let leg=Double(flank)*run
+            guard radius>63, bank.root-campus.cross>=153+radius+leg else {return nil}
+            return GateFront(center:Point(bank.center,bank.root-68-leg/2),radius:radius,length:leg,
+                             curved:capacity,flank:flank,closed:false)
+        }
+
+        /// An island needs a separate secure transfer, so allow one only
+        /// where a second gate face relieves a busy, wide apron. Avoid
+        /// splitting the main bank or adding unnecessary shuttle transfers.
+        private static func island(_ campus: Campus) -> GateFront? {
+            var best: GateFront?, saving=0.0
+            for bank in campus.terminals where crescent(bank,campus)==nil {
+                for pier in bank.piers where pier.bays>=4 {
+                    if bank.piers.count>1 && pier.x==bank.primary.x { continue }
+                    let slots=min(5,pier.bays)
+                    let pitch=pier.pitch*0.86
+                    let radius=min(40.5,max(31,Double(slots)*pitch/Double.pi-34.85))
+                    let extra=pier.bays-slots
+                    let leg=Double(extra)*pitch
+                    let depth=2*(82+radius)+leg
+                    let gap=bank.root-campus.cross-62-depth
+                    guard gap>=0 else { continue }
+                    // Compare the walk to the longest finger with a direct
+                    // tunnel to the centre of the satellite plus a lift ride.
+                    let walk=62+depth/2+gap*0.28
+                    let burden=59+14*Double(campus.satellites.count)
+                    let benefit=pier.reach-walk-radius-leg/2-burden
+                    guard benefit>saving else { continue }
+                    saving=benefit
+                    best=GateFront(center:Point(pier.x,bank.root-walk),radius:radius,length:leg,
+                                   curved:slots,flank:extra,closed:true)
+                }
+            }
+            return best
         }
 
         init(_ bank: Terminal, _ campus: Campus) {
-            let total=bank.bays*2
-            let margin=bank.root-campus.cross
-            let width=bank.right-bank.left
-            let aisle=campus.transfers.contains { $0>bank.left+22 && $0<bank.right-22 }
-            // Stand pitch is measured at the fuselage, not along the
-            // tighter inside radius at the passenger bridge.
-            let pitch=bank.piers.reduce(0.0){$0+$1.pitch}/Double(bank.piers.count)
-            let run=pitch*0.88
-            let available=width*0.5-107
-            let arcSlots=Int((available+34.85)*Double.pi/run)
-            let capacity=min(total,arcSlots-arcSlots%2)
-            let radius=max(42,Double(capacity)*run/Double.pi-34.85)
-            let flank=(total-capacity)/2
-            let leg=Double(flank)*run
-            // With a narrow apron, keep the landward half of a short
-            // arc for the entrance lobby and its protected garden.
-            let base=bank.root-68
-            let reach=68+leg+radius+82
-            let compact=bank.piers.count==1 && (pitch>54 || bank.depth<96)
-            if !aisle && !compact && capacity>=4 && radius<=available && reach<=margin-3 {
-                fronts=[GateFront(center:Point(bank.center,base-leg/2),radius:radius,length:leg,
-                               curved:capacity,flank:flank,closed:false)]
+            if let arc=Self.crescent(bank,campus) {
+                fronts=[arc]
+                fingers=[]
                 return
             }
-            var islands=[GateFront]()
+            let remote=Self.island(campus)
+            var attached=[Concourse](), curved=[GateFront]()
             for pier in bank.piers {
-                let slots=min(5,pier.bays)
-                let pitch=pier.pitch*0.86
-                let r=min(40.5,max(31,Double(slots)*pitch/Double.pi-34.85))
-                let extra=pier.bays-slots
-                let leg=Double(extra)*pitch
-                let depth=2*(82+r)+leg
-                let gap=margin-62-depth
-                guard gap>=0 else { fronts=[]; return }
-                let y=campus.cross+depth/2+gap*0.72
-                islands.append(GateFront(center:Point(pier.x,y),radius:r,length:leg,
-                                       curved:slots,flank:extra,closed:true))
+                if let remote, remote.center.x==pier.x {
+                    curved.append(remote)
+                    continue
+                }
+                // Fan four gates around the end of a wide departure
+                // hall. A narrow throat or a tight aisle keeps its finger.
+                let pitch=pier.pitch*0.88
+                let radius=17+0.55*pier.width
+                let flank=pier.bays-2
+                let length=Double(flank)*pitch
+                let width=radius+82+19
+                let clear = !campus.transfers.contains{abs($0-pier.x)<width}
+                if clear && pier.width*2.9>=bank.depth && flank>=1 &&
+                    153+radius+length<=bank.root-campus.cross {
+                    curved.append(GateFront(center:Point(pier.x,bank.root-68-length/2),
+                        radius:radius,length:length,curved:4,flank:flank,closed:false))
+                } else {
+                    attached.append(pier)
+                }
             }
-            fronts=islands
+            fronts=curved
+            fingers=attached
         }
 
         func emit(_ air: Airfield,_ bank: Terminal,_ cross: Double,_ serial: Int) {
@@ -98,6 +141,8 @@ extension TrialAir {
                 f.taxi(air,cross)
                 if f.closed {
                     f.lounge(air,bank.root,tint)
+                } else if f.radius<63 {
+                    f.fan(air,bank.root,tint)
                 } else {
                     f.crescent(air,bank.root,tint)
                 }
@@ -135,29 +180,40 @@ extension TrialAir.GateFront {
         }
     }
 
-    /// Detached airside lounges connect back to security over a live
-    /// taxilane. Fixed supports are inside the two buildings. A glazed
-    /// elevated gallery stays clear of aircraft tails and shuttle traffic.
+    var label: String {
+        if closed { return flank>0 ? "oval":"rotunda" }
+        return radius<63 ? "fan":flank==0 ? "arc":"horseshoe"
+    }
+
+    /// A wide finger ends in a shared waiting room. Its two straight
+    /// faces meet the four angled gates at the tangent to the outer hall.
+    func fan(_ air: Airfield,_ root: Double,_ tint: Int) {
+        let depth=root-arcCenter.y
+        let p=arcCenter+Point(0,depth/2)
+        let h=12+0.10*radius
+        air.hall(p,2*radius,depth,h)
+        air.part("drum",arcCenter,0.2,2*radius,h,2*radius,air.glass)
+        air.part("drum",arcCenter,h,2*radius+4,1.4,2*radius+4,air.white)
+        air.box(p,h+4.7,radius,1.2,depth,tint)
+        air.part("barrel",p,h+5.9,radius-4,4,depth,air.glass)
+        for i in 0...flank {
+            let q=arcCenter+Point(0,Double(i)*length/Double(flank))
+            air.part("barrel",q,h+5.9,radius-2,4.6,1.7,air.white)
+        }
+    }
+
+    /// The passage runs entirely below the apron, with both lift cores
+    /// enclosed by occupied buildings. Keep all overhead space clear,
+    /// including the straight push from the innermost nose-in stand.
     func lounge(_ air: Airfield,_ root: Double,_ tint: Int) {
-        let y=23.0, d=radius*2
-        let walk=root+14-center.y
-        let bridge=Point(center.x,center.y+walk/2)
-        let roof=air.white
-        air.box(bridge,y,15,6.1,walk,air.glass,0,40)
-        air.box(bridge,y+6,17,1.1,walk,roof)
-        air.box(bridge,y+7.1,6,0.5,walk,air.glass)
-        let spans=max(2,Int(walk/18))
-        for i in 0...spans {
-            let q=center+Point(0,Double(i)*walk/Double(spans))
-            air.box(q,y,16,6.2,1.3,air.metal)
-        }
-        // Enclose stair and lift shafts where each span meets its hall.
-        for p in [center,Point(center.x,root+14)] {
-            air.box(p,0.22,23,31,23,air.glass,0,40)
-            air.box(p,31,27,1.4,27,tint)
-            air.box(p,32.4,21,0.8,21,roof)
-        }
+        let d=radius*2, roof=air.white
+        let walk=root+28-center.y
         let rise=14+radius*0.14
+        let end=Point(center.x,root+28)
+        air.box((center+end)/2,-12,14,6,walk,air.metal)
+        for p in [center,end] {
+            air.box(p,-12,17,22,17,air.glass,0,40)
+        }
         for (base,h,extra,c) in [(0.22,rise,0.0,air.glass),(0.25,1.1,1,air.metal),
                                  (7.4,1,1.2,air.metal),(rise-2,1.7,2,tint),
                                  (rise,1.7,6,roof),(rise+1.7,1.1,-8,air.glass),
@@ -223,5 +279,43 @@ extension TrialAir.GateFront {
                 TrialAir.trees(air,Point(u,start+6),Point(u,finish-6),17)
             }
         }
+    }
+}
+
+extension TrialAir.Campus {
+    struct Joint {
+        let center: Point
+        let width, depth: Double
+        func emit(_ air: Airfield) {
+            // Curbs and independent check-in desks remain at their doors.
+            // The common secure walkway sits on the floor behind them.
+            air.box(center,0.21,width,13,depth,air.glass,0,40)
+            air.box(center,13,width,1.4,depth+4,air.white)
+            air.part("barrel",center,14.4,width,5,depth*0.64,air.glass)
+            let count=max(1,Int(width/22))
+            for j in 1..<count {
+                let p=center+Point((Double(j)/Double(count)-0.5)*width,0)
+                air.part("barrel",p,14.4,1.7,5.8,depth*0.69,air.white)
+            }
+        }
+    }
+
+    /// A transfer between two nearby check-in halls is justified only if
+    /// passengers can stay inside their overlapping security zones. Keep
+    /// offset halls and service yards separate across wider driveways.
+    var joints: [Joint] {
+        var result=[Joint]()
+        for (a,b) in zip(terminals,terminals.dropFirst()) {
+            let west=a.piers.last!, east=b.piers.first!
+            let start=max(a.root,b.root)+9
+            let end=min(a.doors,b.doors)-15
+            let depth=min(44,end-start)
+            let span=east.x-west.x
+            let budget=365+12*Double(east.bays+west.bays)
+            guard depth>=22, span<budget else {continue}
+            let center=Point((west.x+east.x)/2,start+depth/2)
+            result.append(Joint(center:center,width:span,depth:depth))
+        }
+        return result
     }
 }

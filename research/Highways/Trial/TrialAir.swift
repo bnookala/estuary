@@ -162,17 +162,18 @@ enum TrialAir {
             let rise = 10+5*rng.draw()
             let pitch = min(index>0 ? pier.x-piers[index-1].x : 330,
                             index+1<piers.count ? piers[index+1].x-pier.x : 330)
-            ticketHall(air,cx,root,hallDepth,pitch,serial+1,cx==primary.x,reach,pier.width,rise,frontage.fronts.isEmpty)
+            let finger=frontage.fingers.contains { $0.x==cx }
+            ticketHall(air,cx,root,hallDepth,pitch,serial+1,cx==primary.x,reach,pier.width,rise,finger)
             for sign in [-1.0,1] {
                 let door = Point(cx + sign*34,doors+3)
                 air.box(door,6.8,66,1.4,17,air.metal)
                 air.box(door,8.2,66,0.6,17,air.liveries[air.bits(air.liveries.count)])
             }
-            if !frontage.fronts.isEmpty {
+            if !finger {
                 _ = rng.draw() // retain independent downstream street and support survey
                 continue
             }
-            if index>0 && campus.satellites.isEmpty {
+            if index>0 && campus.satellites.isEmpty && frontage.fingers.contains(where:{$0.x==piers[index-1].x}) {
                 let last = piers[index-1].x
                 let available = cx-last-2*126
                 // Between the opposed taxi lanes, fill only the remaining
@@ -374,12 +375,13 @@ enum TrialAir {
         let layout = campus(site)
         midfield(air,layout,inner)
         for (i,bank) in layout.terminals.enumerated() { terminal(air,bank,layout,i,&rng) }
+        for joint in layout.joints { joint.emit(air) }
         let (left,right,doors) = (layout.left,layout.right,layout.doors)
         let maintenance = farApron(air,strips[0],demand,&rng)
         if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
             print("CAMPUS",field.seed,"terminals",layout.terminals.count,"satellites",layout.satellites.count,
                   "gates",layout.capacity,"target",layout.requested,"rear",maintenance,
-                  "forms",layout.terminals.map{Frontage($0,layout).label},"banks",layout.terminals.map{$0.piers.count},"approach",field.mainland)
+                  "joints",layout.joints.count,"forms",layout.terminals.map{Frontage($0,layout).label},"banks",layout.terminals.map{$0.piers.count},"approach",field.mainland)
         }
         support(air,inner,left,right,doors,demand,&rng)
         if demand>0.66 {
