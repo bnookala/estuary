@@ -7,10 +7,56 @@ import unittest
 from PIL import Image
 import gallery
 import refine
+import revision
 import review
 
 
 class ReviewTests(unittest.TestCase):
+    def test_revised_cameras(self):
+        seen, poses = set(), set()
+        groups = revision.groups()
+        self.assertEqual(set(groups), {key for key, _, _ in gallery.REVISION})
+        self.assertEqual(sum(len(groups[k]) for k in revision.prior), 63)
+        for group, rows in groups.items():
+            for r in rows:
+                self.assertNotIn(r["id"], seen)
+                seen.add(r["id"])
+                self.assertEqual(r["camera"]["id"], r["id"])
+                pose = r["seed"], tuple(sorted((k, v) for k, v in r["camera"].items() if k != "id"))
+                self.assertNotIn(pose, poses)
+                poses.add(pose)
+                self.assertIn(r["feature"], review.FEATURES)
+                self.assertEqual(r["baseline"], "before/" + r["id"] + ".jpg")
+                self.assertEqual(r["candidate"], "after/" + r["id"] + ".jpg")
+        self.assertGreaterEqual(len(seen), 95)
+
+    def test_revised_gallery_preserves_both_versions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            revision.prepare(root)
+            thumbs = root / "thumbs"
+            thumbs.mkdir()
+            links = []
+            for group, rows in revision.groups().items():
+                folder = root / group
+                url = "http://127.0.0.1:8794/?round=" + ("main" if group == "." else group)
+                (folder / "url.txt").write_text(url)
+                for r in rows:
+                    links.append(url + "#" + r["id"])
+                    for side in ("baseline", "candidate"):
+                        path = folder / r[side]
+                        path.parent.mkdir(exist_ok=True)
+                        path.write_text(side)
+                        (thumbs / f"{r['id']}-{side}.jpg").write_text(side)
+            gallery.gallery(root)
+            html = (root / "gallery.html").read_text()
+            for link in links:
+                self.assertIn(link + '"', html)
+            self.assertIn(">Original 6</button>", html)
+            self.assertIn(">Revised 6</button>", html)
+            self.assertEqual(html.count('data-key="'), len(links))
+            self.assertNotIn("Unchanged", html)
+
     def test_round_two_cameras(self):
         self.compare_cameras("Round01.json", "Round02.json")
 

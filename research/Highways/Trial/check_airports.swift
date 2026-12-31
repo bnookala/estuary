@@ -6,6 +6,7 @@ var divided=0, shared=0, combined=0, halls=0
 var clusters=[Int:Int](), islands=[Int:Int](), far=0, gates=0, requested=0
 var changed=0, servedByOne=0, servedBySeveral=0
 var sizes=Set<Point>(), counts=[Int:Int](), sites=0, turned=0, expanded=0, planes=0
+var forms=[String:Int](), curvedDocks=0
 var changes=[Double](), areas=[Double]()
 var wings=0, crossings=0, apronSamples=0, direct=0, transfers=0, linear=0
 for seed in start...end {
@@ -44,6 +45,24 @@ for seed in start...end {
     precondition(layout.capacity>=layout.requested && layout.capacity<=layout.requested+1)
     precondition(layout.doors+260 < site.half.y)
     for bank in banks {
+        let design=TrialAir.Frontage(bank,layout)
+        forms[design.label,default:0]+=1
+        if !design.fronts.isEmpty {
+            let docks=design.fronts.flatMap(\.docks)
+            precondition(docks.count==bank.bays*2)
+            curvedDocks+=docks.count
+            for (i,gate) in docks.enumerated() {
+                precondition(abs(simd_length(gate.out)-1)<1e-6)
+                for other in docks.prefix(i) {
+                    precondition(simd_distance(gate.aircraft,other.aircraft)>40)
+                }
+            }
+            for f in design.fronts {
+                precondition(f.arcCenter.y-f.outside>=layout.cross-0.01)
+                precondition(f.center.x-f.outside>bank.left && f.center.x+f.outside<bank.right)
+                precondition(f.street+(f.closed ? f.outside:0)<=bank.root-62+0.01)
+            }
+        }
         halls+=1
         let primary=bank.primary
         precondition(bank.piers.contains(where:{$0.x==primary.x}))
@@ -126,7 +145,16 @@ for seed in start...end {
         }
     }
     let aircraft=model.parts.filter{$0.mesh=="airliner"}
-    let walls=model.parts.filter{$0.mesh=="block" && ($0.kind==40 || $0.kind==13)}
+    let walls=model.parts.filter{ ($0.mesh=="block" && ($0.kind==40 || $0.kind==13)) ||
+                                 ($0.mesh=="drum" && $0.height>10 && $0.width>60) }
+    for f in banks.flatMap({TrialAir.Frontage($0,layout).fronts}) {
+        for gate in f.docks {
+            let tangent=Point(-gate.out.y,gate.out.x)
+            for delta in [gate.out*19,-gate.out*19,tangent*18,-tangent*18,gate.out*47.15] {
+                precondition(paved.supports(gate.aircraft+delta))
+            }
+        }
+    }
     for part in model.parts {
         let r=simd_abs(part.position)+part.extent
         precondition(r.x<=site.half.x+10 && r.y<=site.half.y+10)
@@ -141,15 +169,20 @@ for seed in start...end {
         for other in aircraft.prefix(i) {
             precondition(simd_distance(plane.position,other.position)>=17.5*(plane.height+other.height))
         }
-        for wall in walls {
-            let delta=simd_max(simd_abs(plane.position-wall.position)-wall.extent,Point.zero)
-            precondition(simd_length(delta)>=17.5*plane.height)
+        // The enclosed corridor passes above the parked aircraft.
+        // Test vertically overlapping walls in their own coordinate frames.
+        for wall in walls where wall.y<=plane.y+14.5*plane.height {
+            let d=plane.position-wall.position
+            let local=Point(simd_dot(d,wall.axis),simd_dot(d,Point(-wall.axis.y,wall.axis.x)))
+            let delta=simd_max(simd_abs(local)-Point(wall.width,wall.depth)*0.5,Point.zero)
+            let distance=wall.mesh=="drum" ? simd_length(d)-wall.width/2:simd_length(delta)
+            precondition(distance>=17.5*plane.height,"\(seed) \(plane) vs \(wall)")
         }
     }
     let old=original.halfSize.x*original.halfSize.y/250000
     let area=site.half.x*site.half.y/250000
     print("Field",seed,index,"km²",old,"to",area,"dimensions",site.half*2,
-          "bearing",site.yaw,"strips",site.strips.count,"planes",aircraft.count,"terminals",banks.count,"satellites",layout.satellites.count,"piers",banks.map{$0.piers.count},"rear",site.strips[0].z+site.half.y>520)
+          "bearing",site.yaw,"strips",site.strips.count,"planes",aircraft.count,"terminals",banks.count,"satellites",layout.satellites.count,"forms",banks.map{TrialAir.Frontage($0,layout).label},"rear",site.strips[0].z+site.half.y>520)
     sites+=1
     sizes.insert(site.half)
     counts[site.strips.count,default:0]+=1
@@ -170,3 +203,5 @@ print("Fewer gates under reduced demand",changed,"satellites serving one termina
 print("Terminal buildings",halls,"split curbs",divided,"shared curbs",shared,"combined at half demand",combined)
 print("Secondary roofs",wings,"satellite transfers",transfers,"straight",direct,"linear roofs",linear,
       "paved crossings",crossings,"apron samples",apronSamples)
+
+print("Terminal forms",forms,"radial and flank gates",curvedDocks)

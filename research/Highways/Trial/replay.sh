@@ -5,8 +5,8 @@ cd "$(dirname "$0")/../../.."
 trial=research/Highways/Trial
 round="${1:-06}"
 case "$round" in
-    01|02|03|04|05|06) ;;
-    *) echo "Usage: $0 [01|02|03|04|05|06]" >&2; exit 2 ;;
+    01|02|03|04|05|06|06b) ;;
+    *) echo "Usage: $0 [01|02|03|04|05|06|06b]" >&2; exit 2 ;;
 esac
 folder="$PWD/.native/trial"
 mkdir -p "$folder"
@@ -25,6 +25,21 @@ two=d54b28fa0134808bcfa812a42bf09697569e7e68
 three=d4e00d7f6f956d041acd5203dff5156b2e3fea2c
 four=c967a3bee8f87d33574aee2690acc09a4884c483
 five=d9afd597340022047f7ab70d5ba207873d8c6690
+six=67fa9b1ca6d289f9455399bfefbc5efff1b59bf1
+if [[ "$round" == 06b ]]; then
+    build_archived_trial "$six" before
+    python3 -B "$trial/stage.py"
+    bash "$folder/experiment/tools/build-mac.sh" 1847 "$run/after.app"
+    python3 -B "$trial/revision.py" prepare "$run"
+    for group in . field follow ends terminal harbour railway streets dayout travel shore gates; do
+        for side in before after; do
+            python3 -B "$trial/capture.py" "$run/$group/manifest.json" "$side" --app "$run/$side.app"
+        done
+    done
+    python3 -B "$trial/revision.py" publish "$run"
+    echo "$run/gallery.html"
+    exit
+fi
 if [[ "$round" == 01 ]]; then
     mkdir -p "$run/baseline"
     git archive b51a4be6243d7c38b7a4ebc6c318f7e883c9f969 Native/Assets Native/Mac Native/EstuaryKit tools/build-mac.sh |
@@ -45,8 +60,7 @@ elif [[ "$round" == 05 ]]; then
     build_archived_trial "$five" after
 else
     build_archived_trial "$five" before
-    python3 -B "$trial/stage.py"
-    bash "$folder/experiment/tools/build-mac.sh" 1847 "$run/after.app"
+    build_archived_trial "$six" after
 fi
 cp "$trial/Round$round.json" "$run/manifest.json"
 for side in before after; do

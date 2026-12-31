@@ -231,4 +231,33 @@ patch("UrbanFabric","                    let current = StreetWallSetback.Neighbo
                         trial.roadside.record(foot,roof:high+h,width:wide,depth:deep)
                     }
                     let current = StreetWallSetback.Neighbour(center:foot,width:wide,height:h)""")
+from stage_places import stage_places
+stage_places(patch)
 print(work)
+# Road colours carry the lane allocation into the same shader that knows
+# about curb returns, crosswalks and packed setbacks on both approaches.
+source=shader.read_text()
+flags="o.source.w=float((code.x>>16u)|((code.y>>16u)<<8u));"
+start="uint2 flags=uint2(uint(v.source.w)&255u,uint(v.source.w)>>8u);"
+finish="if(curb>.5) c=hardscape(v.local.xz,c,length(fwidth(v.local.xz)));"
+assert all(source.count(marker)==1 for marker in [flags,start,finish,"if(!crowded && k==43 &&"])
+shader.write_text(source.replace(flags,flags+"\n        if(obj.tint.w==1. || obj.tint.w==9.) o.source.w+=65536.;")
+    .replace("obj.tint.w==8. && obj.size.w<67.","(obj.tint.w==8. || obj.tint.w==9.) && obj.size.w<67.")
+    .replace(start,"bool cycle=v.source.w>=65536.;\n        "+start.replace("uint(v.source.w)>>8u","(uint(v.source.w)>>8u)&255u"))
+    .replace("if(!crowded && k==43 &&","if(!cycle && !crowded && k==43 &&")
+    .replace(finish, """if(cycle && !crowded && edge>1.8 && edge<4.32) {
+            float active=smoothstep(.4,2.6,gap)*paintClear*(1.-smoothstep(420.,1060.,dist));
+            float buffer=smoothstep(3.76,3.84,edge);
+            float3 paint=mix(float3(.16,.494,.419),float3(.79,.78,.69),buffer);
+            float arrow=abs(abs(edge-2.86)-.55*fract(v.local.z*.061*sign(v.local.x))*11.);
+            if(arrow<.094 && abs(edge-2.86)<.56) paint=float3(.91,.88,.79);
+            c=mix(c,paint+.045*grain,active);
+        }
+        """+finish))
+from stage_curb import stage_curb
+stage_curb(patch)
+patch("Cruise", "            let before = d.draws.count\n            EnergySites.emit", """            let outdoors=trial.outdoors(region,terrain,&mask,clear:&clear,to:&bytes,directory:&d)
+            trial.writeViews(region,terrain,cityViews+outdoors)
+            let before = d.draws.count
+            EnergySites.emit""")
+patch("Cruise","        trial.finish(region,terrain,clear:","        let cityViews=trial.finish(region,terrain,clear:")

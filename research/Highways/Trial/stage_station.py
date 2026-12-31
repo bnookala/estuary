@@ -111,3 +111,49 @@ def stage_station(patch):
 """,
           """        TrialStationSquare.emit(stops,shops,map:map,kit:&kit)
 """)
+    # Add a short electric feeder only after the heavy rail alignments
+    # have been accepted, then expose it to the same street and lot vetoes.
+    patch("UrbanFabric", """        let rail = MetroRail(tile,map,blocked:{ trial.blocked($0) || reserved($0) || regional.near($0) })
+        var access = regional.access""",
+          """        var rail = MetroRail(tile,map,blocked:{ trial.blocked($0) || reserved($0) || regional.near($0) })
+        var access = regional.access
+        if tile.procedural {
+            rail.fitFeeder(tile,map,blocked:{ trial.blocked($0) || reserved($0) || regional.near($0) })
+            if let tram = rail.feeder {
+                for i in tram.line.stops { access.add(tram.line.nodes[i].p) }
+            }
+        }""")
+    patch("MetroRail", "    private var corridor = Clearing()", """    private(set) var feeder:TrialRailLight?
+    mutating func fitFeeder(_ tile:CruiseColumn,_ map:Landscape,blocked:(Point)->Bool) {
+        guard let tram = TrialRailLight.choose(tile,map,metro:self,blocked:blocked) else {return}
+        feeder=tram
+        tram.reserve(&corridor,&platforms)
+    }
+    private var corridor = Clearing()""")
+    patch("MetroRail", "            trains(line,bytes:&bytes,directory:&d)\n        }",
+          """            trains(line,bytes:&bytes,directory:&d)
+        }
+        if let feeder {
+            feeder.emit(roads,paving,ground,&kit)
+            trains(feeder.line,light:true,bytes:&bytes,directory:&d)
+        }""")
+    patch("MetroRail", "    private func trains(_ line:Line, bytes:",
+          "    private func trains(_ line:Line, light:Bool = false, bytes:")
+    patch("MetroRail", "Self.step/16+12", "Self.step/(light ? 11:16)+12")
+    patch("MetroRail", "            for car in -2...2 {",
+          "            let half = light ? 1:2\n            for car in -half...half {")
+    patch("MetroRail", "Double(car)*20.25/Self.step", "Double(car)*(light ? 13.1:20.25)/Self.step")
+    patch("MetroRail", "w:3.08,h:3.67,d:19.6,period:", "w:light ? 2.65:3.08,h:light ? 3.24:3.67,d:light ? 12.85:19.6,period:")
+    # Use the express track and dwell points already published by RailWorks.
+    patch("RailWorks", "            let width = plan.hallWidth",
+          """            let fast = TrialRailExpress.qualifies(self,map:map,plan:plan)
+            let width = plan.hallWidth""")
+    patch("RailWorks", "            hall.emit(to:&kit,center:at(0,-17.9),yaw:yaw,datum:level+0.98)",
+          """            if fast { TrialRailExpress.emit(self,plan:plan,kit:&kit) }
+            else { hall.emit(to:&kit,center:at(0,-17.9),yaw:yaw,datum:level+0.98) }""")
+    patch("RailWorks", """            TrialStation.shelter(plan,plan.roof,outer:at(0,-13.15),along:axis,inward:side,
+                                 height:level+0.98,wide:true,color:0x386c70,kit:&kit)""",
+          """            if !fast {
+                TrialStation.shelter(plan,plan.roof,outer:at(0,-13.15),along:axis,inward:side,
+                                     height:level+0.98,wide:true,color:0x386c70,kit:&kit)
+            }""")

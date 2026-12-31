@@ -1,5 +1,7 @@
 # Native layout trials
 
+**[Round 06 revised · City life, transport and recreation](Round06Revised.md)** revisits the 63 cameras with new parcel, streetscape, airport and public-space rules. Additional close-ups have separate ballots.
+
 **[Round 06 · Airports, ports and train stations](Round06.md)** preserves all 39 Round 5 cameras and adds eight variations for each of the three facilities. The new gallery links every pair to its live annotations.
 
 **[Round 05 · District approaches and moving highway traffic](Round05.md)** retains the 36 existing cameras and adds three district inspections. It tests redesigned terminal curbs, port loading courts, station frontage and scheduled flows across ramps.

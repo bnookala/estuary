@@ -36,6 +36,22 @@ import live
 
 # Use ordinary Estuary features as well as these trial-specific questions.
 FEATURES = {
+    "corner": ("Unusual lots", "Does the round building fit the corner? Look for space between the facade, street and neighbouring buildings.",
+               ["Uses the corner", "Good height", "Good silhouette", "Crowded", "Too tall", "Poor fit"]),
+    "curb": ("Neighbourhood streets", "Check the planted frontages, parked cars, driveways and room for moving traffic.",
+             ["Believable curb", "Planting works", "Clear entries", "Too many cars", "Blocked door", "Awkward spacing"]),
+    "mobility": ("Walking and cycling", "Can you follow the route through the block and see how it reaches the crossing?",
+                 ["Connected", "Good separation", "Clear crossing", "Too narrow", "Missing link", "Traffic conflict"]),
+    "civic": ("Public buildings", "Do the entrance, outside space and building scale feel right for this street?",
+              ["Clear entrance", "Good architecture", "Good scale", "Too imposing", "Undersized", "Wrong location"]),
+    "serviceyard": ("City services", "Compare the loading space, access and neighbouring uses. What looks out of place?",
+                    ["Right scale", "Good access", "Useful buffer", "Too much paving", "Tight turning", "Too close to homes"]),
+    "leisure": ("Recreation", "Check how the paths, attractions and surrounding neighbourhood fit together.",
+                ["Looks inviting", "Good paths", "Good scale", "Too regular", "Missing detail", "Wrong location"]),
+    "reserve": ("Park and campground", "Follow the trail from the road into the landscape. How much woodland should stay untouched?",
+                ["Natural setting", "Clear trails", "Good density", "Too developed", "Sparse trees", "Access problem"]),
+    "pier": ("Waterfront", "How do the pier, buildings and boats meet the shoreline? Mark anything that looks disconnected.",
+             ["Fits the shore", "Good detail", "Clear purpose", "Missing access", "Water conflict", "Too repetitive"]),
     "quay": ("Port access", "Follow a container from the crane to the gate. Can trucks reach the loading courts?",
              ["Good circulation", "Berths fit", "Room to load", "Blocked gate", "Wasted space", "Unclear route"]),
     "forecourt": ("Terminal access", "Can you tell the terminals apart and find the walking route from a coach or car?",

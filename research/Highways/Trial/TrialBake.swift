@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 extension TrialPlan {
-    func finish(_ tile:CruiseColumn,_ map:Landscape,clear:inout Clearing,to bytes:inout Data,directory d:inout Directory) {
+    func finish(_ tile:CruiseColumn,_ map:Landscape,clear:inout Clearing,to bytes:inout Data,directory d:inout Directory)->[View] {
         for line in lines {
             for p in line.points {clear.reserve(p,line.kind=="main" ? 16:7)}
         }
@@ -31,8 +31,11 @@ extension TrialPlan {
                       "unmatched",traffic.misses,"services",traffic.services.count)
             }
         }
-        guard let path=ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] else {return}
+        let waters=TrialWater.emit(tile,map,plan:self,clear:&clear,to:&bytes,directory:&d)
+        guard ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil else {return []}
         var views=proposals.filter { $0.name != "tight" && $0.name != "diamond" }
+        views += waters
+        views += TrialRailSurvey.views(tile,map,d)
         for p in joining {
             views.append(View(name:"access",point:p+tile.origin,datum:map.ground(p),angle:0))
         }
@@ -49,13 +52,26 @@ extension TrialPlan {
             views.append(View(name:"station",point:tile.origin+s.p,datum:s.level,angle:atan2(s.axis.y,s.axis.x)))
         }
         let id="\(map.seed)-\(tile.key)-\(tile.row)"
-        let file=URL(fileURLWithPath:path).appendingPathComponent(id+".json")
-        do { try JSONEncoder().encode(views).write(to:file,options:.atomic) }
-        catch {print("Survey write failed",error)}
         let full=lines.filter{$0.kind=="main"}
         print("ACCESS",id,"bids",requests.count,"approaches",joining.count,"districts",terminalCount,"of",districtEnds.count)
         print("TRIAL",id,"metres",full.map{Int($0.length)},"ramps",lines.filter{$0.kind=="ramp"}.count,
               "streets",d.streetNetwork?.edges.count ?? 0,"rail",d.metroRail?.lines.count ?? 0,
               "port",port != nil,"airport",tile.airport != nil)
+        return views
+    }
+
+    func outdoors(_ tile:CruiseColumn,_ map:Landscape,_ mask:inout PlantingMask,
+                  clear:inout Clearing,to bytes:inout Data,directory d:inout Directory)->[View] {
+        var result=TrialPark.emit(tile,map,plan:self,mask:&mask,clear:&clear,to:&bytes,directory:&d)
+        result += TrialRace.emit(tile,map,plan:self,mask:&mask,clear:&clear,to:&bytes,directory:&d)
+        return result
+    }
+
+    func writeViews(_ tile:CruiseColumn,_ map:Landscape,_ views:[View]) {
+        guard let path=ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] else {return}
+        let id="\(map.seed)-\(tile.key)-\(tile.row)"
+        let file=URL(fileURLWithPath:path).appendingPathComponent(id+".json")
+        do { try JSONEncoder().encode(views).write(to:file,options:.atomic) }
+        catch {print("Survey write failed",error)}
     }
 }

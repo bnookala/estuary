@@ -126,7 +126,14 @@ enum TrialAir {
         air.pad(Point(bank.center,(root+cross)/2),bank.right-bank.left+12,root-cross+50,air.slab,0.245)
         // Only neighbouring piers in this terminal share a gallery. The
         // clear space between independent halls belongs to the apron.
+        let frontage=Frontage(bank,campus)
         let primary=bank.primary
+        if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
+            let q=frontage.fronts.first?.center ?? Point(primary.x,root-primary.reach/2)
+            let world=air.plan.world(q)
+            print("AIRFORM",air.plan.seed,serial,frontage.label,world.x,world.y,air.plan.yaw,
+                  "radius",frontage.fronts.first?.radius ?? 0,"gates",bank.bays*2)
+        }
         if piers.count>1 {
             let width=piers.last!.x-piers.first!.x
             let spine=Point(bank.center,root+hallDepth*0.45)
@@ -155,7 +162,16 @@ enum TrialAir {
             let rise = 10+5*rng.draw()
             let pitch = min(index>0 ? pier.x-piers[index-1].x : 330,
                             index+1<piers.count ? piers[index+1].x-pier.x : 330)
-            ticketHall(air,cx,root,hallDepth,pitch,serial+1,cx==primary.x,reach,pier.width,rise)
+            ticketHall(air,cx,root,hallDepth,pitch,serial+1,cx==primary.x,reach,pier.width,rise,frontage.fronts.isEmpty)
+            for sign in [-1.0,1] {
+                let door = Point(cx + sign*34,doors+3)
+                air.box(door,6.8,66,1.4,17,air.metal)
+                air.box(door,8.2,66,0.6,17,air.liveries[air.bits(air.liveries.count)])
+            }
+            if !frontage.fronts.isEmpty {
+                _ = rng.draw() // retain independent downstream street and support survey
+                continue
+            }
             if index>0 && campus.satellites.isEmpty {
                 let last = piers[index-1].x
                 let available = cx-last-2*126
@@ -208,12 +224,9 @@ enum TrialAir {
                                 j==1 ? 0xcea03b:air.metal,0,0,1)
                     }
                 }
-                // A roof band and frontage canopy identify each entry.
-                let door = Point(cx + sign*34,doors+3)
-                air.box(door,6.8,66,1.4,17,air.metal)
-                air.box(door,8.2,66,0.6,17,air.liveries[air.bits(air.liveries.count)])
             }
         }
+        frontage.emit(air,bank,cross,serial)
     }
 
     /// Fit cargo and maintenance bays between the gate envelope and the pad
@@ -366,7 +379,7 @@ enum TrialAir {
         if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
             print("CAMPUS",field.seed,"terminals",layout.terminals.count,"satellites",layout.satellites.count,
                   "gates",layout.capacity,"target",layout.requested,"rear",maintenance,
-                  "piers",layout.terminals.map{$0.piers.count},"approach",field.mainland)
+                  "forms",layout.terminals.map{Frontage($0,layout).label},"banks",layout.terminals.map{$0.piers.count},"approach",field.mainland)
         }
         support(air,inner,left,right,doors,demand,&rng)
         if demand>0.66 {

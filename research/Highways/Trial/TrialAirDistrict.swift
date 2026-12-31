@@ -9,7 +9,7 @@ extension TrialAir {
     /// All projections over the gate line remain above the passenger bridges.
     static func ticketHall(_ air: Airfield,_ x: Double,_ root: Double,_ depth: Double,
                            _ pitch: Double,_ n: Int,_ primary: Bool,
-                           _ length: Double,_ pier: Double,_ rise: Double) {
+                           _ length: Double,_ pier: Double,_ rise: Double,_ finger: Bool) {
         let hall = Point(x,root+depth/2)
         let width = min(pitch-45,(primary ? 124:86)+length*0.245)
         let tint = air.liveries[(n+Int(air.plan.seed%5))%air.liveries.count]
@@ -51,6 +51,7 @@ extension TrialAir {
                 air.box(Point(p.x,root+depth+3),0.1,1.3,roof,1.3,air.metal)
             }
         }
+        guard finger else {return}
         let at = Point(x,root-length/2)
         air.box(at,0.22,pier,rise,length,0x3d6877,0,40)
         for y in [0.3,rise/2,rise-1] { air.box(at,y,pier+1.2,1.1,length+1,air.metal) }
