@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1160" height="640" viewBox="0 0 1160 640">
+<title>Highway placement in a fictional coastal city</title>
+<desc>A coastal intercity road skirts the city centre. An inland arc links the airport to a second employment centre. Two three-way highway junctions anchor the arc. Four service interchanges feed local roads. An elevated approach clears port rail and a recessed section preserves downtown streets.</desc>
+<defs>
+  <pattern id="grid" width="33" height="26" patternUnits="userSpaceOnUse">
+    <rect width="33" height="26" fill="#e8e7da"/>
+    <rect x="1" y="1" width="28" height="21" rx="2" fill="#dadcd1"/>
+    <path d="M0 0H33M0 0V26" stroke="#fffef6" stroke-width="4"/>
+  </pattern>
+  <pattern id="industry" width="26" height="26" patternUnits="userSpaceOnUse">
+    <rect width="26" height="26" fill="#cec9bb"/>
+    <rect x="2" y="2" width="16" height="22" fill="#aaa99f"/>
+  </pattern>
+  <path id="trunk" d="M-5 397H138C197 397 202 437 237 437H983C1025 437 1015 356 1165 356"/>
+  <path id="arc" d="M294 437V180C294 139 397 115 463 115H802C885 115 928 178 928 264V437"/>
+  <g id="diamond" fill="none" stroke="#754524" stroke-width="3.5">
+    <path d="M-48 0L0-16 48 0 0 16Z"/>
+    <path d="M0 -27V27" stroke="#754524" stroke-width="7"/>
+    <path d="M0 -27V27" stroke="#fff7de" stroke-width="4"/>
+  </g>
+  <g id="system">
+    <path d="M0-50Q0 0-55 0M0-50Q0 0 55 0" stroke="#086260" stroke-width="7" fill="none"/>
+    <circle r="9" fill="#086260" stroke="#fff" stroke-width="3"/>
+  </g>
+  <g id="carried" stroke="#6d736a" stroke-width="8">
+    <path d="M0-34V34"/><path d="M0-34V34" stroke="#fffef6" stroke-width="5"/>
+  </g>
+  <style>
+    text{font-family:Helvetica,Arial,sans-serif;fill:#1e383e;font-size:16px}
+    .place{font-weight:bold;font-size:19px}
+    .caption{font-size:14px;fill:#36534e}
+    .small{font-size:13px;font-weight:bold;letter-spacing:1.6px}
+    .label{fill:#153645;font-weight:bold;font-size:15px}
+
+    .dot{fill:#ffdb91;stroke:#233d42;stroke-width:2}
+  </style>
+</defs>
+<rect width="1160" height="640" fill="#e8ecde"/>
+<path fill="#d1e0c7" d="M0 0H495Q420 73 341 64T196 100Q67 151 0 116ZM768 0H1160V254Q1072 172 1032 157T890 65Z"/>
+<path fill="#b9d3d5" d="M0 452Q160 421 247 495T470 545Q555 518 660 530H918Q1030 530 1160 426V640H0Z"/>
+<path d="M226 381Q223 243 337 195T588 140H853Q986 161 975 355L959 480H350Z" fill="url(#grid)"/>
+<path d="M340 398H704V488H340Z" fill="url(#grid)"/>
+<path d="M712 467H924V538H875V566H831V538H792V571H743V538H712Z" fill="url(#industry)"/>
+<path d="M12 165L224 165 243 188V306H12Z" fill="#d5d8d2"/>
+<path d="M31 187H211M31 283H211" stroke="#647576" stroke-width="11"/>
+<path d="M31 187H211M31 283H211" stroke="white" stroke-dasharray="6 7"/>
+<path fill="none" stroke="#89968b" stroke-width="9" d="M124 223H161V248H124M178 235H375M753 62V272H825M449 300H649M527 300V497M780 356V515M242 356H994"/>
+<path fill="none" stroke="#fffdf3" stroke-width="5" d="M124 223H161V248H124M178 235H375M753 62V272H825M449 300H649M527 300V497M780 356V515M242 356H994"/>
+<path d="M178 235H156" stroke="#89968b" stroke-width="9"/>
+<path d="M178 235H156" stroke="#fffdf3" stroke-width="5"/>
+<path d="M858 492Q977 492 1001 433Q1025 386 1162 392" fill="none" stroke="#666c68" stroke-width="6"/>
+<path d="M858 492Q977 492 1001 433Q1025 386 1162 392" fill="none" stroke="#ede9e1" stroke-width="3" stroke-dasharray="8 5"/>
+<g fill="#b2b9b2">
+ <rect x="475" y="203" width="162" height="85" rx="10"/>
+ <rect x="727" y="197" width="120" height="60" rx="8"/>
+</g>
+<path d="M358 437H694" stroke="#a9aba0" stroke-width="31"/>
+<path d="M712 444H983Q1010 444 1041 398" fill="none" stroke="#405d65" stroke-opacity=".21" stroke-width="19"/>
+<g stroke-linecap="round" fill="none">
+ <use xlink:href="#arc" stroke="#fffdf3" stroke-width="20"/>
+ <use xlink:href="#arc" stroke="#086260" stroke-width="14"/>
+ <use xlink:href="#arc" stroke="#dfebdb" stroke-width="2"/>
+ <use xlink:href="#trunk" stroke="#fffdf3" stroke-width="20"/>
+ <use xlink:href="#trunk" stroke="#214453" stroke-width="14"/>
+ <use xlink:href="#trunk" stroke="#d5e4e6" stroke-width="2"/>
+</g>
+<use xlink:href="#system" x="294" y="437"/>
+<use xlink:href="#system" x="928" y="437"/>
+<use xlink:href="#carried" x="389" y="437"/>
+<use xlink:href="#carried" x="431" y="437"/>
+<use xlink:href="#carried" x="610" y="437"/>
+<use xlink:href="#carried" x="663" y="437"/>
+<use xlink:href="#diamond" transform="translate(294 235) rotate(90)"/>
+<use xlink:href="#diamond" x="753" y="115"/>
+<use xlink:href="#diamond" x="527" y="437"/>
+<use xlink:href="#diamond" x="780" y="437"/>
+<g transform="translate(780 437)">
+ <path d="M-21 0H21" stroke="#fffdf3" stroke-width="20"/>
+ <path d="M-21 0H21" stroke="#214453" stroke-width="14"/>
+ <path d="M-21 0H21" stroke="#d5e4e6" stroke-width="2"/>
+</g>
+<g>
+ <g fill="#f9f8ee" opacity=".91">
+  <rect x="339" y="307" width="171" height="27" rx="5"/>
+  <rect x="546" y="370" width="133" height="27" rx="5"/>
+  <rect x="797" y="370" width="103" height="27" rx="5"/>
+  <rect x="534" y="468" width="150" height="31" rx="5"/>
+  <rect x="720" y="484" width="145" height="30" rx="5"/>
+ </g>
+ <text x="30" y="36" class="small">ESTUARY  /  REGIONAL CONCEPT</text>
+ <text x="30" y="67" style="font-weight:bold;font-size:26px">A coastal metropolis</text>
+ <text x="30" y="93" class="caption">Fictional geography · schematic</text>
+ <text x="551" y="88" class="place" text-anchor="middle">Inland bypass</text>
+ <text x="44" y="242" class="place">Airport</text>
+ <text x="562" y="240" class="place" text-anchor="middle">City centre</text>
+ <text x="562" y="264" text-anchor="middle" class="caption">Offices and retail</text>
+ <text x="787" y="225" class="place" text-anchor="middle">Jobs</text>
+ <text x="787" y="246" text-anchor="middle" class="caption">Second centre</text>
+ <text x="25" y="370" class="place">← West city</text>
+ <text x="1134" y="332" class="place" text-anchor="end">East city →</text>
+ <text x="346" y="326" class="caption">Local crossing only</text>
+ <path d="M339 322H310L295 355" stroke="#435953" stroke-width="1.5" fill="none"/>
+ <text x="553" y="389" class="caption">Streets over a cut</text>
+ <text x="848" y="388" class="caption" text-anchor="middle">Raised deck</text>
+ <text x="733" y="506" class="place">Freight gate</text>
+ <text x="1027" y="452" class="caption">Port rail</text>
+ <text x="609" y="491" class="place" text-anchor="middle">Coastal trunk</text>
+</g>
+<g>
+ <circle class="dot" cx="262" cy="462" r="13"/><text x="262" y="467" class="label" text-anchor="middle">1</text>
+ <circle class="dot" cx="257" cy="211" r="13"/><text x="257" y="216" class="label" text-anchor="middle">2</text>
+ <circle class="dot" cx="784" cy="83" r="13"/><text x="784" y="88" class="label" text-anchor="middle">3</text>
+ <circle class="dot" cx="492" cy="406" r="13"/><text x="492" y="411" class="label" text-anchor="middle">4</text>
+ <circle class="dot" cx="746" cy="406" r="13"/><text x="746" y="411" class="label" text-anchor="middle">5</text>
+ <circle class="dot" cx="956" cy="462" r="13"/><text x="956" y="467" class="label" text-anchor="middle">6</text>
+</g>
+<text x="812" y="592" class="small" text-anchor="middle">HARBOUR</text>
+<rect x="24" y="552" width="650" height="64" rx="6" fill="#f9faf5"/>
+<g transform="translate(66 588) scale(.46)"><use xlink:href="#system"/></g>
+<text x="103" y="590" class="caption">Highway transfer</text>
+<g transform="translate(263 584) scale(.53)"><use xlink:href="#diamond"/></g>
+<text x="300" y="590" class="caption">Local access</text>
+<path d="M427 584H470" stroke="#fff" stroke-width="8"/>
+<path d="M427 584H470" stroke="#89968b" stroke-width="4"/>
+<text x="485" y="590" class="caption">Surface distributor</text>
+</svg>

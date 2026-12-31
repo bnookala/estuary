@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interchange movements · EstuaryKit</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;background:#f5f6f0;color:#1b3739;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main {max-width:1160px;margin:4vh auto;padding:1.5rem}
+header {display:flex;gap:1.3rem;flex-wrap:wrap;align-items:end;border-bottom:1px solid #cfdad0;padding-bottom:1.4rem}
+h1,h2,p {margin:0} h1 {font-size:clamp(1.5rem,3vw,2.4rem);letter-spacing:-.04em;line-height:1.25}
+header div {margin-right:auto}
+small,label {font-size:.75rem;font-weight:650;text-transform:uppercase;letter-spacing:.08em;color:#446560}
+button,select {font:inherit;font-size:.94rem;border:1px solid #acbfba;background:#fff;color:#193f40;border-radius:.4rem;cursor:pointer}
+select {display:block;margin-top:.32rem;padding:.58rem .68rem}
+section {display:grid;grid-template-columns:minmax(0,1fr) 274px;align-items:center;gap:2.3rem;padding:2rem 0}
+figure {margin:0} svg {width:100%;display:block;background:#e7eddf;border-radius:1rem}
+svg text {fill:#1b3739;font-size:23px;text-anchor:middle;font-weight:600}
+aside p {color:#45645f;font-size:.92rem} h2 {font-size:1.5rem;letter-spacing:-.02em;margin-bottom:.3rem}
+table {width:100%;margin:1rem -.25rem;border-spacing:.28rem;text-align:center}
+th {font-weight:550;font-size:.85rem;color:#45645f}
+td {color:#91a8a1} td button {width:100%;padding:.44rem .1rem;font-weight:600}
+td button:hover {background:#dbe9e4} td button[aria-pressed=true] {background:#9f3b20;border-color:#9f3b20;color:white}
+figcaption,footer {font-size:.89rem;color:#45645f}
+figcaption {margin-top:.7rem;display:flex;align-items:center;gap:1.35rem;flex-wrap:wrap}
+i {display:inline-block;width:1.4rem;border-top:4px solid #ad4624;vertical-align:middle;margin-right:.35rem}
+footer {border-top:1px solid #cfdad0;padding-top:1.2rem}
+#description {min-height:5.7rem}
+@media(max-width:850px){main{margin:0 auto}section{grid-template-columns:1fr;gap:1.4rem}table{max-width:350px}#description{min-height:0}header div{width:100%}}
+</style>
+<main>
+<header>
+<div><small>EstuaryKit · Highway study</small><h1>Where can a driver turn?</h1></div>
+<label>Interchange<select id="kind"><option value="service">Service diamond</option><option value="system">Directional T</option></select></label>
+<label>Driving side<select id="side"><option value="left">Left · current kit</option><option value="right">Right · mirrored</option></select></label>
+</header>
+<section>
+<figure>
+<svg viewBox="0 0 1000 480" role="img" aria-labelledby="explain">
+<title id="explain">Schematic road movements</title>
+<g id="roads"></g>
+<g id="labels"></g>
+</svg>
+<figcaption><span><i></i>Selected trip</span><span><i style="border-color:#236563"></i>Highway</span><span id="key"></span></figcaption>
+</figure>
+<aside>
+<small id="role"></small>
+<h2 id="route" aria-live="polite"></h2>
+<p>Choose an arrival side by row and a destination by column.</p>
+<table id="matrix" aria-label="Select a trip"></table>
+<p id="description" aria-live="polite"></p>
+</aside>
+</section>
+<footer id="note"></footer>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const names = {W:'West', E:'East', N:'North', S:'South'};
+let trip = 'WS';
+const arrows = {N:'↑', S:'↓', E:'→', W:'←'};
+const mirror = code => code.replace(/[WE]/g, c => c === 'W' ? 'E' : 'W');
+
+// Topological sketches. The same ramp segment is used by every trip that
+// requires it. Coordinates are diagram units and have no design scale.
+function diamond() {
+  const w = 'M48 222H145', e = 'M952 258H855';
+  const n = 'M518 46V77', s = 'M482 434V403';
+  const offW = w+' C232 222 273 120 426 120';
+  const offE = e+' C768 258 727 360 574 360';
+  const onE = ' C727 120 768 222 855 222H952';
+  const onW = ' C273 360 232 258 145 258H48';
+  return {
+    WE:w+'H952', EW:e+'H48', NS:n+'V434', SN:s+'V46',
+    WN:offW+' Q482 120 482 77V46', WS:offW+' H477Q518 120 518 161V434',
+    ES:offE+' Q518 360 518 403V434', EN:offE+' H523Q482 360 482 319V46',
+    NE:n+' Q518 120 574 120'+onE, NW:n+' V319Q518 360 477 360H426'+onW,
+    SW:s+' Q482 360 426 360'+onW, SE:s+' V161Q482 120 523 120H574'+onE
+  };
+}
+function tee() {
+  const w = 'M48 312H188', e = 'M952 348H812', n = 'M518 46V90';
+  return {
+    WE:w+'H952', EW:e+'H48',
+    WN:w+' C363 312 482 199 482 90V46',
+    NE:n+' C518 199 637 312 812 312H952',
+    EN:e+' C594 348 482 291 482 90V46',
+    NW:n+' C518 291 406 348 188 348H48'
+  };
+}
+function matrix(paths) {
+  const legs = Object.keys(names).filter(a => paths[a+'E'] || paths[a+'W']);
+  el('matrix').innerHTML = '<thead><tr><th>To →</th>'+legs.map(b=>'<th scope="col">'+b+'</th>').join('')+'</tr></thead><tbody>'+
+    legs.map(a => '<tr><th scope="row">'+a+'</th>'+legs.map(b =>
+      '<td>'+(a===b?'–':'<button data-trip="'+a+b+'" aria-label="From '+names[a]+' to '+names[b]+'">'+arrows[b]+'</button>')+'</td>'
+    ).join('')+'</tr>').join('')+'</tbody>';
+}
+function render(reset=false) {
+  const service = el('kind').value === 'service', right = el('side').value === 'right';
+  const paths = service ? diamond() : tee();
+  if (!paths[trip]) trip = 'EN';
+  if (reset) matrix(paths);
+  const selected = right ? mirror(trip) : trip;
+  const roads = el('roads');
+  roads.setAttribute('transform',right?'translate(1000 0) scale(-1 1)':'');
+  roads.replaceChildren();
+  const stroke = (d,color,width) => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg','path');
+    for (const [k,v] of Object.entries({d,fill:'none',stroke:color,'stroke-width':width,'stroke-linecap':'round','stroke-linejoin':'round'})) p.setAttribute(k,v);
+    roads.appendChild(p);
+    return p;
+  };
+  const main='#236563', local='#73877f', ramp='#435c63', paper='#f9faf5', hot='#ad4624';
+  function draw(d, color, width, edge=true) {
+    if(edge) stroke(d,paper,width+8);
+    stroke(d,color,width);
+  }
+  // The local arterial passes below the mainline. At the T the two
+  // crossing transfers are drawn in order above the through roads.
+  if(service) {
+    for (const key of ['NS','SN']) draw(paths[key],local,24);
+    for (const key of ['WN','ES','NE','SW']) draw(paths[key],ramp,14,false);
+    for (const y of [120,360]) stroke('M425 '+y+'H575',local,19);
+  }
+  for(const key of ['WE','EW']) draw(paths[key],main,24);
+  if(!service) {
+    for(const key of ['WN','NE']) draw(paths[key],main,17,false);
+    for(const key of ['EN','NW']) draw(paths[key],ramp,16);
+  }
+  // Dashed marks show a selected movement underneath the bridge.
+  function mark(d, from, to, distance) {
+    const guide=stroke(d,'none',0);
+    for(let i=from;i<Math.min(to,guide.getTotalLength()-8);i+=distance) {
+      const a=guide.getPointAtLength(i), b=guide.getPointAtLength(i+1);
+      const t=Math.atan2(b.y-a.y,b.x-a.x);
+      const tip=stroke('M-6 -5L0 0L-6 5','#fff',3);
+      tip.setAttribute('transform','translate('+a.x+' '+a.y+') rotate('+(t*180/Math.PI)+')');
+    }
+    guide.remove();
+  }
+  for(const key of ['WE','EW']) mark(paths[key],35,900,163);
+  const d = paths[selected];
+  const under = service && ['WS','EN','NW','SE','SN','NS'].includes(selected);
+  stroke(d,paper,15);
+  stroke(d,hot,10);
+  if(under) {
+    const x = ['WS','NW','NS'].includes(selected)?518:482;
+    stroke('M'+x+' 204V276','#e7eddf',15);
+    for(const y of [222,258]) stroke('M454 '+y+'H546',main,24);
+    stroke('M'+x+' 205V275',hot,8).setAttribute('stroke-dasharray','7 8');
+  }
+  mark(d,23,Infinity,103);
+  const top = service ? 222 : 312;
+  el('labels').innerHTML = '<text x="500" y="28">North</text><text x="81" y="'+(top-34)+'">West</text><text x="922" y="'+(top-34)+'">East</text>'+
+    (service?'<text x="500" y="467">South</text>':'');
+  document.querySelectorAll('[data-trip]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.trip===trip)));
+  const through = ['WE','EW','SN','NS'].includes(selected);
+  const message = through ? (selected.includes('N')?'Continue straight through both surface junctions. The highway passes overhead. There is no turn at the crossing itself.':'Stay on the mainline. Continue past the ramp junctions without a signal or a lane change.') :
+    service ? ('WE'.includes(selected[0])?'Leave the highway by its outer exit. Turn at the local junction and follow the arterial '+names[trip[1]].toLowerCase()+'.':'Use the arterial to reach the correct ramp terminal. Turn onto the entrance, accelerate and merge '+names[trip[1]].toLowerCase()+'bound.') :
+    (['EN','NW'].includes(selected)?'Take a directional connector across the through lanes on a separate level. The crossing paths must have different deck heights.':'Take the near-side ramp. Join the other highway with a dedicated merge or lane addition.');
+  el('role').textContent=service?'4 ramps · 12 movements':'4 connectors · 6 movements';
+  el('route').textContent=names[trip[0]]+' → '+names[trip[1]];
+  el('description').textContent=message;
+  el('explain').textContent=el('route').textContent+'. '+message;
+  el('key').textContent=service?'Dashed red passes below the highway':'White edges separate decks';
+  el('note').textContent=service?
+    'The two surface junctions can use traffic lights. Each exit serves both directions of the cross street. The mainline stays free of signals. This diagram traces one trip at a time and omits individual lane widths, traffic phases and grades.':
+    'Both roads have controlled access. The crossing movements here use inside forks and joins for clarity. A detailed design must test lane continuity or move the splits outward. The selected route is highlighted over all decks. The diagram does not prove vertical clearance.';
+}
+el('matrix').addEventListener('click',e=>{const b=e.target.closest('[data-trip]');if(b){trip=b.dataset.trip;render()}});
+el('kind').addEventListener('change',()=>render(true));
+el('side').addEventListener('change',()=>render());
+render(true);
+</script>
+</html>
