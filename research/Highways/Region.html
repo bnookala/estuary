@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generate a region · EstuaryKit</title>
+<link rel="stylesheet" href="Study.css">
+<style>
+#seed{width:9rem;font-variant-numeric:tabular-nums}
+form.row{align-items:end}
+input[type=range]{width:8.6rem}
+#new{background:var(--pine);color:white;border-color:var(--pine)}
+#map{cursor:grab;touch-action:none;background:#dce5d8}
+#map:active{cursor:grabbing}
+#map text{font-size:17px;fill:#17373d;paint-order:stroke;stroke:#f9faf2;stroke-width:5px;stroke-linejoin:round;font-weight:700}
+#map .site{cursor:pointer;stroke:#fbf8f0;stroke-width:2.5px;fill:#b84623}
+#map .site.system{fill:#144b56}
+#map .site:hover,#map .site.current{fill:#ffdd79;stroke:#17373d}
+#map .site:focus{outline:2px solid #b84623}
+#zoom{position:absolute;top:10px;left:10px;display:flex;gap:3px;box-shadow:0 4px 12px #2b452e1a}
+#zoom button{font-size:1.1rem;padding:.3rem .6rem}
+aside{max-height:660px;overflow:auto}
+#choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:1rem 0;gap:6px}
+#choices button{padding:.55rem .2rem;font-size:.75rem;font-weight:550}
+#choices b{display:block;font-size:1.35rem;line-height:1.2}
+#detail{border-top:1px solid var(--line);padding-top:1rem}
+#detail a{display:block;margin-top:.8rem}
+#detail p{font-size:.91rem}
+#detail h3{margin-bottom:.35rem;font-size:1.12rem}
+#junction{width:100%;margin:.65rem 0}
+#error{color:#983711}
+#source{overflow-wrap:anywhere}
+.file{border:1px solid #afc3b9;background:white;color:var(--ink);padding:.5rem .65rem;border-radius:5px;cursor:pointer}
+.file input{max-width:100%;font-size:.84rem;display:block}
+.row.extras{justify-content:space-between;padding-top:.8rem}
+@media(max-width:650px){main{padding:.8rem}#zoom{top:3px;left:3px}#zoom button{padding:.2rem .42rem}.file{max-width:100%}input[type=range]{width:7.3rem}#seed{width:8.4rem}}
+</style>
+<main>
+<nav><strong>Estuary <span style="color:#78928c">/</span> Transport study</strong><a href="Region.html" aria-current="page">Generate a region</a><a href="Movements.html">Interchanges</a></nav>
+<header><h1>Generate a region</h1>
+<form class="row" id="controls">
+<label>World seed<input id="seed" type="number" required min="0" max="4294967295"></label>
+<label>Demand <output id="amount"></output><input id="demand" type="range" min="0" max="180" value="100" step="5"></label>
+<label>Flood test <output id="water"></output><input id="flood" type="range" min="0" max="75" value="0" step="5"></label>
+<button>Rebuild</button><button id="new" type="button">New seed</button>
+</form></header>
+<p id="error" role="alert"></p>
+<section class="layout">
+<figure>
+<div class="panel">
+<svg id="map" viewBox="0 0 1680 1120" role="group" aria-label="Regional survey. Select a junction to inspect it."></svg>
+<div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="home">Fit</button></div>
+</div>
+<div class="legend">
+<span><i style="--c:#12625f"></i>Highway</span><span><i style="--c:#bca988"></i>Cut</span><span><i style="--c:#809c9c"></i>Deck</span><span><i style="--c:#bf8136"></i>Feeder</span>
+<span><i style="--c:#765578;border-top-style:dashed"></i>Rail</span><span><i style="--c:#b84623"></i>Service exit</span>
+<span><i style="--c:#144b56"></i>Highway transfer</span>
+</div>
+<div class="row extras"><small id="source"></small><button id="export">Save plan JSON</button></div>
+</figure>
+<aside>
+<small>42 × 28 km · 250 m samples</small>
+<h2>Survey results</h2>
+<p>Choose a layer to inspect its geometry. Select a junction on the map to trace its turns.</p>
+<div id="choices"></div>
+<div id="detail" aria-live="polite"></div>
+</aside>
+</section>
+<footer>
+<div class="row" style="align-items:start"><label class="file">Import EstuaryKit survey<input type="file" id="file" accept=".json,application/json"></label>
+<p style="flex:1;min-width:220px">The browser builds terrain from a fresh seed. Import a raw survey from <code>terrain.sh</code> to use EstuaryKit geography. Moving either slider reruns the same planner. Flooding masks low ground without simulating drainage. A new seed returns to browser terrain.</p></div>
+<p style="margin-top:1rem">This map shows proposed corridors, junction types and facility footprints. The coloured lines are survey alignments. The study does not resolve grades, ramp clearances, aircraft paths or traffic operations. Missing facilities can reflect unsuitable land, poor access or low demand.</p>
+</footer>
+</main>
+<script src="Service.js"></script><script src="System.js"></script><script src="Planner.js"></script>
+<script src="Region.js"></script>
+</html>

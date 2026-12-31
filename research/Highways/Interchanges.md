@@ -2,6 +2,14 @@
 
 The four supplied sheets are a catalogue of movement patterns. For each site first decide **who needs to go where**. Then fit a footprint and a height profile. A road intersection on a map is insufficient evidence for a connection.
 
+## What is included
+
+The [interactive catalogue](Movements.html) constructs **35 service and 28 system designs** plus two no-ramp checks. Search by name or filter by family. Press the arrows to compare sequentially. Every drawing starts from one-way movement rules, applies the current approach lengths, separation, curvature and skew, and mirrors the selected compass movement for the opposite driving side. A × identifies a missing trip.
+
+* [Service movements](Service.js) cover diamonds of different widths, split and frontage-road terminals, single-point and offset layouts, three-level configurations, diverging diamonds, displaced turns, circulating junctions, hybrid terminals, partial cloverleafs and limited access.
+* [Highway movements](System.js) include directional and semi-directional Ts, Y branches, both trumpet orientations, a double loop, partial forks, cloverleafs with and without collector roads, stacks, turbines, windmills, loop and flyover combinations, braided transfers and experimental inside-turn arrangements.
+* The [regional study](Region.html) compares complete transfers for the actual approach count. Some choices remain diagram-only. In particular, partial access needs a proven alternate route, and experimental crossovers need a lane solver. The diagram coordinates are dimensionless. Production ramps must be solved anew against the actual landing points, vertical profile, traffic and footprint. No diagram can be pasted into a city.
+
 ## Choose the role before the shape
 
 | Roads and demand | First candidate | What must work |
@@ -18,13 +26,13 @@ The four supplied sheets are a catalogue of movement patterns. For each site fir
 
 The [FHWA interchange review, §§2–5](https://highways.dot.gov/field-offices/missouri/interchange-design-promptlist) describes system and service roles, diamond variants, partial cloverleafs, weaving and lane balance. It gives about one mile in urban areas and three in rural areas as initial interchange-spacing heuristics. For this fictional generator try **1.6 km urban and 4.8 km rural** between crossroad centres. Treat these as search preferences. Individual ramp ends, signing, queue storage, visibility, grade, lane changes and transfer volumes still need separate tests. Use longer gaps for system interchanges and the sparsest rural stretches. A large interchange can occupy both neighbours' preferred exit sites.
 
-**Later options from the sheets.** A single-point urban interchange (SPUI) brings ramp turns to one central signal and needs a wide structure. A single roundabout or paired roundabouts need entry yielding, circulatory lanes and usable truck turning paths. A diverging diamond and a double crossover diamond describe the [same change of side on the crossroad](https://www.fhwa.dot.gov/publications/research/safety/09060/001.cfm). A [displaced turn](https://highways.dot.gov/safety/intersection-safety/intersection-types/crossover-intersections) moves a turning stream across opposing lanes in advance. Give each its own conflict and signal model. Treat pinavia, inside-turn and other unusual arrangements as further variants requiring movement tests. Interchange names alone cannot distinguish how they route traffic.
+**Additional control requirements.** A single-point urban interchange (SPUI) brings ramp turns to one central signal and needs a wide structure. A single roundabout or paired roundabouts need entry yielding, circulatory lanes and usable truck turning paths. A diverging diamond and a double crossover diamond describe the [same change of side on the crossroad](https://www.fhwa.dot.gov/publications/research/safety/09060/001.cfm). A [displaced turn](https://highways.dot.gov/safety/intersection-safety/intersection-types/crossover-intersections) moves a turning stream across opposing lanes in advance. Give each its own conflict and signal model. Treat pinavia, inside-turn and other unusual arrangements as further variants requiring movement tests. Interchange names alone cannot distinguish how they route traffic.
 
-## A buildable first set
+## Two worked movement tables
 
-[Trace each movement in the interactive diagram](Movements.html). Both layouts use the current driving side by default. The mirror option changes the lateral geometry while keeping the selected compass directions.
+[Trace each movement in the interactive diagram](Movements.html). The explorer starts with the current driving side. The mirror option changes the lateral geometry while keeping the selected compass directions.
 
-**One service template and one system template** exercise almost all the new interfaces. At a diamond the surface junctions can be signalled. At a directional T the entire transfer must work without stopping. Use a crossing without ramps as the control case.
+The diamond and directional T illustrate two different control problems. At a diamond the surface junctions can be signalled. At a directional T the entire transfer must work without stopping. Use a crossing without ramps as the control case.
 
 | Arrival from | Full diamond at a north–south arterial | Directional T with a north spur |
 | --- | --- | --- |
@@ -33,7 +41,7 @@ The [FHWA interchange review, §§2–5](https://highways.dot.gov/field-offices/
 | North | South across the structure, east or west via the appropriate entrance | East or west, each via its own ramp |
 | South | North across the structure, east or west via the appropriate entrance | No south leg |
 
-The diamond has **four physical ramps**, despite eight transfers. Each exit can turn in two directions at the surface, and traffic from both surface approaches can reach each entrance. The T has two through movements and four separate connectors. A missing transfer must never silently be replaced by a U-turn through a junction. Check routes **with the boundary legs cut** so a huge detour through the rest of the city cannot satisfy a missing turn in the template.
+The diamond has **four physical ramps**, despite eight transfers. Each exit can turn in two directions at the surface, and traffic from both surface approaches can reach each entrance. The T has two through movements and four separate connectors. A missing transfer must never silently be replaced by a U-turn through a junction. Check routes **with the boundary legs cut** so a huge detour through the rest of the city cannot satisfy a missing turn in the local movement graph.
 
 ### Placement and geometry
 
@@ -44,4 +52,4 @@ The diamond has **four physical ramps**, despite eight transfers. Each exit can 
 5. Solve all levels together using the [profile and clearance checks](Structures.md). Reserve the full footprint, including sidewalks, shoulders, barriers, structure supports, retaining walls and the swept path of a long truck. Test both possible vertical orderings. Keep a clear view from the advance sign through the exit nose. A short tile clip cannot be the end of a ramp.
 6. Build the [lane paths and timetable](Traffic.md) from accepted samples. Each ramp has exactly one legal direction. Record every allowed successor, terminal control, lane gain and drop. Require each exit lane to be reachable upstream without a last-second lateral jump. At a merge of three through lanes and one ramp lane, choose four continuing lanes or three with an explicit merge. Reject an unexplained collapse to two.
 
-If a candidate fails, move the junction, use a shared distributor, try a less demanding template or forgo the connection. Recompute reachability and score the resulting plan. If both highways must connect and none of the transfers fit, reroute the pair before publication. An overpass can remain only when no transfer has been promised.
+If a candidate fails, move the junction, use a shared distributor, try a less demanding movement pattern or forgo the connection. Recompute reachability and score the resulting plan. If both highways must connect and none of the transfers fit, reroute the pair before publication. An overpass can remain only when no transfer has been promised.
