@@ -4,7 +4,11 @@
 
 **No preset layout is permitted.** Every city, neighbourhood, street, railway, highway, interchange, airport, port and component inside them must be derived from the current world. That includes the first generated tile, retries and distant views. A randomly selected or transformed plan still fails. Replaying a seed means recomputing its decisions. Where the constraints rule something out, change the proposal or leave it out.
 
-## Try the two studies
+## Review the native experiment
+
+[Round 01](Trial/README.md) compares 18 matched views in two native Mac builds. Mark details on either image and replay the same cameras after a change. The trial builds in a disposable copy of EstuaryKit and documents the remaining dependencies on preset layouts.
+
+## Try the two schematic studies
 
 * [Generate a region](Region.html) in a local browser. Change demand or flood low ground with the seed held constant. Inspect streets, rail, airfields, port access and highway transfers. Select any junction to see its candidate type and alternatives. New seeds generate new terrain. A [Swift exporter](terrain.sh) supplies actual EstuaryKit geography when desired.
 * [Explore 63 interchange designs](Movements.html) and two grade-separated crossings without ramps. Change driving side, trace allowed trips and adjust the available space. The catalogue describes movement rules. It contains no complete city or regional route plans.

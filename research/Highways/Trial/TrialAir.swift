@@ -1,0 +1,317 @@
+import Foundation
+import simd
+#if TRIAL_MODULE
+@testable import EstuaryKit
+#endif
+
+/// Render-only dry-airfield trial. The surrounding bake owns the serviced pad,
+/// its elevation, surveyed bearing, and the public road endpoint. No runway
+/// table, terminal family, prebuilt site, or stored stand graph supplies geometry.
+enum TrialAir {
+    typealias Strip = AirportPlan.Runway
+
+    /// Compare footprints before any marking or aircraft instance is emitted.
+    /// Use the pregrading surface for the cut/fill estimate. The final flattened
+    /// terrain alone cannot distinguish competing alignments on the same pad.
+    static func survey(_ plan: AirportPlan, _ terrain: Landscape,
+                       _ demand: Double, _ rng: inout CitySurvey.Random) -> [Strip] {
+        var result = [Strip]()
+        let half = plan.halfSize
+        let desired = 1 + Int(demand + rng.draw() * 0.44) + (demand > 1.05 && rng.draw() > 0.52 ? 1 : 0)
+        for i in 0..<min(3,desired) {
+            let length = min(2 * half.x - 610, 2190 + 1300 * demand + 430 * rng.draw() - Double(i) * 290)
+            let allowance = half.x - length / 2 - 205
+            let edge = result.last.map { $0.z + 410 } ?? (-half.y + 204)
+            let last = -min(210, half.y * 0.16)
+            guard length > 2050, edge < last else { break }
+            let reach = min(last - edge,(last - edge) * 0.76 / Double(desired - i))
+            var best: (score: Double, center: Point)?
+            for _ in 0..<16 {
+                let p = Point((2 * rng.draw() - 1) * allowance,edge + rng.draw() * reach)
+                var score = abs(p.x) * 0.003
+                for j in -6...6 {
+                    let q = plan.world(p + Point(length * Double(j) / 12,0))
+                    score += abs(terrain.naturalGround(q) - plan.elevation)
+                }
+                // Keep a crossing of the next taxi spine between thresholds.
+                if let prev = result.last {
+                    score += max(0, 440 - abs(prev.start - (p.x - length / 2))) * 0.08
+                }
+                if score < best?.score ?? .infinity { best = (score,p) }
+            }
+            guard let p = best?.center else { break }
+            let exits = max(4,Int((length-200) / (475 + 170*rng.draw())) + 1)
+            result.append(Strip(x:p.x,z:p.y,length:length,width:length>3350 ? 60:45,suffix:"",exits:exits))
+        }
+        return result.enumerated().map { i,r in
+            let id = result.count == 1 ? "" : i == 0 ? "L" : i == result.count-1 ? "R" : "C"
+            return Strip(x:r.x,z:r.z,length:r.length,width:r.width,suffix:id,exits:r.exits)
+        }
+    }
+
+    private static func runway(_ air: Airfield,_ strip: Strip,_ previous: Strip?) {
+        let center = Point(strip.x, strip.z)
+        let a = strip.start+91, b = strip.end-91, w = strip.width, z = strip.z
+        let t = strip.taxi
+        air.pad(center,strip.length+305,w+130,0x93925c,0.14,0,4)
+        air.pad(center,strip.length+210,w+24,0x707070,0.20)
+        let radius = 48.0
+        air.pavement([Point(a+radius,t), Point(b-radius,t)])
+        for i in 0..<strip.exits {
+            let f = Double(i)/Double(strip.exits-1)
+            let x = blend(a,b,f)
+            air.pavement([Point(x,z), Point(x,t-radius)])
+            for sign in [-1.0,1] where (sign>0 || i>0) && (sign<0 || i<strip.exits-1) {
+                let bend = air.arc(Point(x,t-radius),Point(x,t),Point(x+sign*radius,t))
+                air.pavement(bend)
+            }
+            if strip.length>2850 && i>0 && i<strip.exits-1 && abs(f-0.5)<0.19 {
+                let sign = f<0.5 ? -1.0:1
+                let end = Point(x+sign*80,t)
+                air.pavement([Point(x-sign*304,z)] + air.arc(Point(x-sign*56,t-24),Point(x,t),end))
+            }
+            // Continue only the exit stations that also fit the preceding parallel.
+            if let prev = previous, x>prev.start+170 && x<prev.end-170 &&
+                (i==1 || i==strip.exits-2) {
+                air.pavement([Point(x,prev.taxi),Point(x,z)])
+                for dz in [-76.0,76] {
+                    air.line(Point(x-12,z+dz),Point(x+12,z+dz),1.25,air.yellow,0.40)
+                }
+            }
+        }
+        air.pad(center,strip.length,w,air.asphalt,0.48)
+        for side in [-1.0,1] {
+            air.pad(Point(strip.x,z+side*(w/2-1.5)),strip.length,1.6,air.white,0.56)
+            let end = strip.x - side*strip.length/2
+            for sign in [-1.0,1] {
+                for j in 1...6 {
+                    air.pad(Point(end+side*31,z+sign*Double(j)*w*0.065),41,w*0.037,air.white,0.57)
+                }
+                for j in 1...4 {
+                    let q = Point(end+side*Double(j)*152,z+sign*w*0.267)
+                    air.pad(q,j==2 ? 52:24,j==2 ? 6.3:3.2,air.white,0.57)
+                    let overrun = Point(end-side*Double(j)*22,z+sign*w*0.17)
+                    air.pad(overrun,w*0.4,1.8,air.yellow,0.41,-sign*side*0.78)
+                }
+            }
+            air.paintRunway(strip,reverse:side<0)
+        }
+        for x in stride(from:a+90,to:b-90,by:60) {
+            air.pad(Point(x,z),29,1.72,air.white,0.57)
+        }
+    }
+
+    private struct Pier {
+        let x, pitch, width: Double
+        let bays: Int
+        var reach: Double { Double(bays)*pitch + 43 }
+    }
+
+    /// Split the gate request across unequal fingers. The apron dimensions and
+    /// the spine receiving the taxiways follow the longest accepted finger.
+    private static func terminal(_ air: Airfield,_ strip: Strip,_ demand: Double,
+                                 _ rng: inout CitySurvey.Random) -> (Double,Double,Double) {
+        let half = air.plan.halfSize
+        let gateTarget = Int(14 + 36*demand + 15*rng.draw())
+        let count = min(6,max(2,Int(Double(gateTarget)/(9 + 5*rng.draw()))))
+        let maxDepth = min(622,half.y - strip.taxi - 805)
+        let cross = strip.taxi + 128 + 104 * rng.draw()
+        var remaining = gateTarget, x = 0.0, piers = [Pier]()
+        for i in 0..<count {
+            let pitch = 52 + 10*rng.draw()
+            let width = 27 + 15*rng.draw()
+            let average = Double(remaining)/Double(2*(count-i))
+            let bays = min(Int((maxDepth-43)/pitch),max(2,Int((average + 3*rng.draw()-1.5).rounded())))
+            guard bays>0 else { break }
+            piers.append(Pier(x:x,pitch:pitch,width:width,bays:bays))
+            x += 259 + 88*rng.draw()
+            remaining -= 2*bays
+        }
+        let span = piers.last?.x ?? 0
+        let mid = max(-172,min(172,strip.x*0.37))
+        let shift = mid - span/2
+        let root = min(half.y-522, cross+104+(piers.map(\.reach).max() ?? 0))
+        let left = shift-159, right = shift+span+159
+        let apronStart = cross-37
+        air.pad(Point(mid,(root+apronStart)/2),right-left+48,root-apronStart+40,air.slab,0.18)
+        air.pavement([Point(left,cross),Point(right,cross)],32)
+        // Compute runway collector landings from the overlap, so an offset
+        // short strip still reaches the same concourse.
+        let lo = max(left,strip.start+171), hi = min(right,strip.end-171)
+        for j in 0...max(1,count/2) {
+            let u = blend(lo,hi,Double(j)/Double(max(1,count/2)))
+            air.pavement([Point(u,cross),Point(u,strip.taxi)])
+        }
+        let hallDepth = 90 + 28*rng.draw()
+        let hallWidth = right-left-82
+        air.hall(Point(mid,root+hallDepth/2),hallWidth,hallDepth,12+demand*5)
+        let doors = root+hallDepth
+        for pier in piers {
+            let cx = shift+pier.x
+            let reach = min(root-cross-82,pier.reach)
+            let tip = root-reach
+            air.hall(Point(cx,root-reach/2),pier.width,reach,10+5*rng.draw())
+            let link = 81 + 8*rng.draw()
+            for sign in [-1.0,1] {
+                let wall = cx+sign*pier.width/2
+                let lane = wall+sign*link
+                air.pavement([Point(lane,cross),Point(lane,root-39)],23)
+                for j in 0..<pier.bays {
+                    let y = root-51-Double(j)*pier.pitch
+                    if y < tip+21 { break }
+                    air.gate(Point(wall,y),Point(sign,0),1,link)
+                }
+                // A roof band and frontage canopy identify each entry.
+                let door = Point(cx + sign*34,doors+3)
+                air.box(door,6.8,66,1.4,17,air.metal)
+                air.box(door,8.2,66,0.6,17,air.liveries[air.bits(air.liveries.count)])
+            }
+        }
+        return (left,right,doors)
+    }
+
+    /// Fit cargo and maintenance bays between the gate envelope and the pad
+    /// boundary. A common access street stays behind all loading doors.
+    private static func support(_ air: Airfield,_ strip: Strip,_ left: Double,_ right: Double,
+                                _ doors: Double,_ demand: Double,_ rng: inout CitySurvey.Random) {
+        for sign in [-1.0,1] {
+            let inside = sign<0 ? -left:right
+            let start = inside+202
+            let finish = min(air.plan.halfSize.x-148,start+360+536*demand+170*rng.draw())
+            let bays = Int((finish-start)/168)
+            guard bays>=1 else { continue }
+            let span = finish-start
+            let center = sign*(start+finish)/2
+            let pitch = span/Double(bays)
+            let front = doors-193
+            let apron = front-220
+            air.pad(Point(center,front-48),span+43,416,air.slab,0.18)
+            let port = sign < 0 ? max(strip.start+186,center) : min(strip.end-186,center)
+            let turn = Point(port,(apron+strip.taxi)*0.5)
+            air.pavement([Point(port,strip.taxi),turn,Point(center,apron)])
+            air.pavement([Point(sign*start,apron), Point(sign*finish,apron)])
+            air.line(Point(center,front+134),Point(center,doors+56),14,air.asphalt,0.24)
+            air.line(Point(sign*start,front+134),Point(sign*finish,front+134),14,air.asphalt,0.24)
+            for j in 0..<bays {
+                let x = sign*(start+pitch*(Double(j)+0.5))
+                let shell = Point(x,front+52)
+                let width = pitch-26, height = sign<0 ? 22.0:14
+                air.box(shell,0.2,width,height,103,air.metal,0,13)
+                if sign<0 {
+                    air.part("barrel",shell,height,width+4,8.7,110,air.roof)
+                    air.box(Point(x,front),0.2,width-18,height-2,3,0x424c51)
+                } else {
+                    for j in -2...2 {
+                        let u = x+Double(j)*width/5
+                        air.part("sawtooth",Point(u,shell.y),height,width/5,4,104,air.roof)
+                        air.part("container",Point(u,front+114),0.2,13,3.2,2.6,air.liveries[air.bits(7)])
+                    }
+                }
+                air.line(Point(x,apron),Point(x,front-50),1.3,air.yellow,0.39)
+                if air.bits(10)<7 {
+                    air.plane(Point(x,front-77),.pi/2,sign<0 ? 1.08:1.5)
+                }
+                air.part("van",Point(x+55,front-35),0.21,3,3,7,air.white)
+            }
+            if sign<0 {
+                let tower = Point(-inside-103,doors-43)
+                let h = 39+28*demand
+                air.line(tower,Point(tower.x,doors+56),12,air.asphalt,0.25)
+                air.box(tower,0.1,74,8,50,air.metal)
+                air.part("drum",tower,8,16,h-8,16,air.white)
+                air.part("drum",tower,h,28,3,28,air.metal)
+                air.part("drum",tower,h+3,26,8,26,0x305263)
+                air.part("drum",tower,h+11,32,2,32,air.roof)
+                air.part("drum",tower,h+13,1.6,12,1.6,air.white)
+            }
+            air.line(Point(center,doors+56),Point(sign*inside,doors+56),15,air.asphalt,0.24)
+        }
+    }
+
+    private static func publicSide(_ air: Airfield,_ left: Double,_ right: Double,
+                                   _ doors: Double,_ demand: Double,_ rng: inout CitySurvey.Random) {
+        let end = air.plan.halfSize.y
+        let curb = doors+31
+        let distributor = min(end-125,curb+137+94*rng.draw())
+        let loop = air.circuit(left,right,curb,distributor,28)
+        for (a,b) in zip(loop,loop.dropFirst()) {
+            air.line(a,b,24,0x858985,0.22)
+            air.line(a,b,19,air.asphalt,0.27)
+            air.line(a,b,0.41,air.white,0.30)
+        }
+        let mid = (left+right)/2
+        air.pad(Point(mid,doors+13),right-left-72,15,0x999993,0.2)
+        for x in stride(from:left+58,to:right-47,by:38) {
+            let bus = air.bits(5)==1
+            let size = bus ? 11.5:4.6
+            air.part(bus ? "coach":"saloon",Point(x,curb-6),0.29,bus ? 2.6:1.96,
+                     bus ? 3.1:1.55,size,air.liveries[air.bits(7)],.pi/2)
+        }
+        // Entrances branch from the same public loop. The inbound and outbound
+        // carriageways meet the existing airport distributor at its actual fork.
+        for sign in [-1.0,1] {
+            let pocket = sign<0 ? -left:right
+            let stem = Point(0,end+1)
+            let run = min(pocket-80,0.53*(end-distributor))
+            let join = Point(sign*run,distributor)
+            let bend = air.arc(stem, Point(sign*run,blend(distributor,end,0.7)),join,16)
+            for (a,b) in zip(bend,bend.dropFirst()) {
+                air.line(a,b,15,0x858985,0.20)
+                air.line(a,b,12,air.asphalt,0.26)
+                air.line(a,b,0.45,air.white,0.29)
+            }
+            let bw = min(172, pocket-150)
+            // Leave narrow, offset pockets open. Count complete bays only
+            // after verifying that their width is positive.
+            let garageCount = bw > 50 ? max(0,Int((pocket-58)/(bw+30))) : 0
+            let plotDepth = distributor-curb-65
+            for i in 0..<garageCount where plotDepth>32 {
+                let x = sign*(57.0+bw/2+Double(i)*(bw+30))
+                let y = (curb+distributor)/2
+                air.line(Point(x,distributor),Point(x,y+plotDepth/2-5),11,air.asphalt,0.24)
+                if i==0 && demand>0.76 {
+                    let decks = Int(2+3*demand)
+                    air.box(Point(x,y),0.2,bw,3.6*Double(decks),plotDepth,0x525860)
+                    for level in 0...decks {
+                        air.box(Point(x,y),Double(level)*3.6+0.2,bw+2,1.3,plotDepth+1.7,air.metal)
+                    }
+                    air.box(Point(x,y),Double(decks)*3.6+1.5,bw*0.7,0.6,plotDepth*0.55,0x486579)
+                    let walkway = y-plotDepth/2-doors
+                    air.box(Point(x,doors+walkway/2),6.4,10,5,walkway+4,air.glass,0,40)
+                } else {
+                    let lot = SiteModel.parking(width:bw,depth:plotDepth,seed:UInt32(air.bits(1<<20)))
+                    air.model.append(lot,at:x,y,y:0.22)
+                }
+            }
+            let count = min(48,Int((end-distributor-102)/15))
+            for i in 0..<count {
+                let size = 9+11*rng.draw()
+                let p = Point(sign*(run+57+10*rng.draw()),distributor+48+Double(i)*15)
+                air.part("crown",p,0.1,size,size*0.9,size,0x52743c,0,9)
+            }
+        }
+    }
+
+    static func emit(_ field: AirportPlan,terrain: Landscape,to bytes: inout Data,directory d: inout Directory) {
+        // The experiment is limited to existing dry sites. Offshore earthworks,
+        // live departures and host operations must stay on the original bake.
+        precondition(field.reclamation == nil)
+        var rng = CitySurvey.Random(state:field.seed ^ 0x479921bf)
+        let people = terrain.cruise?.populations.values.reduce(0,+) ?? 0
+        let market = (terrain.cruise?.metro.urbanWeight ?? 0) + min(0.26,Double(people)/280000)
+        let demand = min(1.28,market * (0.89+0.24*rng.draw()))
+        let strips = survey(field,terrain,demand,&rng)
+        guard let inner = strips.last else { return }
+        let air = Airfield(field)
+        for (i,strip) in strips.enumerated() {
+            runway(air,strip,i>0 ? strips[i-1]:nil)
+        }
+        let (left,right,doors) = terminal(air,inner,demand,&rng)
+        support(air,inner,left,right,doors,demand,&rng)
+        publicSide(air,left,right,doors,demand,&rng)
+        air.model.airportPavement = AirportPavement(air.model)
+        var out = CivicBatch()
+        air.model.emit(to:&out,center:field.center,yaw:field.yaw,datum:field.elevation)
+        out.write(to:&bytes,directory:&d)
+    }
+}
