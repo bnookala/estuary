@@ -13,7 +13,7 @@ struct TrialCut: Codable {
     let run:Double
     func transition(_ q:Point) -> Bool {
         let x=abs(simd_dot(q-p,u))
-        return x>run-245 && x<run+330 && abs(simd_dot(q-p,Point(-u.y,u.x))) < width+3
+        return x>run-210 && x<run+152 && abs(simd_dot(q-p,Point(-u.y,u.x))) < width+3
     }
 }
 
@@ -67,11 +67,19 @@ extension TrialPlan {
         let u=cut.u, v=Point(-u.y,u.x), yaw=atan2(u.y,u.x)
         var kit=CivicBatch()
         for s in [-1.0,1] {
-            for j in -53...53 {
-                let p=cut.p+v*(s*(cut.width+0.67))+u*Double(j*10)
-                let ground=map.ground(p), rise=map.ground(p+u*5)-map.ground(p-u*5)
-                kit.add("block",p,ground-12,yaw,10.08,12.12,1.49,0x898881,6,bank:rise)
-                kit.add("block",p,ground+0.12,yaw,10.08,0.36,1.66,0xc6c4b8,6,bank:rise)
+            // Sample each parapet independently at the crossing skew. Carry
+            // the wall below the street deck and break the cap at the curb.
+            let foot=cut.p+v*(s*(cut.width+0.67))
+            let steps=Int(ceil(cut.run/2))
+            for j in -steps...steps {
+                let t=Double(j*2),p=foot+u*t
+                let street=walls.contains(p) || walls.contains(p+u*1.5) || walls.contains(p-u*1.5)
+                let ground=map.ground(p),rise=map.ground(p+u)-map.ground(p-u)
+                let base=ground-12, top=ground+(street ? -0.38:0.12)
+                kit.add("block",p,base,yaw,2.03,top-base,1.49,0x898881,6,bank:rise)
+                if !street {
+                    kit.add("block",p,top,yaw,2.03,0.36,1.66,0xc6c4b8,6,bank:rise)
+                }
             }
         }
         kit.write(to:&bytes,directory:&d)

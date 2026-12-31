@@ -110,11 +110,15 @@ enum TrialRoad {
         }
     }
 
-    private static func pave(_ s:Span, _ line:TrialLine, _ survey:Survey, _ kit:inout CivicBatch) {
+    private static func pave(_ s:Span, _ line:TrialLine, _ survey:Survey,
+                             _ terrain:Landscape, _ kit:inout CivicBatch) {
         let main = line.kind=="main", ramp = line.kind=="ramp", r = s.radius
         let w = Double(line.lanes)*lane, h = s.y+s.rise/2
         let edge = ramp ? lane/2 : main ? 1.7+w : w
         let thick = main ? 1.38 : ramp ? 0.94 : 0.58
+        let remaining = survey.lengths[s.id]-s.station
+        let tip = min(s.station,remaining-s.length)
+        let landing = tip<18 && h-terrain.ground(s.point(0.5))<2.2
         s.strip(-r,r,0xa5a297,&kit,base:-thick,thickness:thick-0.28,material:6)
         s.strip(-r+0.04,r-0.04,0x3b4145,&kit,base:-0.29,thickness:0.17)
         let split = main && survey.overlaps(s.point(0.5),except:s.id,low:h-2.1,high:h+2.1,margin:0.6)
@@ -130,7 +134,6 @@ enum TrialRoad {
         for sign in [-1.0,1.0] {
             let p = s.point(0.5)+s.n*(sign*(r-0.29))
             let merging = survey.overlaps(p,except:s.id,low:h-2.2,high:h+2.2,margin:2.5)
-            let atEnd = min(s.station,survey.lengths[s.id]-s.station-s.length)<12
             if !ramp {
                 let offset = main ? 1.7 : 0
                 if main { s.stripe(sign*offset,yellow,&kit,dashed:split) }
@@ -142,17 +145,83 @@ enum TrialRoad {
             } else {
                 s.strip(0,sign*(edge-0.12),asphalt,&kit)
             }
-            s.stripe(sign*edge,merging && ramp ? asphalt:paint,&kit,dashed:merging)
-            s.strip(sign*(edge+0.12),sign*r,merging ? asphalt:0x53595b,&kit)
-            if !merging && !atEnd && (ramp || main) {
+            let open = merging || (landing && tip<8)
+            s.stripe(sign*edge,open && ramp ? asphalt:paint,&kit,dashed:merging)
+            s.strip(sign*(edge+0.12),sign*r,open ? asphalt:0x53595b,&kit)
+            if !merging && !landing && tip>=12 && (ramp || main) {
                 s.strip(sign*(r-0.54),sign*r,0xafa99f,&kit,base:-0.32,thickness:0.69,material:6)
                 s.strip(sign*(r-0.40),sign*(r-0.08),0xc9c9bd,&kit,base:0.36,thickness:0.61,material:6)
             }
+        }
+        if landing && ramp && remaining-s.length<5.5 && remaining>5 {
+            // Only the off-ramp stops at the transverse street.
+            let t0 = max(0,(remaining-5.5)/s.length)
+            let t1 = min(1,(remaining-5.0)/s.length)
+            s.strip(-2.05,2.05,paint,&kit,base:0.034,start:t0,end:t1,material:0)
         }
         if main || ramp {
             // Underslung longitudinal girders carry the slab to the pier caps.
             for sign in [-1.0,1.0] {
                 s.strip(sign*r*0.42,sign*r*0.71,0x777975,&kit,base:-thick-0.61,thickness:0.65,material:6)
+            }
+        }
+    }
+
+    /// The metropolitan road shader draws both sidewalks within each
+    /// graded strip. Continue the street pavement over just the near curb
+    /// at a terminal. Leave the opposite walk and unrelated crossings alone.
+    private static func landings(_ survey:Survey, _ terrain:Landscape, _ d:Directory,
+                                 _ bytes:Data, _ kit:inout CivicBatch) {
+        struct Mouth {
+            let p,u:Point
+            let y,half:Double
+        }
+        var nearby = [Survey.Cell:[Mouth]]()
+        for s in survey.spans {
+            let start = s.station==0
+            guard start || s.station+s.length==survey.lengths[s.id] else {continue}
+            let p = start ? s.a:s.b, y = start ? s.y:s.y+s.rise
+            guard abs(y-terrain.ground(p))<=1.2 else {continue}
+            let mouth = Mouth(p:p,u:start ? -s.u:s.u,y:y,half:s.radius)
+            let cell = Survey.cell(p)
+            for x in -1...1 { for z in -1...1 {
+                nearby[cell &+ Survey.Cell(x,z),default:[]].append(mouth)
+            }}
+        }
+        guard !nearby.isEmpty else {return}
+        bytes.withUnsafeBytes { raw in
+            for batch in d.draws where batch.mesh=="surface" {
+                guard batch.offset+batch.count*64<=raw.count else {continue}
+                let first = raw.baseAddress!.advanced(by:batch.offset).assumingMemoryBound(to:Float.self)
+                for i in 0..<batch.count {
+                    let a = first.advanced(by:i*16)
+                    guard a[7]==42 || a[7]==43 else {continue}
+                    let center = Point(Double(a[0]),Double(a[2]))
+                    guard let ends = nearby[Survey.cell(center)] else {continue}
+                    let yaw = Double(a[3]), x = Point(cos(yaw),sin(yaw)), z = Point(-x.y,x.x)
+                    let width = Double(a[4]), run = Double(a[6])
+                    let rise = Double(a[14])/run, bank = Double(a[15])/width
+                    for end in ends {
+                        let cross = simd_dot(end.u,x)
+                        if abs(cross)<0.59 {continue}
+                        let side = cross<0 ? 1.0:-1.0
+                        let across = simd_dot(end.p-center,x), along = simd_dot(end.p-center,z)
+                        let deck = Double(a[1])+rise*(along+run/2)+bank*across
+                        guard abs(deck-end.y)<1.1, side*across >= -0.1, abs(across)<width/2+2 else {continue}
+                        let taper0 = Double((Int(a[12])>>17)&15)*0.25
+                        let taper1 = Double((Int(a[13])>>17)&15)*0.25
+                        let trim = blend(taper0,taper1,max(0,min(1,0.5+along/run)))
+                        let offset = side*(width/2-trim-1.04)
+                        let hit = along+(offset-across)*simd_dot(end.u,z)/cross
+                        let half = (end.half+0.85)/abs(cross)
+                        let lo = max(-run/2,hit-half), hi = min(run/2,hit+half)
+                        guard hi>lo+0.02 else {continue}
+                        let p = center+x*offset+z*((lo+hi)/2)
+                        let y = Double(a[1])+rise*(lo+run/2)+bank*offset
+                        kit.add("surface",p,y+0.047,yaw,2.45,1,hi-lo,0x505659,29,
+                                rise:rise*(hi-lo),bank:bank*2.45)
+                    }
+                }
             }
         }
     }
@@ -317,7 +386,8 @@ enum TrialRoad {
         guard !lines.isEmpty else { return }
         var survey = Survey(), kit = CivicBatch()
         for line in lines { survey.append(line) }
-        for s in survey.spans { pave(s,lines[s.id],survey,&kit) }
+        for s in survey.spans { pave(s,lines[s.id],survey,terrain,&kit) }
+        landings(survey,terrain,d,bytes,&kit)
         supports(survey,lines,terrain,d,&kit)
         signs(survey,lines,&kit)
         traffic(survey,lines,&kit)

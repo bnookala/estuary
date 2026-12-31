@@ -1,4 +1,8 @@
-# Native layout trial · Round 01
+# Native layout trials
+
+**[Round 02 · Review changes from the original cameras](Round02.md)** covers the second Mac build, the decisions behind it and the remaining gaps.
+
+## Round 01
 
 [Open the 18 comparisons on this Mac](http://127.0.0.1:8794/?round=8bb600c204d654cb6c9b) · [See saved marks](http://127.0.0.1:8794/report?round=8bb600c204d654cb6c9b) · [Inspection cameras](Round01.json)
 
@@ -19,14 +23,14 @@ Drag the divider or switch to Before or After. Press **D** or select **Draw box*
 | 15–17 | Compare apron use, concourses and the public entrance. Look for the architectural and landscape details that disappeared as the airport changed. |
 | 18 | Compare the original pier with the working quay. Check the shoreline, truck approach and amount of open ground behind it. |
 
-## What the renderer actually ran
+## What the Round 01 renderer ran
 
 [stage.py](stage.py) stages a pinned Git archive under `.native/trial/experiment`. It changes only that staged copy, including the shader. The normal terrain, water, buildings, neighbourhoods, roads, civic sites, rail, planting, vehicles and scenery still participate in the bake. No changes to the shipping source tree, package API or existing review service are needed.
 
 * **Towns and streets.** Population and relief control developed extents. Surveyed slopes, local jobs, density and corridor influence affect block dimensions, form and direction. The trial replaces the town street fit lookup and the default Pasture result. Streets can cross beneath a raised highway. Nearby building plots receive setbacks.
 * **Highways.** [TrialPlan](TrialPlan.swift) gathers possible endpoints from business districts, towns, airport access, port gates, goods stations and regional approaches. It ranks trips and searches across terrain, accounting for bends, grades, water, jobs, existing tracks and protected land. A viable bid can add a crossing corridor. Nearby demand and available space determine which local exits fit. Some tiles receive no highway.
 * **Structures.** [TrialTransfer](TrialTransfer.swift) fits up to eight directional ramps to the two road alignments and profiles each over the previous decks. The other native choices are compact and ordinary diamonds. [TrialCut](TrialCut.swift) looks for a dry, straight stretch clear of junctions and regional crossings. It lowers the centre by 8.45 m, tapers both ends, masks terrain in the shader and places retaining walls. [TrialRoad](TrialRoad.swift) emits decks, supports, signs, markings, barriers and vehicles.
-* **Rail and the shore.** The metro search uses hub bearings and demand to choose line directions, spacing and extent. [TrialPort](TrialPort.swift) surveys the coast for a dry truck entrance, usable water and uninterrupted frontage, then places cargo facilities. [TrialBake](TrialBake.swift) attempts final connections to the generated street segments.
+* **Rail and the shore.** The metro search uses hub bearings and demand to choose line directions, spacing and extent. [TrialPort](TrialPort.swift) surveys the coast for a dry truck entrance, usable water and uninterrupted frontage, then places cargo facilities. The first build tried to join the nearest generated street after siting each ramp. [Round 02](TrialAccess.swift) changes this order.
 * **Dry airports.** [TrialAir](TrialAir.swift) scores runway positions against natural ground within the airport reservation. It sizes strips, taxiway exits, aprons, concourses, gates, support areas and landside roads from available room and demand.
 
 ### Observations and limits
@@ -52,11 +56,11 @@ The solve is bounded to a Cruise tile, with up to two mainlines and one cut. Con
 From this worktree's root, use a Mac with Swift, Metal, Python 3 and Pillow. The baseline revision must be available locally. To rebuild both apps, replay the 18 camera pairs and start or reopen the local reviewer, run the following.
 
 ```sh
-research/Highways/Trial/replay.sh
+research/Highways/Trial/replay.sh 01
 research/Highways/Trial/open.command
 ```
 
-The first round reused the existing release app built from the matching baseline. The replay script rebuilds that app. Renders and logs stay in `.native/trial/`. The original local round also has a portable `.native/trial/review.html` that saves in the browser. When using that file, export feedback from the page and register the same manifest with `review.py --feedback FILE`. Live annotations need no manual export.
+Use `replay.sh 01` to replay the original comparison. The default `replay.sh 02` compares the archived Round 01 generator with the current trial. The first round reused the existing release app built from the matching baseline. The replay script rebuilds that app. Renders and logs stay in `.native/trial/`. The original local round also has a portable `.native/trial/review.html` that saves in the browser. When using that file, export feedback from the page and register the same manifest with `review.py --feedback FILE`. Live annotations need no manual export.
 
 The launcher binds to loopback on port 8794 for this login. Use `launchctl remove local.estuary.highway-review` to stop it. Running `open.command` again restores the service. The SQLite database, original images and a queue of marked sites live in `.native/highways/reviews/`. Keep that directory when archiving or removing this worktree.
 

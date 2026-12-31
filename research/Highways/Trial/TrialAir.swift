@@ -24,11 +24,13 @@ enum TrialAir {
             let edge = result.last.map { $0.z + 410 } ?? (-half.y + 204)
             let last = -min(210, half.y * 0.16)
             guard length > 2050, edge < last else { break }
-            let reach = min(last - edge,(last - edge) * 0.76 / Double(desired - i))
+            let envelope = (last-edge) * 0.76 / Double(desired-i)
+            // A small outer setback allows shorter transfers across the infield.
+            let reach = i==0 ? min(envelope,half.y*0.18):envelope
             var best: (score: Double, center: Point)?
             for _ in 0..<16 {
                 let p = Point((2 * rng.draw() - 1) * allowance,edge + rng.draw() * reach)
-                var score = abs(p.x) * 0.003
+                var score = abs(p.x) * 0.077
                 for j in -6...6 {
                     let q = plan.world(p + Point(length * Double(j) / 12,0))
                     score += abs(terrain.naturalGround(q) - plan.elevation)
@@ -72,7 +74,7 @@ enum TrialAir {
             }
             // Continue only the exit stations that also fit the preceding parallel.
             if let prev = previous, x>prev.start+170 && x<prev.end-170 &&
-                (i==1 || i==strip.exits-2) {
+                (i==1 || i==strip.exits-2 || i==strip.exits/2) {
                 air.pavement([Point(x,prev.taxi),Point(x,z)])
                 for dz in [-76.0,76] {
                     air.line(Point(x-12,z+dz),Point(x+12,z+dz),1.25,air.yellow,0.40)
@@ -133,7 +135,7 @@ enum TrialAir {
         let root = min(half.y-522, cross+104+(piers.map(\.reach).max() ?? 0))
         let left = shift-159, right = shift+span+159
         let apronStart = cross-37
-        air.pad(Point(mid,(root+apronStart)/2),right-left+48,root-apronStart+40,air.slab,0.18)
+        air.pad(Point(mid,(root+apronStart)/2),right-left+48,root-apronStart+40,air.slab,0.245)
         air.pavement([Point(left,cross),Point(right,cross)],32)
         // Compute runway collector landings from the overlap, so an offset
         // short strip still reaches the same concourse.
@@ -143,23 +145,71 @@ enum TrialAir {
             air.pavement([Point(u,cross),Point(u,strip.taxi)])
         }
         let hallDepth = 90 + 28*rng.draw()
-        let hallWidth = right-left-82
-        air.hall(Point(mid,root+hallDepth/2),hallWidth,hallDepth,12+demand*5)
+        // Independent ticketing halls linked by the secure gallery.
+        let spine = Point(mid,root+hallDepth*0.45)
+        air.box(spine,0.2,span+28,10,24,air.glass,0,40)
+        air.box(spine,10.2,span+30,1.1,27,air.white)
+        air.box(spine,11.3,span+30,0.8,9,0x547684)
         let doors = root+hallDepth
-        for pier in piers {
+        for (index,pier) in piers.enumerated() {
             let cx = shift+pier.x
             let reach = min(root-cross-82,pier.reach)
             let tip = root-reach
-            air.hall(Point(cx,root-reach/2),pier.width,reach,10+5*rng.draw())
+            let rise = 10+5*rng.draw()
+            let pitch = min(index>0 ? pier.x-piers[index-1].x : 330,
+                            index+1<piers.count ? piers[index+1].x-pier.x : 330)
+            ticketHall(air,cx,root,hallDepth,pitch,index+1,piers.count,reach,pier.width,rise)
+            if index>0 {
+                let last = shift+piers[index-1].x
+                let available = cx-last-2*126
+                // Between the opposed taxi lanes, fill only the remaining
+                // central strip with protected equipment courts.
+                if available>29 {
+                    serviceCourt(air,Point((last+cx)/2,root-(root-cross)*0.49),
+                                 available,min(213,(root-cross)*0.49))
+                }
+            }
+            // The unused head of a shorter pier can receive a remote stand.
+            // Longer fingers have only enough room for the turn and safety gap.
+            if tip-cross>129 {
+                air.pad(Point(cx,tip-54),75,95,0x959892,0.256)
+                air.line(Point(cx,tip-19),Point(cx,cross),1.25,air.yellow,0.38)
+                air.line(Point(cx-8,tip-21),Point(cx+8,tip-21),0.7,air.white,0.39)
+                if index%2 == 0 || tip-cross>195 {
+                    air.part("airliner",Point(cx,tip-45),0.3,1.08,1.08,1.08,
+                             air.liveries[(index+1)%7],.pi/2)
+                }
+                air.part("coach",Point(cx-32,tip-30),0.29,2.8,3.2,12,air.white)
+            }
             let link = 81 + 8*rng.draw()
             for sign in [-1.0,1] {
                 let wall = cx+sign*pier.width/2
                 let lane = wall+sign*link
                 air.pavement([Point(lane,cross),Point(lane,root-39)],23)
+                for turn in [-1.0,1] {
+                    let start = Point(lane+turn*34,cross)
+                    let bend = air.arc(start,Point(lane,cross),Point(lane,cross+34),6)
+                    for (a,b) in zip(bend,bend.dropFirst()) {
+                        air.line(a,b,1.23,air.yellow,0.404)
+                    }
+                }
+                let edge = wall+sign*66
+                air.line(Point(edge,tip+10),Point(edge,root-23),0.85,0xb95035,0.36)
+                for y in stride(from:tip+20,to:root-24,by:38) {
+                    let u = Point(edge+sign*6,y)
+                    air.line(u,u+Point(0,12),0.47,air.white,0.34)
+                }
                 for j in 0..<pier.bays {
                     let y = root-51-Double(j)*pier.pitch
                     if y < tip+21 { break }
                     air.gate(Point(wall,y),Point(sign,0),1,link)
+                    let q = Point(wall+sign*37,y)
+                    air.pad(q,69,43,0x959892,0.255)
+                    air.line(q+Point(0,20),q+Point(sign*35,20),0.68,air.white,0.32,1)
+                    for j in 0..<3 {
+                        air.box(q+Point(-sign*26,15-Double(j)*3.4),0.3,3.8,1.3,2.2,
+                                j==1 ? 0xcea03b:air.metal,0,0,1)
+                    }
                 }
                 // A roof band and frontage canopy identify each entry.
                 let door = Point(cx + sign*34,doors+3)
@@ -177,7 +227,7 @@ enum TrialAir {
         for sign in [-1.0,1] {
             let inside = sign<0 ? -left:right
             let start = inside+202
-            let finish = min(air.plan.halfSize.x-148,start+360+536*demand+170*rng.draw())
+            let finish = min(air.plan.halfSize.x-148,start+425+663*demand+215*rng.draw())
             let bays = Int((finish-start)/168)
             guard bays>=1 else { continue }
             let span = finish-start
@@ -185,17 +235,27 @@ enum TrialAir {
             let pitch = span/Double(bays)
             let front = doors-193
             let apron = front-220
-            air.pad(Point(center,front-48),span+43,416,air.slab,0.18)
+            air.pad(Point(center,front-48),span+43,416,air.slab,0.245)
             let port = sign < 0 ? max(strip.start+186,center) : min(strip.end-186,center)
             let turn = Point(port,(apron+strip.taxi)*0.5)
             air.pavement([Point(port,strip.taxi),turn,Point(center,apron)])
             air.pavement([Point(sign*start,apron), Point(sign*finish,apron)])
+            // A second connection avoids a long dead-end tow from the
+            // remote stands. Where the collector is offset, link the inner bay.
+            if span>515 {
+                let x = sign*(start+63)
+                air.pavement([Point(x,apron),Point(x,apron-77),Point(x,strip.taxi)])
+                if x<strip.start+142 || x>strip.end-142 {
+                    let u = min(strip.end-151,max(strip.start+151,x))
+                    air.pavement([Point(x,strip.taxi),Point(u,strip.taxi)])
+                }
+            }
             air.line(Point(center,front+134),Point(center,doors+56),14,air.asphalt,0.24)
             air.line(Point(sign*start,front+134),Point(sign*finish,front+134),14,air.asphalt,0.24)
             for j in 0..<bays {
                 let x = sign*(start+pitch*(Double(j)+0.5))
                 let shell = Point(x,front+52)
-                let width = pitch-26, height = sign<0 ? 22.0:14
+                let width = pitch-26, height = (sign<0 ? 22.0:14) + Double(air.bits(5))
                 air.box(shell,0.2,width,height,103,air.metal,0,13)
                 if sign<0 {
                     air.part("barrel",shell,height,width+4,8.7,110,air.roof)
@@ -207,6 +267,12 @@ enum TrialAir {
                         air.part("container",Point(u,front+114),0.2,13,3.2,2.6,air.liveries[air.bits(7)])
                     }
                 }
+                for u in [-0.37,-0.18,0,0.18,0.37] {
+                    air.box(Point(x+u*width,front+52),height+(sign<0 ? 9:4),5.6,1.8,74,0x7c9da9)
+                    air.box(Point(x+u*width,front+104),0.29,8,6,1.4,0x4a5763)
+                    air.part("van",Point(x+u*width,front+123),0.28,3,3,8,air.white)
+                }
+                air.box(Point(x,front-3),height-2,width,2,8,sign>0 ? 0xb26638:0x286783)
                 air.line(Point(x,apron),Point(x,front-50),1.3,air.yellow,0.39)
                 if air.bits(10)<7 {
                     air.plane(Point(x,front-77),.pi/2,sign<0 ? 1.08:1.5)
@@ -247,49 +313,7 @@ enum TrialAir {
             air.part(bus ? "coach":"saloon",Point(x,curb-6),0.29,bus ? 2.6:1.96,
                      bus ? 3.1:1.55,size,air.liveries[air.bits(7)],.pi/2)
         }
-        // Entrances branch from the same public loop. The inbound and outbound
-        // carriageways meet the existing airport distributor at its actual fork.
-        for sign in [-1.0,1] {
-            let pocket = sign<0 ? -left:right
-            let stem = Point(0,end+1)
-            let run = min(pocket-80,0.53*(end-distributor))
-            let join = Point(sign*run,distributor)
-            let bend = air.arc(stem, Point(sign*run,blend(distributor,end,0.7)),join,16)
-            for (a,b) in zip(bend,bend.dropFirst()) {
-                air.line(a,b,15,0x858985,0.20)
-                air.line(a,b,12,air.asphalt,0.26)
-                air.line(a,b,0.45,air.white,0.29)
-            }
-            let bw = min(172, pocket-150)
-            // Leave narrow, offset pockets open. Count complete bays only
-            // after verifying that their width is positive.
-            let garageCount = bw > 50 ? max(0,Int((pocket-58)/(bw+30))) : 0
-            let plotDepth = distributor-curb-65
-            for i in 0..<garageCount where plotDepth>32 {
-                let x = sign*(57.0+bw/2+Double(i)*(bw+30))
-                let y = (curb+distributor)/2
-                air.line(Point(x,distributor),Point(x,y+plotDepth/2-5),11,air.asphalt,0.24)
-                if i==0 && demand>0.76 {
-                    let decks = Int(2+3*demand)
-                    air.box(Point(x,y),0.2,bw,3.6*Double(decks),plotDepth,0x525860)
-                    for level in 0...decks {
-                        air.box(Point(x,y),Double(level)*3.6+0.2,bw+2,1.3,plotDepth+1.7,air.metal)
-                    }
-                    air.box(Point(x,y),Double(decks)*3.6+1.5,bw*0.7,0.6,plotDepth*0.55,0x486579)
-                    let walkway = y-plotDepth/2-doors
-                    air.box(Point(x,doors+walkway/2),6.4,10,5,walkway+4,air.glass,0,40)
-                } else {
-                    let lot = SiteModel.parking(width:bw,depth:plotDepth,seed:UInt32(air.bits(1<<20)))
-                    air.model.append(lot,at:x,y,y:0.22)
-                }
-            }
-            let count = min(48,Int((end-distributor-102)/15))
-            for i in 0..<count {
-                let size = 9+11*rng.draw()
-                let p = Point(sign*(run+57+10*rng.draw()),distributor+48+Double(i)*15)
-                air.part("crown",p,0.1,size,size*0.9,size,0x52743c,0,9)
-            }
-        }
+        district(air,left,right,doors,curb,distributor,demand,&rng)
     }
 
     static func emit(_ field: AirportPlan,terrain: Landscape,to bytes: inout Data,directory d: inout Directory) {
@@ -308,7 +332,14 @@ enum TrialAir {
         }
         let (left,right,doors) = terminal(air,inner,demand,&rng)
         support(air,inner,left,right,doors,demand,&rng)
+        if demand>0.66 {
+            // A waiting aircraft on a full-width taxiway. Its wheels and
+            // wingtips clear the centerline-to-runway buffer.
+            let x = inner.x + 0.29*inner.length
+            air.part("airliner",Point(x,inner.taxi),0.32,1.18,1.18,1.18,0x276e9c,.pi)
+        }
         publicSide(air,left,right,doors,demand,&rng)
+        perimeter(air,strips,doors,left,right)
         air.model.airportPavement = AirportPavement(air.model)
         var out = CivicBatch()
         air.model.emit(to:&out,center:field.center,yaw:field.yaw,datum:field.elevation)

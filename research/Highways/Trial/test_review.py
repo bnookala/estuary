@@ -10,6 +10,28 @@ import review
 
 
 class ReviewTests(unittest.TestCase):
+    def test_round_two_cameras(self):
+        folder = Path(__file__).parent
+        before, after = (json.loads((folder / name).read_text()) for name in
+                         ("Round01.json", "Round02.json"))
+        self.assertEqual(len(before), len({r["id"] for r in after}))
+        for left, right in zip(before, after, strict=True):
+            for key in ("id", "seed", "camera", "baseline", "candidate"):
+                self.assertEqual(left[key], right[key])
+            self.assertIn(right["feature"], review.FEATURES)
+
+    def test_inspection_data_is_separate(self):
+        # Camera manifests and reviewer feedback have no place in a layout
+        # generator. Test inputs remain free to select arbitrary worlds.
+        folder = Path(__file__).parent
+        for source in [folder / "stage.py", *folder.glob("Trial*.swift")]:
+            code = source.read_text()
+            with self.subTest(source=source.name):
+                for word in ("ESTUARY_CAMERAS", "manifest.json", "next-sites.json", "feedback-"):
+                    self.assertNotIn(word, code)
+                self.assertNotRegex(code, r"Round[0-9]+[.]json")
+                self.assertNotRegex(code, r"(?i)\b(?:worldSeed|seed)\s*(?:==|!=)\s*[0-9]+\b")
+
     def test_revisit_without_voting(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

@@ -38,14 +38,25 @@ patch('Cruise','        // Plant after accepting the city.', '''        trial.fi
         // Plant after accepting the city.''')
 patch('UrbanFabric','static func emit(_ tile: CruiseColumn,_ map: Landscape,roads:', 'static func emit(_ tile: CruiseColumn,_ map: Landscape,trial:inout TrialPlan,roads:')
 patch('UrbanFabric','        func reserved(_ p: Point) -> Bool {','        let proposedPort = trial.port\n        func reserved(_ p: Point) -> Bool {')
-patch('UrbanFabric','if mask.contains(p) || commons.contains(p)', 'if proposedPort?.reserves(p)==true || mask.contains(p) || commons.contains(p)')
+patch('UrbanFabric','if mask.contains(p) || commons.contains(p)', 'if proposedPort?.excludesHousing(p)==true || mask.contains(p) || commons.contains(p)')
 patch('UrbanFabric','MetroRail(tile,map,blocked:{ reserved($0) || regional.near($0) })',
       'MetroRail(tile,map,blocked:{ trial.blocked($0) || reserved($0) || regional.near($0) })')
 # Protect foundations but let the street graph run underneath the viaduct.
-patch('UrbanFabric','        let approaches = d.streetNetwork?.collectorApproaches ?? []', '''        trial.join(map,d.streetNetwork)
+patch('UrbanFabric','        let approaches = d.streetNetwork?.collectorApproaches ?? []', '''        let vacated=trial.released
+        if trench != nil {
+            for s in graph.segments {
+                trial.walls.street(s.a,s.b,halfWidth:s.footpath ? 1.6:survey.roads[s.road].width/2+2.6)
+            }
+            for e in d.streetNetwork?.edges ?? [] where e.kind != .metro {
+                trial.walls.street(e.a,e.b,halfWidth:8.6)
+            }
+        }
+        let widened=trial.promoted, frontageZone=trial.approachLand, corridor=trial.rampLand
         for line in trial.lines {
-            let radius = line.kind=="main" ? 13.0+Double(line.lanes)*3.6 : 9.0
-            for p in line.points { setbacks.reserve(p,radius) }
+            let radius = line.kind=="main" ? 6.5+Double(line.lanes)*3.6 : 5.5
+            for (a,b) in zip(line.points,line.points.dropFirst()) {
+                decks.street(a,b,halfWidth:radius)
+            }
         }
         let approaches = d.streetNetwork?.collectorApproaches ?? []''')
 patch('Surveys','''        let options = fitted.filter { $0.site == site.name }
@@ -86,8 +97,8 @@ patch('MetroRail','            let angle = index==0 ? base:first + Double.pi/2',
 # One bounded cut envelope per tile. This is a visual clip against terrain
 # material 27 only. The accepted street paths stay at the original level.
 patch('Scene','struct Directory: Decodable {','struct Directory: Decodable {\n    var trialCut: TrialCut? = nil')
-patch('UrbanFabric','        let proposedPort = trial.port','        let proposedPort = trial.port, trench = trial.cut')
-patch('UrbanFabric','if proposedPort?.reserves(p)==true || mask.contains(p)','if trench?.transition(p)==true || proposedPort?.reserves(p)==true || mask.contains(p)')
+patch('UrbanFabric','        let proposedPort = trial.port','        let proposedPort = trial.port, trench = trial.cut\n        var decks = PavementSetbacks()')
+patch('UrbanFabric','if proposedPort?.excludesHousing(p)==true || mask.contains(p)','if decks.contains(p) || trench?.transition(p)==true || proposedPort?.excludesHousing(p)==true || mask.contains(p)')
 patch('Renderer','    var turf = AirportTurf()','    var turf = AirportTurf()\n    var cutFrame:Vector = .zero, cutBounds:Vector = .zero')
 patch('Renderer','                    local.turf = AirportTurf(tile.column.airport)','''                    local.turf = AirportTurf(tile.column.airport)
                     if let cut = tile.directory.trialCut {
@@ -119,4 +130,54 @@ patch('Cruise','''                d.stops[i] = .init(name:town.name,geo:site.geo
                 let depth = 752 + 260*reach - 104*relief(Point(0,520))
                 d.stops[i] = .init(name:town.name,geo:site.geo,family:site.family,x:p.x,y:town.elevation,z:p.y,
                                    grade:site.grade,w:breadth,d:depth,i:i,camera:site.camera)''')
+
+# The grade-separated road and the city must agree about the final street
+# section, even if a bridge, police station or public park is planned later.
+patch('UrbanFabric','rail.station(p) || railSurvey.protected(p) || commons.contains(p)',
+      'proposedPort?.excludesHousing(p)==true || rail.station(p) || railSurvey.protected(p) || commons.contains(p)')
+patch('UrbanFabric','max(broad.contains(road) ? 12.6:0,wider.contains(road) ? 10:0,',
+      'max(widened.contains(road) ? 15.2:0,broad.contains(road) ? 12.6:0,wider.contains(road) ? 10:0,')
+patch('UrbanFabric','return e.footpath ? 2.7:max(arterials.contains(i) ? 12.6:0,',
+      'return e.footpath ? 2.7:max(widened.contains(e.road) ? 15.2:0,arterials.contains(i) ? 12.6:0,')
+patch('UrbanFabric','        var paving = PavementSetbacks()', '''        // Fit a complete, rotated foundation against the highway envelope.
+        // A mid-point test misses the corners of a wide frontage.
+        var paving = decks''')
+patch('UrbanFabric','            let peak = remnant == nil ? skyline(m,world,u,v)*m.urbanWeight*fade(0.28,0.90,f.jobs):0',
+'''            let transit = access.strength(p)
+            let hub = transit*transit*min(1.0,0.36+0.72*f.density+0.42*f.jobs)
+            let approachBlock = frontageZone.contains(p) || corridor.contains(p) ||
+                poly.contains(where:{widened.contains($0.incoming)})
+            let metropolis = skyline(m,world,u,v)*m.urbanWeight*fade(0.28,0.90,f.jobs)
+            let peak = remnant == nil ? max(metropolis,0.59*hub):0''')
+patch('UrbanFabric','let industry = block.industry || regional.goods(p)',
+      'let industry = (block.industry && hub<0.43) || regional.goods(p)')
+patch('UrbanFabric','let walk = industry ? 0:access.strength(p)','let walk = industry ? 0:transit')
+patch('UrbanFabric','let grain = f.density+0.18*walk','let grain = f.density+0.52*walk+(approachBlock ? 0.2:0)')
+patch('UrbanFabric','let floors = vintage*2+level*3+0.65*nearby.services',
+      'let floors = vintage*2+level*3+0.65*nearby.services+hub*(5+6*vintage)')
+patch('UrbanFabric','let shop = industry || (remnant == nil && random()<',
+'''let boulevard = approachBlock || frontageZone.contains(edge.a+axis*edge.length*0.5)
+                let shop = industry || boulevard || hub>0.38 || (remnant == nil && random()<''')
+patch('UrbanFabric','let apartment = shop || replacement ||',
+'''let apartment = shop || replacement || corridor.contains(foot) || frontageZone.contains(foot) ||''')
+patch('UrbanFabric','                    var ceiling = Double.infinity',
+'''                    if !industry && !tower {
+                        let storeys = 2+floor(1.8*random()+5.0*hub+2*f.jobs)
+                        if hub>0.28 || boulevard {h=max(h,3.35*storeys)}
+                    }
+                    var ceiling = Double.infinity''')
+patch('Cruise','            mask.protect(d.draws,bytes)', """            mask.protect(d.draws,bytes)
+            trial.infill(region,terrain,&mask,to:&bytes,directory:&d)""")
+patch('UrbanFabric','        var civic = CivicBatch()\n        if tile.procedural {',
+      """        trial.join(map,roads,survey,&graph,rail)
+        let gradeChanges=trial.lowApproaches
+        var civic = CivicBatch()
+        if tile.procedural {""")
+patch('UrbanFabric','if proposedPort?.excludesHousing(p)==true || rail.station(p)',
+      'if gradeChanges.contains(p) || proposedPort?.excludesHousing(p)==true || rail.station(p)')
+patch('UrbanFabric','                reserved(p) || map.isWet(p) || avenue.contains(p) || track(p) || regional.facilities.contains(p)',
+      '                gradeChanges.contains(p) || reserved(p) || map.isWet(p) || avenue.contains(p) || track(p) || regional.facilities.contains(p)')
+patch('UrbanFabric','                    let streetLife = max(activity.homes,activity.shops)',
+      '''                    if vacated.contains(edge.a+axis*midpoint) {continue}
+                    let streetLife = max(activity.homes,activity.shops)''')
 print(work)

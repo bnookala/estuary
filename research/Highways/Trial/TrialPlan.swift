@@ -27,7 +27,7 @@ struct TrialLine {
 
 private func normal(_ u:Point) -> Point { Point(-u.y,u.x) }
 private func unit(_ a:Point) -> Point { a/max(0.001,simd_length(a)) }
-private func bezier(_ a:Point,_ b:Point,_ c:Point,_ d:Point,_ n:Int) -> [Point] {
+func bezier(_ a:Point,_ b:Point,_ c:Point,_ d:Point,_ n:Int) -> [Point] {
     (0...n).map { i -> Point in
         let t=Double(i)/Double(n), s=1-t
         let start=a*(s*s*s)+b*(3*s*s*t)
@@ -55,6 +55,17 @@ struct TrialPlan {
     var reserve=Clearing()
     var cut:TrialCut?
     var port:TrialPort?
+    // Bids hold demand locations until the city publishes its final streets.
+    var requests = [(line:Int, point:Point, density:Double)]()
+    var districtEnds = [Point]()
+    var promoted = Set<Int>()
+    var approachLand = Clearing()
+    var rampLand = Clearing()
+    var walls = PavementSetbacks()
+    var lowApproaches = Clearing()
+    var released = PavementSetbacks()
+    var joining = [Point]()
+    var terminalCount = 0
     var railDeck=[RegionIndex:Double]()
     var streetDeck=[RegionIndex:Double]()
     static func cell(_ p:Point) -> RegionIndex { RegionIndex(Int(floor(p.x/28)),Int(floor(p.y/28))) }
@@ -248,6 +259,7 @@ struct TrialPlan {
             if path.isEmpty {continue}
             used=[i,j]
             lines.append(deck(path,markets[i].value+markets[j].value>4.4 ? 3:2))
+            for k in [i,j] where markets[k].role == "district" { districtEnds.append(markets[k].p) }
             proposals.append(view(markets[i].role,path[0],lines[0].direction(0)))
             proposals.append(view(markets[j].role,path.last!,lines[0].direction(path.count-1)))
             break
@@ -295,11 +307,17 @@ struct TrialPlan {
             let second=TrialLine(points:path,heights:h,kind:"main",lanes:2,seed:upper.seed)
             lines.append(second)
             stack(trunk,k,second,crossing,map)
+            guard lines.count == 10 else {
+                lines.removeSubrange(1...)
+                continue
+            }
+            for id in [i,j] where markets[id].role == "district" { districtEnds.append(markets[id].p) }
             sites.append(p)
             proposals.append(view("stack",p,trunk.direction(k)))
             break
         }
-        for main in lines.filter({$0.kind=="main"}) {
+        for id in lines.indices where lines[id].kind=="main" {
+            let main=lines[id]
             var options=[(Int,Double)]()
             for k in stride(from:110,to:main.points.count-110,by:13) {
                 let p=main.points[k]
@@ -315,8 +333,14 @@ struct TrialPlan {
                 let u=main.direction(k)
                 let room=metro.sample(p+origin).density
                 let width=room>0.65 ? 60.0:104
-                guard let ramps=Self.diamond(main,k,width,map,price) else {continue}
-                lines += ramps
+                // Confirm dry frontage potential. The street graph will choose
+                // the actual terminals, or reject the transfer altogether.
+                let v=normal(u)
+                guard [-1.0,1].allSatisfy({ sign in
+                    let q=p+v*sign*width
+                    return !map.isWet(q) && price(q).isFinite
+                }) else {continue}
+                requests.append((id,p,room))
                 sites.append(p)
                 proposals.append(view(room>0.65 ? "tight":"diamond",p,u))
             }
@@ -328,37 +352,5 @@ struct TrialPlan {
             let r=line.kind=="main" ? 10.0+Double(line.lanes)*3.6:8
             for p in line.points {reserve.reserve(p,r)}
         }
-    }
-
-    private static func diamond(_ a:TrialLine,_ i:Int,_ spread:Double,_ map:Landscape,
-                                   _ price:(Point)->Double) -> [TrialLine]? {
-        let p=a.points[i], u=a.direction(i), v=normal(u)
-        let extent=spread+162
-        let road=(-60...60).map{p+v*(Double($0)*extent/60)}
-        let ground=road.map{map.ground($0)+0.32}
-        if road.contains(where:{map.isWet($0) || !price($0).isFinite}) {return nil}
-        if zip(ground,ground.dropFirst()).contains(where:{abs($1-$0)>extent*0.065/60}) {return nil}
-        var parts=[TrialLine(points:road,heights:ground,kind:"feeder",lanes:2,seed:planKey(p,map.seed))]
-        for sign in [-1.0,1] {
-            for approach in [-1.0,1] {
-                let end=a.advance(i,approach*(335+spread))
-                let direction=a.direction(end)
-                if a.heights[end]-map.ground(a.points[end])>17 {return nil}
-                let x=a.points[end]-normal(direction)*(sign*(Double(a.lanes)*3.6-0.1))
-                let q=p-v*(sign*spread)+u*(approach*6.8)
-                let flare=spread > 80 ? 163.0:131.0
-                var path=bezier(x,x-direction*(approach*176),q+u*(approach*flare),q,54)
-                if path.contains(where:{map.isWet($0) || !price($0).isFinite}) {return nil}
-                let h=a.heights[end]+0.06
-                var y=path.enumerated().map { index,point -> Double in
-                    let f=Double(index)/54
-                    return max(map.ground(point)+0.39,blend(h,map.ground(q)+0.39,fade(0,1,f)))
-                }
-                if approach==sign {path.reverse();y.reverse()}
-                parts.append(TrialLine(points:path,heights:y,kind:"ramp",lanes:1,seed:planKey(x,map.seed)))
-            }
-        }
-
-        return parts
     }
 }

@@ -36,6 +36,20 @@ import live
 
 # Use ordinary Estuary features as well as these trial-specific questions.
 FEATURES = {
+    "transfer": ("Highway interchange", "How do the ramp lengths and the space left for the neighbourhood compare?",
+                 ["Clearer split", "Better fit", "Awkward merge", "Excess pavement", "Crowded blocks", "Wrong scale"]),
+    "access": ("Local access", "Where should drivers enter and leave here? Check the surrounding street connections and buildings.",
+               ["Useful exit", "Grid fits", "Missing exit", "Poor landing", "Street conflict", "Wrong land use"]),
+    "underpass": ("Recessed highway", "Look along the walls and across each bridge. How well do streets and buildings meet the cut?",
+                  ["Clear crossing", "Good setback", "Green edge", "Wall across road", "Empty ground", "Abrupt transition"]),
+    "station": ("Station district", "Does development gather around entrances, with room for trains, passengers and goods?",
+                ["Good density", "Useful frontage", "Clear approach", "Still empty", "Too dense", "Blocked entrance"]),
+    "airfield": ("Airport grounds", "Does the terminal feel active? Compare the gate layout, road access and use of open land.",
+                 ["Lively terminal", "Useful space", "Good access", "Repetition", "Still empty", "Airside conflict"]),
+    "industrial": ("Working waterfront", "Follow the truck approach. How well does the yard fit between the water and the neighbourhood?",
+                   ["Direct haul road", "Useful buffer", "Right scale", "Housing conflict", "Dead space", "Poor access"]),
+    "terminus": ("Highway approach", "Follow the mainline into the district. Is there a convincing transition to city streets?",
+                 ["Natural transition", "Good crossing", "Abrupt end", "Lost street", "Building conflict", "Missing access"]),
     "regional": ("Regional layout", "Can you follow the connections between centres, the port and the airport?",
                  ["Clear hierarchy", "Natural growth", "Too sparse", "Too dense", "Isolated district", "Poor access"]),
     "highways": ("Highway corridor", "Does the route serve busy districts while keeping local streets connected?",

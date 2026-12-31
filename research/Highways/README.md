@@ -6,7 +6,7 @@
 
 ## Review the native experiment
 
-[Round 01](Trial/README.md) compares 18 matched views in two native Mac builds. Mark details on either image and replay the same cameras after a change. The trial builds in a disposable copy of EstuaryKit and documents the remaining dependencies on preset layouts.
+[Round 02](Trial/Round02.md) revisits all 18 [Round 01](Trial/README.md) views in a revised Mac build. Mark details on either image and replay the same cameras after a change. The trial builds in a disposable copy of EstuaryKit and documents the remaining dependencies on preset layouts.
 
 ## Try the two schematic studies
 
