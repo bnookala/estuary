@@ -16,6 +16,21 @@ extension TrialPlan {
         }
         if let cut {d.trialCut=cut; retain(cut,map,&bytes,&d)}
         TrialRoad.emit(lines,terrain:map,to:&bytes,directory:&d)
+        if !lines.isEmpty {
+            let terminals=(d.regionalRail?.stops.filter { $0.freight }.map(\.p) ?? []) +
+                [port?.gate,tile.airport?.mainland].compactMap { $0 }
+            let traffic=TrialTraffic(lines) { p in
+                let area=tile.metro.sample(tile.origin+p,elevation:map.ground(p))
+                let trips=terminals.map { max(0,1-simd_distance($0,p)/2800) }.max() ?? 0
+                return 0.58*area.density+0.48*area.jobs+0.25*area.corridor+0.31*trips
+            }
+            if d.traffic == nil { d.traffic=RoadTraffic() }
+            d.traffic?.highways=traffic
+            if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
+                print("FLOW",map.seed,tile.key,tile.row,"turns",traffic.turns,"transfers",traffic.transfers,
+                      "unmatched",traffic.misses,"services",traffic.services.count)
+            }
+        }
         guard let path=ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] else {return}
         var views=proposals.filter { $0.name != "tight" && $0.name != "diamond" }
         for p in joining {

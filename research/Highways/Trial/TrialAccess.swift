@@ -91,7 +91,49 @@ extension TrialPlan {
                 let tip=first ? line.points.first!:line.points.last!
                 guard districtEnds.contains(where:{simd_distance_squared($0,tip)<0.01}) else {continue}
                 let dir=first ? -line.direction(0):line.direction(line.points.count-1)
+                let prior=terminalCount
                 extend(index,first,tip,dir,streets,local,rail,map,&grid)
+                guard prior==terminalCount else {continue}
+                // If a tangent extension misses all usable block faces, return
+                // to the viaduct before its descent and try the flanking
+                // avenues on either side of the district demand centre.
+                let end=first ? 0:line.points.count-1
+                let lift=max(0,line.heights[end]-map.ground(tip))
+                // First try recasting the original descent. If the wedge is
+                // too narrow for the turn, include one more deck span of
+                // approach on each side of the change in level.
+                let descent=max(Self.approachTaper,lift/0.052)
+                var clearance=PavementSetbacks()
+                for i in lines.indices where i != index {
+                    let other=lines[i]
+                    for (a,b) in zip(other.points,other.points.dropFirst()) {
+                        clearance.street(a,b,halfWidth:other.kind=="main" ? 39:26)
+                    }
+                }
+                for run in [descent,descent+Self.approachTaper] where run<1200 {
+                    let anchor=line.advance(end,first ? run:-run)
+                    let root=line.points[anchor]
+                    // No existing merge or prior connection may lose its host
+                    // carriageway when the terminal end swings away.
+                    let affected=min(end,anchor)...max(end,anchor)
+                    if line.points[affected].contains(where:{clearance.contains($0)}) {continue}
+                    if let cut,simd_distance(root,cut.p)<1240 {continue}
+                    let intercept=first ? -line.direction(anchor):line.direction(anchor)
+                    let keep=first ? anchor..<line.points.count:0..<(anchor+1)
+                    let shorter=TrialLine(points:Array(line.points[keep]),heights:Array(line.heights[keep]),
+                        kind:line.kind,lanes:line.lanes,seed:line.seed)
+                    guard shorter.length>2400, shorter.points.count>120 else {continue}
+                    extend(index,first,root,intercept,candidates,grid.protected,rail,map,&grid,
+                        revision:shorter,clearance:clearance)
+                    if prior != terminalCount {
+                        let built=lines[index]
+                        let end=first ? 0:built.points.count-1
+                        let at=built.points[end],heading=built.direction(end)*(first ? -1.0:1)
+                        proposals.append(View(name:"approach",point:at+(map.cruise?.origin ?? .zero),
+                            datum:map.ground(at),angle:atan2(heading.y,heading.x)))
+                        break
+                    }
+                }
             }
         }
         var locations=proposals.filter{$0.name=="stack"}.map{$0.point-(map.cruise?.origin ?? .zero)}
@@ -221,6 +263,9 @@ extension TrialPlan {
             }
             graph = .init(segments:kept,occupied:graph.occupied,components:graph.components)
         }
+        // Rebuild from the accepted approaches, releasing any superseded
+        // terminal alignment to the frontage and infill passes.
+        reserve=Clearing()
         for line in lines {
             let radius=line.kind=="main" ? 15+Double(line.lanes)*3.6:11.0
             for (i,p) in line.points.enumerated() {
@@ -483,7 +528,8 @@ extension TrialPlan {
     /// Follow the approach beyond the riverbank and look for a connected
     /// transverse street that can take both streams at a signalised tee.
     private mutating func extend(_ index:Int,_ first:Bool,_ p:Point,_ u:Point,_ streets:[Distributor],
-                                 _ local:PavementSetbacks,_ rail:MetroRail,_ map:Landscape,_ grid:inout GridLease) {
+                                 _ local:PavementSetbacks,_ rail:MetroRail,_ map:Landscape,_ grid:inout GridLease,
+                                 revision:TrialLine?=nil,clearance:PavementSetbacks?=nil) {
         let v=Point(-u.y,u.x)
         var options=[(cost:Double, s:Distributor, at:Double)]()
         // Explore the frontage between neighbouring junctions. In a dense
@@ -506,8 +552,8 @@ extension TrialPlan {
                 }
             }
         }
-        let main=lines[index]
-        for (_,s,at) in options.sorted(by:{$0.cost<$1.cost}).prefix(96) {
+        let main=revision ?? lines[index]
+        for (_,s,at) in options.sorted(by:{$0.cost<$1.cost}).prefix(revision==nil ? 96:180) {
             let goal=s.at(at)
             let normal=Point(-s.axis.y,s.axis.x)
             let arrival=normal*(simd_dot(u,normal)>0 ? 1.0:-1)
@@ -520,6 +566,13 @@ extension TrialPlan {
             var valid=true
             for j in 1...n {
                 let q=tailCurve[j]
+                if let clearance {
+                    let tangent=simd_normalize(q-path.last!)
+                    let shoulder=Point(-tangent.y,tangent.x)*(Double(main.lanes)*3.6+5)
+                    if clearance.contains(q) || map.isWet(q+shoulder) || map.isWet(q-shoulder) ||
+                       rail.near(q+shoulder) || rail.near(q-shoulder) ||
+                       (cut.map{simd_distance($0.p,q)<945} ?? false) {valid=false;break}
+                }
                 if max(abs(q.x),abs(q.y))>15700 || map.isWet(q) || map.ground(q)<1 ||
                    map.airport?.reserves(q,margin:90)==true || rail.near(q) || railDeck[Self.cell(q)] != nil ||
                    port?.reserves(q)==true || map.activeSites.contains(where:{
@@ -541,6 +594,12 @@ extension TrialPlan {
                 let lower=max(height+9.8,levels[i])
                 let approach=stop+distance*0.052
                 let level=min(approach,lower)
+                if revision != nil {
+                    if let deck=streetDeck[Self.cell(q)],level<deck+7.8 {valid=false;break}
+                    // The original upstream deck includes rail and navigation
+                    // clearances. Do not lower it to force a new landing.
+                    if i<main.points.count && level<levels[i]-0.01 {valid=false;break}
+                }
                 if distance>21 && (level<height+0.24 || (level-height<7.4 &&
                     (local.contains(q) || local.contains(q+lateral*11) || local.contains(q-lateral*11)))) {
                     valid=false;break
@@ -556,6 +615,13 @@ extension TrialPlan {
                 levels[i]=max(levels[i],levels[i-1]-0.054*simd_distance(path[i],path[i-1]))
             }
             if levels.last!>stop+0.18 {continue}
+            if revision != nil {
+                for i in (main.points.count-60)..<levels.count {
+                    let distance=simd_distance(path[i],path[i-1])
+                    if abs(levels[i]-levels[i-1])>distance*0.055 {valid=false;break}
+                }
+                if !valid {continue}
+            }
             // Only the approach has changed. Do not reconsider distant cuts
             // or the other terminal when authorising local diversions.
             let tail=TrialLine(points:Array(path.suffix(n+40)),heights:Array(levels.suffix(n+40)),
@@ -571,7 +637,7 @@ extension TrialPlan {
         // At a built-up destination the blocks may offer no room for an
         // additional elevated approach. Continue a landed mainline as an
         // urban boulevard to the next continuous transverse distributor.
-        guard let h=first ? main.heights.first:main.heights.last,
+        guard revision==nil,let h=first ? main.heights.first:main.heights.last,
               abs(h-map.ground(p))<0.75 else {return}
         var alternatives=[(Double,Distributor,Point,Point)]()
         for s in streets {

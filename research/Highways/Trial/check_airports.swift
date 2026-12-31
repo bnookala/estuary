@@ -2,6 +2,7 @@ import Foundation
 import simd
 
 let start=UInt32(CommandLine.arguments[1])!, end=UInt32(CommandLine.arguments[2])!
+var divided=0, shared=0, combined=0, halls=0
 var clusters=[Int:Int](), islands=[Int:Int](), far=0, gates=0, requested=0
 var changed=0, servedByOne=0, servedBySeveral=0
 var sizes=Set<Point>(), counts=[Int:Int](), sites=0, turned=0, expanded=0, planes=0
@@ -41,6 +42,26 @@ for seed in start...end {
     precondition(!banks.isEmpty && banks.count==duplicate.terminals.count)
     precondition(layout.capacity>=layout.requested && layout.capacity<=layout.requested+1)
     precondition(layout.doors+260 < site.half.y)
+    for bank in banks {
+        halls+=1
+        let primary=bank.primary
+        precondition(bank.piers.contains(where:{$0.x==primary.x}))
+        // Test both limits of the distributor setback. Every intermediate
+        // position should lead to the same choice of curb capacity.
+        let street=min(site.half.y-141,layout.doors+179)
+        let curb=TrialAir.Forecourt(bank,site.demand,street)
+        let farStreet=min(site.half.y-141,layout.doors+243)
+        let outer=TrialAir.Forecourt(bank,site.demand,farStreet)
+        let quietCurb=TrialAir.Forecourt(bank,quiet.demand,street)
+        precondition(outer.divided==curb.divided)
+        if curb.divided && !quietCurb.divided {combined+=1}
+        precondition(curb.near>bank.doors && curb.near<=curb.far && curb.far<street)
+        precondition(curb.far>=quietCurb.far)
+        if curb.divided {
+            divided+=1
+            precondition(street-curb.far>110)
+        } else { shared+=1 }
+    }
     for (a,b) in zip(banks,banks.dropFirst()) { precondition(b.left-a.right>70) }
     for s in layout.satellites {
         precondition(s.center.y-s.depth/2-layout.lead>85 && layout.cross-s.center.y-s.depth/2>85)
@@ -112,3 +133,4 @@ print("Area range",areas.min()!,areas.max()!,"expanded",expanded,"median saving"
 print("Terminal groups",clusters,"satellites",islands,"far aprons",far,"gates",gates,"requested",requested)
 print("Fewer gates under reduced demand",changed,"satellites serving one terminal",servedByOne,
       "satellites serving multiple terminals",servedBySeveral)
+print("Terminal buildings",halls,"split curbs",divided,"shared curbs",shared,"combined at half demand",combined)

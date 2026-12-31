@@ -218,3 +218,55 @@ extension TrialCut {
     }
 }
 #endif
+
+#if !TRIAL_MODULE
+extension TrialCut {
+    /// Give the open part of a street crossing a slab and parapets. Clip
+    /// each side separately to the excavation, since a diagonal bridge can
+    /// reach the far bank on one side well before the opposite sidewalk.
+    func bridge(_ strip:StreetLighting.Strip,_ cuts:SIMD2<Float>,_ kit:inout CivicBatch) {
+        let normal=Point(-u.y,u.x)
+        let reach=strip.length*0.5+strip.width
+        guard abs(simd_dot(strip.center-p,u))<run+reach,
+              abs(simd_dot(strip.center-p,normal))<width+reach else {return}
+        let axis=strip.axis, side=strip.side
+        let across=simd_dot(axis,normal)
+        guard abs(across)>0.16 else {return}
+        let yaw=atan2(side.y,side.x), half=(strip.length-1.3)*0.5
+        let start=Int(cuts.x), end=Int(cuts.y)
+        let narrower=Double(max((start>>17)&15,(end>>17)&15))*0.25
+        let edge=strip.width/2-narrower
+        func clip(_ offset:Double,_ margin:Double)->(Double,Double)? {
+            let d=simd_dot(strip.center+side*offset-p,normal)
+            let root = -d/across, span=(width+margin)/abs(across)
+            let lo=max(-half,root-span), hi=min(half,root+span)
+            if hi-lo<0.03 || abs(simd_dot(strip.center+axis*((hi+lo)*0.5)-p,u))>run-2 {return nil}
+            return (lo,hi)
+        }
+        let skew=abs(simd_dot(normal,side)/across)
+        if let (a,b)=clip(0,min(15,1.8+edge*skew)) {
+            let origin=strip.center+axis*a
+            kit.add("block",origin+axis*((b-a)/2),strip.height(origin)-0.74,yaw,
+                    edge*2,0.66,b-a+0.04,0x80847f,6,rise:(b-a)*strip.rise/strip.length,bank:strip.bank)
+        }
+        for sign in [-1.0,1] {
+            let x=sign*(edge-0.24)
+            guard let (a,b)=clip(x,1.2) else {continue}
+            let shift=sign<0 ? 0:8
+            let lo=max(a,-half+Double((start>>shift)&255)/8)
+            let hi=min(b,half-Double((end>>shift)&255)/8)
+            if hi-lo<0.2 {continue}
+            let length=hi-lo, q=strip.center+side*x+axis*lo
+            let h=strip.height(q), rise=length*strip.rise/strip.length
+            let mid=q+axis*(length*0.5)
+            kit.add("block",mid,h-0.96,yaw,0.56,1.41,length+0.02,0xb1b1a7,6,rise:rise)
+            kit.add("block",mid,h+1.1,yaw,0.24,0.17,length,0x36525a,6,rise:rise)
+            let bays=max(1,Int(ceil(length/2.6)))
+            for i in 0..<bays {
+                let t=Double(i)/Double(bays)
+                kit.add("block",q+axis*(length*t),h+rise*t+0.42,yaw,0.14,0.72,0.15,0x435a61,6,1)
+            }
+        }
+    }
+}
+#endif

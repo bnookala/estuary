@@ -20,6 +20,20 @@ class ReviewTests(unittest.TestCase):
         self.compare_cameras("Round03.json", "Round04.json")
         self.compare_cameras("Round03Further.json", "Round04Further.json")
 
+    def test_round_five_cameras(self):
+        for group in ("", "Further", "Airports"):
+            self.compare_cameras(f"Round04{group}.json", f"Round05{group}.json")
+
+    def test_round_five_approaches_are_separate(self):
+        folder = Path(__file__).parent
+        all_ids = set()
+        for suffix in ("", "Airports", "Further", "Approaches"):
+            for view in json.loads((folder / f"Round05{suffix}.json").read_text()):
+                self.assertEqual(view["id"], view["camera"]["id"])
+                self.assertNotIn(view["id"], all_ids)
+                self.assertIn(view["feature"], review.FEATURES)
+                all_ids.add(view["id"])
+
     def test_airport_inspection_is_separate(self):
         folder = Path(__file__).parent
         old = {c['id'] for name in ("Round04.json", "Round04Further.json")

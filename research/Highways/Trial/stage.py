@@ -213,4 +213,15 @@ shader.write_text(source.replace(mark,"""    if(kind==27 && cam.turfBounds.x>0.)
 """+mark))
 from stage_freight import stage_freight
 stage_freight(patch)
+# Keep the shipping traffic renderer, clock, lights and density control.
+# Install the extra timetable only on roads built in this trial.
+patch('RoadTraffic','struct RoadTraffic {', '''struct RoadTraffic {
+    var highways: TrialTraffic?
+    init() {}''')
+patch('RoadTraffic','        let camera = SIMD2(eye.x,eye.z), reach = Float(range*range)',
+      '''        highways?.sample(seconds:seconds,eye:eye,range:range,density:density,emit)
+        let camera = SIMD2(eye.x,eye.z), reach = Float(range*range)''')
+patch('UrbanFabric','                        strip.light(index:k,marked:marked,cuts:&cuts,in:&civic)',
+      '''                        trench?.bridge(strip,cuts,&civic)
+                        strip.light(index:k,marked:marked,cuts:&cuts,in:&civic)''')
 print(work)

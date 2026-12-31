@@ -1,0 +1,200 @@
+[
+  {
+    "id": "closer-216-fork",
+    "title": "The city entrance and the airport median",
+    "feature": "fork",
+    "seed": 216,
+    "camera": {
+      "id": "closer-216-fork",
+      "east": 38389.01731694443,
+      "south": -82.50973853978132,
+      "yaw": 0.1286249466022414,
+      "tilt": 1.0,
+      "altitude": 406.10748291015625,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-216-fork.jpg",
+    "candidate": "after/closer-216-fork.jpg"
+  },
+  {
+    "id": "closer-216-curb",
+    "title": "From the terminal curbs to the apron",
+    "feature": "forecourt",
+    "seed": 216,
+    "camera": {
+      "id": "closer-216-curb",
+      "east": 38533.815285384866,
+      "south": -190.43264036901985,
+      "yaw": -0.1913750533977586,
+      "tilt": 0.88,
+      "altitude": 858.1074829101562,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-216-curb.jpg",
+    "candidate": "after/closer-216-curb.jpg"
+  },
+  {
+    "id": "closer-216-rear",
+    "title": "The other side of the runways",
+    "feature": "service",
+    "seed": 216,
+    "camera": {
+      "id": "closer-216-rear",
+      "east": 38281.010524324265,
+      "south": -3041.1603619549433,
+      "yaw": 2.970217600192034,
+      "tilt": 1.05,
+      "altitude": 1213.1074829101562,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-216-rear.jpg",
+    "candidate": "after/closer-216-rear.jpg"
+  },
+  {
+    "id": "closer-65-halls",
+    "title": "Passenger terminals and separate entrances \u00b7 65",
+    "feature": "forecourt",
+    "seed": 65,
+    "camera": {
+      "id": "closer-65-halls",
+      "east": -7944.426380932119,
+      "south": 5443.374173614014,
+      "yaw": 2.659091036393579,
+      "tilt": 1.23,
+      "altitude": 1413.419692993164,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-65-halls.jpg",
+    "candidate": "after/closer-65-halls.jpg"
+  },
+  {
+    "id": "closer-86-halls",
+    "title": "Passenger terminals and separate entrances \u00b7 86",
+    "feature": "forecourt",
+    "seed": 86,
+    "camera": {
+      "id": "closer-86-halls",
+      "east": 9318.408164418857,
+      "south": 33095.683756198865,
+      "yaw": 2.5645388326339975,
+      "tilt": 1.23,
+      "altitude": 1396.7728843688965,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-86-halls.jpg",
+    "candidate": "after/closer-86-halls.jpg"
+  },
+  {
+    "id": "closer-178-overview",
+    "title": "An independent airport site \u00b7 178",
+    "feature": "campus",
+    "seed": 178,
+    "camera": {
+      "id": "closer-178-overview",
+      "east": 36409.766601226314,
+      "south": -29137.686663663782,
+      "yaw": 1.7155081432538815,
+      "tilt": 1.36,
+      "altitude": 3391.5640869140625,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-178-overview.jpg",
+    "candidate": "after/closer-178-overview.jpg"
+  },
+  {
+    "id": "closer-187-overview",
+    "title": "An independent airport site \u00b7 187",
+    "feature": "campus",
+    "seed": 187,
+    "camera": {
+      "id": "closer-187-overview",
+      "east": -3849.44622095637,
+      "south": 22828.86759050113,
+      "yaw": -1.8351691682606612,
+      "tilt": 1.36,
+      "altitude": 3420.940902709961,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-187-overview.jpg",
+    "candidate": "after/closer-187-overview.jpg"
+  },
+  {
+    "id": "closer-235-overview",
+    "title": "An independent airport site \u00b7 235",
+    "feature": "campus",
+    "seed": 235,
+    "camera": {
+      "id": "closer-235-overview",
+      "east": -1901.6893073213955,
+      "south": 39841.04973476333,
+      "yaw": -1.971754045198994,
+      "tilt": 1.36,
+      "altitude": 3390.460376739502,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-235-overview.jpg",
+    "candidate": "after/closer-235-overview.jpg"
+  },
+  {
+    "id": "closer-316-overview",
+    "title": "An independent airport site \u00b7 316",
+    "feature": "campus",
+    "seed": 316,
+    "camera": {
+      "id": "closer-316-overview",
+      "east": 32332.39403426205,
+      "south": -37028.109363432915,
+      "yaw": 1.2541298555723364,
+      "tilt": 1.36,
+      "altitude": 3397.033317565918,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-316-overview.jpg",
+    "candidate": "after/closer-316-overview.jpg"
+  },
+  {
+    "id": "closer-119-small",
+    "title": "Single runway and passenger facilities \u00b7 119",
+    "feature": "forecourt",
+    "seed": 119,
+    "camera": {
+      "id": "closer-119-small",
+      "east": -54297.854383110134,
+      "south": -35196.798858829905,
+      "yaw": 3.0828132307398515,
+      "tilt": 1.23,
+      "altitude": 2221.7908630371094,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-119-small.jpg",
+    "candidate": "after/closer-119-small.jpg"
+  },
+  {
+    "id": "closer-8-small",
+    "title": "Single runway and passenger facilities \u00b7 8",
+    "feature": "forecourt",
+    "seed": 8,
+    "camera": {
+      "id": "closer-8-small",
+      "east": -5864.3893335426965,
+      "south": -54663.59424859237,
+      "yaw": -1.1598325191127676,
+      "tilt": 1.23,
+      "altitude": 2191.099708557129,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/closer-8-small.jpg",
+    "candidate": "after/closer-8-small.jpg"
+  }
+]

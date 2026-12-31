@@ -84,7 +84,7 @@ extension TrialPlan {
             }
         }
 
-        var fields=0, services=0, offices=0, workshops=0, trees=0
+        var courts=0, fields=0, services=0, offices=0, workshops=0, trees=0
         var sites=[(Point,Point,Double,Double,UInt32,Bool)]()
         let wetLimit=CruiseColumn.width/2-4
         func dry(_ p:Point)->Bool {
@@ -243,32 +243,41 @@ extension TrialPlan {
                                 let finish=FacadeStyle.make(use:industry ? .workshop:.office,
                                     neighborhood:industry ? .industrial:jobs>0.5 ? .downtown:.oldTown,
                                     seed:seed,streetSeed:key)
-                                let top=datum+abs(gx*w/2)+abs(gz*depth/2)
-                                let base=y-1.9, sw=w-(row ? 0.64:2.3), sd=depth-3.4
-                                kit.add("surface",p,datum-depth*gz/2,angle,w,1,depth,0xb9b6ac,52,
-                                        rise:gz*depth,bank:gx*w)
-                                kit.add("block",p+v*0.55,base,angle,sw,top-base+3.8,sd,
-                                        industry ? 0x796e5e:0x485d67,industry ? 13:2)
-                                let setback=rng.draw()*min(3.6,sd*0.19)
-                                let q=p+v*(0.55+setback*0.32)
-                                kit.add("block",q,top+3.65,angle,sw-0.3,h-3.65,sd-setback,
-                                        finish.color.rgb,19,trim:finish.encoded())
-                                let roof=q+u*0.15
-                                kit.add(industry ? "sawtooth":"block",roof,top+h-0.08,angle,
-                                        sw-0.2,industry ? 2.4:0.62,sd-setback,
-                                        industry ? 0x8d9898:0x928b82,0)
-                                if !industry {
-                                    let plant=roof+u*(sw*0.19)
-                                    kit.add("block",plant,top+h+0.5,angle,sw*0.31,1.6,sd*0.34,0xb8b2a6)
-                                    if seed & 1 == 1 {
-                                        kit.add("block",roof-u*(sw*0.22),top+h+0.5,angle,
-                                                sw*0.30,0.5,sd*0.54,0x405969)
-                                    }
-                                    let span=min(10,sw*0.74)
-                                    kit.add("block",door+v*1.8,top+3.05,angle,span,0.4,3.4,finish.color.rgb)
-                                    for k in [-1.0,1] {
-                                        kit.add("block",door+v*0.67+u*(span*k*0.43),datum-1.5,
-                                                angle,0.47,top-datum+4.7,0.58,0x8a8a84)
+                                let step=TrialStationFront(width:w,depth:depth,height:h,walk:walk,jobs:jobs,seed:seed)
+                                if !industry && !noisy, let step {
+                                    step.emit(center:p,axis:u,width:w,depth:depth,height:h,datum:datum,
+                                              gx:gx,gz:gz,finish:finish,seed:seed,kit:&kit)
+                                    courts+=1
+                                    // Keep the next parcel's stochastic choices independent of the massing.
+                                    _=rng.draw()
+                                } else {
+                                    let top=datum+abs(gx*w/2)+abs(gz*depth/2)
+                                    let base=y-1.9, sw=w-(row ? 0.64:2.3), sd=depth-3.4
+                                    kit.add("surface",p,datum-depth*gz/2,angle,w,1,depth,0xb9b6ac,52,
+                                            rise:gz*depth,bank:gx*w)
+                                    kit.add("block",p+v*0.55,base,angle,sw,top-base+3.8,sd,
+                                            industry ? 0x796e5e:0x485d67,industry ? 13:2)
+                                    let setback=rng.draw()*min(3.6,sd*0.19)
+                                    let q=p+v*(0.55+setback*0.32)
+                                    kit.add("block",q,top+3.65,angle,sw-0.3,h-3.65,sd-setback,
+                                            finish.color.rgb,19,trim:finish.encoded())
+                                    let roof=q+u*0.15
+                                    kit.add(industry ? "sawtooth":"block",roof,top+h-0.08,angle,
+                                            sw-0.2,industry ? 2.4:0.62,sd-setback,
+                                            industry ? 0x8d9898:0x928b82,0)
+                                    if !industry {
+                                        let plant=roof+u*(sw*0.19)
+                                        kit.add("block",plant,top+h+0.5,angle,sw*0.31,1.6,sd*0.34,0xb8b2a6)
+                                        if seed & 1 == 1 {
+                                            kit.add("block",roof-u*(sw*0.22),top+h+0.5,angle,
+                                                    sw*0.30,0.5,sd*0.54,0x405969)
+                                        }
+                                        let span=min(10,sw*0.74)
+                                        kit.add("block",door+v*1.8,top+3.05,angle,span,0.4,3.4,finish.color.rgb)
+                                        for k in [-1.0,1] {
+                                            kit.add("block",door+v*0.67+u*(span*k*0.43),datum-1.5,
+                                                    angle,0.47,top-datum+4.7,0.58,0x8a8a84)
+                                        }
                                     }
                                 }
                                 if industry {workshops+=1} else {offices+=1}
@@ -388,7 +397,7 @@ extension TrialPlan {
         kit.write(to:&bytes,directory:&d)
         if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
             print("REUSE",map.seed,tile.key,tile.row,"sports",fields,"work",offices,"industry",workshops,
-                  "parking",services,"screen",trees,"hedgeMetres",hedges)
+                  "parking",services,"screen",trees,"hedgeMetres",hedges,"courts",courts)
         }
     }
 }

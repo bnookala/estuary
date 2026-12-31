@@ -67,6 +67,7 @@ struct TrialPlan {
     var released = PavementSetbacks()
     var joining = [Point]()
     var terminalCount = 0
+    static let approachTaper = 390.0
     var railDeck=[RegionIndex:Double]()
     var streetDeck=[RegionIndex:Double]()
     static func cell(_ p:Point) -> RegionIndex { RegionIndex(Int(floor(p.x/28)),Int(floor(p.y/28))) }
@@ -270,7 +271,7 @@ struct TrialPlan {
                 let high=max(datum,map.ground(p+v*15),map.ground(p-v*15))
                 let lift=raised.map { 10.2*fade(565,140,simd_distance(p,$0)) } ?? 0
                 let h=max(high,map.waterLevel(p) ?? high,railDeck[Self.cell(p)] ?? high,streetDeck[Self.cell(p)] ?? high)
-                var level = blend(datum+0.36,h+9.7+lift,fade(0,390,tip))
+                var level = blend(datum+0.36,h+9.7+lift,fade(0,Self.approachTaper,tip))
                 // Protect the deck, girders and both shoulders over water.
                 // The two sweeps below propagate the climb inland.
                 if stride(from:-54.0,through:54,by:18).contains(where:{

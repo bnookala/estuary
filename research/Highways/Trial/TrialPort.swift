@@ -12,6 +12,7 @@ struct TrialPort {
     private let axis, inland: Point
     private let span, depth, gateX, gateLevel: Double
     private let seed: UInt32
+    private let demand: Double
     let freightPath: [RouteSample]
     private let approach: Clearing
 
@@ -195,12 +196,14 @@ struct TrialPort {
         span = b.width
         depth = b.depth
         seed = planKey(center,tile.seed)
+        let market = tile.metro.sample(gate+tile.origin,elevation:gateLevel)
+        demand = min(1,max(0,tile.metro.urbanWeight*0.56+market.jobs*0.44))
     }
 
     func emit(to bytes: inout Data, directory d: inout Directory) {
         var batch = CivicBatch()
         let half = span/2
-        let colors = [0xa94734,0x416074,0x35808b,0xba8b3f,0xbebba8,0x823d33,0x507461]
+        let colors = TrialPortYard.paint
         func at(_ x: Double, _ z: Double) -> Point { center+axis*x+inland*(z-depth/2) }
         func box(_ x: Double, _ z: Double, _ y: Double, _ w: Double, _ h: Double,
                  _ b: Double, _ tint: Int, _ material: Int = 0) {
@@ -216,62 +219,130 @@ struct TrialPort {
         }
         let foundation = level-Alignment.sea+14
         box(0,depth/2,-foundation,span,foundation,depth,0x989488,6)
-        for z in [8.0,21] { box(0,z,0,span-4,0.1,0.44,0x525453) }
+        let yard=TrialPortYard(span:span,depth:depth,gate:gateX,demand:demand)
+        let large=yard.berths.contains { $0.hull == .regional }
+        for z in [8.0,large ? 27:21] { box(0,z,0,span-4,0.1,0.44,0x525453) }
         for x in stride(from:-half+6,through:half-4,by:14) {
             box(x,-0.21,-4,1.7,4.3,0.62,0x39444a)
             box(x,1.13,0,1.2,0.65,0.72,0xe8af3c)
         }
-        // Each service envelope includes the full 129 m ship and clearance
-        // at both ends. Load the hold grid and place cranes above it.
-        let berths = max(1,Int(span/156))
-        let lane = span/Double(berths)
-        let crane = SiteModel.quayCrane(large:false,outreach:15)
-        for i in 0..<berths {
-            let mid = -half+lane*(Double(i)+0.5)
-            batch.add("coaster",at(mid,-15),Alignment.sea,yaw - .pi/2,1,1,1,0xab4d33)
-            for hold in 0..<6 {
-                let x = mid+27-Double(hold)*12.78
-                for j in -3...3 {
-                    stack(x,-15+Double(j)*2.58,Alignment.sea+8.02,1,3)
+        // A mixed fleet can use a common crane gauge. Space the cranes
+        // above actual hatch centres and reach to the middle of each hull.
+        for (i,berth) in yard.berths.enumerated() {
+            let ship=berth.hull, scale=ship.scale
+            let mid=berth.center, off=ship.beam/2+3.6
+            let tint = i.isMultiple(of:2) ? 0xab4d33:0x2c5676
+            batch.add("coaster",at(mid,-off),Alignment.sea,yaw - .pi/2,scale.x,scale.y,scale.z,tint)
+            let holds=Int(6*scale.z), rows=Int(7.4*scale.x)
+            let cranes=ship == .regional ? 3:2
+            let crane=SiteModel.quayCrane(large:large,outreach:off)
+            for hold in 0..<holds {
+                let x=mid+(Double(hold)-Double(holds-1)/2)*12.78-4*scale.z
+                for j in 0..<rows {
+                    let z = -off+(Double(j)-Double(rows-1)/2)*2.61
+                    // The smallest crane has less clearance below the spreader.
+                    stack(x,z,Alignment.sea+8.02*scale.y,1,large ? 4:3)
+                }
+                if hold*cranes/holds != (hold+1)*cranes/holds {
+                    let inset=Double(holds/cranes/2)*12.78
+                    crane.emit(to:&batch,center:at(x-inset,0),yaw:yaw,datum:level)
                 }
             }
-            for dx in [-24.12,14.22] {
-                crane.emit(to:&batch,center:at(mid+dx,0),yaw:yaw,datum:level)
+        }
+        // Most lanes are shared by two working areas. Keep the entire road
+        // width free across every junction, including the exit to the city.
+        let front=yard.front, back=yard.back
+        for z in [front,back] {
+            box(0,z,0,span-5,0.09,11,0x525a5b)
+            for x in stride(from:-half+11,through:half-10,by:9)
+                where yard.roads.allSatisfy({abs(x-$0)>9}) {
+                box(x,z,0.12,4,0.04,0.25,0xeee0b6)
             }
         }
-        // Carrier aisles between stack blocks, a clear perimeter drive and
-        // a truck lane that runs from the surveyed road gate to the apron.
-        let back = depth-40
-        for z in [31.0,back] { box(0,z,0,span-9,0.08,10,0x5c5c57) }
-        for x in [-half+9,gateX,half-9] {
-            box(x,(back+31)/2,0,9,0.09,back-30,0x5c5c57)
-        }
-        for x in stride(from:-half+22,through:half-21,by:13.1) where abs(x-gateX)>13 {
-            for z in stride(from:41.0,through:back-9,by:3.3) {
-                if Int((z-41)/3.3)%10<7 { stack(x,z,level+0.04,0,5) }
+        for x in yard.roads {
+            box(x,(front+back)/2,0,11,0.11,back-front+10,0x525a5b)
+            for z in stride(from:front+11,through:back-10,by:9) {
+                box(x,z,0.12,0.25,0.04,4,0xeee0b6)
             }
         }
-        let rear = depth-16
-        for (lo,hi) in [(-half+6,gateX-14),(gateX+14,half-6)] {
-            if hi-lo<30 { continue }
-            let bays = Int((hi-lo)/11)
-            let w = Double(bays)*11-1
-            let x = (hi+lo)/2
-            let height = 8+Double(planKey(at(x,rear),seed)%6)
-            box(x,rear,0,w,height,22,0x7d8886,19)
-            box(x,rear,height,w+1,0.62,23,0xc2c0b7)
-            for i in 0..<bays {
-                let u = x+11*(Double(i)-Double(bays-1)/2)
-                box(u,rear-11,0,4.4,4.8,0.48,0x464a47)
-                box(u,rear,height+0.62,3.6,0.48,18,0xa6b1b3)
-                if i%3==1 { batch.add("van",at(u,rear-14.4),level,yaw,2.3,2.7,6,0xd9d5c4,0,1) }
+        for block in yard.blocks {
+            let p=at(block.center.x,block.center.y)
+            let model=TrialPortYard.handling(block,key:planKey(p,seed),demand:demand)
+            model.emit(to:&batch,center:p,yaw:yaw+(block.cross ? .pi/2:0),datum:level)
+        }
+        // Allocate transfer sheds in whole loading bays. Shorter parcels
+        // and surplus space at the ends become tractor staging lanes.
+        var doors=0, staging=0
+        for (a,b) in zip(yard.roads,yard.roads.dropFirst()) {
+            let west=a+(abs(a-gateX)<1 ? 16:6)
+            let east=b-(abs(b-gateX)<1 ? 16:6)
+            let width=east-west
+            if width<12 { continue }
+            let mid=(west+east)/2
+            let key=planKey(at(mid,back),seed)
+            if width>48 {
+                let z=front+(key&1==0 ? -2.7:2.7)
+                let vehicle=TrialPortYard.hauler(key)
+                vehicle.emit(to:&batch,center:at(mid,z),yaw:yaw+(z<front ? .pi:0),datum:level+0.1)
+            }
+            let bays=min(Int((width-10)/11),3+Int(key%6))
+            var lot=west
+            if bays>=3 {
+                let w=Double(bays)*11-1
+                let x=west+w/2, rear=depth-14
+                let height=8+Double((key>>5)%6)
+                let roof=[0xc2c0b7,0x80969c,0xadaca0][Int(key>>9)%3]
+                box(x,rear,0,w,height,22,0x7d8886,19)
+                box(x,rear,height,w+1,0.62,23,roof)
+                for i in 0..<bays {
+                    let u=x+11*(Double(i)-Double(bays-1)/2)
+                    box(u,rear-11,0,4.4,4.8,0.48,0x464a47)
+                    box(u,rear,height+0.62,3.6,0.48,18,0xa6b1b3)
+                    let assignment=planKey(at(u,rear),seed)
+                    if assignment%3==0 {
+                        let rig=TrialPortYard.hauler(assignment)
+                        rig.emit(to:&batch,center:at(u,rear-20),yaw:yaw - .pi/2,datum:level+0.02)
+                    } else if assignment%3==1 {
+                        batch.add("van",at(u,rear-15),level,yaw,2.3,2.7,6,0xd9d5c4,0,1)
+                    }
+                }
+                doors+=bays
+                lot+=w+5
+            }
+            let slots=Int((east-lot)/5)
+            if slots<2 { continue }
+            let parking=Double(slots)*5, x=lot+parking/2, z=depth-16
+            box(x,z-8,0,parking,0.06,42,0x626969)
+            for i in 0...slots {
+                let px=lot+Double(i)*5
+                box(px,z,0.06,0.24,0.06,20,0xe3ddc6)
+                let k=planKey(at(px,z),seed)
+                if i<slots && k%5<3 {
+                    TrialPortYard.hauler(k).emit(to:&batch,center:at(px+2.5,z),yaw:yaw - .pi/2,datum:level+0.1)
+                }
+            }
+            staging+=slots
+        }
+        let lanes=span*demand>214 ? 4:2
+        let apron=Double(lanes)*5.4
+        box(gateX,depth-24,0,apron+2,0.1,48,0x525a5b)
+        for i in 0...lanes {
+            let x=gateX-apron/2+Double(i)*5.4
+            box(x,depth-24,0.1,1.35,0.28,17,0xc3bda8)
+            box(x,depth-24,0.38,1.28,3.1,4,0x416576,40)
+            box(x,depth-24,3.48,0.62,2.5,1.2,0x626768)
+            if i<lanes && i.isMultiple(of:2) {
+                let atGate=at(x+2.7,depth-24)
+                TrialPortYard.hauler(planKey(atGate,seed)).emit(to:&batch,center:atGate,
+                    yaw:yaw+(i<lanes/2 ? .pi/2 : -.pi/2),datum:level+0.11)
             }
         }
-        box(gateX,depth-21,0,12,0.1,42,0x5c5c57)
-        box(gateX+8,depth-9,0,5,3.9,8,0x5c767d,40)
-        box(gateX+8,depth-9,3.9,6,0.42,9,0xcccaba)
-        for sign in [-1.0,1] { box(gateX+sign*5.1,depth-16,0,0.5,6,0.5,0x60655f) }
-        box(gateX,depth-16,6,12,0.71,4.4,0xc0b69b)
+        box(gateX,depth-24,5.98,apron+3,0.85,8,0xe4dbbf)
+        if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
+            print("QUAY",seed,"frontage",Int(span),"depth",Int(depth),"berths",yard.berths.map{Int($0.hull.length)},
+                  "blocks",yard.blocks.count,"cross",yard.blocks.filter{$0.cross}.count,
+                  "doors",doors,"staging",staging,"lanes",lanes)
+        }
         let grade = gateLevel-level
         batch.add("block",at(gateX,depth+36),level-10,yaw,12,10,72,0x87847c,6,rise:grade)
         batch.add("surface",at(gateX,depth+36),level+0.1,yaw,12,1,72,0x5c5c57,30,rise:grade)
@@ -357,13 +428,28 @@ extension TrialPort {
                 high = s.y
                 last = next
             }
+            // Survey the end of the warehouse road before leasing frontage.
+            // Fit the same graded industrial hammerhead as a city street.
+            var frontage=run
+            if run>80, abs(high-map.ground(last)-0.4)<0.14,
+               let head=TurningCourt.fit(center:last,axis:axis*sign,width:11,industrial:true,
+                                         ground:map.ground,blocked:{ !land($0) }) {
+                let u=head.axis, v=Point(u.y,-u.x)
+                let rise=simd_dot(head.grade,u)*head.depth
+                let bank=simd_dot(head.grade,v)*head.radius*2
+                batch.add("surface",last,high+0.07-rise/2,-atan2(u.x,u.y),
+                          head.radius*2,head.streetWidth/2,head.depth,0x535758,60,rise:rise,bank:bank)
+                clear.reserve(last,head.radius+3)
+                built.reserve(last,head.radius+3)
+                frontage -= head.depth/2+3
+            }
             // Flat cargo floors sit above sloping loading courts. Trial
             // widths shrink in whole vehicle bays until the plot fits.
             for side in [1.0,-1] {
                 var start = 21.0
-                while start+37 < run {
+                while start+37 < frontage {
                     let key = planKey(place(gateX+sign*start,roadZ+side*22),seed)
-                    let maxBays = min(Int((run-start)/11),4+Int(key%6))
+                    let maxBays = min(Int((frontage-start)/11),4+Int(key%6))
                     var accepted = false
                     for bays in stride(from:maxBays,through:3,by:-1) {
                         let w = Double(bays)*11, mid = start+w*0.5

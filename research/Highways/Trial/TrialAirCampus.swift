@@ -16,6 +16,19 @@ extension TrialAir {
         let piers: [Concourse]
         let root, depth: Double
         var doors: Double { root+depth }
+        var bays: Int { piers.reduce(0) { $0+$1.bays } }
+
+        /// Choose one main check-in hall per building. Bias toward piers with
+        /// more seats and shorter transfers to the others along the gallery.
+        var primary: Concourse {
+            func walk(_ pier: Concourse) -> Double {
+                piers.reduce(0) { $0 + abs($1.x-pier.x)*Double($1.bays) }
+            }
+            return piers.min { a,b in
+                let u=walk(a), v=walk(b)
+                return u==v ? abs(a.x)<abs(b.x):u<v
+            }!
+        }
         var left: Double { piers.first!.x-154 }
         var right: Double { piers.last!.x+154 }
         var center: Double { (left+right)*0.5 }
@@ -159,9 +172,23 @@ extension TrialAir {
             let p=s.center, length=s.length, depth=s.depth
             let tint=air.liveries[(i+2)%air.liveries.count]
             air.hall(p,length,depth,15)
+            // A roof light spans each pair of opposite holding rooms.
+            // The expanded transfer lobby faces the access end of the hall.
             air.box(p,19.7,length-6,1.1,depth*0.39,tint)
-            air.part("barrel",p,20.8,length*0.31,10,depth+12,air.white)
-            air.part("barrel",p,21.6,length*0.21,10,depth+13,air.glass)
+            let hubs = campus.terminals.flatMap(\.piers)
+            var edges=[hubs.first!.x-139,hubs.last!.x+139]
+            for (a,b) in zip(hubs,hubs.dropFirst()){edges.append((a.x+b.x)/2)}
+            let side = [-1.0,1.0].min { a,b in
+                edges.map{abs($0-(p.x+a*length/2))}.min()! < edges.map{abs($0-(p.x+b*length/2))}.min()!
+            }!
+            for j in 0..<s.bays {
+                let step=Double(j)-Double(s.bays-1)*0.5
+                let q=p+Point(-side*step*s.pitch,0)
+                let span=s.pitch*(j==0 ? 1.06:0.74)
+                let h=j==0 ? 12:5+depth/17
+                air.part("barrel",q,20.8,span,h,depth+(j==0 ? 11:3),air.white)
+                air.part("barrel",q,21.6,span*0.43,h,depth+1,air.glass)
+            }
             for sign in [-1.0,1] {
                 let wall=p+Point(0,sign*depth/2)
                 let clearance=119-depth/2
@@ -175,12 +202,6 @@ extension TrialAir {
             }
             // Shuttle buses collect at the end facing the closest secure
             // equipment court. A marked service path crosses the apron lane.
-            let hubs = campus.terminals.flatMap(\.piers)
-            var edges=[hubs.first!.x-139,hubs.last!.x+139]
-            for (a,b) in zip(hubs,hubs.dropFirst()){edges.append((a.x+b.x)/2)}
-            let side = [-1.0,1.0].min { a,b in
-                edges.map{abs($0-(p.x+a*length/2))}.min()! < edges.map{abs($0-(p.x+b*length/2))}.min()!
-            }!
             let at = p+Point(side*(length/2+17),0)
             let to = edges.min {abs($0-at.x)<abs($1-at.x)}!
             let receiver=hubs.min{abs($0.x-to)<abs($1.x-to)}!

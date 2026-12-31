@@ -1,5 +1,7 @@
 # Native layout trials
 
+**[Round 05 · District approaches and moving highway traffic](Round05.md)** retains the 36 existing cameras and adds three district inspections. It tests redesigned terminal curbs, port loading courts, station frontage and scheduled flows across ramps.
+
 **[Round 04 · Terminal buildings and highway access](Round04.md)** retains the original 18 and seven additional cameras. Eleven airport comparisons show satellite concourses, independent curb loops, apron layouts and the airport junction.
 
 **[Round 03 · Review the same 18 views and seven new locations](Round03.md)** covers variable airport areas, street frontage, rail yards and urban highway connections.
@@ -64,7 +66,7 @@ research/Highways/Trial/replay.sh 01
 research/Highways/Trial/open.command
 ```
 
-Use `replay.sh 01` to replay the original comparison. Use `replay.sh 02` to compare the archived first and second generators. Use `replay.sh 03` for the archived second and third generators with the supplemental cameras. The default `replay.sh 04` compares the archived third generator with this trial, including the further views and separate airport inspections. The first round reused the existing release app built from the matching baseline. The replay script rebuilds that app. Renders and logs stay in `.native/trial/`. The original local round also has a portable `.native/trial/review.html` that saves in the browser. When using that file, export feedback from the page and register the same manifest with `review.py --feedback FILE`. Live annotations need no manual export.
+Use `replay.sh 01` to replay the original comparison. Use `replay.sh 02` to compare the archived first and second generators. Use `replay.sh 03` for the archived second and third generators with the supplemental cameras. Use `replay.sh 04` for the archived third and fourth generators. The default `replay.sh 05` compares the fourth trial with the current code, including the further views and separate airport and district inspections. The first round reused the existing release app built from the matching baseline. The replay script rebuilds that app. Renders and logs stay in `.native/trial/`. The original local round also has a portable `.native/trial/review.html` that saves in the browser. When using that file, export feedback from the page and register the same manifest with `review.py --feedback FILE`. Live annotations need no manual export.
 
 The launcher binds to loopback on port 8794 for this login. Use `launchctl remove local.estuary.highway-review` to stop it. Running `open.command` again restores the service. The SQLite database, original images and a queue of marked sites live in `.native/highways/reviews/`. Keep that directory when archiving or removing this worktree.
 

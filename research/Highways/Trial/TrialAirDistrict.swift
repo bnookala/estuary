@@ -8,25 +8,36 @@ extension TrialAir {
     /// Halls size themselves to their own gate load and the approach spacing.
     /// All projections over the gate line remain above the passenger bridges.
     static func ticketHall(_ air: Airfield,_ x: Double,_ root: Double,_ depth: Double,
-                           _ pitch: Double,_ n: Int,_ total: Int,
+                           _ pitch: Double,_ n: Int,_ primary: Bool,
                            _ length: Double,_ pier: Double,_ rise: Double) {
         let hall = Point(x,root+depth/2)
-        let width = min(pitch-45,120+length*0.245)
+        let width = min(pitch-45,(primary ? 124:86)+length*0.245)
         let tint = air.liveries[(n+Int(air.plan.seed%5))%air.liveries.count]
-        let roof = 16+length/52
+        let roof = (primary ? 18.0:12)+length/52
         air.box(hall,0.21,width,roof,depth,air.glass,0,40)
         for h in [0.3,7.0,roof-2] {air.box(hall,h,width+2.1,1.7,depth+1.6,0xd1d7d3)}
         air.box(hall,roof,width+6,1,depth+4,tint)
         let bays = Int(width/21)
-        if (width>163 || total==1) && n == (total+1)/2 {
-            air.part("timberCanopy",hall,roof+1,width+23,21,depth+28,0xbe8044)
+        if primary && width>1.81*depth {
+            air.part("timberCanopy",hall,roof+1,width+22,depth*0.22,depth+28,0xbe8044)
+        } else if !primary && width<1.93*depth {
+            // Across a short check-in hall, light the counters from the
+            // curb instead of spanning the full length with a tall vault.
+            let rows=max(3,Int(depth/21))
+            let bay=depth/Double(rows)
+            for j in 0..<rows {
+                let q=Point(x,root+bay*(Double(j)+0.5))
+                let projection=width+6+Double(j)*2.8
+                air.part("sawtooth",q,roof+1,projection,6,bay,air.roof)
+                air.box(q+Point(0,-bay/2+1),roof+1,projection-6,4,2,air.glass)
+            }
         } else {
             let span = (width+9)/Double(bays)
             for j in 0..<bays {
                 let t = (Double(j)+0.5)/Double(bays)
                 let p = hall+Point((t-0.5)*(width+9),0)
                 let f = sin(t * .pi)
-                let h = 5.4+(n%2==0 ? 4:10)*f
+                let h = 5.4+(primary ? 12:5)*f
                 let w = depth+5+16*f
                 air.part("barrel",p,roof+1,span-0.2,h,w,air.white)
                 air.part("barrel",p,roof+1.9,span*0.34,h,w-5,air.glass)
@@ -45,9 +56,15 @@ extension TrialAir {
         }
         let lounge = Point(x,root-length+18)
         let diameter = pier + 14
-        for (base,h,d,color) in [(rise+1,6.5,diameter,0x355a66),(rise+7.5,1.8,diameter+3,air.white),
+        if !primary && length>pier*6 {
+            air.box(lounge,rise+1,pier+6,6.5,36,air.glass,0,40)
+            air.box(lounge,rise+7.5,pier+10,1.4,41,air.white)
+            air.box(lounge,rise+8.9,pier,0.7,31,tint)
+        } else {
+            for (base,h,d,color) in [(rise+1,6.5,diameter,0x355a66),(rise+7.5,1.8,diameter+3,air.white),
                                 (rise+9.3,1.2,diameter-12,air.glass),(rise+10.5,1.1,diameter-23,air.white)] {
-            air.part("drum",lounge,base,d,h,d,color)
+                air.part("drum",lounge,base,d,h,d,color)
+            }
         }
         let sign = Point(x,root-25)
         air.box(sign,rise+1,pier+4,7.5,46,air.glass,0,40)
@@ -216,7 +233,7 @@ extension TrialAir {
     /// loop, distribute passengers between bus bays and short-stay lots.
     static func transfer(_ air: Airfield,_ x: Double,_ target: Double,
                          _ width: Double,_ depth: Double,_ y: Double,
-                         _ curb: Double,_ street: Double,_ demand: Double,_ terminal: Int) {
+                         _ loading: Forecourt,_ street: Double,_ demand: Double,_ terminal: Int) {
             let p=Point(x,y)
             let sign=(x<target ? -1.0:1)
             drive(air,Point(x,street),Point(x,y+depth/2-4),11)
@@ -235,7 +252,31 @@ extension TrialAir {
                         air.part("saloon",car,roof+0.18,1.9,1.5,4.7,air.liveries[air.bits(7)])
                     }
                 }
-                bridge(air,Point(target,curb-68),Point(x,y-depth/2+2))
+                // Fit a short-stay roof aisle between the lift cores.
+                // The eye-level bridge must reach the actual hall even
+                // when a second curb shifts the garage away from it.
+                let run=width-40
+                air.pad(p,run,0.5,air.white,roof+0.15)
+                for i in 0..<Int(run/7) {
+                    let q=p+Point(Double(i)*7-run/2,0)
+                    for sign in [-1.0,1] {
+                        air.box(q+Point(0,sign*depth*0.32),roof+0.16,0.41,0.12,8,air.white)
+                    }
+                }
+                if depth>63 {
+                    let panels=max(1,Int(run/23))
+                    let bay=run/Double(panels)
+                    for j in 0..<panels {
+                        let x=(Double(j)+0.5)*bay-run/2
+                        for side in [-1.0,1] {
+                            let q=p+Point(x,side*depth*0.19)
+                            air.box(q,roof+0.12,0.69,3.2,0.69,air.metal)
+                            air.box(q,roof+3.32,bay-0.5,0.56,8.2,0x385575)
+                            air.box(q,roof+3.89,bay-0.5,0.15,0.45,air.white)
+                        }
+                    }
+                }
+                bridge(air,Point(target,loading.near-68),Point(x,y-depth/2+2))
             } else {
                 let seed = UInt32(air.bits(1<<24))
                 let lot: SiteModel
@@ -247,7 +288,8 @@ extension TrialAir {
                 }
                 air.model.append(lot,at:x,y,y:0.25,yaw:.pi)
             }
-            let z = curb+21
+            let z = loading.far+21
+            air.line(Point(x,loading.far+14),Point(x,y-depth/2+1),7.2,0xc5bfab,0.29)
             trees(air,Point(x-width/2,z),Point(x-14,z),14)
             trees(air,Point(x+14,z),Point(x+width/2,z),14)
     }

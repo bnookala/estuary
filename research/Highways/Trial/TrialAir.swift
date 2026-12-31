@@ -126,12 +126,27 @@ enum TrialAir {
         air.pad(Point(bank.center,(root+cross)/2),bank.right-bank.left+12,root-cross+50,air.slab,0.245)
         // Only neighbouring piers in this terminal share a gallery. The
         // clear space between independent halls belongs to the apron.
+        let primary=bank.primary
         if piers.count>1 {
             let width=piers.last!.x-piers.first!.x
             let spine=Point(bank.center,root+hallDepth*0.45)
             air.box(spine,0.2,width,11,29,air.glass,0,40)
             air.box(spine,11.2,width,1.1,31,air.white)
             air.box(spine,12.3,width,0.8,14,0x547684)
+            // A passenger gallery can widen into an arrivals hall where a
+            // long connection would otherwise leave a gap behind the curb.
+            for (west,east) in zip(piers,piers.dropFirst()) {
+                let room=east.x-west.x-218
+                guard room>58 else { continue }
+                let center=Point((east.x+west.x)/2,root+hallDepth*0.64)
+                let h=13.5+Double(west.bays+east.bays)*0.48
+                let depth=hallDepth*0.72
+                air.box(center,0.2,room-4,h,depth,air.glass,0,40)
+                air.box(center,h,room+3,1.1,depth+7,air.white)
+                let arc=min(room-14,depth*0.92)
+                air.part("barrel",center,h+1.1,arc,6,depth+6,air.glass)
+                air.box(Point(center.x,doors+7),6.5,room,1.5,18,air.white)
+            }
         }
         for (index,pier) in piers.enumerated() {
             let cx=pier.x
@@ -140,7 +155,7 @@ enum TrialAir {
             let rise = 10+5*rng.draw()
             let pitch = min(index>0 ? pier.x-piers[index-1].x : 330,
                             index+1<piers.count ? piers[index+1].x-pier.x : 330)
-            ticketHall(air,cx,root,hallDepth,pitch,serial+1,campus.terminals.count,reach,pier.width,rise)
+            ticketHall(air,cx,root,hallDepth,pitch,serial+1,cx==primary.x,reach,pier.width,rise)
             if index>0 && campus.satellites.isEmpty {
                 let last = piers[index-1].x
                 let available = cx-last-2*126
@@ -283,19 +298,9 @@ enum TrialAir {
         // A continuous distributor accepts both legs of each curb loop.
         // Its two carriageways stay clear of the median shuttle.
         for (index,bank) in campus.terminals.enumerated() {
-            let left=bank.left+12, right=bank.right-12, front=bank.doors+32
-            let loop=air.circuit(left,right,front,street,min(45,(street-front)*0.24))
-            for (a,b) in zip(loop,loop.dropFirst()) {
-                air.line(a,b,24,0x858985,0.22)
-                air.line(a,b,19,air.asphalt,0.27)
-                air.line(a,b,0.41,air.white,0.30)
-            }
-            air.pad(Point(bank.center,bank.doors+13),right-left-69,16,0x999993,0.24)
-            for x in stride(from:left+56,to:right-42,by:31) {
-                let bus=air.bits(4)==1
-                air.part(bus ? "coach":"saloon",Point(x,front-5.6),0.31,bus ? 2.6:1.96,
-                         bus ? 3.1:1.55,bus ? 11.5:4.6,air.liveries[air.bits(7)],.pi/2)
-            }
+            let loading=Forecourt(bank,demand,street)
+            loading.emit(air,bank,index,street)
+            let left=loading.left, right=loading.right, front=loading.far
             let across=bank.center
             for sign in [-1.0,1] {
                 let x=across+sign*(right-left)*0.24
@@ -305,7 +310,7 @@ enum TrialAir {
                 let target=bank.piers.min{abs($0.x-x)<abs($1.x-x)}!.x
                 let anchor=abs(x)<width/2+18 && end-street>428
                 if !anchor && width>66 && depth>40 {
-                    transfer(air,x,target,width,depth,y,front,street,demand,index)
+                    transfer(air,x,target,width,depth,y,loading,street,demand,index)
                 } else if anchor {
                     // Keep the elevated centreline and its piers free even
                     // when a small terminal straddles the station axis.

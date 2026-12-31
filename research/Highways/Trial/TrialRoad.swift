@@ -226,37 +226,26 @@ enum TrialRoad {
         }
     }
 
-    /// Stage existing Estuary traffic models at a reproducible instant.
-    /// Travel is left-handed. Only the outside lane admits long vehicles.
-    private static func traffic(_ survey:Survey, _ lines:[TrialLine], _ kit:inout CivicBatch) {
-        let palette = [0xf5f2e3,0x839196,0x273949,0xefece0,0xc3ccd1,0x363c3e,0xa73629,
-                       0xdbcbaa,0x455157,0x327173,0x292c36,0x938d7f,0x4a6a9b]
-        var next = [Double](), prior = -1, serial:UInt32 = 0
-        for s in survey.spans {
-            let line = lines[s.id], main = line.kind=="main", ramp = line.kind=="ramp"
-            let count = ramp ? 1:2*line.lanes
-            if prior != s.id {
-                prior = s.id
-                serial = line.seed
-                next = (0..<count).map { 28+Double(planKey(s.a,line.seed &+ UInt32($0))%85) }
-            }
-            for i in 0..<count {
-                while next[i]<s.station+s.length {
-                    let t = (next[i]-s.station)/s.length
-                    let k = i%line.lanes, sign = i<line.lanes ? 1.0 : -1.0
-                    let shift = ramp ? 0 : (main ? 1.7:0)+(Double(k)+0.5)*lane
-                    let p = s.point(t)-s.n*(shift*sign), y = s.y+s.rise*t
-                    serial &+= 1
-                    let seed = planKey(p,serial)
-                    let spacing = main ? 42.0:ramp ? 84.0:100.0
-                    let keep = next[i] < survey.lengths[s.id]-24
-                    next[i] += spacing+Double((seed>>8)%108)
-                    guard keep, !survey.overlaps(p,except:s.id,low:y-4,high:y+4,margin:2) else { continue }
-                    let model = TrafficVehicle.pick(seed:seed,heavy:main && k==line.lanes-1)
-                    let paint = model == .bus ? 0xc59a35:palette[Int((seed>>16)%UInt32(palette.count))]
-                    let rise = sign*model.length*s.rise/s.length
-                    let yaw = -atan2(sign*s.u.x,sign*s.u.y)
-                    kit.add(model.mesh,p,y-rise/2+0.025,yaw,model.width,model.height,model.length,paint,76,1,rise:rise)
+    /// A viaduct cannot borrow the street lights underneath. Space the
+    /// paired fittings by the surrounding built density. Keep the median
+    /// clear under flyovers and at the edge of a recessed road crossing.
+    private static func luminaires(_ survey:Survey,_ lines:[TrialLine],_ terrain:Landscape,_ kit:inout CivicBatch) {
+        guard let tile=terrain.cruise else {return}
+        var road = -1, next=0.0
+        for s in survey.spans where lines[s.id].kind=="main" {
+            if s.id != road {road=s.id;next=42}
+            while next<s.station+s.length {
+                let t=(next-s.station)/s.length, p=s.point(t), h=s.y+s.rise*t
+                let ground=terrain.ground(p)
+                let field=tile.metro.sample(p+tile.origin,elevation:ground)
+                let need=min(1,field.density+field.jobs*0.46+field.corridor*0.2)
+                next+=78-34*need
+                if need<0.24 || h-ground<2 || s.station+61>survey.lengths[s.id] {continue}
+                if survey.overlaps(p,except:s.id,low:h-2,high:h+13,margin:6) {continue}
+                for sign in [-1.0,1] {
+                    let q=p+s.n*(0.16*sign)
+                    let angle=s.yaw+sign*Double.pi*0.5
+                    kit.add("streetLamp",q,h+0.91,angle,1.45,1.19,1,0xffe6c4,77,1)
                 }
             }
         }
@@ -390,7 +379,7 @@ enum TrialRoad {
         landings(survey,terrain,d,bytes,&kit)
         supports(survey,lines,terrain,d,&kit)
         signs(survey,lines,&kit)
-        traffic(survey,lines,&kit)
+        luminaires(survey,lines,terrain,&kit)
         kit.write(to:&bytes,directory:&d)
     }
 }

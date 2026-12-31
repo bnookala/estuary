@@ -36,6 +36,10 @@ import live
 
 # Use ordinary Estuary features as well as these trial-specific questions.
 FEATURES = {
+    "quay": ("Port access", "Follow a container from the crane to the gate. Can trucks reach the loading courts?",
+             ["Good circulation", "Berths fit", "Room to load", "Blocked gate", "Wasted space", "Unclear route"]),
+    "forecourt": ("Terminal access", "Can you tell the terminals apart and find the walking route from a coach or car?",
+                  ["Distinct halls", "Clear crossings", "Easy transfer", "Repetitive", "Crowded curb", "Missing link"]),
     "campus": ("Terminal buildings", "Can you distinguish the public terminals from the satellite gate buildings? Trace the path from the road to the apron.",
                ["Clear entrances", "Good separation", "Space to taxi", "Crowded apron", "Repetitive", "Stranded gates"]),
     "fork": ("Airport entrance", "Follow the city approach into the airport. Where would a driver hesitate?",

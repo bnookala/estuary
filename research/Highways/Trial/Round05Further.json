@@ -1,0 +1,128 @@
+[
+  {
+    "id": "follow-216-stack",
+    "title": "Four-way junction \u00b7 216",
+    "feature": "transfer",
+    "seed": 216,
+    "camera": {
+      "id": "follow-216-stack",
+      "east": 33679.05052471909,
+      "south": 202.30081957355512,
+      "yaw": -0.4789601662157006,
+      "tilt": 1.025,
+      "altitude": 916.859363880481,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/follow-216-stack.jpg",
+    "candidate": "after/follow-216-stack.jpg"
+  },
+  {
+    "id": "follow-65-stack",
+    "title": "Four-way junction \u00b7 65",
+    "feature": "transfer",
+    "seed": 65,
+    "camera": {
+      "id": "follow-65-stack",
+      "east": 2016.9016967226012,
+      "south": -3817.6303576268174,
+      "yaw": -0.018055625139882903,
+      "tilt": 1.025,
+      "altitude": 882.1429786377682,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/follow-65-stack.jpg",
+    "candidate": "after/follow-65-stack.jpg"
+  },
+  {
+    "id": "follow-65-avenue",
+    "title": "Boulevard junction",
+    "feature": "boulevard",
+    "seed": 65,
+    "camera": {
+      "id": "follow-65-avenue",
+      "east": 3361.122852890249,
+      "south": -2479.778784372861,
+      "yaw": 0.8,
+      "tilt": 1.18,
+      "altitude": 390,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/follow-65-avenue.jpg",
+    "candidate": "after/follow-65-avenue.jpg"
+  },
+  {
+    "id": "follow-65-airport",
+    "title": "Airport estate \u00b7 65",
+    "feature": "estate",
+    "seed": 65,
+    "camera": {
+      "id": "follow-65-airport",
+      "east": -8055.924467885336,
+      "south": 5163.8531431778065,
+      "yaw": 2.699091036393579,
+      "tilt": 1.23,
+      "altitude": 3898.419692993164,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/follow-65-airport.jpg",
+    "candidate": "after/follow-65-airport.jpg"
+  },
+  {
+    "id": "follow-86-stack",
+    "title": "Four-way junction \u00b7 86",
+    "feature": "transfer",
+    "seed": 86,
+    "camera": {
+      "id": "follow-86-stack",
+      "east": 3669.649229914732,
+      "south": 31112.436071389362,
+      "yaw": -0.25261407408860403,
+      "tilt": 1.025,
+      "altitude": 838.3127716941,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/follow-86-stack.jpg",
+    "candidate": "after/follow-86-stack.jpg"
+  },
+  {
+    "id": "follow-86-exit",
+    "title": "Approach to the airport",
+    "feature": "access",
+    "seed": 86,
+    "camera": {
+      "id": "follow-86-exit",
+      "east": 8298.41419728001,
+      "south": 32992.87285719388,
+      "yaw": 0.4,
+      "tilt": 1.06,
+      "altitude": 661.4231026786503,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/follow-86-exit.jpg",
+    "candidate": "after/follow-86-exit.jpg"
+  },
+  {
+    "id": "follow-86-airport",
+    "title": "Airport estate \u00b7 86",
+    "feature": "estate",
+    "seed": 86,
+    "camera": {
+      "id": "follow-86-airport",
+      "east": 9198.973254924274,
+      "south": 32858.09273076897,
+      "yaw": 2.6045388326339975,
+      "tilt": 1.23,
+      "altitude": 3881.7728843688965,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/follow-86-airport.jpg",
+    "candidate": "after/follow-86-airport.jpg"
+  }
+]

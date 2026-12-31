@@ -3,10 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 trial=research/Highways/Trial
-round="${1:-04}"
+round="${1:-05}"
 case "$round" in
-    01|02|03|04) ;;
-    *) echo "Usage: $0 [01|02|03|04]" >&2; exit 2 ;;
+    01|02|03|04|05) ;;
+    *) echo "Usage: $0 [01|02|03|04|05]" >&2; exit 2 ;;
 esac
 folder="$PWD/.native/trial"
 mkdir -p "$folder"
@@ -23,6 +23,7 @@ build_archived_trial() {
 one=2bdfaa999adc861f772d8628f53258ca79a63642
 two=d54b28fa0134808bcfa812a42bf09697569e7e68
 three=d4e00d7f6f956d041acd5203dff5156b2e3fea2c
+four=c967a3bee8f87d33574aee2690acc09a4884c483
 if [[ "$round" == 01 ]]; then
     mkdir -p "$run/baseline"
     git archive b51a4be6243d7c38b7a4ebc6c318f7e883c9f969 Native/Assets Native/Mac Native/EstuaryKit tools/build-mac.sh |
@@ -35,8 +36,11 @@ elif [[ "$round" == 02 ]]; then
 elif [[ "$round" == 03 ]]; then
     build_archived_trial "$two" before
     build_archived_trial "$three" after
-else
+elif [[ "$round" == 04 ]]; then
     build_archived_trial "$three" before
+    build_archived_trial "$four" after
+else
+    build_archived_trial "$four" before
     python3 -B "$trial/stage.py"
     bash "$folder/experiment/tools/build-mac.sh" 1847 "$run/after.app"
 fi
@@ -44,21 +48,17 @@ cp "$trial/Round$round.json" "$run/manifest.json"
 for side in before after; do
     python3 -B "$trial/capture.py" "$run/manifest.json" "$side" --app "$run/$side.app"
 done
-if [[ "$round" == 03 || "$round" == 04 ]]; then
-    mkdir -p "$run/follow"
-    cp "$trial/Round${round}Further.json" "$run/follow/manifest.json"
+replay_group() {
+    local group="$1" suffix="$2" label="$3"
+    mkdir -p "$run/$group"
+    cp "$trial/Round${round}${suffix}.json" "$run/$group/manifest.json"
     for side in before after; do
-        python3 -B "$trial/capture.py" "$run/follow/manifest.json" "$side" --app "$run/$side.app"
+        python3 -B "$trial/capture.py" "$run/$group/manifest.json" "$side" --app "$run/$side.app"
     done
-    python3 -B "$trial/review.py" "$run/follow/manifest.json" --name "Highways · Further views $round $(basename "$run")"
-fi
-if [[ "$round" == 04 ]]; then
-    mkdir -p "$run/field"
-    cp "$trial/Round04Airports.json" "$run/field/manifest.json"
-    for side in before after; do
-        python3 -B "$trial/capture.py" "$run/field/manifest.json" "$side" --app "$run/$side.app"
-    done
-    python3 -B "$trial/review.py" "$run/field/manifest.json" --name "Highways · Airports $round $(basename "$run")"
-fi
+    python3 -B "$trial/review.py" "$run/$group/manifest.json" --name "Highways · $label $round $(basename "$run")"
+}
+if [[ "$round" == 05 ]]; then replay_group ends Approaches "District approaches"; fi
+if [[ "$round" == 03 || "$round" == 04 || "$round" == 05 ]]; then replay_group follow Further "Further views"; fi
+if [[ "$round" == 04 || "$round" == 05 ]]; then replay_group field Airports Airports; fi
 python3 -B "$trial/review.py" "$run/manifest.json" --name "Highways · Replay $round $(basename "$run")"
 echo "$run/review.html"
