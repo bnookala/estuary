@@ -215,6 +215,17 @@ extension SiteModel {
                     }
                 }
             }
+            // A teaching garden fits between one classroom wing and the
+            // play yard. Allow for the shaded path and its full tree crowns.
+            let inner = hoop && court>=playWidth+12 ? playWidth/2+12:playWidth/2+1
+            let outer = available/2-wing
+            if outer-inner>=12 && deep>=25 {
+                let side = seed & 256 == 0 ? 1.0:-1.0
+                let x = (inner+outer)/2
+                let start = hoop && court>=playWidth+12 ? playWidth/2+4:1.2
+                site.plate(side*(start+x+1)/2,rear+1,x+1-start,1.9,stone,52,0.08)
+                site.append(.teachingGarden(seed:seed,trim:trim),at:side*x,rear+12.95)
+            }
             // Approach the side of the court from the street entrance.
             // A shallow garden finishes at a bench past the classroom wing.
             if hoop {
@@ -237,6 +248,26 @@ extension SiteModel {
                 let length = min(109,available), run = min(71,deep-(hallDepth-span))
                 let center = back-1-run/2
                 site.append(.football(width:length,depth:run,seed:seed),at:0,center)
+                // Two teams share a paved exit from the changing rooms.
+                // The awnings stop well behind the pitch and the full
+                // central passage remains open from the school to the field.
+                let gap = center-run/2-rear
+                if gap>=9 {
+                    let apron = rear+gap-4.5
+                    site.plate(gym/2,apron,34,5,stone,52,0.08)
+                    site.plate(gym/2,rear+gap/2,3.2,gap,stone,52,0.10)
+                    for sign in [-1.0,1] {
+                        let mid = gym/2+sign*9.5
+                        site.box(mid,apron-0.6,2.76,12,0.24,3.1,trim)
+                        site.box(mid,apron+0.93,2.73,12,0.15,0.12,stone,0,1)
+                        for dx in [-5.65,0,5.65] {
+                            site.box(mid+dx,apron-1.86,0.08,0.17,2.68,0.17,0x364856,0,1)
+                        }
+                        for dx in [-2.8,2.8] {
+                            site.part("bench",mid+dx,apron-0.95,0.08,4.9,1,0.85,0x906247,0,1,.pi)
+                        }
+                    }
+                }
                 endWalk = center
                 let margin = -length/2-walk
                 site.plate(walk+margin/2,center,margin,2,stone,52,0.09)
@@ -277,6 +308,32 @@ extension SiteModel {
         let startWalk = entry-2
         site.plate(walk,(startWalk+endWalk)/2,1.8,endWalk-startWalk+1.8,stone,52,0.08)
         return site
+    }
+
+    /// A sheltered work area opens onto pairs of raised beds. Leave
+    /// the centre aisle clear for the whole length of the garden.
+    private static func teachingGarden(seed:UInt32,trim:Int) -> Self {
+        var yard = Self(width:10,depth:22,seed:seed)
+        let timber = 0x89583d
+        yard.plate(0,0,10,22,0xd1bd94,52,0.08)
+        yard.box(0,-6.7,3.04,9.6,0.22,7.6,trim)
+        for sign in [-1.0,1] {
+            for z in [-10.1,-3.3] {
+                yard.box(sign*4.4,z,0.08,0.2,2.96,0.2,timber,0,1)
+            }
+            let x = sign*2.65
+            yard.box(x,-6.7,0.08,1.1,0.74,4.7,timber,0,1)
+            for dx in [-1.0,1] {
+                yard.part("bench",x+dx,-6.7,0.08,4.6,0.79,0.72,timber,0,1,-dx * .pi/2)
+            }
+            for i in 0..<4 {
+                let z = -1.1+Double(i)*3.4
+                let leaf = [0x527036,0x779441,0x987137,0x486840][(Int(seed>>10)+i+(sign<0 ? 2:0))%4]
+                yard.box(x,z,0.08,3.3,0.46,1.7,timber)
+                yard.box(x,z,0.54,3.0,0.31,1.4,leaf,4)
+            }
+        }
+        return yard
     }
 }
 

@@ -4,13 +4,38 @@ import simd
 enum PierHead {
     static let entry = 8.7
 
-    static func dry(_ a:Point,_ b:Point,inland:Point,deck:Double,water:(Point)->Double?) -> Bool {
+    static func dry(_ a:Point,_ b:Point,inland:Point,deck:Double,rise:Double = 0,
+                    water:(Point)->Double?,ground:(Point)->Double = { _ in -.infinity },
+                    blocked:(Point)->Bool = { _ in false }) -> Bool {
         let count = max(1,Int(ceil(simd_distance(a,b)/4)))
         for i in 0...count {
-            let p = a+(b-a)*(Double(i)/Double(count))
+            let u = Double(i)/Double(count)
+            let p = a+(b-a)*u, level = deck+rise*(u-0.5)
             for offset in [-5.3,0,5.3] {
-                if let h = water(p+inland*offset), h>deck-0.35 { return false }
+                let q = p+inland*offset
+                if blocked(q) || ground(q)>level-0.10 { return false }
+                if let h = water(q), h>level-0.35 { return false }
             }
+        }
+        return true
+    }
+
+    /// Probe the full gangway and the outer corners of the pavilion.
+    /// The incoming tide may be higher along one side of a river mouth.
+    static func clear(_ start:Point,_ tip:Point,axis:Point,deck:Double,
+                      water:(Point)->Double?,blocked:(Point)->Bool) -> Bool {
+        func open(_ q:Point) -> Bool {
+            guard let h = water(q), h<deck-0.7 else { return false }
+            return !blocked(q)
+        }
+        let n = Point(-axis.y,axis.x)
+        for k in 1...12 {
+            let q = start+(tip-start)*(Double(k)/12)
+            guard open(q), open(q+axis*(entry/2)), open(q-axis*(entry/2)),
+                  !blocked(q+axis*14), !blocked(q-axis*14) else { return false }
+        }
+        for x in [-16.0,-8,0,8,16] {
+            for z in [-7.5,0,7.5] where !open(tip+axis*x+n*z) { return false }
         }
         return true
     }
@@ -18,7 +43,7 @@ enum PierHead {
     /// A promenade can be surveyed before its pier is accepted. Leave the
     /// entire stem clear of stone edging and street furniture at the join.
     static func promenade(length:Double, pier:Bool, center:Point, axis:Point,
-                           deck:Double, to kit:inout CivicBatch) {
+                           deck:Double, grade:Double = 0, to kit:inout CivicBatch) {
         let n = Point(-axis.y,axis.x)
         let yaw = atan2(axis.y,axis.x)
         let edge = center-n*4.9
@@ -26,19 +51,19 @@ enum PierHead {
             let run = (length-entry)/2+0.1
             for sign in [-1.0,1] {
                 let q = edge+axis*(sign*(entry+run)/2)
-                kit.add("block",q,deck,yaw,run,0.24,0.75,0xe0d4b7)
+                kit.add("block",q,deck+sign*grade*(entry+run)/2,yaw,run,0.24,0.75,0xe0d4b7,bank:grade*run)
             }
         } else {
-            kit.add("block",edge,deck,yaw,length+0.2,0.24,0.75,0xe0d4b7)
+            kit.add("block",edge,deck,yaw,length+0.2,0.24,0.75,0xe0d4b7,bank:grade*(length+0.2))
         }
         guard length>=11 else { return }
         let count = max(1,Int(length/21))
         for i in 0..<count {
             var station = length*((Double(i)+0.5)/Double(count)-0.5)
             if pier && abs(station)<entry/2+1.4 { station = 7.5 }
-            let q = center+axis*station
-            kit.add("lamp",q-n*3.9,deck,yaw,1.8,5.2,1.85,0x534d43,0,1)
-            kit.add("bench",q-n*2.8,deck,yaw,2.75,1.12,1.0,0x957653,0,1)
+            let q = center+axis*station, y = deck+grade*station
+            kit.add("lamp",q-n*3.9,y,yaw,1.8,5.2,1.85,0x534d43,0,1)
+            kit.add("bench",q-n*2.8,y,yaw,2.75,1.12,1.0,0x957653,0,1)
         }
     }
 

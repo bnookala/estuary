@@ -532,18 +532,22 @@ final class Landscape {
         return level.isFinite ? max(level,bed-12) : bed-3
     }
 
+    // Unclipped water mesh elevation, including its extension beneath dry
+    // banks. The shoreline survey intersects this and the sea separately.
+    func waterPlane(_ p:Point) -> Double {
+        guard !stages.isEmpty else { return Alignment.sea }
+        let a = min(Double(side-1),max(0,(p.x+half)/step))
+        let b = min(Double(side-1),max(0,(p.y+half)/step))
+        let x = min(side-2,Int(a)), y = min(side-2,Int(b))
+        let i = y*side+x, j = i+side, u = a-Double(x), v = b-Double(y)
+        let r = Double(stage(i+1)), s = Double(stage(j))
+        if u+v<=1 { return Double(stage(i))*(1-u-v)+r*u+s*v }
+        return Double(stage(j+1))*(u+v-1)+r*(1-v)+s*(1-u)
+    }
+
     func waterLevel(_ p:Point) -> Double? {
         let bed = ground(p)
-        var h = Alignment.sea
-        if !stages.isEmpty {
-            let a = min(Double(side-1),max(0,(p.x+half)/step))
-            let b = min(Double(side-1),max(0,(p.y+half)/step))
-            let x = min(side-2,Int(a)), y = min(side-2,Int(b))
-            let i = y*side+x, j = i+side, u = a-Double(x), v = b-Double(y)
-            let r = Double(stage(i+1)), s = Double(stage(j))
-            if u+v<=1 { h = max(h,Double(stage(i))*(1-u-v)+r*u+s*v) }
-            else { h = max(h,Double(stage(j+1))*(u+v-1)+r*(1-v)+s*(1-u)) }
-        }
+        let h = max(Alignment.sea,waterPlane(p))
         return h>bed ? h:nil
     }
 
@@ -565,8 +569,21 @@ final class Landscape {
 
     func isWet(_ p:Point) -> Bool { waterLevel(p) != nil }
 
+    /// Match the interpolated sand layer of the actual ground triangle.
+    /// A beach selected at the waterline may turn to rock farther inland.
+    func sandyBank(_ p:Point) -> Bool {
+        guard !coast.isEmpty, ground(p)<1.5 else { return false }
+        let a = (p.x+half)/step, b = (p.y+half)/step
+        guard a>=0, b>=0, a<Double(side-1), b<Double(side-1) else { return false }
+        let x = Int(a), z = Int(b), u = a-Double(x), v = b-Double(z)
+        let i = z*side+x, j = i+side
+        func sand(_ index:Int) -> Double { coast[index]==1 ? 1:0 }
+        if u+v<=1 { return sand(i)*(1-u-v)+sand(i+1)*u+sand(j)*v >= 0.6 }
+        return sand(j+1)*(u+v-1)+sand(i+1)*(1-v)+sand(j)*(1-u) >= 0.6
+    }
+
     func oceanShore(_ p:Point) -> Bool {
-        guard let region = cruise, let hydrology, ground(p)<Alignment.sea else { return false }
+        guard let region = cruise, let hydrology, isWet(p) else { return false }
         let world = region.origin+p
         let h = WorldGeography(seed:seed).height(world)
         let kind = hydrology.sample(world,ground:h).kind
@@ -603,7 +620,7 @@ final class Landscape {
     func write(to bytes: inout Data,directory d: inout Directory) {
         if !stages.isEmpty {
             for i in stages.indices { stages[i] = stage(i) }
-            d.inlandWater = InlandWater.emit(grid,side:side,stages:stages,to:&bytes)
+            d.inlandWater = InlandWater.emit(grid,side:side,stages:stages,coast:coast,to:&bytes)
         }
         d.stops = sites
         normals()

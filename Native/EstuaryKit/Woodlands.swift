@@ -19,6 +19,17 @@ struct Clearing {
 /// Five-sided distant crowns keep a wooded ridge readable before the
 /// detailed Blender conifers appear. Roots enter the slope by several metres.
 enum Woodlands {
+    /// Open the interiors of working fields. Retain the occasional
+    /// mature tree, with more shelter along the uncultivated margins.
+    static func fieldOpening(cultivation: Double, elevation: Double, grade: Double,
+                             bank: Double, density: Double) -> Double {
+        let lowland = fade(2,11,elevation)*fade(240,150,elevation)
+        let rural = fade(0.09,0.025,density)
+        let level = fade(0.085,0.025,grade)
+        let dry = fade(0.20,0.025,bank)
+        return 0.94*fade(0.23,0.65,cultivation)*lowland*rural*level*dry
+    }
+
     static func firMesh() -> [Float] {
         var data = [Float]()
         for k in 0..<5 {
@@ -84,12 +95,17 @@ enum Woodlands {
                         let garden = site.geo=="mountains" ? 0.32:0.13
                         let wet = ecology.map { (0.39+0.89*$0.moisture)*(1-$0.arid) } ?? 1
                         let trees = wet*grove*(0.14+0.79*high+0.46*(ecology?.river ?? 0))
-                        let riparian = map.riparian(p)*(0.24+0.59*grove)
+                        let bank = map.riparian(p)
+                        let riparian = bank*(0.24+0.59*grove)
                         let cover = max(trees,riparian)*timberline*blend(garden,1,transition)
-                        if rand()>cover { continue }
+                        let sample = rand()
+                        if sample>cover { continue }
                         let slope = abs(map.ground(p+Point(8,0))-h)+abs(map.ground(p+Point(0,8))-h)
-                        if let tile = map.cruise, slope<1.4,
-                           tile.metro.sample(p+tile.origin,elevation:h).density>0.35 { continue }
+                        var density = 0.0
+                        if let tile = map.cruise, slope<1.4 {
+                            density = tile.metro.sample(p+tile.origin,elevation:h).density
+                            if density>0.35 { continue }
+                        }
                         if slope>15 || (slope>9 && rand()<0.38) { continue }
                         let size = (11+rand()*15+max(0,4*n))*(0.66+0.34*transition)
                         let w = size*(0.41+0.23*rand()), foot = min(5,1.2+slope*0.49)
@@ -99,6 +115,14 @@ enum Woodlands {
                         let g = (0.328+snow*0.22)*tint
                         let b = (0.182+snow*0.32)*tint
                         let rotation = rand()
+                        // Reuse the original cover draw only after the final
+                        // rotation draw. Thinning one plot must not move the
+                        // next tree, even outside this 512 m cell.
+                        if let land = ecology, !alpine, rim>0 {
+                            let thinning = fieldOpening(cultivation:map.cultivation(p),elevation:h,
+                                                        grade:slope/8,bank:max(bank,land.river),density:density)
+                            if sample>cover*(1-thinning) { continue }
+                        }
                         let data: [Float] = [Float(u),Float(h-foot),Float(v),Float(rotation*6.28),
                           Float(w),Float(size+foot),Float(w),9,r,g,b,0,0,0,0,0]
                         // Feather the regional sampling bounds inside the

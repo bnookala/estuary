@@ -61,28 +61,65 @@ enum Waterfront {
         return Reach(a:p,b:q,coast:(p+q)/2,inland:n*sign,axis:t*sign,length:len)
     }
 
-    static func scan(step: Double, count: Int, ground: (Point)->Double, ocean: (Point)->Bool) -> [Reach] {
-        let half = Double(count)*step/2
+    /// Trace dry ground against both rendered water surfaces. Taking the
+    /// higher value only at the lattice corners would connect two different
+    /// planes with a fictitious slope across the mouth of the river.
+    static func scan(step:Double, count:Int, ground:(Point)->Double, ocean:(Point)->Bool,
+                     stage:(Point)->Double = { _ in Alignment.sea }) -> [Reach] {
+        let half = Double(count)*step/2, sea = Alignment.sea
         var result = [Reach]()
-        func row(_ y: Double) -> [Double] {
-            (0...count).map { ground(Point(Double($0)*step-half,y)) }
+        func row(_ y:Double) -> [Point] {
+            (0...count).map {
+                let p = Point(Double($0)*step-half,y)
+                return Point(ground(p),stage(p))
+            }
         }
-        func append(_ reach: Reach?) {
-            guard let edge = reach, ocean(edge.coast-edge.inland*11) else { return }
-            result.append(edge)
+        func append(_ edge:Reach?) {
+            guard let e = edge, ocean(e.coast-e.inland*11) else { return }
+            result.append(e)
+        }
+        func triangle(_ p:Point,_ q:Point,_ r:Point,_ a:Point,_ b:Point,_ c:Point) {
+            if max(a.y,b.y,c.y)<=sea {
+                append(reach(p,q,r,a.x,b.x,c.x))
+                return
+            }
+            // Clip each contour to where its own sheet is uppermost.
+            // Use barycentric weights on either half of the cell.
+            func clip(_ edge:Reach?,river:Bool) {
+                guard let e = edge else { return }
+                func offset(_ x:Point) -> Double {
+                    let d = x-p, m = q-p, n = r-p
+                    let det = m.x*n.y-m.y*n.x
+                    let u = (d.x*n.y-d.y*n.x)/det
+                    let v = (m.x*d.y-m.y*d.x)/det
+                    return a.y-sea+(b.y-a.y)*u+(c.y-a.y)*v
+                }
+                let lo = offset(e.a), hi = offset(e.b)
+                let left = (lo>0)==river, right = (hi>0)==river
+                if left && right { append(e); return }
+                guard left || right else { return }
+                let cut = e.a+(e.b-e.a)*(lo/(lo-hi))
+                let x = left ? e.a:cut, y = right ? e.b:cut
+                let length = simd_distance(x,y)
+                if length>=0.06 {
+                    append(Reach(a:x,b:y,coast:(x+y)/2,inland:e.inland,axis:e.axis,length:length))
+                }
+            }
+            clip(reach(p,q,r,a.x,b.x,c.x),river:false)
+            clip(reach(p,q,r,sea+(a.x-a.y),sea+(b.x-b.y),sea+(c.x-c.y)),river:true)
         }
         var north = row(-half)
-        let sea = Alignment.sea
         for j in 0..<count {
             let y = Double(j)*step-half
             let south = row(y+step)
             for i in 0..<count {
                 let a = north[i], b = north[i+1], c = south[i], d = south[i+1]
-                if min(a,b,c,d)>=sea || max(a,b,c,d)<sea { continue }
+                if max(a.x,b.x,c.x,d.x)<sea { continue }
+                if min(a.x,b.x,c.x,d.x)>=sea && a.x>=a.y && b.x>=b.y && c.x>=c.y && d.x>=d.y { continue }
                 let p = Point(Double(i)*step-half,y)
                 let q = p+Point(step,0), r = p+Point(0,step)
-                append(reach(p,q,r,a,b,c))
-                append(reach(r,q,p+step,c,b,d))
+                triangle(p,q,r,a,b,c)
+                triangle(r,q,p+step,c,b,d)
             }
             north = south
         }
@@ -174,7 +211,8 @@ enum Waterfront {
     static func emit(_ tile: CruiseColumn,_ map: Landscape, clear: inout Clearing,
                      to bytes: inout Data, directory d: inout Directory) -> Summary? {
         guard tile.procedural else { return nil }
-        let coast = scan(step:Double(d.step),count:d.side-1,ground:map.ground,ocean:map.oceanShore)
+        let coast = scan(step:Double(d.step),count:d.side-1,ground:map.ground,
+                         ocean:map.oceanShore,stage:map.waterPlane)
         var report = Summary()
         if coast.isEmpty { return report }
         let city = Neighbours(coast,d,bytes)
@@ -183,10 +221,9 @@ enum Waterfront {
         // before placing furniture so an adjacent reach cannot block a ramp.
         var entrances = Clearing(), ramps = Clearing()
         var avenues = [Access]()
-        var planters = [(p:Point,angle:Double,palm:Bool,height:Double)]()
+        var planters = [(p:Point,angle:Double,palm:Bool,height:Double,deck:Double)]()
         var chairs = [(p:Point,angle:Double,level:Double,tint:Int)]()
         var reservations = [(Point,Double)]()
-        let sea = Alignment.sea, deck = sea+1.55
         let half = CruiseColumn.width/2
         func blocked(_ p: Point) -> Bool {
             if max(abs(p.x),abs(p.y))>half-2 || clear.contains(p) || city.blocked(p) { return true }
@@ -197,6 +234,15 @@ enum Waterfront {
         let land = WorldGeography(seed:map.seed)
         for e in coast {
             let p = e.coast, u = e.axis, n = e.inland
+            // The shoreline can be above mean sea level. Grade the quay
+            // between the two edge elevations so the next panel picks up
+            // at the same datum. A crossfall is measured along local +X.
+            let a = max(Alignment.sea,map.waterPlane(e.a))
+            let b = max(Alignment.sea,map.waterPlane(e.b))
+            let sea = (a+b)/2, deck = sea+1.55
+            let bank = simd_dot(e.b-e.a,u)>0 ? b-a:a-b
+            let grade = bank/e.length
+            func height(_ pos:Point) -> Double { deck+simd_dot(pos-p,u)*grade }
             let world = p+tile.origin
             var rng = CitySurvey.Random(state:planKey(world,map.seed ^ 0xf05de2ac))
             func random() -> Double { rng.draw() }
@@ -219,35 +265,36 @@ enum Waterfront {
                 }
                 continue
             }
-            if blocked(p) || blocked(e.a) || blocked(e.b) ||
-                [e.a,p,e.b].contains(where:{ map.ground($0+n*6)>deck-0.1 || blocked($0+n*5) }) { continue }
+            if abs(grade)>0.05 || blocked(p) || blocked(e.a) || blocked(e.b) ||
+                [e.a,p,e.b].contains(where:{ map.ground($0+n*6)>height($0)-0.1 || blocked($0+n*5) }) { continue }
             // A river plume or inland pool can sit above the marine
             // datum. Test the stage across the whole deck before emitting
             // any isolated furniture, paving or pier on this segment.
-            guard PierHead.dry(e.a,e.b,inland:n,deck:deck,water:map.waterLevel) else { continue }
+            guard PierHead.dry(e.a,e.b,inland:n,deck:deck,rise:b-a,water:map.waterLevel,
+                               ground:map.ground,blocked:blocked) else { continue }
             let length = e.length
             var pier = false
             // Resolve the walk after the boat and depth tests. Preserve
             // all original random draws for this shore segment.
             defer {
-                PierHead.promenade(length:length,pier:pier,center:p,axis:u,deck:deck,to:&kit)
+                PierHead.promenade(length:length,pier:pier,center:p,axis:u,deck:deck,grade:grade,to:&kit)
             }
             report.urbanMetres += length
             if report.walkSite == nil && length>30 { report.walkSite = p }
             // Continuous timber walk, solid seawall, coping, and two-tone inlay.
-            kit.add("block",p,sea-1.8,angle,length+0.3,3.35,10.6,0xb99f78,4)
-            kit.add("block",p+n*2.5,deck,angle,length,0.058,2.55,0xb3624c)
-            kit.add("drum",e.a,sea-1.8,angle,10.65,3.32,10.65,0xb49774,4,1)
+            kit.add("block",p,sea-1.8,angle,length+0.3,3.35,10.6,0xb99f78,4,bank:grade*(length+0.3),phase:-7)
+            kit.add("block",p+n*2.5,deck,angle,length,0.058,2.55,0xb3624c,4,bank:bank,phase:-8)
+            kit.add("drum",e.a,a-1.8,angle,10.65,3.32,10.65,0xb49774,4,1)
             if length<11 { continue }
             let climate = land.sample(world)
             let count = max(1,Int(length/21))
             for i in 0..<count {
                 let q = p+u*(length*((Double(i)+0.5)/Double(count)-0.5))
                 reservations.append((q,14))
-                kit.add("walker",q+u*2,deck,angle+random()*3,0.69,1.78,0.52,0x923c2e,0,2)
+                kit.add("walker",q+u*2,height(q+u*2),angle+random()*3,0.69,1.78,0.52,0x923c2e,0,2)
                 let planter = q+n*4.5
                 let palm = climate.arid>0.28 && climate.snow<0.1
-                planters.append((planter,angle,palm,8+random()*4))
+                planters.append((planter,angle,palm,8+random()*4,height(planter)))
                 if beach>0.42 && climate.snow<0.26 && random()<0.58 {
                     for row in 0..<2 {
                         for col in -1...1 {
@@ -263,18 +310,15 @@ enum Waterfront {
             if length<28 || exclusion.contains(p) { continue }
             // A long pier needs a bay with room outside the fairway and a
             // dry, unobstructed ramp to the back of the beach.
-            if random()<0.26 {
+            if random()<0.26 && abs(grade)<0.006 {
                 let run = 78+floor(random()*5)*14
                 let tip = p-n*run
-                let depth = sea-map.ground(tip)
-                if depth>0.72 && depth<15 && map.oceanShore(tip) &&
-                    (1...12).allSatisfy({ k in
-                        let q = p-n*(run*Double(k)/12)
-                        return map.ground(q)<sea && !blocked(q) && !blocked(q+u*14) && !blocked(q-u*14)
-                            && (k<11 || (map.ground(q+u*16)<sea && map.ground(q-u*16)<sea))
-                    }) {
+                let surface = map.waterLevel(tip) ?? sea
+                let depth = surface-map.ground(tip)
+                if abs(surface-sea)<0.32 && depth>0.72 && depth<15 && map.oceanShore(tip) &&
+                    PierHead.clear(p,tip,axis:u,deck:deck,water:map.waterLevel,blocked:blocked) {
                     pier = true
-                    buildPier(p,tip,u,n,angle,deck,sea,depth,planKey(world,map.seed),&kit)
+                    buildPier(p,tip,u,n,angle,deck,map,planKey(world,map.seed),&kit)
                     if report.pierSite == nil { report.pierSite = tip; report.pierAxis = -n }
                     report.piers += 1
                     exclusion.reserve(p,235+120*random())
@@ -284,38 +328,45 @@ enum Waterfront {
                 for q in city.curbs(p).prefix(24) {
                     let length = simd_distance(p,q), delta = q-p
                     if length<30 || simd_dot(n,delta)<length*0.85 || entrances.contains(q) { continue }
-                    let intervals = Int(ceil(length/9)), step = delta/Double(intervals)
-                    let start = deck+0.08
-                    var heights = [start]
+                    // A path starts at the landward timber edge. Its
+                    // skewed first end must match the whole sloping edge
+                    // without laying a triangle of concrete over the inlay.
+                    guard let joint = QuayLanding(center:p,axis:u,grade:grade,
+                        deck:deck,length:e.length,destination:q) else { continue }
+                    let start = joint.start, step = joint.step, intervals = joint.count
+                    var heights = [joint.level]
                     for i in 1...intervals {
-                        let point = p+step*Double(i)
+                        let point = start+step*Double(i)
                         let h = map.ground(point)
                         if h<sea || map.isWet(point) || ramps.contains(point) || (i<intervals-2 && blocked(point)) { break }
-                        let y = max(h+0.31,start-0.048*Double(i)*simd_length(step))
-                        if abs(y-heights.last!)>0.065*simd_length(step) { break }
+                        let y = max(h+0.31,joint.level-0.048*Double(i)*simd_length(step))
+                        if i==1 {
+                            if !joint.accepts(y) { break }
+                        } else if abs(y-heights.last!)>0.065*simd_length(step) { break }
                         heights.append(y)
                     }
                     if heights.count != intervals+1 { continue }
                     entrances.reserve(p,84)
                     entrances.reserve(q,54)
                     for i in 0..<intervals {
-                        let center = p+step*(Double(i)+0.5)
+                        let center = start+step*(Double(i)+0.5)
                         ramps.reserve(center,6)
                         kit.add("block",center,heights[i]-1.4,-atan2(step.x,step.y),4.5,1.4,
-                                simd_length(step)+0.16,0xd5c7af,4,0,rise:heights[i+1]-heights[i])
+                                simd_length(step)+(i==0 ? 0:0.08),0xd5c7af,4,0,rise:heights[i+1]-heights[i],
+                                trim:i==0 ? joint.trim:.zero,phase:i==0 ? -9:0)
                         reservations.append((center,5))
                     }
-                    avenues.append(Access(start:p,step:step,levels:heights))
+                    avenues.append(Access(start:start,step:step,levels:heights))
                     report.approaches += 1
                     break
                 }
             }
         }
         for tree in planters where !ramps.contains(tree.p) {
-            kit.add("planter",tree.p,deck,tree.angle,2.6,0.7,1.54,0xb0a38c,0,1)
-            kit.add(tree.palm ? "fanpalm":"crown",tree.p,deck+0.3,tree.angle,7.2,tree.height,7.2,0x496839,9)
+            kit.add("planter",tree.p,tree.deck,tree.angle,2.6,0.7,1.54,0xb0a38c,0,1)
+            kit.add(tree.palm ? "fanpalm":"crown",tree.p,tree.deck+0.3,tree.angle,7.2,tree.height,7.2,0x496839,9)
         }
-        for seat in chairs where !ramps.contains(seat.p) && !map.isWet(seat.p) {
+        for seat in chairs where !ramps.contains(seat.p) && !map.isWet(seat.p) && map.sandyBank(seat.p) {
             let u = Point(cos(seat.angle),sin(seat.angle))
             kit.add("parasol",seat.p,seat.level-0.17,seat.angle,4.1,3.15,4.1,seat.tint,0,1)
             kit.add("block",seat.p+u*1.1,seat.level+0.02,seat.angle,0.91,0.26,2.35,0xf7efe1,0,1)
@@ -434,13 +485,13 @@ enum Waterfront {
     }
 
     private static func buildPier(_ p: Point,_ tip: Point,_ u: Point,_ n: Point,
-                                  _ angle: Double,_ deck: Double,_ sea: Double,
-                                  _ depth: Double,_ seed: UInt32,_ kit: inout CivicBatch) {
+                                  _ angle: Double,_ deck: Double,_ map:Landscape,
+                                  _ seed: UInt32,_ kit: inout CivicBatch) {
         let run = simd_distance(p,tip)
         let center = (p+tip)/2
         let wood = 0xb78654, trim = 0xf3dec4
-        kit.add("block",center,deck-0.48,angle,PierHead.entry,0.45,run,wood,4)
-        kit.add("block",tip,deck-0.53,angle,32,0.53,15,0xc29a6b,4)
+        kit.add("block",center,deck-0.48,angle,PierHead.entry,0.45,run,wood,4,phase:-7)
+        kit.add("block",tip,deck-0.53,angle,32,0.53,15,0xc29a6b,4,phase:-7)
         PierHead.pavilion(seed:seed).emit(to:&kit,center:tip,yaw:angle,datum:deck)
         for sign in [-1.0,1] {
             let rail = center+u*(sign*4.2)+n*1.3
@@ -448,19 +499,22 @@ enum Waterfront {
             let outside = tip+u*(sign*13)
             kit.add("bench",outside,deck,angle,2.7,1.1,0.97,wood,0,1)
             kit.add("lamp",outside+n*3.4,deck,angle,2.1,5.8,1.8,trim,0,1)
-            let length = depth+deck-sea+1.3
+            // Each pile has its own footing in the sloping bed.
             for s in [-1.0,1] {
-                kit.add("drum",outside+n*(s*5.7),deck-length,angle,1.16,length,1.16,0x605747)
+                let at = outside+n*(s*5.7)
+                let length = deck-map.ground(at)+1.3
+                kit.add("drum",at,deck-length,angle,1.16,length,1.16,0x605747)
             }
             for i in stride(from:7.0,to:run-5,by:10.0) {
                 let at = p-n*i+u*(sign*3.45)
+                let length = deck-map.ground(at)+1.3
                 kit.add("drum",at,deck-length,angle,0.93,length,0.93,0x574e44,0,1)
                 kit.add("walker",at-u*sign,deck,angle+sign,0.64,1.78,0.59,0x5186ab,0,2)
             }
         }
-        if depth>2.5 {
-            let mooring = tip+u*9+n*13
-            kit.add("skiff",mooring,sea,angle,1,1,1,0xdbd3c4)
+        let mooring = tip+u*9+n*13
+        if let h = map.waterLevel(mooring), h-map.ground(mooring)>2.5, h<deck-0.7 {
+            kit.add("skiff",mooring,h,angle,1,1,1,0xdbd3c4)
         }
     }
 }

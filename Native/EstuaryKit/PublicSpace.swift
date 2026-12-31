@@ -259,10 +259,8 @@ struct PublicSpace {
             else { part("crown",0,0,0.42,9,14,9,0x58703b,9) }
         case .allotments:
             field = Point(w-11,d-11)
-            plate(0,0,field.x,field.y,0x746442,50)
-            for sign in [-1.0,1.0] {
-                part("residence",sign*(field.x/2-3),-field.y/2+2,0.1,5,3.6,3.7,0x7e5142,41)
-            }
+            allotmentModel(field,blocked:blocked).emit(to:&out,center:center,yaw:yaw,datum:datum,
+                                                        gradeX:gradeX,gradeZ:gradeZ)
         }
         if use == .athletics { field.y = d }
         let terraces = ParkTerrace.fit(self,blocked:blocked)

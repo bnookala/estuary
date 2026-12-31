@@ -51,7 +51,13 @@ float3 place(float3 p,Instance obj) {
     float3 v=p*obj.size.xyz;
     // These road materials carry pavement cutbacks in the two unused
     // plan skew slots. Neither sun nor colour geometry may apply them.
-    if(obj.size.w==52. && obj.tint.w==-2.) {
+    if(obj.size.w==4. && obj.tint.w==-9.) {
+        // End cut of an oblique quay ramp. The two values carry full
+        // width plan and elevation differences at the first edge only.
+        float t=p.x*(.5-p.z);
+        v.z+=t*obj.skew.x;
+        v.y+=t*obj.skew.y;
+    } else if(obj.size.w==52. && obj.tint.w==-2.) {
         // CourtEdge surveyed the extra depth of the two curb corners.
         // Continue the plane in the same frame in sun and colour passes.
         float lip=mix(obj.skew.x,obj.skew.y,p.x+.5)*(.5-p.z);
@@ -178,13 +184,18 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     o.n=obj.size.w==39. ? float3(0,1,0):normalize(n);
     uint slot=uint(abs(v.slot)),kind=uint(obj.size.w);
     // Only front gardens have a sidewalk at local -Z and a wall at +Z.
-    if(kind==4 && obj.tint.w==-1.) o.source.w=-1.;
+    if(kind==4 && (obj.tint.w==-1. || obj.tint.w==-7. || obj.tint.w==-8.)) o.source.w=obj.tint.w;
     if(kind==6 && (obj.tint.w==-4. || obj.tint.w==-5.)) {
         // Stable finish per walk, even for two houses facing the same way.
         o.source.w=obj.tint.w;
         o.local.y=fract(dot(obj.origin.xz,float2(.1349,.0783)));
     }
-    if(kind==52 && obj.tint.w==-3.) o.source.w=-3.;
+    if(kind==52 && obj.tint.w==-3.) {
+        // A shared course grid survives unequal setbacks and a slight
+        // offset between the two surveyed sidewalk edges.
+        o.local.xz=turn(o.p.xz,-obj.origin.w);
+        o.source.w=-3.;
+    }
     if(kind==52 && obj.tint.w==-2.) {
         // One bond across all slope panels. Anchor it to the tile in
         // the lot's axes so each clipped piece picks up the same course.
@@ -228,6 +239,7 @@ vertex Varying worldVS(uint id [[vertex_id]],uint inst [[instance_id]],device co
     // fragments can otherwise round to the same depth-buffer value.
     if(kind==54) {
         o.local.x=v.normal.x;
+        o.local.yz=float2(v.normal.z==1. ? 1.:0.,v.normal.z==2. ? 1.:0.);
         o.n=float3(0,1,0);
     }
     if(kind==27) {
@@ -473,13 +485,34 @@ float3 publicGround(uint k,float3 tint,float2 p,float2 size,float grain,float co
         return mix(ground,stone,1.-smoothstep(1.06-aa,1.06+aa,walk))+.078*grain;
     }
     if(k==50) {
-        float2 q=p/float2(6.3,4.4);
-        float2 cell=abs(fract(q)-.5);
-        float r=random2(floor(q));
-        float3 bed=mix(float3(.262,.354,.132),float3(.588,.600,.232),r);
-        float planted=smoothstep(.12,.19,r)*(1.-smoothstep(.39,.435,max(cell.x,cell.y)));
-        float rows=cos(q.y*42.)*(1.-smoothstep(.13,.6,aa));
-        return mix(tint,bed*(1.+rows*.18),planted)+.14*grain;
+        // Each quarter has whole, individually tended plots. Split each
+        // plot into parallel beds, leaving dirt paths between neighbours.
+        float2 key=floor(tint.rg*255.+.5);
+        float2 count=max(float2(1.),floor(size/float2(7.4,5.6)+.5));
+        float2 span=size/count;
+        float2 q=(p+size*.5)/span;
+        float2 lot=floor(q)+key;
+        float2 d=(fract(q)-.5)*span;
+        float2 clear=span*.5-abs(d);
+        float inner=min(clear.x,clear.y);
+        float path=smoothstep(.38-aa,.38+aa,inner);
+        float owner=random2(lot);
+        float along=owner>.64 ? d.x:d.y;
+        float breadth=owner>.64 ? span.x:span.y;
+        float pitch=breadth/max(2.,floor(breadth/1.35+.5));
+        float row=(along+.5*breadth)/pitch;
+        float seed=random2(lot+float2(21.,floor(row)));
+        float crop=mix(owner,seed,.42);
+        float3 leaf=mix(float3(.15,.29,.117),float3(.63,.667,.25),crop);
+        if(seed<.12) leaf=float3(.456,.245,.19);
+        float planted=step(.115,owner)*step(.085,seed);
+        float width=(.5-abs(fract(row)-.5))*pitch;
+        float ridge=smoothstep(.145-aa,.145+aa,width);
+        float3 plot=mix(tint,leaf,planted*ridge);
+        float3 average=mix(tint,float3(.32,.443,.167),.59);
+        plot=mix(plot,average,smoothstep(.11,.56,aa));
+        float3 soil=mix(float3(.652,.543,.389),plot,path);
+        return mix(soil,average,smoothstep(.46,1.72,aa))+.105*grain+.04*coarse;
     }
     if(k==46 || k==47) {
         float2 pitch=k==47 ? float2(52.5,34.):size*.5;
@@ -931,9 +964,23 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         farm.x+=deform*(row*1.86+.08*sin(farm.y*1.15));
         float2 border=abs(fract(farm)-.5);
         float strip=smoothstep(.475,.499,max(border.x,border.y));
+        // Estimate the ground footprint before the survey jumps sideways
+        // at a row boundary. Use the same fade on both sides of a hedge.
+        float2 groundPixel=fwidth(p.xz);
+        float metres=max(groundPixel.x,groundPixel.y);
+        float nearField=1.-smoothstep(.34,1.15,max(metres,dist*.001));
+        if(cam.right.w>.5) strip*=1.-smoothstep(2.,11.,metres);
         float3 crop=mix(float3(.36,.45,.234),float3(.79,.683,.392),random2(floor(farm)))*(1.-.24*strip);
         float roundField=1.-smoothstep(.426,.44,length(fract(farm)-.5));
         float pivot=step(.84,random2(floor(farm)+4.))*deform;
+        // The irrigation arm turns in metres. Measuring its radius in
+        // parcel fractions stretches every circle to fill a rectangle.
+        if(cam.right.w>.5) {
+            float radius=length((fract(farm)-.5)*float2(288.,181.));
+            float reach=72.+11.*random2(floor(farm)+8.);
+            float feather=2.+min(12.,metres);
+            roundField=1.-smoothstep(reach-feather,reach+feather,radius);
+        }
         crop=mix(crop,float3(.367,.48,.216),roundField*pivot*.67);
         float field=(1.-smoothstep(.006,.051,1.-n.y))*(1.-smoothstep(.49,.59,lush));
         // The cultivated floodplain straddles sea level. Mix the same
@@ -952,7 +999,10 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             field=share*level*smoothstep(2.,11.,p.y)*(1.-smoothstep(300.,465.,p.y));
             float fallow=random2(floor(farm)-7.);
             crop=mix(crop,float3(.55,.412,.247),.67*smoothstep(.81,.94,fallow));
-            crop=mix(crop,float3(.18,.277,.119),.64*strip);
+            // Adjoining plots can share an open margin. Retain stronger
+            // green boundaries where the broad vegetation mask is high.
+            float hedge=smoothstep(.21,.69,group+.24*coarse);
+            crop=mix(crop,float3(.18,.277,.119),(.28+.36*hedge)*strip);
         }
         // Sowing follows the parcel, with a headland left for turning.
         // The footprint filter keeps rows from shimmering at cruise altitude.
@@ -967,15 +1017,18 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             float edge=min(gap.x,gap.y);
             float turned=smoothstep(4.,8.,edge);
             float pitch=key>.78?6.:2.1;
-            float rows=cos(lanes*6.283185/pitch)*(1.-smoothstep(.16,.48,px/pitch));
+            float rows=cos(lanes*6.283185/pitch)*(1.-smoothstep(.16,.44,px/pitch));
             float tracks=abs(fract(lanes/26.)-.5)*26.;
-            float rut=(1.-smoothstep(.13,.48,abs(tracks-1.05)))*(1.-smoothstep(.35,1.7,px));
-            float woodlot=smoothstep(.81,.93,key)*smoothstep(.32,.61,group);
+            float rut=(1.-smoothstep(.13,.48,abs(tracks-1.05)))*(1.-smoothstep(.24,.82,px));
+            float irrigated=pivot*roundField;
+            float woodlot=smoothstep(.81,.93,key)*smoothstep(.32,.61,group)*(1.-irrigated);
             crop=mix(crop,float3(.245,.369,.128),woodlot*turned*.73);
             float ditch=(1.-smoothstep(1.1,3.1,edge))*smoothstep(.30,.69,group+.4*coarse);
-            crop=mix(crop,float3(.149,.266,.096),ditch*.76);
-            furrows=turned*(rows*(.053+.17*woodlot)-.117*rut)
-                    +.095*grain-.067*(1.-turned);
+            crop=mix(crop,float3(.149,.266,.096),ditch*.76*nearField);
+            // Retain the distant orchard colour, but let the rows, wheel
+            // tracks and second layer of grain disappear together.
+            furrows=nearField*(turned*(1.-irrigated)*(rows*(.053+.17*woodlot)-.117*rut)
+                    +.095*grain-.067*(1.-turned));
         }
         crop*=1.+furrows;
         float3 meadow=mix(float3(.595,.597,.34),float3(.16,.32,.175),smoothstep(.28,.62,lush));
@@ -1158,14 +1211,17 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
         float2 pixel=fwidth(q);
         float footprint=length(pixel);
         if(k==52 && v.source.w==-3.) {
-            // Courses start at the shared sidewalk so the two half
-            // paths read together even if the walls are staggered.
-            float run=q.y+v.size.z*.5;
-            float stepEdge=abs(fract(run/.66)-.5);
-            float stone=1.-smoothstep(.374,.44,stepEdge);
-            stone=mix(stone,.814,smoothstep(.075,.43,pixel.y));
-            float shade=random2(float2(floor(run/.66),4.))-.5;
-            c=mix(c,float3(.536,.513,.457)+.074*shade*(1.-smoothstep(.13,.42,pixel.y)),stone);
+            // A four-centimetre grass joint between full-width slabs.
+            // Integrate its coverage across the pixel, then fade to the
+            // mean grass fraction at the limit of resolvable detail.
+            float course=q.y/.66;
+            float edge=(.5-abs(fract(course)-.5))*.66;
+            float px=max(.002,pixel.y);
+            float grass=saturate(.5+(.02-edge)/px)-saturate(.5-(.02+edge)/px);
+            float shade=random2(float2(floor(course),4.))-.5;
+            float fine=1.-smoothstep(.13,.46,px);
+            float3 slab=float3(.66,.62,.54)+.087*shade*fine;
+            c=mix(slab,c,mix(.04/.66,grass,fine));
         } else if(k==52 && v.source.w==-2.) {
             c=courtStone(q,c,pixel,footprint);
         } else if(k==52) {
@@ -1280,6 +1336,30 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     } else if(k==9) {
         ao=.63+.61*saturate(v.local.y/v.size.y);
         c*=1.+.36*grain;
+    } else if(k==4 && (v.source.w==-7. || v.source.w==-8.)) {
+        // Boards span the walk. Filter narrow joints and wider replacement
+        // panels separately so distant promenades keep a calm silhouette.
+        float2 q=v.local.xz+v.size.xz*.5;
+        float2 px=fwidth(q);
+        if(n.y>.8 && v.source.w==-7.) {
+            float board=floor(q.x/.22);
+            float2 uv=float2(q.x/.22,q.y/3.54+.33*floor(board/3.));
+            float seam=abs(fract(uv.x+.5)-.5)*.22;
+            float shade=random2(floor(uv))-.5;
+            float edge=1.-smoothstep(.002,.01+px.x*.35,seam);
+            c*=.972+(.153*shade-.25*edge)*(1.-smoothstep(.025,.164,px.x));
+            c+=.067*coarse+.088*grain;
+        } else if(n.y>.8) {
+            float joint=abs(fract(q.x/3.5+.5)-.5)*3.5;
+            float border=.5*v.size.z-abs(v.local.z);
+            float margin=1.-smoothstep(.06,.1+px.y,border);
+            c=mix(c,float3(.87,.784,.634),margin*(1.-smoothstep(.08,.45,px.y)));
+            c*=1.-.18*(1.-smoothstep(.009,.031+px.x,joint))*(1.-smoothstep(.05,.38,px.x));
+            c+=.048*grain;
+        } else {
+            float damp=1.-smoothstep(1.66,2.62,v.local.y+.13*grain+.22*coarse);
+            c=mix(float3(.507,.458,.404),float3(.207,.24,.178),damp)+.085*grain;
+        }
     } else if(k==4||k==20||k==39) {
         c*=1.+.24*coarse+.18*grain;
         if(k!=20 && n.y>.8 && c.g>c.r+.035 && cam.right.w>.5) {
@@ -1518,10 +1598,13 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
     if(k==10||k==54) {
         float2 q=p.xz/float2(6.,1.61)+cam.eye.w*float2(.27,-.62);
         float f=noise2(q)-.5,b=noise2(q*.49+4.3)-.5;
-        float3 r=reflect(ray,normalize(float3(.145*f,1,.172*b)));
+        float ripples=1.-smoothstep(.09,.55,length(fwidth(p.xz)));
+        float2 wind=turn(p.xz,.78)*float2(.59,2.21)+cam.eye.w*float2(-.18,.43);
+        float capillary=(noise2(wind)-.5)*ripples;
+        float3 r=reflect(ray,normalize(float3(.145*f+.062*capillary,1,.172*b-.034*capillary)));
         float3 water=k==54 ? float3(.109,.331,.314) : float3(.106,.315,.375);
         float3 fill=cam.lighting.ambient.rgb/float3(.465,.535,.649);
-        c=mix((water+.06*f+.03*b)*fill,skyColor(r,cam.lighting),.076+.56*pow(1.-saturate(-ray.y),3.));
+        c=mix((water+.06*f+.03*b+.048*capillary)*fill,skyColor(r,cam.lighting),.076+.56*pow(1.-saturate(-ray.y),3.));
         c=(c+cam.lighting.direct.rgb*float3(1.16,1.04,.784)*pow(max(0.,dot(r,sun)),270.))*(.58+.42*lit);
         if(k==54) {
             // At the coarse terrain spacing a spring may cover a whole
@@ -1531,9 +1614,22 @@ fragment float4 worldFS(Varying v [[stage_in]],constant Camera& cam [[buffer(2)]
             float edge=.035*grain+.075*reed+.085*coarse;
             float3 bank=mix(float3(.26,.34,.151),float3(.124,.282,.191),
                             saturate(.5+coarse+reed*.4));
+            // At an estuary the local stage can stand above the ocean.
+            // Continue the actual beach or rock shelf through the shallows.
+            // Inland channels retain their own reed and freshwater colours.
+            float marine=saturate(v.local.y+v.local.z);
+            float detail=1.-smoothstep(.16,1.15,length(fwidth(p.xz)));
+            float fine=(noise2(p.xz*.83)-.5)*detail;
+            float3 sand=float3(.59,.514,.359)+.096*reed;
+            float3 shelf=float3(.336,.324,.292)+.148*reed+.126*fine;
+            bank=mix(bank,sand,v.local.y)+v.local.z*(shelf-bank);
             bank=(bank+.074*grain+.042*reed)*fill*(.59+.41*lit);
-            float depth=smoothstep(.018,.62,v.local.x+edge);
-            c=mix(bank,c,depth);
+            float bedDepth=v.local.x+edge+marine*(.055*fine+.058*reed);
+            float depth=smoothstep(.018,.62+.45*marine,bedDepth);
+            float3 surf=float3(.74,.796,.702)*fill*(.59+.41*lit);
+            float foam=(1.-smoothstep(.012,.078,abs(bedDepth-.135)))
+                        *smoothstep(.02,.31,reed+.44*fine+.24*b);
+            c=mix(mix(bank,c,depth),surf,.48*marine*foam*detail);
         }
     }
     if(k==76 || k==75) c+=v.color*float3(.155,.123,.089)*cam.lighting.emit.y;

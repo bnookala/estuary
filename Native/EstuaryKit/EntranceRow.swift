@@ -36,12 +36,17 @@ struct EntranceRow {
             let x = simd_dot(a.center-left.front,axis)+a.width/2-left.width/2
             let y = simd_dot(entry.front-b.center,axis)+b.width/2-entry.width/2
             guard x>=0.25, y>=0.25, x+y>=1.2 else { continue }
-            // On deep, open side gardens use a narrow stepping path.
-            // Keep flush stone for constrained alleys and urban rows.
-            let stepping = min(a.depth,b.depth)>=6 && x+y>2.2
-            let scale = min(1,(stepping ? 1.2:1.8)/(x+y))
-            entries[i-1].walk.cutPassage(j,axis:axis,strip:x*scale,stepping:stepping)
-            entries[i].walk.cutPassage(panels[0],axis:axis,strip: -y*scale,stepping:stepping)
+            // Match the two approaches without giving the shared passage
+            // the same prominence as a front entrance. Keep grass joints
+            // between small porches, and a continuous surface at wider doors.
+            let open = min(a.depth,b.depth)>=6 && x+y>2.2
+            let approach = (left.walk.width+entry.walk.width)/2
+            let width = open ? min(1.65,max(1.2,approach-0.30)):1.8
+            let stepping = open && max(left.walk.width,entry.walk.width)<=1.5
+            let paving:Int? = stepping ? nil:open ? 0xb0a087:0x9d9689
+            let scale = min(1,width/(x+y))
+            entries[i-1].walk.cutPassage(j,axis:axis,strip:x*scale,paving:paving)
+            entries[i].walk.cutPassage(panels[0],axis:axis,strip: -y*scale,paving:paving)
             run = 0
         }
     }
@@ -67,7 +72,7 @@ extension EntryWalk {
 
     /// Split an already surveyed rectangle. Carry its crossfall onto
     /// both pieces so the stone has no lip where it meets the lawn.
-    fileprivate mutating func cutPassage(_ index:Int, axis:Point, strip:Double, stepping:Bool) {
+    fileprivate mutating func cutPassage(_ index:Int, axis:Point, strip:Double, paving:Int?) {
         let p = planting[index], w = abs(strip)
         let slope = p.bank/p.width
         let offset = (strip>0 ? 1.0 : -1.0)*(p.width-w)/2
@@ -75,7 +80,7 @@ extension EntryWalk {
             depth:p.depth,start:p.start-slope*strip/2,rise:p.rise,
             bank:slope*(p.width-w),tint:p.tint,bed:false)
         planting.append(.init(center:p.center+axis*offset,width:w,depth:p.depth,
-            start:p.start+slope*offset,rise:p.rise,bank:slope*w,tint:stepping ? p.tint:0x9d9689,
-            bed:false,stone:true,stepping:stepping))
+            start:p.start+slope*offset,rise:p.rise,bank:slope*w,tint:paving ?? p.tint,
+            bed:false,stone:true,stepping:paving==nil))
     }
 }

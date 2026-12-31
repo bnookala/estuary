@@ -14,14 +14,17 @@ struct InlandWater {
         }
     }
 
-    static func emit(_ grid:[Float], side:Int, stages:[Float], to bytes:inout Data) -> Self? {
+    static func emit(_ grid:[Float], side:Int, stages:[Float], coast:[UInt8], to bytes:inout Data) -> Self? {
         guard !stages.isEmpty else { return nil }
         var mesh = [Float]()
         func vertex(_ i:Int) {
             mesh.append(grid[i*7])
             mesh.append(stages[i])
             mesh.append(grid[i*7+2])
-            mesh.append(contentsOf:[stages[i]-grid[i*7+1],1,0,0])
+            // A water vertex has no authored normal. Keep its signed depth
+            // and carry the same marine mask as the ground under it. The
+            // shader expands the two materials before interpolation.
+            mesh.append(contentsOf:[stages[i]-grid[i*7+1],1,Float(coast[i]),0])
         }
         func triangle(_ a:Int,_ b:Int,_ c:Int) {
             if stages[a]>grid[a*7+1] || stages[b]>grid[b*7+1] || stages[c]>grid[c*7+1] {

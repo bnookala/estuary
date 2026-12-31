@@ -72,7 +72,7 @@ extension SiteModel {
     static func baseball(width:Double,depth:Double,seed:UInt32) -> Self {
         var site = Self(width:width,depth:depth,seed:seed)
         let span = min(width,depth)-6
-        let home = -0.38*span, radius = 0.65*span
+        let home = -0.38*span, radius = 0.65*span, front = -depth/2
         let green = seed%2==0 ? 0x245445:0x2a4753
         site.plate(0,0,span,span,0x548744,61)
         // The fence follows the same arc as the shader's warning track.
@@ -94,6 +94,28 @@ extension SiteModel {
             site.box(x,z,2.52,roof,0.25,3.2,green,0,0,yaw)
             site.box(x+side,z-1,0,roof,2.52,0.24,0xb5a78b,0,0,yaw)
             site.box(x,z,0.42,roof-1,0.23,0.55,0xceae7b,0,1,yaw)
+
+            // Small diamonds have one bank of bleachers. A longer foul
+            // line admits a visiting section and shade on the home side.
+            let homeSide = (seed & 16 == 0) == (side>0)
+            guard span>=60, homeSide || span>=82 else { continue }
+            let length = min(26,span*(homeSide ? 0.20:0.15))
+            let standDepth = min(8.6,span*(homeSide ? 0.086:0.064))
+            let stand = Self.grandstand(width:length,depth:standDepth,
+                                        seed:homeSide ? seed & ~UInt32(4):seed | 4)
+            // Measure along the foul line, then away from the diamond.
+            // The front row sits outside the dugout with a clear aisle.
+            func point(_ along:Double,_ out:Double) -> Point {
+                Point(side*(along+out)/sqrt(2),home+(along-out)/sqrt(2))
+            }
+            let row = span*0.138, mid = span*0.355
+            let seats = point(mid,row+standDepth/2)
+            site.append(stand,at:seats.x,seats.y,y:0.06,yaw:yaw + .pi)
+            let entry = span*0.14, end = mid+length/2
+            let gate = point(entry,row-0.95), path = point((entry+end)/2,row-0.95)
+            site.plate(path.x,path.y,end-entry,1.9,0xcebfa3,52,0.105,yaw)
+            site.plate(gate.x,(gate.y+front)/2,1.9,gate.y-front,
+                       0xcebfa3,52,0.12)
         }
         let back = home-0.077*span
         for post in [-1.0,0,1.0] {
