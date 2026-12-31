@@ -18,7 +18,7 @@ extension TrialAir {
         for h in [0.3,7.0,roof-2] {air.box(hall,h,width+2.1,1.7,depth+1.6,0xd1d7d3)}
         air.box(hall,roof,width+6,1,depth+4,tint)
         let bays = Int(width/21)
-        if width>198 && n == (total+1)/2 {
+        if (width>163 || total==1) && n == (total+1)/2 {
             air.part("timberCanopy",hall,roof+1,width+23,21,depth+28,0xbe8044)
         } else {
             let span = (width+9)/Double(bays)
@@ -26,7 +26,7 @@ extension TrialAir {
                 let t = (Double(j)+0.5)/Double(bays)
                 let p = hall+Point((t-0.5)*(width+9),0)
                 let f = sin(t * .pi)
-                let h = 5.4+8*f
+                let h = 5.4+(n%2==0 ? 4:10)*f
                 let w = depth+5+16*f
                 air.part("barrel",p,roof+1,span-0.2,h,w,air.white)
                 air.part("barrel",p,roof+1.9,span*0.34,h,w-5,air.glass)
@@ -80,7 +80,7 @@ extension TrialAir {
                           _ left: Double,_ right: Double) {
         let extent = air.plan.halfSize
         let x = extent.x-55, front = extent.y-55
-        let back = min(strips[0].z-157,-front+26)
+        let back = -front
         for side in [-1.0,1] {
             let path = [Point(side*62,front),Point(side*(x-90),front)]
                 + air.arc(Point(side*(x-83),front),Point(side*x,front),Point(side*x,front-80))
@@ -106,7 +106,7 @@ extension TrialAir {
 
     /// A low-speed street with marked lanes and sparse vehicles. Each
     /// connection is generated from its two real endpoints.
-    private static func drive(_ air: Airfield,_ a: Point,_ b: Point,_ width: Double) {
+    static func drive(_ air: Airfield,_ a: Point,_ b: Point,_ width: Double) {
         let length = simd_distance(a,b)
         guard length>1 else { return }
         let axis = (b-a)/length
@@ -133,7 +133,7 @@ extension TrialAir {
         }
     }
 
-    private static func trees(_ air: Airfield,_ a: Point,_ b: Point,_ interval: Double = 18) {
+    static func trees(_ air: Airfield,_ a: Point,_ b: Point,_ interval: Double = 18) {
         let count = Int(simd_distance(a,b)/interval)
         guard count>0 else { return }
         for i in 0..<count {
@@ -159,12 +159,12 @@ extension TrialAir {
 
     /// An airport shuttle terminates at the gate hall and the remote transfer
     /// court. It runs above the median and does not claim a regional rail link.
-    private static func shuttle(_ air: Airfield,_ gallery: Double,_ curb: Double,
+    private static func shuttle(_ air: Airfield,_ gallery: Point,_ curb: Double,
                                 _ street: Double,_ stations: [Double],_ demand: Double) {
-        let head = curb+35
+        let head = street+38
         let end = (stations.last ?? street)-48
         guard end-head>254, demand>0.46 else { return }
-        bridge(air,Point(0,gallery),Point(0,head))
+        bridge(air,gallery,Point(0,head))
         let length = end-head
         let center = Point(0,(head+end)/2)
         air.box(center,7.8,19,1.8,length,0xa2acac)
@@ -177,7 +177,7 @@ extension TrialAir {
             air.box(Point(0,y),0.1,4,7.7,3,0xa4aeac)
             air.box(Point(0,y),6.8,15,1,3,air.metal)
         }
-        let size = min(126.0,length*0.32,street-head-9)
+        let size = min(126.0,length*0.32)
         for side in [-1.0,1] {
             let y = side<0 ? head+size*0.5:end-size*0.5
             let tint = side<0 ? 0x177e85:0xbe693f
@@ -198,7 +198,15 @@ extension TrialAir {
                     air.box(p,0.2,13,16.4,17,air.glass,0,40)
                     air.box(p,16.6,15,1.1,19,tint)
                     air.pad(p,23,32,0xbab6a6,0.21)
-                    air.line(p,Point(p.x,stations.last ?? street),5,air.metal,0.21)
+                    let last = air.plan.halfSize.y-55
+                    air.line(p,Point(p.x,last),5,air.metal,0.21)
+                    let depot=Point(side*102,gate.y+14)
+                    air.pad(depot,64,46,0x8a9190,0.24)
+                    drive(air,depot,Point(depot.x,last),10)
+                    air.line(p,Point(depot.x,gate.y),5,air.metal,0.27)
+                    air.part("coach",depot+Point(19,0),0.31,2.8,3.4,13,tint)
+                    air.part("barrel",depot+Point(0,-15),4.2,43,2.4,10,air.white)
+                    for dx in [-17.0,17]{air.box(depot+Point(dx,-15),0.25,0.8,4,0.8,air.metal)}
                 }
             }
         }
@@ -206,19 +214,13 @@ extension TrialAir {
 
     /// A garage gets a sheltered crossing over the curb. Elsewhere on the
     /// loop, distribute passengers between bus bays and short-stay lots.
-    private static func transfer(_ air: Airfield,_ sign: Double,_ pocket: Double,
-                                 _ curb: Double,_ street: Double,_ demand: Double) {
-        let count = Int((pocket-78)/145)
-        guard count>0 else { return }
-        let pitch = (pocket-68)/Double(count)
-        let width = min(184,pitch-21)
-        let depth = street-curb-62
-        let y = (street+curb)/2
-        for i in 0..<count {
-            let x = sign*(42+(Double(i)+0.5)*pitch)
-            let p = Point(x,y)
+    static func transfer(_ air: Airfield,_ x: Double,_ target: Double,
+                         _ width: Double,_ depth: Double,_ y: Double,
+                         _ curb: Double,_ street: Double,_ demand: Double,_ terminal: Int) {
+            let p=Point(x,y)
+            let sign=(x<target ? -1.0:1)
             drive(air,Point(x,street),Point(x,y+depth/2-4),11)
-            if i==0 && demand>0.6 {
+            if sign<0 && demand>0.6 {
                 let decks = Int(3+demand*3)
                 let roof = 3.6*Double(decks)+1.5
                 air.box(p,0.2,width,roof-1,depth,0x414f59)
@@ -233,11 +235,11 @@ extension TrialAir {
                         air.part("saloon",car,roof+0.18,1.9,1.5,4.7,air.liveries[air.bits(7)])
                     }
                 }
-                bridge(air,Point(x,curb-68),Point(x,y-depth/2+2))
+                bridge(air,Point(target,curb-68),Point(x,y-depth/2+2))
             } else {
                 let seed = UInt32(air.bits(1<<24))
                 let lot: SiteModel
-                if i==1 && demand>0.6 {
+                if (terminal%2==0 || width>147) && demand>0.6 {
                     lot = sign<0 ? .busDepot(width:width,depth:depth,seed:seed):
                                    .taxiDepot(width:width,depth:depth,seed:seed)
                 } else {
@@ -248,7 +250,6 @@ extension TrialAir {
             let z = curb+21
             trees(air,Point(x-width/2,z),Point(x-14,z),14)
             trees(air,Point(x+14,z),Point(x+width/2,z),14)
-        }
     }
 
     private enum Use { case lodging, interchange, freight, fuel, solar, basin, motorPool }
@@ -449,7 +450,7 @@ extension TrialAir {
     }
 
     static func district(_ air: Airfield,_ left: Double,_ right: Double,_ doors: Double,
-                         _ curb: Double,_ street: Double,_ demand: Double,_ rng: inout CitySurvey.Random) {
+                         _ curb: Double,_ street: Double,_ demand: Double,_ rng: inout CitySurvey.Random,_ gallery: Point) {
         let h = air.plan.halfSize
         let last = h.y-78
         let gap = last-street
@@ -463,27 +464,52 @@ extension TrialAir {
             }
             stations.append(last)
         }
-        shuttle(air,doors-57,curb,street,stations,demand)
+        shuttle(air,gallery,curb,street,stations,demand)
         var tanks = false
         for side in [-1.0,1] {
             let inside = side<0 ? -left:right
-            transfer(air,side,inside,curb,street,demand)
-            let throat = min(125,max(49,gap*0.29))
+            let throat = min(107,max(66,gap*0.29))
             let split = h.y-throat
             let edge = Point(side*27,split)
             drive(air,Point(side*27,street),edge,16)
-            drive(air,edge,Point(side*6,h.y),16)
+            let turn = air.arc(edge,Point(side*27,h.y-41),Point(side*15,h.y-19))
+            for (a,b) in zip(turn,turn.dropFirst()) {
+                air.line(a,b,17.2,0x454c4e,0.27)
+                air.line(a,b,0.46,air.white,0.325)
+            }
             // Connect both ends of the perimeter lane and keep the rail
             // viaduct clear of the flared approach at the tile's road fork.
-            let at = 6+21*min(1,55/throat)
+            let at = 27.0
             drive(air,Point(side*at,h.y-55),Point(side*66,h.y-55),8)
+            // When a second row of lots will not fit, use the remaining
+            // pocket for the short-stay lots and bus bays by the entrance.
+            if gap<=235 && gap>72 {
+                let run=min(reach-129,max(inside,683))
+                let count=max(1,Int(run/229))
+                let pitch=run/Double(count)
+                for i in 0..<count {
+                    let x=side*(88+(Double(i)+0.5)*pitch)
+                    let depth=min(gap-35,111.0)
+                    let w=pitch-36
+                    let p=Point(x,street+24+depth/2)
+                    let key=UInt32(air.bits(1<<24))
+                    let lot:SiteModel = i==0 && side<0 ? .busDepot(width:w,depth:depth,seed:key):
+                        .parking(width:w,depth:depth,seed:key)
+                    air.model.append(lot,at:p.x,p.y,y:0.23)
+                    drive(air,Point(x,street),Point(x,street+29),11)
+                    let row=x+side*(w/2+6)
+                    trees(air,Point(row,street+27),Point(row,street+depth+24),17)
+                }
+            }
+            trees(air,Point(side*46,split-9),Point(side*46,street+31),16)
             let arm = Point(side*min(inside-35,122),street)
             let path = air.arc(Point(side*27,min(split,street+94)),Point(side*27,street),arm)
             for (a,b) in zip(path,path.dropFirst()) {
                 air.line(a,b,11,0x454c4e,0.27)
                 air.line(a,b,0.42,air.white,0.34)
             }
-            drive(air,Point(side*(inside-38),street),Point(side*reach,street),14)
+            drive(air,Point(side*(inside+24),street),Point(side*reach,street),14)
+            drive(air,Point(side*(inside+24),doors+56),Point(side*(inside+24),street),11)
             develop(air,side,inside+48,reach-40,doors+56,street,demand,false,&rng,&tanks)
             // Access from the central boulevard follows actual parcel demand.
             // Individual branches can turn, stop at a fleet yard or reach the
@@ -497,7 +523,7 @@ extension TrialAir {
             for (i,pair) in zip(origins,origins.dropFirst()).enumerated() {
                 let (a,b) = pair
                 trees(air,Point(side*54,a+27),Point(side*54,b-29),20)
-                let setback = 82+rng.draw()*27
+                let setback = (i==origins.count-2 && gap>340 ? 143.0:82.0)+rng.draw()*27
                 let extent = (reach-149)*(0.40+0.60*rng.draw())
                 let extentX = i==0 ? reach-42:extent
                 if i>0 {

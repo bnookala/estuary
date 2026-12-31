@@ -183,13 +183,15 @@ patch('UrbanFabric','                    let streetLife = max(activity.homes,act
       '''                    if vacated.contains(edge.a+axis*midpoint) {continue}
                     let streetLife = max(activity.homes,activity.shops)''')
 
-# Keep the underlying street graph and its parks. Avoid zoning an apartment
-# on the wedge between an elevated trunk and a sweeping entrance.
+# Keep the underlying street graph and its parks. Fit the foundation
+# first. An exposed parcel with a good street can still serve businesses.
 patch('UrbanFabric','let vacated=trial.released',
       'let vacated=trial.released, noise=TrialExposure(trial.lines)')
 patch('UrbanFabric','let dx = axis*wide/2, dz = normal*deep/2',
       """let dx = axis*wide/2, dz = normal*deep/2
-                    if !industry && corridor.contains(foot) && noise.unsuitable(foot,dx,dz) {continue}""")
+                    if !industry && corridor.contains(foot) && noise.unsuitable(foot,dx,dz) {
+                        if !shop || noise.pinched(foot,dx,dz) {continue}
+                    }""")
 # Large contiguous groves are retained on less developed land. On expensive
 # urban land let separate owners release parts of a forest for redevelopment.
 patch('UrbanFabric','            if block.park {',
@@ -209,4 +211,6 @@ shader.write_text(source.replace(mark,"""    if(kind==27 && cam.turfBounds.x>0.)
         if(max(edge.x,edge.y)<0.) o.clip.z+=z*2.4e-7*smoothstep(1300.,3200.,z);
     }
 """+mark))
+from stage_freight import stage_freight
+stage_freight(patch)
 print(work)

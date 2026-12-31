@@ -125,7 +125,43 @@ extension TrialAir {
         let useOffset = max(inside.x,inside.y)<CruiseColumn.width*0.5-1190 &&
             !map.isWet(fitted+normal*(breadth+90))
         let anchor = best == nil && useOffset ? fitted:center
-        return Survey(center:anchor,half:Point(length,breadth),yaw:best?.bearing ?? site.yaw,demand:site.demand,
+        // Allocate the depth on *both* sides of the airfield. The best
+        // compromise moves the runway group within its fitted estate. The
+        // passenger frontage and the town entrance stay where surveyed.
+        let yaw = best?.bearing ?? site.yaw
+        let axis = Point(cos(yaw),sin(yaw))
+        let lateral = Point(-axis.y,axis.x)
+        let hinterland = anchor+tile.origin-lateral*breadth
+        let jobs = tile.metro.sample(hinterland,elevation:datum).jobs
+        let serviceLoad = 0.68*site.demand+0.41*jobs
+        let budget = min(frontage-1305,292+77*serviceLoad)
+        if serviceLoad>0.47, budget>287 {
+            var low = 0.0, score = -Double.infinity
+            // Do not give up an overwater threshold for the hangars.
+            for move in stride(from:budget,through:287.0,by:-19) {
+                var cost = 0.0
+                for r in strips {
+                    for x in [r.start,r.x,r.end] {
+                        let q = anchor+axis*x+lateral*(r.z+move)
+                        cost += abs(world.height(q+tile.origin)-datum)
+                    }
+                    for sign in [-1.0,1] {
+                        let x = sign<0 ? r.start:r.end
+                        for distance in [320.0,790,1300,1950] {
+                            let q = anchor+axis*(x+sign*distance)+lateral*r.z
+                            if map.isWet(q) && !map.isWet(q+lateral*move) {cost+=25}
+                        }
+                    }
+                }
+                let merit = 0.12*move-cost/Double(strips.count)
+                if merit>score {low=move;score=merit}
+            }
+            if score > -34 {
+                strips = strips.map { Strip(x:$0.x,z:$0.z+low,length:$0.length,width:$0.width,
+                                             suffix:$0.suffix,exits:$0.exits) }
+            }
+        }
+        return Survey(center:anchor,half:Point(length,breadth),yaw:yaw,demand:site.demand,
                       strips:strips,terminalState:site.terminalState)
     }
 }

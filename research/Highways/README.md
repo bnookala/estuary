@@ -6,6 +6,8 @@
 
 ## Review the native experiment
 
+[Round 04](Trial/Round04.md) tests separate terminal buildings and satellites, taxiways on either side of a runway, local access on riverbanks, denser street frontage and freight access. It keeps all 25 earlier camera positions and adds 11 airport inspections.
+
 [Round 03](Trial/Round03.md) revisits all 18 [Round 02](Trial/Round02.md) cameras, with seven more comparison pairs where transport sites moved. It tests dynamic mainland airport reservations, boulevard connections, freight switching and development around rail and highway corridors in an isolated native build.
 
 ## Try the two schematic studies

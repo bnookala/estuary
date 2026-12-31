@@ -129,13 +129,74 @@ extension TrialCut {
                 return allowed(q,at(ApproachIndex.node(e.a)==k ? e.b:e.a))
             }) {moved[k]=q}
         }
+        // A skew local link often crosses the cut right next to an existing
+        // bridge. Reuse the bridge by turning the link into a frontage street.
+        // Both endpoints still reach one another via the new three-way node.
+        var nearby=[Int](), arms=[Point:[Int]]()
+        for (i,e) in graph.segments.enumerated() where !e.footpath {
+            if min(simd_distance_squared(e.a,p),simd_distance_squared(e.b,p))>800*800 { continue }
+            nearby.append(i)
+            for q in [e.a,e.b] {arms[ApproachIndex.node(q),default:[]].append(i)}
+        }
+        var movedLinks=[Int:Segment](), split=[Int:Point]()
+        for i in nearby {
+            let e=graph.segments[i]
+            if split[i] != nil || city.roads[e.road].width>=9 { continue }
+            let a=at(e.a), b=at(e.b)
+            guard max(abs(simd_dot(a-p,u)),abs(simd_dot(b-p,u)))<run-60,
+                  side(a)*side(b)<0, abs(simd_dot(a-b,u))>2*abs(side(a)-side(b)),
+                  min(abs(side(a)),abs(side(b)))>width+7 else {continue}
+            outer: for (tip,start) in [(e.a,b),(e.b,a)] {
+                let end=at(tip)
+                for j in arms[ApproachIndex.node(tip)] ?? [] where j != i && split[j]==nil && movedLinks[j]==nil {
+                    let bridge=graph.segments[j]
+                    let far=at(ApproachIndex.node(bridge.a)==ApproachIndex.node(tip) ? bridge.b:bridge.a)
+                    let d=far-end
+                    guard side(far)*side(start)>0, abs(simd_dot(d,u))<0.48*abs(simd_dot(d,v)) else {continue}
+                    let reach=min(abs(side(start)),width+17)
+                    let t=((side(start)<0 ? -reach:reach)-side(end))/simd_dot(d,v)
+                    let q=end+d*t
+                    guard t>0 && t<1,simd_distance(far,q)>24, allowed(start,q) else {continue}
+                    // Reject a frontage alignment that would cut through
+                    // another block face or crowd an adjacent junction.
+                    let along=q-start, length=simd_length(along)
+                    func clear(_ other:Segment) -> Bool {
+                        let x=at(other.a), y=at(other.b), axis=y-x
+                        guard simd_length_squared(axis)>0.0001 else {return true}
+                        // Several survey nodes can share one curb throat.
+                        // A sub-curb fragment is part of the junction. Test
+                        // the direction of the first full adjoining segment.
+                        let throat=city.roads[e.road].width*0.75
+                        if min(simd_distance(x,start),simd_distance(y,start))<throat {
+                            let otherEnd=simd_distance_squared(x,start)>simd_distance_squared(y,start) ? x:y
+                            if simd_distance(otherEnd,start)<throat {return true}
+                            return simd_dot(simd_normalize(otherEnd-start),along)<0.76*length
+                        }
+                        let margin=(city.roads[e.road].width+city.roads[other.road].width)*0.5+4
+                        let count=max(1,Int(ceil(length/5)))
+                        for k in 0...count {
+                            let test=start+along*(Double(k)/Double(count))
+                            let s=max(0,min(1,simd_dot(test-x,axis)/simd_length_squared(axis)))
+                            if simd_distance_squared(test,x+axis*s)<margin*margin {return false}
+                        }
+                        return true
+                    }
+                    guard nearby.allSatisfy({$0==i || $0==j || clear(movedLinks[$0] ?? graph.segments[$0])}) else {continue}
+                    movedLinks[i]=Segment(a:start,b:q,road:e.road,component:e.component,footpath:false)
+                    split[j]=q
+                    break outer
+                }
+            }
+        }
         var revised=[Segment]()
         revised.reserveCapacity(graph.segments.count)
-        for e in graph.segments {
+        for (i,e) in graph.segments.enumerated() {
+            if let link=movedLinks[i] {revised.append(link);continue}
             let a=at(e.a), b=at(e.b)
             func add(_ x:Point,_ y:Point) {
                 revised.append(Segment(a:x,b:y,road:e.road,component:e.component,footpath:e.footpath))
             }
+            if let q=split[i] {add(a,q);add(q,b);continue}
             // A shallow diagonal spends multiple blocks on top of the cut.
             // Bend the two approaches back to a shorter, steeper crossing.
             let x=simd_dot(a-p,u), y=simd_dot(b-p,u)

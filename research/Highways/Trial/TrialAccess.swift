@@ -12,6 +12,28 @@ private struct Distributor {
     var length:Double { simd_distance(a,b) }
     func at(_ s:Double) -> Point { a+axis*s }
 
+    /// Survey each distributor at the actual mainline crossing. An industrial
+    /// district can move to either bank of a river as the route changes.
+    /// Intersect the curved path itself, not a ray through the demand peak.
+    func crossing(_ line:TrialLine, _ start:Int, _ end:Int) -> (Int,Double)? {
+        let u=axis, v=Point(-u.y,u.x)
+        var signed=simd_dot(line.points[start]-a,v)
+        for i in (start+1)...end {
+            let next=simd_dot(line.points[i]-a,v)
+            if next*signed<=0 && abs(next-signed)>0.01 {
+                let x=signed/(signed-next)
+                let point=line.points[i-1]+(line.points[i]-line.points[i-1])*x
+                let distance=simd_dot(point-a,u)
+                let k=x<0.5 ? i-1:i
+                if min(distance,length-distance)>98 && abs(simd_dot(line.direction(k),v))>=0.57 {
+                    return (k,distance)
+                }
+            }
+            signed=next
+        }
+        return nil
+    }
+
     static func survey(_ graph:CitySurvey.Graph,_ survey:CitySurvey,_ grid:GridLease,
                        _ demands:[Point]) -> [Self] {
 
@@ -32,7 +54,7 @@ private struct Distributor {
             var row=[Point]()
             func save() {
                 guard row.count>=3,let start=row.first,let end=row.last,
-                      simd_distance(start,end)>330, grid.degree(start)>1,
+                      simd_distance(start,end)>265, grid.degree(start)>1,
                       grid.degree(end)>1 else {return}
                 let u=simd_normalize(end-start),v=Point(-u.y,u.x)
                 guard row.allSatisfy({abs(simd_dot($0-start,v))<1.5}) else {return}
@@ -60,7 +82,8 @@ extension TrialPlan {
         cut?.realign(&graph,survey,map,rail)
         var grid=GridLease(graph,survey,roads)
         let demands=requests.map{$0.point}+districtEnds
-        let streets=Distributor.survey(graph,survey,grid,demands)
+        let candidates=Distributor.survey(graph,survey,grid,demands)
+        let streets=candidates.filter{$0.length>330}
         let local=grid.protected
         for index in lines.indices where lines[index].kind=="main" {
             for first in [true,false] {
@@ -77,67 +100,112 @@ extension TrialPlan {
             guard let i=line.points.indices.min(by:{
                 simd_distance_squared(line.points[$0],request.point)<simd_distance_squared(line.points[$1],request.point)
             }) else {continue}
-            let p=line.points[i], u=line.direction(i)
+            let p=line.points[i]
+            let lo=max(65,line.advance(i,-1250)), hi=min(line.points.count-66,line.advance(i,1250))
+            guard lo<hi else {continue}
+            let river=stride(from:lo,through:hi,by:4).contains{map.isWet(line.points[$0])}
             var ranked=[(Double,Distributor,Double,Int)]()
-            for s in streets {
+            for s in (river ? candidates:streets) {
                 if grid.removed.contains(where:{grid.segments[$0].road==s.road}) {continue}
-                let v=s.axis
-                let dot=simd_dot(u,v), sine=abs(simd_dot(Point(-u.y,u.x),v))
-                if sine<0.67 {continue}
-                let d=simd_dot(p-s.a,Point(-u.y,u.x))/simd_dot(v,Point(-u.y,u.x))
-                if min(d,s.length-d)<147 {continue}
+                guard let (k,d)=s.crossing(line,lo,hi) else {continue}
                 let q=s.at(d)
-                let delta=simd_dot(q-p,u)
-                if abs(delta)>650 || locations.contains(where:{simd_distance($0,q)<2150}) {continue}
+                if locations.contains(where:{simd_distance($0,q)<2150}) {continue}
                 if let cut,simd_distance(cut.p,q)<1150 {continue}
-                let k=line.advance(i,delta)
-                if simd_distance(line.points[k],q)>30 || min(k,line.points.count-1-k)<65 {continue}
-                let offset=simd_dot(line.points[k]-q,v)
-                let score=abs(delta)*1.6+dot*dot*205+max(0,11-s.width)*21
-                ranked.append((score,s,d+offset,k))
+                let skew=simd_dot(line.direction(k),s.axis)
+                let score=simd_distance(p,q)*0.73+skew*skew*205+max(0,11-s.width)*21
+                ranked.append((score,s,d,k))
             }
-            var best:(score:Double,s:Distributor,ramps:[TrialLine],p:Point,omit:Set<Int>)?
-            for (cost,s,along,k) in ranked.sorted(by:{$0.0<$1.0}).prefix(16) {
-                if let best,best.ramps.count==4 && cost>=best.score {break}
-                let junction=s.at(along)
+            struct Landing {
+                let score:Double, street:Distributor, junction:Point
+                let paths:[TrialLine], omit:Set<Int>
+                let k:Int, direction:Double
+            }
+            var best:Landing?
+            var halves=[Landing]()
+            for (cost,s,along,k) in ranked.sorted(by:{$0.0<$1.0}).prefix(24) {
+                if let best,best.paths.count==4 && cost>=best.score {break}
+                let junction=s.at(along), u=line.direction(k)
                 if map.isWet(junction) || rail.near(junction) || port?.reserves(junction)==true {continue}
-                var paths=[TrialLine](), penalty=0.0
-                for side in [-1.0,1] {
+                // Record each approach independently. A street may only have
+                // space for a ramp to the east on one side of a river and a
+                // return from the east on the other carriageway.
+                struct Slip {
+                    let cost:Double, ramp:TrialLine, approach:Double
+                }
+                var arms=[[Slip](),[Slip]()]
+                var complete=[Slip]()
+                for (index,side) in [-1.0,1].enumerated() {
                     let direction=simd_dot(s.axis,Point(-u.y,u.x))>0 ? side:-side
-                    var winners=[TrialLine](),loss=Double.infinity
                     let ideal=38+32*(1-request.density)
-                    let maxSpread=min(122,(direction>0 ? s.length-along:along)-106)
+                    // On a riverbank a short cross street may be the only
+                    // road connecting to a parallel through boulevard. Keep
+                    // enough distance for a queue before its final turn.
+                    let storage=river ? 65.0:106.0
+                    let maxSpread=min(122,(direction>0 ? s.length-along:along)-storage)
                     if maxSpread<34 {continue}
-                    for reach in stride(from:34.0,through:maxSpread,by:7) {
+                    let taps=stride(from:34.0,through:maxSpread,by:7).sorted{abs(ideal-$0)<abs(ideal-$1)}
+                    for reach in taps {
                         let at=along+reach*direction
                         if s.nodes.contains(where:{abs($0-at)<18}) {continue}
                         let terminal=s.at(at)
-                        let potential=abs(ideal-reach)
-                        if winners.count==2 && potential>=loss {continue}
-                        let ramps=[-1.0,1].compactMap { approach in
-                            ramp(line,k,terminal,side,approach,s,local,rail,map)
+                        var pair=[Slip]()
+                        for approach in [-1.0,1] {
+                            let usual=ramp(line,k,terminal,side,approach,s,local,rail,map)
+                            let longer=usual==nil && river && !arms[index].contains(where:{$0.approach==approach})
+                            if let path=usual ?? (longer ? ramp(line,k,terminal,side,approach,s,local,rail,map,extra:88):nil) {
+                                let slip=Slip(cost:abs(ideal-reach),ramp:path,approach:approach)
+                                pair.append(slip)
+                                if !arms[index].contains(where:{$0.approach==approach}) {arms[index].append(slip)}
+                            }
                         }
-                        if ramps.count>winners.count || (ramps.count==winners.count && potential<loss) {
-                            winners=ramps;loss=potential
-                        }
+                        if pair.count==2 {complete += pair;break}
                     }
-                    penalty += min(60,loss)
-                    paths += winners
                 }
-                // A pair serving only one travel direction is not useful.
-                // Accept a half diamond only if it has a way in AND a way out.
-                let entries=paths.filter{simd_distance($0.points[0],junction)<150}.count
-                guard paths.count>=2,entries>0,entries<paths.count else {continue}
-                guard let omit=grid.changes(paths,map,promoted,s.road) else {continue}
-                let score=cost+penalty+Double(4-paths.count)*225+Double(omit.count-grid.removed.count)*60
-                if score < best?.score ?? .infinity {best=(score,s,paths,junction,omit)}
+                var choices=[(Double,[Slip])]()
+                if complete.count==4 {choices.append((0,complete))}
+                for approach in [-1.0,1] {
+                    let both=arms.compactMap{$0.first(where:{$0.approach==approach})}
+                    if both.count==2 {choices.append((approach,both))}
+                }
+                for (direction,slips) in choices {
+                    let paths=slips.map{$0.ramp}
+                    guard let omit=grid.changes(paths,map,promoted,s.road) else {continue}
+                    let penalty=slips.reduce(0.0){$0+$1.cost}*2/Double(paths.count)
+                    let score=cost+penalty+Double(4-paths.count)*360+Double(omit.count-grid.removed.count)*55
+                    let option=Landing(score:score,street:s,junction:junction,paths:paths,omit:omit,k:k,direction:direction)
+                    if direction != 0 {halves.append(option)}
+                    if score < best?.score ?? .infinity {best=option}
+                }
             }
             if let best {
-                grid.removed=best.omit
-                lines += best.ramps
-                locations.append(best.p)
-                promote(best.s,at:best.p,reach:340)
-                joining.append(best.p)
+                var approaches=[best]
+                var omitted=best.omit
+                if best.direction != 0 {
+                    // A pair of outward-facing half diamonds can straddle a
+                    // river. Neither ramp touches the water or merges in the
+                    // space needed for the opposite ramp to diverge.
+                    for other in halves.sorted(by:{$0.score<$1.score}) where other.direction == -best.direction {
+                        let span=simd_distance(best.junction,other.junction)
+                        let between=min(best.k,other.k)...max(best.k,other.k)
+                        guard Double(other.k-best.k)*other.direction>0,
+                              span>260 && span<1400, best.street.road != other.street.road,
+                              between.contains(where:{map.isWet(line.points[$0])}) else {continue}
+                        let omittedTogether=best.omit.union(other.omit)
+                        guard !omittedTogether.contains(where:{grid.segments[$0].road==best.street.road ||
+                                                               grid.segments[$0].road==other.street.road}),
+                              omittedTogether.allSatisfy({grid.alternate(grid.segments[$0],omittedTogether)}) else {continue}
+                        approaches.append(other)
+                        omitted=omittedTogether
+                        break
+                    }
+                }
+                grid.removed=omitted
+                for a in approaches {
+                    lines+=a.paths
+                    locations.append(a.junction)
+                    promote(a.street,at:a.junction,reach:340)
+                    joining.append(a.junction)
+                }
             }
         }
         if !grid.removed.isEmpty || !grid.continuations.isEmpty {
@@ -368,11 +436,11 @@ extension TrialPlan {
     }
 
     private func ramp(_ line:TrialLine,_ k:Int,_ landing:Point,_ side:Double,_ approach:Double,
-                      _ street:Distributor,_ local:PavementSetbacks,_ rail:MetroRail,_ map:Landscape) -> TrialLine? {
+                      _ street:Distributor,_ local:PavementSetbacks,_ rail:MetroRail,_ map:Landscape, extra:Double=0) -> TrialLine? {
         let u=line.direction(k)
         let skew=simd_dot(landing-line.points[k],u)
         let spread=abs(simd_dot(landing-line.points[k],Point(-u.y,u.x)))
-        let run=225+spread*1.25
+        let run=225+spread*1.25+extra
         let end=line.advance(k,approach*run+skew)
         let t=line.direction(end)
         let x=line.points[end]+Point(-t.y,t.x)*(side*(Double(line.lanes)*3.6-0.1))

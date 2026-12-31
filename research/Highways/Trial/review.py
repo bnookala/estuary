@@ -36,6 +36,16 @@ import live
 
 # Use ordinary Estuary features as well as these trial-specific questions.
 FEATURES = {
+    "campus": ("Terminal buildings", "Can you distinguish the public terminals from the satellite gate buildings? Trace the path from the road to the apron.",
+               ["Clear entrances", "Good separation", "Space to taxi", "Crowded apron", "Repetitive", "Stranded gates"]),
+    "fork": ("Airport entrance", "Follow the city approach into the airport. Where would a driver hesitate?",
+             ["Readable split", "Good alignment", "Clear destinations", "Awkward turn", "Road overlap", "Weak connection"]),
+    "service": ("Airfield services", "Compare the two sides of the strips. Can aircraft reach the hangars while trucks stay off the runways?",
+                ["Useful apron", "Clear lanes", "Good separation", "Too much pavement", "Wasteful", "Missing access"]),
+    "edge": ("Street frontage", "How does the density around the highway compare with the rest of this neighbourhood?",
+             ["Good density", "Useful green space", "Believable edge", "Bare block", "Overbuilt", "Awkward lot"]),
+    "works": ("Freight access", "Trace the access road past the warehouses into the yard. Where should industry give way to homes?",
+              ["Useful industry", "Good street width", "Clear intersection", "Bad junction", "Exposed homes", "Empty parcels"]),
     "rerouted": ("Rerouted corridor", "Airport access changed where the roads meet. Which use of this location works better?",
                  ["Better route", "Useful blocks", "Fits the water", "Prefer old junction", "Lost access", "Wasted land"]),
     "blocks": ("Street frontage", "Which lots feel useful, and where would you build, plant trees or leave open space?",

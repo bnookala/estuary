@@ -2,6 +2,8 @@ import Foundation
 import simd
 
 let start=UInt32(CommandLine.arguments[1])!, end=UInt32(CommandLine.arguments[2])!
+var clusters=[Int:Int](), islands=[Int:Int](), far=0, gates=0, requested=0
+var changed=0, servedByOne=0, servedBySeveral=0
 var sizes=Set<Point>(), counts=[Int:Int](), sites=0, turned=0, expanded=0, planes=0
 var changes=[Double](), areas=[Double]()
 for seed in start...end {
@@ -21,6 +23,37 @@ for seed in start...end {
     let repeatSite=TrialAir.fit(proposal,landscape,TrialAir.initial(proposal,landscape))
     precondition(site.center==repeatSite.center && site.half==repeatSite.half && site.yaw==repeatSite.yaw)
     precondition(!site.strips.isEmpty && site.strips.count==repeatSite.strips.count)
+    let layout=TrialAir.campus(site)
+    let duplicate=TrialAir.campus(repeatSite)
+    // Counterfactual, with the exact same strip survey and random stream.
+    // A smaller market should surrender gates even without a different seed.
+    let quiet=TrialAir.Survey(center:site.center,half:site.half,yaw:site.yaw,
+                              demand:site.demand*0.50,strips:site.strips,terminalState:site.terminalState)
+    let smaller=TrialAir.campus(quiet)
+    precondition(smaller.requested<=layout.requested && smaller.capacity<=layout.capacity)
+    if smaller.capacity<layout.capacity {changed+=1}
+    let banks=layout.terminals
+    if !layout.satellites.isEmpty {
+        if banks.count==1 {servedByOne+=1} else {servedBySeveral+=1}
+    }
+    precondition(banks.flatMap(\.piers).map(\.x)==duplicate.terminals.flatMap(\.piers).map(\.x))
+    precondition(layout.satellites.map(\.center)==duplicate.satellites.map(\.center))
+    precondition(!banks.isEmpty && banks.count==duplicate.terminals.count)
+    precondition(layout.capacity>=layout.requested && layout.capacity<=layout.requested+1)
+    precondition(layout.doors+260 < site.half.y)
+    for (a,b) in zip(banks,banks.dropFirst()) { precondition(b.left-a.right>70) }
+    for s in layout.satellites {
+        precondition(s.center.y-s.depth/2-layout.lead>85 && layout.cross-s.center.y-s.depth/2>85)
+    }
+    for r in site.strips {
+        let outside=TrialAir.reverseTaxi(r,site.half.y)
+        precondition(outside<r.z-125 && r.taxi>r.z+125 && outside > -site.half.y+100)
+    }
+    if site.strips[0].z+site.half.y>520 {far+=1}
+    clusters[banks.count,default:0]+=1
+    islands[layout.satellites.count,default:0]+=1
+    gates+=layout.capacity
+    requested+=layout.requested
     let field=AirportPlan(center:site.center,elevation:original.elevation,yaw:site.yaw,
                           seed:original.seed,family:original.family,
                           magneticVariation:original.magneticVariation,trialSurvey:site)
@@ -61,7 +94,7 @@ for seed in start...end {
     let old=original.halfSize.x*original.halfSize.y/250000
     let area=site.half.x*site.half.y/250000
     print("Field",seed,index,"km²",old,"to",area,"dimensions",site.half*2,
-          "bearing",site.yaw,"strips",site.strips.count,"planes",aircraft.count)
+          "bearing",site.yaw,"strips",site.strips.count,"planes",aircraft.count,"terminals",banks.count,"satellites",layout.satellites.count,"piers",banks.map{$0.piers.count},"rear",site.strips[0].z+site.half.y>520)
     sites+=1
     sizes.insert(site.half)
     counts[site.strips.count,default:0]+=1
@@ -75,3 +108,7 @@ precondition(sites>0)
 print("Sites",sites,"distinct dimensions",sizes.count,"strip counts",counts,"turned",turned,"planes",planes)
 print("Area range",areas.min()!,areas.max()!,"expanded",expanded,"median saving",
       (changes.sorted()[(sites-1)/2]+changes.sorted()[sites/2])/2)
+
+print("Terminal groups",clusters,"satellites",islands,"far aprons",far,"gates",gates,"requested",requested)
+print("Fewer gates under reduced demand",changed,"satellites serving one terminal",servedByOne,
+      "satellites serving multiple terminals",servedBySeveral)

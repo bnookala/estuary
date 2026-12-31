@@ -5,7 +5,7 @@ import simd
 /// passenger forecourt. The underlying regional service still uses its
 /// existing through sidings. New classification roads hold standing stock.
 extension TrialPlan {
-    func freightDistrict(_ tile:CruiseColumn,_ map:Landscape,_ mask:inout PlantingMask,
+    func freightDistrict(_ tile:CruiseColumn,_ map:Landscape,_ mask:inout PlantingMask, homes:[Address],
                          clear:inout Clearing,to bytes:inout Data,directory d:inout Directory) {
         guard let rail=d.regionalRail, !rail.links.isEmpty, let streets=d.streetNetwork else {return}
         for (index,stop) in rail.stops.enumerated() where stop.freight {
@@ -19,6 +19,13 @@ extension TrialPlan {
             // The registration mask includes the station itself. Consult
             // the actual edge rather than rejecting the attachment to it.
             let tracks=end==0 ? 0:survey.classify(end,mask:&occupied,clear:&clear,kit:&kit)
+            // Extend the quiet margin to the actual shed footprint. A bend
+            // can put the opposite side of the road outside the working edge.
+            for home in homes where home.use == .detached || home.use == .row || home.use == .apartment {
+                if simd_distance_squared(home.point,stop.p)<710*710 {
+                    occupied.reserve(home.point-40,home.point+40)
+                }
+            }
             let lots=survey.develop(streets,mask:&occupied,clear:&clear,kit:&kit)
             let begin=d.draws.count
             kit.write(to:&bytes,directory:&d)
@@ -195,7 +202,7 @@ private struct GoodsSurvey {
     /// the station has a connection to the city. Preserve the station plaza.
     func frontage(_ network:StreetNetworkMap)->[Face] {
         var stops=[Face](), roads=[Face]()
-        let center=stop.at(0,85), limit=stop.half+115+volume*115
+        let center=stop.at(0,85), limit=stop.half+142+volume*116
         let loops=stop.loadingCircuit()
         let junction=loops.first?.last ?? stop.p
         var truckAccess=false
@@ -210,7 +217,7 @@ private struct GoodsSurvey {
             let u=dir/length
             let closest=min(length,max(0,simd_dot(center-e.a,u)))
             if simd_distance_squared(center,e.a+u*closest)>limit*limit {continue}
-            let bays=max(1,Int(ceil(length/39)))
+            let bays=max(1,Int(ceil(length/24)))
             let step=length/Double(bays)
             for i in 0..<bays {
                 let curb=e.a+u*(step*(Double(i)+0.5))
@@ -220,7 +227,7 @@ private struct GoodsSurvey {
                     let axis=u*side, delta=curb+Point(-axis.y,axis.x)*55-stop.p
                     let x=abs(simd_dot(delta,stop.axis)), z=simd_dot(delta,stop.side)
                     if z < 15 && x<stop.half-50 {continue}
-                    if z < -162 || (x>stop.half+120 && z<0) {continue}
+                    if !rail.workingEdge(stop.p+delta) {continue}
                     roads.append(Face(curb:curb,axis:axis,width:min(112,length+10),
                                       level:map.ground(curb)+0.19,apron:nil))
                 }
@@ -265,15 +272,15 @@ private struct GoodsSurvey {
         }
         // Fit a short approach before granting a building lot. The
         // carrier street and terminal slab own the first few metres.
-        let lip=face.apron ?? 5
-        var gap=lip+15
+        let lip=face.apron ?? 6
+        var gap=lip+(face.apron==nil ? 7:15)
         while gap<lip+54 && occupied(face.curb+v*gap) {gap+=4}
         guard gap<lip+54 else {return nil}
         var rng=CitySurvey.Random(state:planKey(face.curb+v*2,map.seed))
         let frontage=min(face.width,66+46*rng.draw())
         let requested=45+volume*25+rng.draw()*24
         for scale in [1.0,0.8,0.64,0.46] {
-            let w=max(23,frontage*scale), depth=max(27,requested*scale)
+            let w=max(22,frontage*scale), depth=max(26,requested*scale)
             for setback in stride(from:gap,to:lip+77,by:10) {
                 let front=face.curb+v*setback
                 if occupied(front) {break}
@@ -348,7 +355,7 @@ private struct GoodsSurvey {
                 clear.reserve(q,7)
             }
             count+=1
-            if count>=Int(6+volume*21) {break}
+            if count>=Int(12+volume*35) {break}
         }
         return count
     }

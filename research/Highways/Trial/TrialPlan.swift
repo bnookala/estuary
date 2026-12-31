@@ -72,6 +72,37 @@ struct TrialPlan {
     static func cell(_ p:Point) -> RegionIndex { RegionIndex(Int(floor(p.x/28)),Int(floor(p.y/28))) }
     func blocked(_ p:Point) -> Bool { reserve.contains(p) || port?.reserves(p)==true }
 
+    /// The public entrance is a circulating roadway with a planted island.
+    /// Keep the selected gate as the routing target, then clip the physical
+    /// deck to the circulating lanes. Reversing the local samples gives both
+    /// directions the same approach, with no change to distant ramp sites.
+    private mutating func meetAirport(_ airport:AirportPlan) {
+        let gate=airport.mainland
+        for index in lines.indices where lines[index].kind=="main" {
+            let road=lines[index]
+            let first=simd_distance_squared(road.points[0],gate)<0.01
+            guard first || simd_distance_squared(road.points.last!,gate)<0.01 else {continue}
+            var path=road.points, levels=road.heights
+            if !first {path.reverse();levels.reverse()}
+            // Keep the cut edge of the pavement on the ring even on a
+            // diagonal approach. One extra metre avoids a sliver of asphalt.
+            let radius=26.0
+            guard let next=path.firstIndex(where:{simd_distance($0,gate)>radius+1}) else {continue}
+            let landing=gate+unit(path[next]-gate)*radius
+            path.replaceSubrange(0..<next,with:[landing])
+            levels.replaceSubrange(0..<next,with:[airport.elevation+0.36])
+            // Spread the final descent over the adjoining spans so a
+            // short remnant of a sample cannot create a steep lip.
+            for i in 1..<levels.count {
+                let limit=levels[i-1]+0.054*simd_distance(path[i],path[i-1])
+                if levels[i]<=limit {break}
+                levels[i]=limit
+            }
+            if !first {path.reverse();levels.reverse()}
+            lines[index]=TrialLine(points:path,heights:levels,kind:road.kind,lanes:road.lanes,seed:road.seed)
+        }
+    }
+
     mutating func make(_ tile:CruiseColumn,_ map:Landscape,roads:[RoadEdge],directory d:Directory) {
         guard tile.procedural, tile.metro.urbanWeight>0.15 else { return }
         let metro=tile.metro, core=metro.center-tile.origin
@@ -95,10 +126,17 @@ struct TrialPlan {
             proposals.append(view("airport",a.center,Point(cos(a.yaw),sin(a.yaw))))
             add(a.mainland,2.8,"terminal")
         }
+        // A dry stretch of a regional road can take an avenue cross
+        // section as it enters town. Keep its regional role for route
+        // selection. Ordinary urban avenues remain local distributors.
+        func regional(_ edge:RoadEdge) -> Bool {
+            edge.form.tier.rawValue>=RoadTier.arterial.rawValue ||
+                (edge.form == .avenue && edge.levels != nil && !edge.boulevard)
+        }
         // New grade-separated approaches terminate on the existing distributor,
         // outside the runway fan and town's developed lots.
         for p in tile.townCenters {
-            let candidates=roads.filter{ $0.form.tier.rawValue>=RoadTier.arterial.rawValue &&
+            let candidates=roads.filter{ regional($0) &&
                 simd_distance($0.a,p)<3000 && simd_distance($0.a,p)>1150 }
             if let q=candidates.min(by:{simd_distance($0.a,core)<simd_distance($1.a,core)}) {
                 add(q.a,1.65,"town")
@@ -127,7 +165,7 @@ struct TrialPlan {
             if let q=winner {add(q,h.generation==0 ? 3.3:1.2+min(h.jobs,1),"district")}
         }
         for pass in [tile.roadWest,tile.roadEast,tile.northPass,tile.southPass].compactMap({$0}) {
-            if let e=roads.filter({simd_distance($0.a,pass)>1600 && $0.form.tier.rawValue>=2})
+            if let e=roads.filter({simd_distance($0.a,pass)>1600 && regional($0)})
                 .min(by:{simd_distance($0.a,pass)<simd_distance($1.a,pass)}) {add(e.a,1.12,"regional")}
         }
         guard markets.count>=2 else {return}
@@ -349,6 +387,7 @@ struct TrialPlan {
             proposals.append(view("trunk",main.points[i],main.direction(i)))
         }
         excavate(tile,map)
+        if let airport=tile.airport, airport.reclamation==nil {meetAirport(airport)}
         for line in lines {
             let r=line.kind=="main" ? 10.0+Double(line.lanes)*3.6:8
             for p in line.points {reserve.reserve(p,r)}

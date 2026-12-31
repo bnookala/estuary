@@ -17,6 +17,14 @@ struct TrialExposure {
         }
     }
     func exposed(_ p:Point) -> Bool { edge.contains(p) || (slip.contains(p) && fast.contains(p)) }
+    /// Exclude residences across the noise envelope. A street-facing
+    /// business can use a clipped grant, except in a narrow gore with
+    /// no space left for either a door or servicing away from the deck.
+    func pinched(_ p:Point,_ a:Point,_ b:Point) -> Bool {
+        if edge.contains(p) {return true}
+        let door=p-b
+        return edge.contains(door) && (edge.contains(door-a) || edge.contains(door+a))
+    }
     func unsuitable(_ p:Point,_ a:Point,_ b:Point) -> Bool {
         exposed(p) || exposed(p-a-b) || exposed(p+a-b) || exposed(p+a+b) || exposed(p-a+b)
     }
@@ -33,9 +41,12 @@ extension TrialPlan {
                 d.regionalRail?.links.isEmpty==false else { return }
         var kit=CivicBatch(), transit=d.regionalRail?.access ?? StationAccess()
         let exposure=TrialExposure(lines)
-        var zone=Clearing(), freight=Clearing(), playing=Clearing()
+        var zone=Clearing(), freight=Clearing(), playing=Clearing(), corridor=Clearing()
         for line in lines {
-            for i in stride(from:0,to:line.points.count,by:6) {zone.reserve(line.points[i],290)}
+            for i in stride(from:0,to:line.points.count,by:6) {
+                zone.reserve(line.points[i],290)
+                corridor.reserve(line.points[i],190)
+            }
         }
         if let rail=d.regionalRail {
             for link in rail.links {
@@ -69,7 +80,7 @@ extension TrialPlan {
             let r=simd_abs(park.axis)*(park.width*0.5)+simd_abs(park.normal)*(park.depth*0.5)
             occupancy.reserve(park.center-r,park.center+r)
             if [.football,.athletics,.tennis,.basketball].contains(park.use) {
-                playing.reserve(park.center,68)
+                playing.reserve(park.center,160)
             }
         }
 
@@ -98,20 +109,50 @@ extension TrialPlan {
                 let span=simd_distance(e.a,e.b)
                 if span < (sport ? 64:34) || !zone.contains((e.a+e.b)/2) {continue}
                 let line=(e.b-e.a)/span
+                let middle=(e.a+e.b)/2
+                // Streets within a block or two of a fast road share a
+                // building line. Use local market pressure to switch from
+                // freestanding lots to a contiguous commercial frontage.
+                let frontage:Bool
+                if corridor.contains(middle) {
+                    let value=tile.metro.sample(tile.origin+middle,elevation:map.ground(middle))
+                    frontage=value.density+0.48*value.jobs+0.35*transit.strength(middle)>0.53
+                } else {frontage=false}
                 for sign in [-1.0,1] {
                     let u=line*sign,v=Point(-u.y,u.x), angle=atan2(u.y,u.x)
                     let key=planKey(e.a+v*31,map.seed)
                     var rng=CitySurvey.Random(state:key)
-                    let bays=sport ? 1:max(1,Int((span-8)/(pass==2 ? 20.0:28+11*rng.draw())))
-                    let interval=(span-10)/Double(bays)
+                    let row=frontage && !sport
+                    let margin=row ? min(12,span*0.21):5
+                    let pitch=sport ? span:pass==2 ? 20.0:(row ? 23:28)+11*rng.draw()
+                    let bays=sport ? 1:max(1,Int((span-(row ? 2*margin:8))/pitch))
+                    let interval=(span-2*margin)/Double(bays)
+                    // Neighbours along this one side have disjoint titles.
+                    // Publish them together so rasterized diagonal corners
+                    // cannot consume the next title of the same row.
+                    var grants=[(Point,Point)]()
                     for bay in 0..<bays {
-                        let curb=e.a+line*(5+interval*(Double(bay)+0.5))
-                        if occupancy.contains(curb+v*24) || !open(curb+v*27) {continue}
+                        let curb=e.a+line*(margin+interval*(Double(bay)+0.5))
+                        if occupancy.contains(curb+v*24) || !open(curb+v*(row ? 21:27)) {continue}
                         // Determine what the sidewalk actually occupied. A wide
                         // avenue or oblique corner can require a deeper gate.
                         var setback=11.0
                         while setback<24 && occupancy.contains(curb+v*setback) {setback+=2}
                         if setback>23 {continue}
+                        if row {
+                            // Test the whole face of the shop against the
+                            // sidewalk. A single clear point at the door
+                            // need not imply space under either corner.
+                            let reach=min(21,interval/2-1.0)
+                            var face=setback
+                            while face<setback+6 {
+                                if !(-3...3).contains(where:{ j in
+                                    occupancy.contains(curb+v*face+u*(Double(j)*reach/3))
+                                }) {break}
+                                face+=1.5
+                            }
+                            if face<setback+6 {setback=face}
+                        }
                         setback+=1.6
                         let field=tile.metro.sample(tile.origin+curb,elevation:map.ground(curb))
                         let walk=transit.strength(curb)
@@ -119,16 +160,24 @@ extension TrialPlan {
                         guard field.density+0.28*walk>0.32 || industry && field.density>0.22 else {continue}
                         let seed=planKey(curb+v*9,map.seed)
                         let jobs=field.jobs+walk*0.55
-                        if sport && (industry || walk>0.68 || playing.contains(curb+v*40)) {continue}
-                        let wide=min(sport ? 115:44,interval-5)
+                        if sport {
+                            if industry || walk>0.68 || playing.contains(curb+v*40) {continue}
+                            if frontage && rng.draw()<min(0.86,0.34+0.36*jobs+0.17*field.density) {continue}
+                        }
+                        let wide=min(sport ? 115:44,interval-(row ? 1.2:5))
                         let trials:[(Double,Double)]
                         if sport {
                             if rng.draw()>0.74 && wide<74 {continue}
                             trials=[(wide,72),(min(96,wide),54),(min(76,wide),40),(min(74,wide),22),(min(40,wide),21)]
                         } else {
                             let demand=min(1,field.density*0.8+jobs)
-                            let width=min(wide,23+17*rng.draw())
-                            trials=[(width,26+10*demand),(width,20),(min(width,19),16),(14,12)]
+                            let width=row ? wide:min(wide,23+17*rng.draw())
+                            if row {
+                                trials=[(width,26+10*demand),(width,24),(width,17),
+                                        (width*0.81,23),(width*0.81,15),(min(width,16),12)]
+                            } else {
+                                trials=[(width,26+10*demand),(width,20),(min(width,19),16),(14,12)]
+                            }
                         }
                         for (w,depth) in trials {
                             if w<14 || (sport && (w<39 || (depth>42 && w<depth*1.33))) {continue}
@@ -162,7 +211,8 @@ extension TrialPlan {
                                 if !dry(q) || reserve.contains(q) || track.contains(q) || (j>setback-1.5 && occupancy.contains(q)) {ok=false;break}
                             }
                             if !ok {continue}
-                            let service=noisy || (!sport && walk<0.45 && rng.draw()<0.13 && w>23 && depth>18)
+                            let service=(noisy && exposure.pinched(p,a,b)) ||
+                                (!row && !sport && walk<0.45 && rng.draw()<0.13 && w>23 && depth>18)
                             let limit=Int(min(w,depth)*(0.29+0.35*walk))+1
                             let floors=min(limit,2+Int(1.5*rng.draw()+1.8*field.density+3*jobs+walk*3))
                             let h=service ? 6.0:sport ? 15.0:industry ? 10.0:Double(floors)*3.35
@@ -182,7 +232,7 @@ extension TrialPlan {
                                 lawn.append(model,at:0,0)
                                 lawn.emit(to:&kit,center:p,yaw:angle,datum:datum,gradeX:gx,gradeZ:gz)
                                 d.publicSpaces.append(park)
-                                playing.reserve(p,228)
+                                playing.reserve(p,frontage ? 340:244)
                                 fields+=1
                             } else if service {
                                 guard depth>=16 && w>=16 else {continue}
@@ -194,7 +244,7 @@ extension TrialPlan {
                                     neighborhood:industry ? .industrial:jobs>0.5 ? .downtown:.oldTown,
                                     seed:seed,streetSeed:key)
                                 let top=datum+abs(gx*w/2)+abs(gz*depth/2)
-                                let base=y-1.9, sw=w-2.3, sd=depth-3.4
+                                let base=y-1.9, sw=w-(row ? 0.64:2.3), sd=depth-3.4
                                 kit.add("surface",p,datum-depth*gz/2,angle,w,1,depth,0xb9b6ac,52,
                                         rise:gz*depth,bank:gx*w)
                                 kit.add("block",p+v*0.55,base,angle,sw,top-base+3.8,sd,
@@ -228,19 +278,21 @@ extension TrialPlan {
                             kit.add("surface",(door+gate)/2,start,angle,width,1,simd_distance(gate,door)+0.35,
                                     service || industry ? 0x686764:0xbcb5aa,6,rise:datum-gz*depth/2-start)
                             let extent=simd_abs(a)+simd_abs(b)+0.65
-                            occupancy.reserve(p-extent,p+extent)
+                            grants.append((p-extent,p+extent))
                             mask.reserve(p-extent,p+extent)
                             let lo=simd_min(gate,door)-width/2,hi=simd_max(gate,door)+width/2
-                            occupancy.reserve(lo,hi)
+                            grants.append((lo,hi))
                             mask.reserve(lo,hi)
                             clear.reserve(p,max(w,depth)*0.52)
                             sites.append((p,u,w,depth,seed,sport))
                             break
                         }
                     }
+                    for (lo,hi) in grants {occupancy.reserve(lo,hi)}
                 }
             }
         }
+        let hedges=plantCut(map,&kit,&mask,&occupancy)
         // Let adjoining lots share the remaining planted edge. Wait until
         // every frontage has been let so landscaping never prevents a use.
         for (p,u,w,depth,key,sports) in sites {
@@ -336,7 +388,7 @@ extension TrialPlan {
         kit.write(to:&bytes,directory:&d)
         if ProcessInfo.processInfo.environment["ESTUARY_SURVEY"] != nil {
             print("REUSE",map.seed,tile.key,tile.row,"sports",fields,"work",offices,"industry",workshops,
-                  "parking",services,"screen",trees)
+                  "parking",services,"screen",trees,"hedgeMetres",hedges)
         }
     }
 }
