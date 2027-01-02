@@ -1,0 +1,326 @@
+[
+  {
+    "id": "s216-stack-2",
+    "seed": 216,
+    "feature": "edge",
+    "title": "City blocks at the former junction",
+    "camera": {
+      "id": "s216-stack-2",
+      "east": 31819.720102097926,
+      "south": 2025.8545259941475,
+      "altitude": 389.3577967583395,
+      "yaw": 2.7595040558130135,
+      "tilt": 0.73,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s216-stack-2.jpg",
+    "candidate": "after/s216-stack-2.jpg"
+  },
+  {
+    "id": "s65-stack-1",
+    "seed": 65,
+    "feature": "edge",
+    "title": "Development at the riverbank interchange",
+    "camera": {
+      "id": "s65-stack-1",
+      "east": 2173.775757982282,
+      "south": -4791.712739530474,
+      "altitude": 909.7900689604697,
+      "yaw": 4.705129682039744,
+      "tilt": 0.94,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s65-stack-1.jpg",
+    "candidate": "after/s65-stack-1.jpg"
+  },
+  {
+    "id": "s65-tight-4",
+    "seed": 65,
+    "feature": "edge",
+    "title": "Urban frontage and playing fields",
+    "camera": {
+      "id": "s65-tight-4",
+      "east": -830.327324364647,
+      "south": -7610.69092231242,
+      "altitude": 608.404182477253,
+      "yaw": 3.8251296820397394,
+      "tilt": 1.14,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s65-tight-4.jpg",
+    "candidate": "after/s65-tight-4.jpg"
+  },
+  {
+    "id": "s129-tight-3",
+    "seed": 129,
+    "feature": "traffic",
+    "title": "Through traffic and the rising ramp",
+    "camera": {
+      "id": "s129-tight-3",
+      "east": 8155.817863370955,
+      "south": 23215.74962804125,
+      "altitude": 155.72387421279177,
+      "yaw": 3.163765007338263,
+      "tilt": 0.44,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s129-tight-3.jpg",
+    "candidate": "after/s129-tight-3.jpg"
+  },
+  {
+    "id": "s86-diamond-0",
+    "seed": 86,
+    "feature": "access",
+    "title": "Local access on the industrial side",
+    "camera": {
+      "id": "s86-diamond-0",
+      "east": 7871.191481965464,
+      "south": 31983.211541846835,
+      "altitude": 697.6268108527664,
+      "yaw": 3.528303626570294,
+      "tilt": 1.08,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s86-diamond-0.jpg",
+    "candidate": "after/s86-diamond-0.jpg"
+  },
+  {
+    "id": "s65-tight-2",
+    "seed": 65,
+    "feature": "traffic",
+    "title": "Traffic at the merge",
+    "camera": {
+      "id": "s65-tight-2",
+      "east": -2874.6715506669334,
+      "south": -9174.09504543576,
+      "altitude": 170.76489526445962,
+      "yaw": 4.9123922005821115,
+      "tilt": 0.47,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s65-tight-2.jpg",
+    "candidate": "after/s65-tight-2.jpg"
+  },
+  {
+    "id": "s129-cut-1",
+    "seed": 129,
+    "feature": "underpass",
+    "title": "Bridge edges and planting at the trench",
+    "camera": {
+      "id": "s129-cut-1",
+      "east": 8378.452606108307,
+      "south": 24668.63196091348,
+      "altitude": 198.34535993303737,
+      "yaw": 2.7437650073383733,
+      "tilt": 0.54,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s129-cut-1.jpg",
+    "candidate": "after/s129-cut-1.jpg"
+  },
+  {
+    "id": "s3-cut-2",
+    "seed": 3,
+    "feature": "underpass",
+    "title": "The diagonal bridge above the highway",
+    "camera": {
+      "id": "s3-cut-2",
+      "east": -33960.485214766864,
+      "south": 36416.29502438151,
+      "altitude": 129.24697436805087,
+      "yaw": 4.9654295182960055,
+      "tilt": 0.36,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s3-cut-2.jpg",
+    "candidate": "after/s3-cut-2.jpg"
+  },
+  {
+    "id": "s3-tight-3",
+    "seed": 3,
+    "feature": "edge",
+    "title": "Density along the city approach",
+    "camera": {
+      "id": "s3-tight-3",
+      "east": -35089.101225836144,
+      "south": 36295.97829556018,
+      "altitude": 163.7910113399478,
+      "yaw": 5.085429518295982,
+      "tilt": 0.44,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s3-tight-3.jpg",
+    "candidate": "after/s3-tight-3.jpg"
+  },
+  {
+    "id": "s216-trunk-0",
+    "seed": 216,
+    "feature": "regional",
+    "title": "The regional highway and its exits",
+    "camera": {
+      "id": "s216-trunk-0",
+      "east": 30946.395484084296,
+      "south": 7787.701612737378,
+      "altitude": 2761.844771075428,
+      "yaw": 1.4518324635568272,
+      "tilt": 1.06,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s216-trunk-0.jpg",
+    "candidate": "after/s216-trunk-0.jpg"
+  },
+  {
+    "id": "s65-district-0",
+    "seed": 65,
+    "feature": "boulevard",
+    "title": "The transition into the boulevard",
+    "camera": {
+      "id": "s65-district-0",
+      "east": 3509.2653433406317,
+      "south": -3242.4711592849503,
+      "altitude": 992.6664581390742,
+      "yaw": 4.415129682039703,
+      "tilt": 1.19,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s65-district-0.jpg",
+    "candidate": "after/s65-district-0.jpg"
+  },
+  {
+    "id": "s65-cut-1",
+    "seed": 65,
+    "feature": "underpass",
+    "title": "Cross streets and the trench edge",
+    "camera": {
+      "id": "s65-cut-1",
+      "east": 111.82885245787313,
+      "south": -6346.052922202226,
+      "altitude": 231.49115589432537,
+      "yaw": 5.335129682039745,
+      "tilt": 0.54,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s65-cut-1.jpg",
+    "candidate": "after/s65-cut-1.jpg"
+  },
+  {
+    "id": "s65-metro-0",
+    "seed": 65,
+    "feature": "station",
+    "title": "Street entrances and the station blocks",
+    "camera": {
+      "id": "s65-metro-0",
+      "east": 5550.235220748486,
+      "south": -4233.163305449101,
+      "altitude": 905.5293040965931,
+      "yaw": 5.5557518176133645,
+      "tilt": 0.91,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s65-metro-0.jpg",
+    "candidate": "after/s65-metro-0.jpg"
+  },
+  {
+    "id": "s65-station-0",
+    "seed": 65,
+    "feature": "works",
+    "title": "The yard entrance, nearby homes and workshops",
+    "camera": {
+      "id": "s65-station-0",
+      "east": -1491.8073884827854,
+      "south": -10522.950625019603,
+      "altitude": 506.1510913933037,
+      "yaw": 0.3,
+      "tilt": 0.76,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s65-station-0.jpg",
+    "candidate": "after/s65-station-0.jpg"
+  },
+  {
+    "id": "s216-airport-0",
+    "seed": 216,
+    "feature": "service",
+    "title": "Runways, taxiways and the two sides of the airport",
+    "camera": {
+      "id": "s216-airport-0",
+      "east": 37200.07421374956,
+      "south": -1558.5813802665318,
+      "altitude": 4093.1074829101562,
+      "yaw": 1.6039714264473515,
+      "tilt": 1.28,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s216-airport-0.jpg",
+    "candidate": "after/s216-airport-0.jpg"
+  },
+  {
+    "id": "s65-airport-1",
+    "seed": 65,
+    "feature": "forecourt",
+    "title": "Terminal halls and coach lanes",
+    "camera": {
+      "id": "s65-airport-1",
+      "east": -7491.587368063449,
+      "south": 6738.58738259376,
+      "altitude": 898.4196929931641,
+      "yaw": 6.090683689983372,
+      "tilt": 0.89,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s65-airport-1.jpg",
+    "candidate": "after/s65-airport-1.jpg"
+  },
+  {
+    "id": "s86-airport-1",
+    "seed": 86,
+    "feature": "forecourt",
+    "title": "Terminal forecourts and aprons",
+    "camera": {
+      "id": "s86-airport-1",
+      "east": 9914.622152206884,
+      "south": 34381.17869159693,
+      "altitude": 881.7728843688965,
+      "yaw": 5.99613148622379,
+      "tilt": 0.89,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s86-airport-1.jpg",
+    "candidate": "after/s86-airport-1.jpg"
+  },
+  {
+    "id": "s129-quay-0",
+    "seed": 129,
+    "feature": "quay",
+    "title": "From the quay to the warehouse road",
+    "camera": {
+      "id": "s129-quay-0",
+      "east": 5833.856194726706,
+      "south": 27175.762483533348,
+      "altitude": 486.1483919111793,
+      "yaw": 1.8734935533450574,
+      "tilt": 0.97,
+      "fov": 54,
+      "seconds": 90
+    },
+    "baseline": "before/s129-quay-0.jpg",
+    "candidate": "after/s129-quay-0.jpg"
+  }
+]

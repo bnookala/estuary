@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interchange movements · EstuaryKit</title>
+<link rel="stylesheet" href="Study.css">
+<style>
+#diagram text{fill:var(--ink);font-size:23px;text-anchor:middle;font-weight:650}
+table{width:100%;max-width:345px;margin:.65rem -.25rem .9rem;border-spacing:.3rem;text-align:center}
+th{font-weight:550;font-size:.85rem;color:var(--sub)}td{color:#829c92}
+td button{width:100%;padding:.36rem .25rem;font-weight:600}
+#reason{border-top:1px solid var(--line);padding-top:.9rem}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:.8rem;margin-top:.95rem}
+#grid button{text-align:left;font-size:.86rem;padding:.38rem;line-height:1.35;display:flex;flex-direction:column;gap:.4rem}
+#grid span{padding:.1rem .35rem .35rem}
+#grid svg{background:var(--pale);border-radius:4px}
+#grid button[aria-pressed=true] svg{background:#fcf1e2}
+.jump{font-size:.9rem;text-decoration:none}
+.knobs{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;padding:1rem 0 0}
+.knobs input{width:100%;margin-left:0}
+summary{margin-top:1rem}
+header .row{align-items:end}
+#kind{width:18rem}
+@media(max-width:550px){.knobs{grid-template-columns:1fr 1fr}#grid{grid-template-columns:1fr 1fr}}
+</style>
+<main>
+<nav><strong>Estuary <span style="color:#78928c">/</span> Transport study</strong><a href="Region.html">Generate a region</a><a href="Movements.html" aria-current="page">Interchanges</a></nav>
+<header>
+<div><h1>Interchange movements</h1><a class="jump" href="#library" id="count"></a></div>
+<div class="row">
+<label>Junction<select id="kind"></select></label>
+<label>Driving side<select id="side"><option value="left">Left · current kit</option><option value="right">Right · mirrored</option></select></label>
+<button id="prev" aria-label="Previous junction">←</button><button id="next" aria-label="Next junction">→</button>
+</div>
+</header>
+<section class="layout">
+<figure>
+<div class="panel">
+<svg viewBox="0 0 1000 650" role="img" id="diagram" aria-labelledby="explain">
+<title id="explain">Road movements</title>
+<g id="roads"></g><g id="labels"></g>
+</svg>
+</div>
+<div class="legend"><span><i style="--c:#ba4721"></i>Selected trip</span><span><i style="--c:#236563"></i>Highway</span><span><i style="--c:#506573"></i>Ramp</span><span><i style="--c:#849287"></i>Local road</span></div>
+<details id="fit"><summary>Adjust geometry</summary><div class="knobs">
+<label>Approach<input id="reach" type="range" min="85" max="115"></label>
+<label>Separation<input id="spread" type="range" min="85" max="115"></label>
+<label>Curve scale<input id="loop" type="range" min="85" max="115"></label>
+<label>Skew<input id="skew" type="range" min="-15" max="15" value="0"></label></div>
+<p>Controls change applicable features of the sketch. Skew changes the crossing angle.</p></details>
+</figure>
+<aside>
+<small id="role"></small><h2 id="route" aria-live="polite"></h2>
+<p>Choose the arrival side by row and the destination by column.</p>
+<table id="matrix" aria-label="Select a trip"></table>
+<p id="description"></p><p id="reason"></p>
+</aside>
+</section>
+<section class="shelf" id="library">
+<div class="row"><h2 style="margin-right:auto">Compare junctions</h2>
+<input type="search" aria-label="Search junctions" placeholder="Search by name" id="search">
+<select aria-label="Junction group" id="groups"><option value="">All groups</option></select>
+</div>
+<div id="grid"></div>
+</section>
+<footer>Each highlighted path runs from the incoming carriageway to the receiving one. White edges mark layer changes in this schematic. A crossing alone never permits a turn. Dimensions, signal timing, clearance and truck paths require a separate site survey.</footer>
+</main>
+<script src="Service.js"></script>
+<script src="System.js"></script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const services=serviceTypes(), systems=systemTypes(), types=[...services,...systems];
+const names={W:'West',E:'East',N:'North',S:'South'}, arrows={N:'↑',S:'↓',E:'→',W:'←'};
+const mirror=code=>code.replace(/[WE]/g,c=>c==='W'?'E':'W');
+const params=new URL(location.href).searchParams;
+const groups=[...new Set(types.map(t=>t.group))];
+let trip=params.get('trip'), current, geometry;
+for(const group of groups) {
+  const options=document.createElement('optgroup'); options.label=group;
+  for(const type of types.filter(t=>t.group===group)) options.append(new Option(type.name,type.id));
+  el('kind').append(options);
+  el('groups').append(new Option(group,group));
+}
+el('count').textContent='Browse '+(types.length-2)+' interchange designs and two crossing controls ↓';
+el('kind').value=types.some(t=>t.id===params.get('id'))?params.get('id'):types[crypto.getRandomValues(new Uint32Array(1))[0]%types.length].id;
+if(params.get('side')==='right') el('side').value='right';
+const controls=['spread','reach','loop','skew'];
+for(const name of controls) if(params.has(name)) el(name).value=Number(params.get(name))*100;
+function shape() {return Object.fromEntries(controls.map(k=>[k,Number(el(k).value)/100]));}
+function transform(p) {
+  const direction=el('side').value==='right'?-1:1;
+  return 'translate(500 325) matrix('+direction+' 0 '+p.skew+' 1 0 0) translate(-500 -325)';
+}
+function ink(geometry,thumb) {
+  const color={main:'#236563',ramp:'#506573',local:'#849287'}, w={main:19,ramp:12,local:16};
+  const line=(r,border)=>'<path d="'+r.d+'" stroke="'+(border?'#fafbf5':color[r.kind])+'" stroke-width="'+
+    (w[r.kind]+(thumb?4:0)+(border?7:0))+'"/>';
+  return [...new Set(geometry.roads.map(r=>r.level))].sort((a,b)=>a-b).map(level=>{
+    const rows=geometry.roads.filter(r=>r.level===level);
+    return rows.map(r=>line(r,true)).join('')+rows.map(r=>line(r,false)).join('');
+  }).join('');
+}
+function library() {
+  const q=el('search').value.trim().toLowerCase(), group=el('groups').value;
+  const available=types.filter(t=>(!group||t.group===group)&&t.name.toLowerCase().includes(q));
+  const p=shape();
+  el('grid').innerHTML=available.map(t=>
+    '<button data-id="'+t.id+'" aria-pressed="'+(t===current)+'"><svg viewBox="0 0 1000 650" aria-hidden="true"><g transform="'+transform(p)+'" fill="none" stroke-linecap="round" stroke-linejoin="round">'+
+    ink(t.build(p),true)+'</g></svg><span>'+t.name+'</span></button>').join('')||'<p>No matching junctions.</p>';
+}
+function draw(reset=true) {
+  current=types.find(t=>t.id===el('kind').value);
+  const p=shape(), right=el('side').value==='right';
+  geometry=current.build(p);
+  const paths=Object.fromEntries(Object.entries(geometry.paths).map(([k,d])=>[right?mirror(k):k,d]));
+  const keys=Object.keys(paths);
+  if(!paths[trip]) trip=keys.find(k=>!['WE','EW','NS','SN'].includes(k))||keys[0];
+  const legs=Object.keys(names).filter(a=>keys.some(k=>k.includes(a)));
+  if(reset) {
+    el('matrix').innerHTML='<thead><tr><th>To →</th>'+legs.map(a=>'<th scope="col">'+a+'</th>').join('')+
+      '</tr></thead><tbody>'+legs.map(a=>'<tr><th scope="row">'+a+'</th>'+legs.map(b=>
+        '<td>'+(a===b?'–':!paths[a+b]?'<span title="No direct movement">×</span>':
+        '<button data-trip="'+a+b+'" aria-label="From '+names[a]+' to '+names[b]+'">'+arrows[b]+'</button>')+'</td>'
+      ).join('')+'</tr>').join('')+'</tbody>';
+  }
+  const roads=el('roads');
+  roads.setAttribute('transform',transform(p));
+  roads.innerHTML='<g fill="none" stroke-linejoin="round" stroke-linecap="round">'+ink(geometry,false)+
+    '<path d="'+paths[trip]+'" stroke="#fff9ea" stroke-width="15"/><path id="travel" d="'+paths[trip]+'" stroke="#ba4721" stroke-width="10"/></g>';
+  const d=el('travel'), length=d.getTotalLength();
+  for(let i=24;i<length-7;i+=95) {
+    const a=d.getPointAtLength(i),b=d.getPointAtLength(i+1);
+    const t=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
+    roads.insertAdjacentHTML('beforeend','<path transform="translate('+a.x+' '+a.y+') rotate('+t+')" d="M-7 -5L0 0L-7 5" fill="none" stroke="white" stroke-width="3"/>');
+  }
+  const labels={W:[72,275],E:[928,275],N:[500-285*p.skew,23],S:[500+285*p.skew,643]};
+  el('labels').innerHTML=legs.map(k=>'<text x="'+labels[k][0]+'" y="'+labels[k][1]+'">'+names[k]+'</text>').join('');
+  const through=['WE','EW','SN','NS'].includes(trip);
+  const service=services.includes(current);
+  el('role').textContent=(service?'Service':'System')+' · '+keys.length+' of '+(legs.length*(legs.length-1))+' movements';
+  el('route').textContent=names[trip[0]]+' → '+names[trip[1]];
+  el('description').textContent=(through?'Follow the through carriageway.':!service?'Transfer directly between the two controlled-access roads.':
+    'WE'.includes(trip[0])?'Leave the highway and follow the ramp to the surface road.':'Follow the cross street to the entrance and join the highway.')+
+    (keys.length<legs.length*(legs.length-1)?' A × marks a missing movement.':'');
+  el('reason').textContent=current.detail;
+  el('explain').textContent=current.name+' · '+el('route').textContent+'. '+current.detail;
+  document.querySelectorAll('[data-trip]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.trip===trip)));
+  document.querySelectorAll('[data-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===current.id)));
+}
+function step(n) {
+  el('kind').value=types[(types.indexOf(current)+n+types.length)%types.length].id; draw();
+}
+el('prev').onclick=()=>step(-1);el('next').onclick=()=>step(1);
+el('kind').onchange=()=>draw();
+el('side').onchange=()=>{draw();library()};
+el('matrix').onclick=e=>{const b=e.target.closest('[data-trip]');if(b){trip=b.dataset.trip;draw(false)}};
+el('grid').onclick=e=>{const b=e.target.closest('[data-id]');if(b){el('kind').value=b.dataset.id;draw();window.scrollTo(0,0);el('kind').focus({preventScroll:true})}};
+el('groups').onchange=library;el('search').oninput=library;
+for(const name of controls) {el(name).oninput=()=>draw(false);el(name).onchange=library}
+draw();library();
+</script>
+</html>

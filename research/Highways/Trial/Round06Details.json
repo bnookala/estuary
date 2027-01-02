@@ -1,0 +1,588 @@
+{
+  "streets": [
+    {
+      "id": "visit-tower-65-1",
+      "title": "193 m cylindrical tower",
+      "feature": "corner",
+      "seed": 65,
+      "camera": {
+        "id": "visit-tower-65-1",
+        "east": 5719.853403763339,
+        "south": -3786.518647193176,
+        "yaw": 3.788286820250102,
+        "tilt": 0.66,
+        "altitude": 356.6381366968155,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-tower-65-1.jpg",
+      "candidate": "after/visit-tower-65-1.jpg"
+    },
+    {
+      "id": "visit-drum-351-0",
+      "title": "A narrow corner at the edge of town",
+      "feature": "corner",
+      "seed": 351,
+      "camera": {
+        "id": "visit-drum-351-0",
+        "east": -12881.326409555682,
+        "south": 16827.605257274656,
+        "yaw": 1.5864930802945265,
+        "tilt": 0.87,
+        "altitude": 122.70837632148313,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-drum-351-0.jpg",
+      "candidate": "after/visit-drum-351-0.jpg"
+    },
+    {
+      "id": "visit-tower-65-4",
+      "title": "165 m cylindrical tower",
+      "feature": "corner",
+      "seed": 65,
+      "camera": {
+        "id": "visit-tower-65-4",
+        "east": 5664.602326572679,
+        "south": -2264.0331061056227,
+        "yaw": -0.599202013015747,
+        "tilt": 0.65,
+        "altitude": 313.3317688989639,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-tower-65-4.jpg",
+      "candidate": "after/visit-tower-65-4.jpg"
+    },
+    {
+      "id": "visit-tower-65-5",
+      "title": "157 m cylindrical tower",
+      "feature": "corner",
+      "seed": 65,
+      "camera": {
+        "id": "visit-tower-65-5",
+        "east": 4369.861506076034,
+        "south": -6070.809809522923,
+        "yaw": 2.260002992945262,
+        "tilt": 0.68,
+        "altitude": 329.9193691492081,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-tower-65-5.jpg",
+      "candidate": "after/visit-tower-65-5.jpg"
+    },
+    {
+      "id": "visit-drum-196-0",
+      "title": "Circular infill on an angled block",
+      "feature": "corner",
+      "seed": 196,
+      "camera": {
+        "id": "visit-drum-196-0",
+        "east": -8033.346232095886,
+        "south": 22647.81423225029,
+        "yaw": 0.9656141971076362,
+        "tilt": 0.83,
+        "altitude": 185.44710018924053,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-drum-196-0.jpg",
+      "candidate": "after/visit-drum-196-0.jpg"
+    },
+    {
+      "id": "visit-hall-351-0",
+      "title": "City hall beside the station district",
+      "feature": "civic",
+      "seed": 351,
+      "camera": {
+        "id": "visit-hall-351-0",
+        "east": -8960.812314418481,
+        "south": 23927.36358413749,
+        "yaw": -0.07371598790930234,
+        "tilt": 1.39,
+        "altitude": 159.1151672650914,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-hall-351-0.jpg",
+      "candidate": "after/visit-hall-351-0.jpg"
+    },
+    {
+      "id": "visit-deck-196-0",
+      "title": "Parking decks and the rooftop aisle",
+      "feature": "civic",
+      "seed": 196,
+      "camera": {
+        "id": "visit-deck-196-0",
+        "east": -852.0465989486314,
+        "south": 34613.72524248769,
+        "yaw": 2.1652823775272227,
+        "tilt": 0.84,
+        "altitude": 126.2255075319149,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-deck-196-0.jpg",
+      "candidate": "after/visit-deck-196-0.jpg"
+    },
+    {
+      "id": "visit-flowers-196-1",
+      "title": "Hedges and flowers along the garden walk",
+      "feature": "curb",
+      "seed": 196,
+      "camera": {
+        "id": "visit-flowers-196-1",
+        "east": -6716.0835251755725,
+        "south": 20544.38854140031,
+        "yaw": 3.9748098545128743,
+        "tilt": 0.67,
+        "altitude": 160.98478766337306,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-flowers-196-1.jpg",
+      "candidate": "after/visit-flowers-196-1.jpg"
+    },
+    {
+      "id": "visit-curb-351-1",
+      "title": "Curbside bays on a wide street",
+      "feature": "curb",
+      "seed": 351,
+      "camera": {
+        "id": "visit-curb-351-1",
+        "east": -5684.610922288915,
+        "south": 18275.828551311417,
+        "yaw": 1.7698906263326606,
+        "tilt": 1.15,
+        "altitude": 88.12914554622694,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-curb-351-1.jpg",
+      "candidate": "after/visit-curb-351-1.jpg"
+    },
+    {
+      "id": "visit-post-196-0",
+      "title": "Mail sorting hall and dispatch vans",
+      "feature": "serviceyard",
+      "seed": 196,
+      "camera": {
+        "id": "visit-post-196-0",
+        "east": 285.3343422969332,
+        "south": 31983.475373891015,
+        "yaw": 2.4514453248655395,
+        "tilt": 0.94,
+        "altitude": 137.50182402987608,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-post-196-0.jpg",
+      "candidate": "after/visit-post-196-0.jpg"
+    },
+    {
+      "id": "visit-transfer-351-0",
+      "title": "Waste transfer station and container yard",
+      "feature": "serviceyard",
+      "seed": 351,
+      "camera": {
+        "id": "visit-transfer-351-0",
+        "east": -7509.428516932708,
+        "south": 38085.989669192895,
+        "yaw": 3.2421689538147844,
+        "tilt": 0.99,
+        "altitude": 186.17809914686865,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-transfer-351-0.jpg",
+      "candidate": "after/visit-transfer-351-0.jpg"
+    },
+    {
+      "id": "visit-hall-196-0",
+      "title": "Civic square from the main street",
+      "feature": "civic",
+      "seed": 196,
+      "camera": {
+        "id": "visit-hall-196-0",
+        "east": -9865.490187009074,
+        "south": 44729.25867903232,
+        "yaw": 6.123037978455326,
+        "tilt": 0.98,
+        "altitude": 166.32439420218134,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-hall-196-0.jpg",
+      "candidate": "after/visit-hall-196-0.jpg"
+    }
+  ],
+  "dayout": [
+    {
+      "id": "visit-midway-351-0",
+      "title": "Ferris wheel and carousel courts",
+      "feature": "leisure",
+      "seed": 351,
+      "camera": {
+        "id": "visit-midway-351-0",
+        "east": -5164.686796189777,
+        "south": 25325.142252359496,
+        "yaw": 5.836832181277243,
+        "tilt": 0.85,
+        "altitude": 178.9370261002088,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-midway-351-0.jpg",
+      "candidate": "after/visit-midway-351-0.jpg"
+    },
+    {
+      "id": "visit-zoo-196-0",
+      "title": "Zoo habitats and visitor paths",
+      "feature": "leisure",
+      "seed": 196,
+      "camera": {
+        "id": "visit-zoo-196-0",
+        "east": -10886.876613793898,
+        "south": 20123.727473476185,
+        "yaw": 3.7976778643446187,
+        "tilt": 1.1,
+        "altitude": 209.36442198144078,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-zoo-196-0.jpg",
+      "candidate": "after/visit-zoo-196-0.jpg"
+    },
+    {
+      "id": "visit-race-351-0",
+      "title": "Horse racing oval, stables and grandstand",
+      "feature": "leisure",
+      "seed": 351,
+      "camera": {
+        "id": "visit-race-351-0",
+        "east": 1250.362104663741,
+        "south": 20079.413736699113,
+        "yaw": 5.0327521733610965,
+        "tilt": 1.08,
+        "altitude": 344.40288594010167,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-race-351-0.jpg",
+      "candidate": "after/visit-race-351-0.jpg"
+    },
+    {
+      "id": "visit-park-830-0",
+      "title": "Woodland reserve and trailhead",
+      "feature": "reserve",
+      "seed": 830,
+      "camera": {
+        "id": "visit-park-830-0",
+        "east": -4387.469226876269,
+        "south": 793.0089849463263,
+        "yaw": -0.139317,
+        "tilt": 1.12,
+        "altitude": 414.318,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-park-830-0.jpg",
+      "candidate": "after/visit-park-830-0.jpg"
+    },
+    {
+      "id": "visit-campground-12-0",
+      "title": "Tent pitches around a walking loop",
+      "feature": "reserve",
+      "seed": 12,
+      "camera": {
+        "id": "visit-campground-12-0",
+        "east": -1371.0527588629643,
+        "south": 5106.8821741489055,
+        "yaw": 3.275824653589793,
+        "tilt": 0.94,
+        "altitude": 185.125,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-campground-12-0.jpg",
+      "candidate": "after/visit-campground-12-0.jpg"
+    }
+  ],
+  "travel": [
+    {
+      "id": "visit-light-rail-351-2",
+      "title": "A neighbourhood light-rail stop",
+      "feature": "station",
+      "seed": 351,
+      "camera": {
+        "id": "visit-light-rail-351-2",
+        "east": -6928.600514478542,
+        "south": 20923.879530225327,
+        "yaw": -0.21349714405982306,
+        "tilt": 0.71,
+        "altitude": 167.05411288475895,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-light-rail-351-2.jpg",
+      "candidate": "after/visit-light-rail-351-2.jpg"
+    },
+    {
+      "id": "visit-light-depot-196-0",
+      "title": "Light-rail service tracks and maintenance shed",
+      "feature": "station",
+      "seed": 196,
+      "camera": {
+        "id": "visit-light-depot-196-0",
+        "east": -12959.815209534981,
+        "south": 46350.23790620633,
+        "yaw": 1.8777853501706838,
+        "tilt": 0.94,
+        "altitude": 169.4478479029511,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-light-depot-196-0.jpg",
+      "candidate": "after/visit-light-depot-196-0.jpg"
+    },
+    {
+      "id": "visit-high-speed-351-0",
+      "title": "Express hall and canopied platforms",
+      "feature": "station",
+      "seed": 351,
+      "camera": {
+        "id": "visit-high-speed-351-0",
+        "east": -8797.72075902601,
+        "south": 24074.785435539285,
+        "yaw": 0.26,
+        "tilt": 0.83,
+        "altitude": 197.76108905165128,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-high-speed-351-0.jpg",
+      "candidate": "after/visit-high-speed-351-0.jpg"
+    },
+    {
+      "id": "visit-cycle-196-0",
+      "title": "Bike paths on the collector street",
+      "feature": "mobility",
+      "seed": 196,
+      "camera": {
+        "id": "visit-cycle-196-0",
+        "east": -4631.087651131173,
+        "south": 48191.74494183189,
+        "yaw": -0.7608434547870502,
+        "tilt": 1.04,
+        "altitude": 131.78560721775878,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-cycle-196-0.jpg",
+      "candidate": "after/visit-cycle-196-0.jpg"
+    },
+    {
+      "id": "visit-walk-351-0",
+      "title": "Pedestrian shortcut through the block",
+      "feature": "mobility",
+      "seed": 351,
+      "camera": {
+        "id": "visit-walk-351-0",
+        "east": -3404.4519909892315,
+        "south": 22238.019190214694,
+        "yaw": 0.6934520246406591,
+        "tilt": 1.14,
+        "altitude": 178.23810141736803,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-walk-351-0.jpg",
+      "candidate": "after/visit-walk-351-0.jpg"
+    },
+    {
+      "id": "visit-cycle-351-0",
+      "title": "Bicycle lanes through the neighbourhood",
+      "feature": "mobility",
+      "seed": 351,
+      "camera": {
+        "id": "visit-cycle-351-0",
+        "east": -5908.10891516973,
+        "south": 22076.88109932479,
+        "yaw": 2.368770903804152,
+        "tilt": 1.19,
+        "altitude": 161.36532481789388,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-cycle-351-0.jpg",
+      "candidate": "after/visit-cycle-351-0.jpg"
+    }
+  ],
+  "shore": [
+    {
+      "id": "visit-ferry-351-0",
+      "title": "Passenger ferry building and slips",
+      "feature": "pier",
+      "seed": 351,
+      "camera": {
+        "id": "visit-ferry-351-0",
+        "east": 825.2555195175414,
+        "south": 24597.62570201196,
+        "yaw": 4.4334964711537115,
+        "tilt": 0.75,
+        "altitude": 117.47,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-ferry-351-0.jpg",
+      "candidate": "after/visit-ferry-351-0.jpg"
+    },
+    {
+      "id": "visit-wharf-351-0",
+      "title": "A working pier and cargo shed",
+      "feature": "pier",
+      "seed": 351,
+      "camera": {
+        "id": "visit-wharf-351-0",
+        "east": 6726.20952800157,
+        "south": 30507.33039881661,
+        "yaw": 3.7158985789747008,
+        "tilt": 0.93,
+        "altitude": 104.47,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-wharf-351-0.jpg",
+      "candidate": "after/visit-wharf-351-0.jpg"
+    },
+    {
+      "id": "visit-relic-351-0",
+      "title": "Old wharf and surviving pilings",
+      "feature": "pier",
+      "seed": 351,
+      "camera": {
+        "id": "visit-relic-351-0",
+        "east": 2712.4421098555886,
+        "south": 23850.820371491605,
+        "yaw": 4.286215261197071,
+        "tilt": 1.05,
+        "altitude": 73.47,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-relic-351-0.jpg",
+      "candidate": "after/visit-relic-351-0.jpg"
+    }
+  ],
+  "gates": [
+    {
+      "id": "visit-crescent-187-0",
+      "title": "Open arc and detached lounges",
+      "feature": "campus",
+      "seed": 187,
+      "camera": {
+        "id": "visit-crescent-187-0",
+        "east": -2815.7050370120496,
+        "south": 22683.01292653759,
+        "yaw": 4.308016,
+        "tilt": 1.07,
+        "altitude": 1140.94,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-crescent-187-0.jpg",
+      "candidate": "after/visit-crescent-187-0.jpg"
+    },
+    {
+      "id": "visit-crescent-187-1",
+      "title": "Open crescent with radial gates",
+      "feature": "campus",
+      "seed": 187,
+      "camera": {
+        "id": "visit-crescent-187-1",
+        "east": -3407.755598540337,
+        "south": 22500.887129497823,
+        "yaw": 4.648016,
+        "tilt": 0.98,
+        "altitude": 421.94,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-crescent-187-1.jpg",
+      "candidate": "after/visit-crescent-187-1.jpg"
+    },
+    {
+      "id": "visit-ovals-196-0",
+      "title": "Oval lounges and radial stands",
+      "feature": "campus",
+      "seed": 196,
+      "camera": {
+        "id": "visit-ovals-196-0",
+        "east": 1415.0771054633335,
+        "south": 44971.38004665852,
+        "yaw": 3.1791058999999997,
+        "tilt": 1.03,
+        "altitude": 343,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-ovals-196-0.jpg",
+      "candidate": "after/visit-ovals-196-0.jpg"
+    },
+    {
+      "id": "visit-horseshoe-196-0",
+      "title": "Wraparound gates along the open concourse",
+      "feature": "campus",
+      "seed": 196,
+      "camera": {
+        "id": "visit-horseshoe-196-0",
+        "east": 873.6246875272217,
+        "south": 45030.62560936633,
+        "yaw": 6.860698553589793,
+        "tilt": 1.05,
+        "altitude": 367,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-horseshoe-196-0.jpg",
+      "candidate": "after/visit-horseshoe-196-0.jpg"
+    },
+    {
+      "id": "visit-rotundas-196-0",
+      "title": "Detached rotunda and passenger bridge",
+      "feature": "campus",
+      "seed": 196,
+      "camera": {
+        "id": "visit-rotundas-196-0",
+        "east": 489.6573217181442,
+        "south": 44929.30689849703,
+        "yaw": 6.4206985535897925,
+        "tilt": 0.93,
+        "altitude": 226,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-rotundas-196-0.jpg",
+      "candidate": "after/visit-rotundas-196-0.jpg"
+    },
+    {
+      "id": "visit-rotundas-65-0",
+      "title": "The paired gate lounges",
+      "feature": "campus",
+      "seed": 65,
+      "camera": {
+        "id": "visit-rotundas-65-0",
+        "east": -7295.97551272416,
+        "south": 5468.497211721196,
+        "yaw": 2.929091,
+        "tilt": 1.03,
+        "altitude": 444,
+        "seconds": 90,
+        "fov": 54
+      },
+      "baseline": "before/visit-rotundas-65-0.jpg",
+      "candidate": "after/visit-rotundas-65-0.jpg"
+    }
+  ]
+}

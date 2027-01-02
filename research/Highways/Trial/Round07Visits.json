@@ -1,0 +1,164 @@
+[
+  {
+    "id": "survey-midway-196",
+    "title": "The wheel and its waterfront setting",
+    "feature": "leisure",
+    "seed": 196,
+    "camera": {
+      "id": "survey-midway-196",
+      "east": -14377.290437614716,
+      "south": 44444.30505089704,
+      "yaw": 5.4330379784553315,
+      "tilt": 0.92,
+      "altitude": 237.18734074957231,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/survey-midway-196.jpg",
+    "candidate": "after/survey-midway-196.jpg"
+  },
+  {
+    "id": "survey-zoo-196",
+    "title": "The animal park and visitor parking",
+    "feature": "leisure",
+    "seed": 196,
+    "camera": {
+      "id": "survey-zoo-196",
+      "east": -11024.043253592468,
+      "south": 47372.52624213141,
+      "yaw": 4.4409129637522025,
+      "tilt": 1.13,
+      "altitude": 232.31344073849004,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/survey-zoo-196.jpg",
+    "candidate": "after/survey-zoo-196.jpg"
+  },
+  {
+    "id": "survey-race-196",
+    "title": "Grandstand, paddock and public entrance",
+    "feature": "leisure",
+    "seed": 196,
+    "camera": {
+      "id": "survey-race-196",
+      "east": 15332.449647869207,
+      "south": 21904.07765315366,
+      "yaw": 3.4042364644433514,
+      "tilt": 1,
+      "altitude": 522.2187374381235,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/survey-race-196.jpg",
+    "candidate": "after/survey-race-196.jpg"
+  },
+  {
+    "id": "survey-midway-351",
+    "title": "The wheel and its waterfront setting",
+    "feature": "leisure",
+    "seed": 351,
+    "camera": {
+      "id": "survey-midway-351",
+      "east": 9396.684349829822,
+      "south": 43438.311708124806,
+      "yaw": 0.178649706870464,
+      "tilt": 0.92,
+      "altitude": 297.3812943589673,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/survey-midway-351.jpg",
+    "candidate": "after/survey-midway-351.jpg"
+  },
+  {
+    "id": "survey-zoo-351",
+    "title": "The animal park and visitor parking",
+    "feature": "leisure",
+    "seed": 351,
+    "camera": {
+      "id": "survey-zoo-351",
+      "east": 1877.862942473845,
+      "south": 24496.41936686973,
+      "yaw": 0.8960494967372479,
+      "tilt": 1.13,
+      "altitude": 175.2395790182306,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/survey-zoo-351.jpg",
+    "candidate": "after/survey-zoo-351.jpg"
+  },
+  {
+    "id": "survey-race-351",
+    "title": "Grandstand, paddock and public entrance",
+    "feature": "leisure",
+    "seed": 351,
+    "camera": {
+      "id": "survey-race-351",
+      "east": 2048.496172187092,
+      "south": 21911.37961289062,
+      "yaw": -1.9161946218561168,
+      "tilt": 1,
+      "altitude": 467.14453817054215,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/survey-race-351.jpg",
+    "candidate": "after/survey-race-351.jpg"
+  },
+  {
+    "id": "survey-transfer-196",
+    "title": "Industrial access and waste collection",
+    "feature": "serviceyard",
+    "seed": 196,
+    "camera": {
+      "id": "survey-transfer-196",
+      "east": 13718.037846952438,
+      "south": 19804.786910958348,
+      "yaw": 6.003037978455334,
+      "tilt": 0.88,
+      "altitude": 281.9225116528443,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/survey-transfer-196.jpg",
+    "candidate": "after/survey-transfer-196.jpg"
+  },
+  {
+    "id": "survey-tram-2",
+    "title": "A street-level tram stop",
+    "feature": "station",
+    "seed": 196,
+    "camera": {
+      "id": "survey-tram-2",
+      "east": -11562.082193188084,
+      "south": 44422.52258868134,
+      "yaw": 2.5077853501706837,
+      "tilt": 0.91,
+      "altitude": 115.25410830457166,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/survey-tram-2.jpg",
+    "candidate": "after/survey-tram-2.jpg"
+  },
+  {
+    "id": "survey-tram-0",
+    "title": "The transfer between tram and metro",
+    "feature": "station",
+    "seed": 196,
+    "camera": {
+      "id": "survey-tram-0",
+      "east": -11059.027030092557,
+      "south": 43710.59833197088,
+      "yaw": 1.6677853501707078,
+      "tilt": 1.22,
+      "altitude": 218.1049695658604,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/survey-tram-0.jpg",
+    "candidate": "after/survey-tram-0.jpg"
+  }
+]

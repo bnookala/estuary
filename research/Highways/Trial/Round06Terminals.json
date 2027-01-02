@@ -1,0 +1,146 @@
+[
+  {
+    "id": "airport-24-0",
+    "title": "One terminal with two satellites",
+    "feature": "campus",
+    "seed": 24,
+    "camera": {
+      "id": "airport-24-0",
+      "east": -42809.432060276566,
+      "south": -11733.11905879594,
+      "yaw": -2.0403741836451452,
+      "tilt": 1.14,
+      "altitude": 1144.9111557006836,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/airport-24-0.jpg",
+    "candidate": "after/airport-24-0.jpg"
+  },
+  {
+    "id": "airport-196-0",
+    "title": "Four independent terminals",
+    "feature": "campus",
+    "seed": 196,
+    "camera": {
+      "id": "airport-196-0",
+      "east": 1060.9239886989694,
+      "south": 44032.814556208104,
+      "yaw": -2.8140793861019433,
+      "tilt": 1.22,
+      "altitude": 1635.4999313354492,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/airport-196-0.jpg",
+    "candidate": "after/airport-196-0.jpg"
+  },
+  {
+    "id": "airport-134-0",
+    "title": "A compact three-terminal field",
+    "feature": "campus",
+    "seed": 134,
+    "camera": {
+      "id": "airport-134-0",
+      "east": 8408.50875297998,
+      "south": 23037.21250246754,
+      "yaw": 1.6783681020290215,
+      "tilt": 1.11,
+      "altitude": 1226.0227851867676,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/airport-134-0.jpg",
+    "candidate": "after/airport-134-0.jpg"
+  },
+  {
+    "id": "airport-582-0",
+    "title": "The three-pier regional terminal",
+    "feature": "campus",
+    "seed": 582,
+    "camera": {
+      "id": "airport-582-0",
+      "east": -7042.804679545136,
+      "south": -40180.96026180756,
+      "yaw": 3.260834528125626,
+      "tilt": 1.12,
+      "altitude": 1085.449893951416,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/airport-582-0.jpg",
+    "candidate": "after/airport-582-0.jpg"
+  },
+  {
+    "id": "airport-402-0",
+    "title": "Four public halls and two midfield satellites",
+    "feature": "campus",
+    "seed": 402,
+    "camera": {
+      "id": "airport-402-0",
+      "east": 291.41095273719566,
+      "south": -28666.064063927854,
+      "yaw": -2.006832124092037,
+      "tilt": 1.2,
+      "altitude": 1806.1292572021484,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/airport-402-0.jpg",
+    "candidate": "after/airport-402-0.jpg"
+  },
+  {
+    "id": "airport-256-0",
+    "title": "Four piers and a satellite",
+    "feature": "campus",
+    "seed": 256,
+    "camera": {
+      "id": "airport-256-0",
+      "east": -22090.277755099385,
+      "south": 28016.843507217473,
+      "yaw": 3.7706753446791166,
+      "tilt": 1.12,
+      "altitude": 1231.5131340026855,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/airport-256-0.jpg",
+    "candidate": "after/airport-256-0.jpg"
+  },
+  {
+    "id": "airport-14-0",
+    "title": "Separate entrances on a single runway field",
+    "feature": "campus",
+    "seed": 14,
+    "camera": {
+      "id": "airport-14-0",
+      "east": -20745.635574439817,
+      "south": 28115.86464745953,
+      "yaw": 1.7945475201296546,
+      "tilt": 1.16,
+      "altitude": 1086.15092086792,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/airport-14-0.jpg",
+    "candidate": "after/airport-14-0.jpg"
+  },
+  {
+    "id": "airport-26-0",
+    "title": "Three runways with two paired concourses",
+    "feature": "campus",
+    "seed": 26,
+    "camera": {
+      "id": "airport-26-0",
+      "east": -1931.7313442896439,
+      "south": -33398.38422839991,
+      "yaw": 0.05307955532442085,
+      "tilt": 1.44,
+      "altitude": 3625.6203231811523,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/airport-26-0.jpg",
+    "candidate": "after/airport-26-0.jpg"
+  }
+]

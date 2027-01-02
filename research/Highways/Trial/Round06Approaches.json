@@ -1,0 +1,56 @@
+[
+  {
+    "id": "landing-1",
+    "seed": 216,
+    "title": "District approach 1",
+    "feature": "terminus",
+    "camera": {
+      "id": "landing-1",
+      "east": 25415.42956050272,
+      "south": -3611.409337636708,
+      "altitude": 535.5663885033664,
+      "yaw": 4.405572085490721,
+      "tilt": 1.07,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/landing-1.jpg",
+    "candidate": "after/landing-1.jpg"
+  },
+  {
+    "id": "landing-2",
+    "seed": 86,
+    "title": "District approach 2",
+    "feature": "terminus",
+    "camera": {
+      "id": "landing-2",
+      "east": 117.74159800207191,
+      "south": 27346.026732815593,
+      "altitude": 525.403028982391,
+      "yaw": -0.5389550499302103,
+      "tilt": 1.07,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/landing-2.jpg",
+    "candidate": "after/landing-2.jpg"
+  },
+  {
+    "id": "landing-3",
+    "seed": 86,
+    "title": "District approach 3",
+    "feature": "terminus",
+    "camera": {
+      "id": "landing-3",
+      "east": 6090.545503221269,
+      "south": 26577.46786030536,
+      "altitude": 541.332723669305,
+      "yaw": 1.7560987641260757,
+      "tilt": 1.07,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/landing-3.jpg",
+    "candidate": "after/landing-3.jpg"
+  }
+]

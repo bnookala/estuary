@@ -1,0 +1,146 @@
+[
+  {
+    "id": "metro-65-0",
+    "title": "The transfer between two elevated lines",
+    "feature": "station",
+    "seed": 65,
+    "camera": {
+      "id": "metro-65-0",
+      "east": 5193.372433246753,
+      "south": -4591.146167924575,
+      "yaw": -0.5274334895662223,
+      "tilt": 0.84,
+      "altitude": 235.52930409659317,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/metro-65-0.jpg",
+    "candidate": "after/metro-65-0.jpg"
+  },
+  {
+    "id": "station-24-1",
+    "title": "Passenger platforms beside the river",
+    "feature": "station",
+    "seed": 24,
+    "camera": {
+      "id": "station-24-1",
+      "east": -28342.356355244145,
+      "south": -3446.1787365645373,
+      "yaw": 0.24,
+      "tilt": 0.89,
+      "altitude": 248.97500178962278,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/station-24-1.jpg",
+    "candidate": "after/station-24-1.jpg"
+  },
+  {
+    "id": "metro-local-86-6",
+    "title": "A neighbourhood stop with side platforms",
+    "feature": "station",
+    "seed": 86,
+    "camera": {
+      "id": "metro-local-86-6",
+      "east": 12305.770708967904,
+      "south": 23908.8332487749,
+      "yaw": -0.4434079405086334,
+      "tilt": 0.77,
+      "altitude": 174.2940705659172,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/metro-local-86-6.jpg",
+    "candidate": "after/metro-local-86-6.jpg"
+  },
+  {
+    "id": "station-14-0",
+    "title": "Railway square and nearby workshops",
+    "feature": "station",
+    "seed": 14,
+    "camera": {
+      "id": "station-14-0",
+      "east": -32147.0438918482,
+      "south": 32998.50642752601,
+      "yaw": -0.15,
+      "tilt": 0.82,
+      "altitude": 272.9679080151505,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/station-14-0.jpg",
+    "candidate": "after/station-14-0.jpg"
+  },
+  {
+    "id": "metro-end-86-1",
+    "title": "The elevated line turns back",
+    "feature": "station",
+    "seed": 86,
+    "camera": {
+      "id": "metro-end-86-1",
+      "east": 13421.14572851151,
+      "south": 23739.07099537428,
+      "yaw": 0.15659205949136654,
+      "tilt": 0.87,
+      "altitude": 211.30460839128318,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/metro-end-86-1.jpg",
+    "candidate": "after/metro-end-86-1.jpg"
+  },
+  {
+    "id": "station-628-1",
+    "title": "Station and freight loading by the fields",
+    "feature": "station",
+    "seed": 628,
+    "camera": {
+      "id": "station-628-1",
+      "east": 41057.6015119565,
+      "south": 28665.471907629882,
+      "yaw": -0.27,
+      "tilt": 0.93,
+      "altitude": 304.18070796865055,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/station-628-1.jpg",
+    "candidate": "after/station-628-1.jpg"
+  },
+  {
+    "id": "metro-187-0",
+    "title": "A single line by the park",
+    "feature": "station",
+    "seed": 187,
+    "camera": {
+      "id": "metro-187-0",
+      "east": -3219.6944196161353,
+      "south": 41315.23084119371,
+      "yaw": 0.28163119418158367,
+      "tilt": 0.91,
+      "altitude": 192.3410934916658,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/metro-187-0.jpg",
+    "candidate": "after/metro-187-0.jpg"
+  },
+  {
+    "id": "station-351-1",
+    "seed": 351,
+    "title": "Through platforms and their entrance square",
+    "feature": "station",
+    "camera": {
+      "id": "station-351-1",
+      "east": -4834.120320248685,
+      "south": 41657.451519398746,
+      "altitude": 208.22648443521246,
+      "tilt": 0.84,
+      "yaw": -0.24,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/station-351-1.jpg",
+    "candidate": "after/station-351-1.jpg"
+  }
+]

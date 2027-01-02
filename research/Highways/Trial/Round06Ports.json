@@ -1,0 +1,146 @@
+[
+  {
+    "id": "quay-351-0",
+    "title": "Shared quay for two vessel sizes",
+    "feature": "quay",
+    "seed": 351,
+    "camera": {
+      "id": "quay-351-0",
+      "east": 1596.9599476894439,
+      "south": 25103.75092980917,
+      "yaw": 0.180851192298916,
+      "tilt": 0.97,
+      "altitude": 420.4163079082336,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/quay-351-0.jpg",
+    "candidate": "after/quay-351-0.jpg"
+  },
+  {
+    "id": "quay-256-0",
+    "title": "Single berth and a narrow truck gate",
+    "feature": "quay",
+    "seed": 256,
+    "camera": {
+      "id": "quay-256-0",
+      "east": -26399.975589446825,
+      "south": 6531.639375449465,
+      "yaw": 5.002917077615859,
+      "tilt": 0.95,
+      "altitude": 338.82,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/quay-256-0.jpg",
+    "candidate": "after/quay-256-0.jpg"
+  },
+  {
+    "id": "quay-316-0",
+    "title": "Three feeder berths",
+    "feature": "quay",
+    "seed": 316,
+    "camera": {
+      "id": "quay-316-0",
+      "east": -11740.643816436232,
+      "south": -41648.07427050699,
+      "yaw": 2.8639276349660014,
+      "tilt": 1.15,
+      "altitude": 391.8135873699188,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/quay-316-0.jpg",
+    "candidate": "after/quay-316-0.jpg"
+  },
+  {
+    "id": "quay-628-0",
+    "title": "A deep two-berth terminal",
+    "feature": "quay",
+    "seed": 628,
+    "camera": {
+      "id": "quay-628-0",
+      "east": 46445.58931433929,
+      "south": 33500.51208711656,
+      "yaw": 6.448549316346343,
+      "tilt": 1.1,
+      "altitude": 405.05393308639526,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/quay-628-0.jpg",
+    "candidate": "after/quay-628-0.jpg"
+  },
+  {
+    "id": "quay-65-0",
+    "title": "Shallow urban wharf",
+    "feature": "quay",
+    "seed": 65,
+    "camera": {
+      "id": "quay-65-0",
+      "east": -14293.06172297155,
+      "south": 1493.9785305842383,
+      "yaw": 0.024036820370685774,
+      "tilt": 0.89,
+      "altitude": 335.82,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/quay-65-0.jpg",
+    "candidate": "after/quay-65-0.jpg"
+  },
+  {
+    "id": "quay-445-0",
+    "title": "Long vessels and cross aisles",
+    "feature": "quay",
+    "seed": 445,
+    "camera": {
+      "id": "quay-445-0",
+      "east": -8755.560205862113,
+      "south": 23843.2061891022,
+      "yaw": 3.9576170987639046,
+      "tilt": 1.18,
+      "altitude": 417.1614206824342,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/quay-445-0.jpg",
+    "candidate": "after/quay-445-0.jpg"
+  },
+  {
+    "id": "quay-582-0",
+    "title": "Feeder vessels at a short quay",
+    "feature": "quay",
+    "seed": 582,
+    "camera": {
+      "id": "quay-582-0",
+      "east": 449.5335326154167,
+      "south": -25374.99712022036,
+      "yaw": 5.743420032868016,
+      "tilt": 1.0,
+      "altitude": 312.82,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/quay-582-0.jpg",
+    "candidate": "after/quay-582-0.jpg"
+  },
+  {
+    "id": "quay-453-0",
+    "title": "Long quay with mixed stack directions",
+    "feature": "quay",
+    "seed": 453,
+    "camera": {
+      "id": "quay-453-0",
+      "east": 30145.028222144247,
+      "south": 2608.2112455035,
+      "yaw": 3.5414239669573493,
+      "tilt": 0.98,
+      "altitude": 432.263088289881,
+      "seconds": 90,
+      "fov": 54
+    },
+    "baseline": "before/quay-453-0.jpg",
+    "candidate": "after/quay-453-0.jpg"
+  }
+]
